@@ -25,6 +25,16 @@ jobs:
 
       - name: Verifier les secrets
         run: |
+          # Nettoie un jeton colle avec des espaces ou des lignes en trop.
+          clean=$(printf '%s\n' "$CLOUDFLARE_API_TOKEN" | tr -d '\r' | grep -oE '[A-Za-z0-9_-]{35,}' | head -n1 || true)
+          if [ -n "$clean" ]; then
+            echo "::add-mask::$clean"
+            echo "CLOUDFLARE_API_TOKEN=$clean" >> "$GITHUB_ENV"
+            CLOUDFLARE_API_TOKEN=$clean
+          fi
+          db=$(printf '%s' "$DATABASE_URL" | tr -d '\r\n' | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]"]*$//' -e 's/^psql[[:space:]]*//' -e "s/^'//" -e "s/'$//")
+          echo "::add-mask::$db"
+          echo "DATABASE_URL=$db" >> "$GITHUB_ENV"
           missing=0
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Secret CLOUDFLARE_API_TOKEN manquant (Settings > Secrets and variables > Actions)."; missing=1; }
           [ -n "$DATABASE_URL" ] || { echo "::error::Secret DATABASE_URL manquant (chaine de connexion Neon)."; missing=1; }
