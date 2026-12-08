@@ -1,0 +1,42 @@
+name: Deploiement
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verifier les secrets
+        run: |
+          missing=0
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Secret CLOUDFLARE_API_TOKEN manquant (Settings > Secrets and variables > Actions)."; missing=1; }
+          [ -n "$DATABASE_URL" ] || { echo "::error::Secret DATABASE_URL manquant (chaine de connexion Neon)."; missing=1; }
+          exit $missing
+
+      - run: npm ci
+
+      - name: Preparer les ressources Cloudflare (R2, Hyperdrive)
+        run: node scripts/cloudflare-setup.mjs
+
+      - name: Migrations de la base
+        run: npm run db:migrate
+
+      - name: Construire et deployer
+        run: npm run deploy
