@@ -1,0 +1,35 @@
+export interface Env {
+  HYPERDRIVE: Hyperdrive;
+  FILES: R2Bucket;
+  ASSETS: Fetcher;
+  APP_URL: string;
+  APP_ENV: "development" | "production";
+  /** Optional: e-mails are sent through Resend when this key is set. */
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+}
+
+export interface SessionUser {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  firstName: string;
+  lastName: string;
+  countryCode: string;
+  cityId: string | null;
+  language: string;
+  status: "active" | "suspended" | "disabled";
+  emailVerifiedAt: Date | null;
+  roles: string[];
+  adminRole: string | null;
+  permissions: string[];
+}
+
+export type AppEnv = {
+  Bindings: Env;
+  Variables: {
+    db: import("./db/client").Database;
+    user: SessionUser | null;
+    sessionId: string | null;
+  };
+};

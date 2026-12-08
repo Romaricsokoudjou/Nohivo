@@ -1,0 +1,425 @@
+import { Hono } from "hono";
+import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { AppEnv } from "../env";
+import { schema } from "../db/client";
+import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
+import { requireUser } from "../lib/session";
+import { randomToken } from "../lib/crypto";
+
+export const proRoutes = new Hono<AppEnv>();
+export const myProRoutes = new Hono<AppEnv>();
+
+/* ------------------------------------------------------------------ */
+/* Public search                                                       */
+/* ------------------------------------------------------------------ */
+
+const searchSchema = z.object({
+  trade: z.string().max(100).optional(), // trade slug
+  category: z.string().max(100).optional(), // category slug
+  q: z.string().trim().max(80).optional(),
+  city: z.string().uuid().optional(),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  radiusKm: z.coerce.number().min(1).max(200).default(25),
+  mode: z.enum(["at_home", "at_workshop"]).optional(),
+  verified: z.enum(["1", "0"]).optional(),
+  lang: z.enum(["fr", "en"]).optional(),
+  page: z.coerce.number().int().min(1).max(50).default(1),
+});
+
+proRoutes.get("/search", async (c) => {
+  const p = parseQuery(c, searchSchema);
+  const lang = p.lang ?? (c.var.user?.language === "en" ? "en" : "fr");
+  const db = c.var.db;
+  const pageSize = 20;
+
+  // Search origin: explicit position, otherwise the centre of the chosen city.
+  let origin: { lat: number; lng: number } | null = null;
+  if (p.lat !== undefined && p.lng !== undefined) origin = { lat: p.lat, lng: p.lng };
+  else if (p.city) {
+    const rows = await db.execute<{ lat: number; lng: number }>(
+      sql`SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM cities WHERE id = ${p.city}`,
+    );
+    if (!rows[0]) throw new ApiError(404, "city_not_found");
+    origin = rows[0];
+  }
+  const point = origin ? sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography` : null;
+  const proPoint = sql`coalesce(pp.location, ci.location)`;
+
+  const filters = [sql`pp.published`, sql`u.status = 'active'`];
+  if (p.trade) {
+    filters.push(sql`EXISTS (SELECT 1 FROM pro_trades x JOIN trades t ON t.id = x.trade_id WHERE x.pro_id = pp.id AND t.slug = ${p.trade})`);
+  }
+  if (p.category) {
+    filters.push(sql`EXISTS (SELECT 1 FROM pro_trades x JOIN trades t ON t.id = x.trade_id JOIN categories k ON k.id = t.category_id
+      WHERE x.pro_id = pp.id AND k.slug = ${p.category})`);
+  }
+  if (p.q) {
+    const term = `%${p.q}%`;
+    filters.push(sql`(unaccent(pp.display_name) ILIKE unaccent(${term}) OR unaccent(coalesce(pp.headline, '')) ILIKE unaccent(${term})
+      OR EXISTS (SELECT 1 FROM pro_trades x JOIN trade_translations tt ON tt.trade_id = x.trade_id
+        WHERE x.pro_id = pp.id AND (unaccent(tt.name) ILIKE unaccent(${term}) OR unaccent(coalesce(tt.keywords, '')) ILIKE unaccent(${term}))))`);
+  }
+  if (p.mode === "at_home") filters.push(sql`pp.offers_home_service`);
+  if (p.mode === "at_workshop") filters.push(sql`pp.offers_workshop_service`);
+  if (p.verified === "1") filters.push(sql`pp.verification_status = 'approved'`);
+  if (point) {
+    const radiusM = p.radiusKm * 1000;
+    // In range of the search, or the pro declares the searched city in their travel zone.
+    filters.push(sql`(ST_DWithin(${proPoint}, ${point}, greatest(${radiusM}, pp.travel_radius_km * 1000))
+      ${p.city ? sql`OR pp.city_id = ${p.city} OR EXISTS (SELECT 1 FROM pro_service_areas a WHERE a.pro_id = pp.id AND a.city_id = ${p.city})` : sql``})`);
+  }
+  const where = sql.join(filters, sql` AND `);
+  const distance = point ? sql`round((ST_Distance(${proPoint}, ${point}) / 1000)::numeric, 1)` : sql`NULL::numeric`;
+
+  const rows = await db.execute(sql`
+    SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.headline, pp.kind,
+           pp.verification_status = 'approved' AS verified,
+           pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
+           pp.offers_home_service AS "offersHome", pp.offers_workshop_service AS "offersWorkshop",
+           (pp.boosted_until > now()) AS boosted, (pp.premium_until > now()) AS premium,
+           ci.name AS city, u.avatar_key AS "avatarKey",
+           ${distance} AS "distanceKm",
+           (SELECT json_agg(tt.name ORDER BY x.is_primary DESC, tt.name) FROM pro_trades x
+              JOIN trade_translations tt ON tt.trade_id = x.trade_id AND tt.language = ${lang} WHERE x.pro_id = pp.id) AS trades,
+           (SELECT json_build_object('amountMinor', pr.amount_minor, 'currency', pr.currency_code, 'unit', pr.unit)
+              FROM pro_prices pr WHERE pr.pro_id = pp.id AND pr.amount_minor IS NOT NULL ORDER BY pr.amount_minor LIMIT 1) AS "priceFrom",
+           (SELECT ph.object_key FROM pro_photos ph WHERE ph.pro_id = pp.id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "coverKey",
+           count(*) OVER() AS total
+    FROM pro_profiles pp
+    JOIN users u ON u.id = pp.user_id
+    JOIN cities ci ON ci.id = pp.city_id
+    WHERE ${where}
+    ORDER BY (pp.boosted_until > now()) DESC NULLS LAST,
+             (pp.verification_status = 'approved') DESC,
+             ${point ? sql`ST_Distance(${proPoint}, ${point}) / 1000 - pp.rating_avg * 2` : sql`-pp.rating_avg`} ASC,
+             pp.rating_count DESC
+    LIMIT ${pageSize} OFFSET ${(p.page - 1) * pageSize}`);
+
+  const total = rows.length ? Number((rows[0] as { total: string | number }).total) : 0;
+  return c.json({
+    results: rows.map(({ total: _t, ...r }) => r),
+    total,
+    page: p.page,
+    pageSize,
+    origin,
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Public profile                                                      */
+/* ------------------------------------------------------------------ */
+
+proRoutes.get("/:slug", async (c) => {
+  const slug = c.req.param("slug");
+  const lang = c.req.query("lang") === "en" ? "en" : c.req.query("lang") === "fr" ? "fr" : c.var.user?.language === "en" ? "en" : "fr";
+  const db = c.var.db;
+  const rows = await db.execute(sql`
+    SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.headline, pp.bio, pp.kind,
+           pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress",
+           pp.travel_radius_km AS "travelRadiusKm", pp.offers_home_service AS "offersHome",
+           pp.offers_workshop_service AS "offersWorkshop", pp.public_phone AS "publicPhone",
+           pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt",
+           pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
+           pp.published, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.created_at AS "memberSince",
+           ci.id AS "cityId", ci.name AS city, co.code AS "countryCode",
+           CASE WHEN ${lang} = 'en' THEN co.name_en ELSE co.name_fr END AS country,
+           ST_Y(pp.location::geometry) AS lat, ST_X(pp.location::geometry) AS lng,
+           comp.name AS "companyName", comp.slug AS "companySlug"
+    FROM pro_profiles pp
+    JOIN users u ON u.id = pp.user_id
+    JOIN cities ci ON ci.id = pp.city_id
+    JOIN countries co ON co.code = pp.country_code
+    LEFT JOIN companies comp ON comp.id = pp.company_id
+    WHERE pp.slug = ${slug} AND u.status = 'active'`);
+  const pro = rows[0] as Record<string, unknown> | undefined;
+  if (!pro || (!pro.published && pro.userId !== c.var.user?.id)) throw new ApiError(404, "pro_not_found");
+
+  const [trades, areas, availability, prices, photos, reviews] = await Promise.all([
+    db.execute(sql`SELECT t.id, t.slug, tt.name, x.is_primary AS "isPrimary" FROM pro_trades x JOIN trades t ON t.id = x.trade_id
+      JOIN trade_translations tt ON tt.trade_id = t.id AND tt.language = ${lang} WHERE x.pro_id = ${pro.id} ORDER BY x.is_primary DESC, tt.name`),
+    db.execute(sql`SELECT ci.id, ci.name FROM pro_service_areas a JOIN cities ci ON ci.id = a.city_id WHERE a.pro_id = ${pro.id} ORDER BY ci.name`),
+    db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end"
+      FROM pro_availability WHERE pro_id = ${pro.id} ORDER BY weekday, start_time`),
+    db.execute(sql`SELECT id, label, unit, amount_minor AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${pro.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${pro.id} ORDER BY sort_order, created_at`),
+    db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt",
+      u.first_name || ' ' || left(u.last_name, 1) || '.' AS author
+      FROM reviews r JOIN users u ON u.id = r.client_id WHERE r.pro_id = ${pro.id} AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 20`),
+  ]);
+  const { userId: _u, ...publicPro } = pro;
+  return c.json({ pro: { ...publicPro, trades, serviceAreas: areas, availability, prices, photos, reviews } });
+});
+
+/* ------------------------------------------------------------------ */
+/* Professional self-management (/api/v1/me/pro)                       */
+/* ------------------------------------------------------------------ */
+
+async function getOwnProfile(c: Parameters<typeof requireUser>[0]) {
+  const user = requireUser(c);
+  const [profile] = await c.var.db.select().from(schema.proProfiles).where(eq(schema.proProfiles.userId, user.id));
+  return { user, profile: profile ?? null };
+}
+
+async function requireOwnProfile(c: Parameters<typeof requireUser>[0]) {
+  const { user, profile } = await getOwnProfile(c);
+  if (!profile) throw new ApiError(404, "pro_profile_missing");
+  return { user, profile };
+}
+
+myProRoutes.get("/", async (c) => {
+  const { profile } = await getOwnProfile(c);
+  if (!profile) return c.json({ profile: null });
+  const db = c.var.db;
+  const [trades, areas, availability, prices, photos, documents] = await Promise.all([
+    db.execute(sql`SELECT trade_id AS "tradeId", is_primary AS "isPrimary" FROM pro_trades WHERE pro_id = ${profile.id}`),
+    db.execute(sql`SELECT city_id AS "cityId" FROM pro_service_areas WHERE pro_id = ${profile.id}`),
+    db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end" FROM pro_availability WHERE pro_id = ${profile.id} ORDER BY weekday, start_time`),
+    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${profile.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${profile.id} ORDER BY sort_order, created_at`),
+    db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt" FROM pro_documents WHERE pro_id = ${profile.id} ORDER BY created_at DESC`),
+  ]);
+  const coords = await db.execute<{ lat: number | null; lng: number | null }>(
+    sql`SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM pro_profiles WHERE id = ${profile.id}`,
+  );
+  return c.json({
+    profile: { ...profile, location: undefined, lat: coords[0]?.lat ?? null, lng: coords[0]?.lng ?? null },
+    trades,
+    serviceAreas: areas,
+    availability,
+    prices,
+    photos,
+    documents,
+  });
+});
+
+const profileSchema = z.object({
+  displayName: z.string().trim().min(2).max(160),
+  kind: z.enum(["independent", "artisan", "technician", "company"]),
+  headline: z.string().trim().max(200).nullish(),
+  bio: z.string().trim().max(4000).nullish(),
+  yearsExperience: z.number().int().min(0).max(70).nullish(),
+  cityId: z.string().uuid(),
+  workshopAddress: z.string().trim().max(255).nullish(),
+  lat: z.number().min(-90).max(90).nullish(),
+  lng: z.number().min(-180).max(180).nullish(),
+  travelRadiusKm: z.number().int().min(0).max(200).default(10),
+  offersHomeService: z.boolean().default(true),
+  offersWorkshopService: z.boolean().default(false),
+  publicPhone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/).nullish(),
+});
+
+myProRoutes.put("/", async (c) => {
+  const { user, profile } = await getOwnProfile(c);
+  const input = await parseBody(c, profileSchema);
+  if (!input.offersHomeService && !input.offersWorkshopService) throw new ApiError(422, "service_mode_required");
+  if (input.offersWorkshopService && !input.workshopAddress) throw new ApiError(422, "workshop_address_required");
+
+  const db = c.var.db;
+  const [city] = await db
+    .select({ id: schema.cities.id, countryCode: schema.cities.countryCode })
+    .from(schema.cities)
+    .where(and(eq(schema.cities.id, input.cityId), eq(schema.cities.active, true)));
+  if (!city) throw new ApiError(422, "city_invalid");
+
+  const values = {
+    displayName: input.displayName,
+    kind: input.kind,
+    headline: input.headline ?? null,
+    bio: input.bio ?? null,
+    yearsExperience: input.yearsExperience ?? null,
+    countryCode: city.countryCode,
+    cityId: city.id,
+    workshopAddress: input.workshopAddress ?? null,
+    location: input.lat != null && input.lng != null ? { lat: input.lat, lng: input.lng } : null,
+    travelRadiusKm: input.travelRadiusKm,
+    offersHomeService: input.offersHomeService,
+    offersWorkshopService: input.offersWorkshopService,
+    publicPhone: input.publicPhone ?? null,
+    updatedAt: new Date(),
+  };
+
+  if (profile) {
+    await db.update(schema.proProfiles).set(values).where(eq(schema.proProfiles.id, profile.id));
+  } else {
+    const slug = `${slugify(input.displayName)}-${randomToken(3)}`;
+    await db.insert(schema.proProfiles).values({ ...values, userId: user.id, slug });
+    await db.insert(schema.userRoles).values({ userId: user.id, role: "pro" }).onConflictDoNothing();
+  }
+  const [saved] = await db.select({ id: schema.proProfiles.id, slug: schema.proProfiles.slug }).from(schema.proProfiles).where(eq(schema.proProfiles.userId, user.id));
+  return c.json({ ok: true, id: saved.id, slug: saved.slug });
+});
+
+myProRoutes.put("/trades", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const { trades } = await parseBody(
+    c,
+    z.object({ trades: z.array(z.object({ tradeId: z.string().uuid(), isPrimary: z.boolean().default(false) })).min(1).max(10) }),
+  );
+  const ids = [...new Set(trades.map((t) => t.tradeId))];
+  const db = c.var.db;
+  const found = await db.execute(sql`SELECT id FROM trades WHERE active AND id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
+  if (found.length !== ids.length) throw new ApiError(422, "trade_invalid");
+  const primary = trades.find((t) => t.isPrimary)?.tradeId ?? ids[0];
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.proTrades).where(eq(schema.proTrades.proId, profile.id));
+    await tx.insert(schema.proTrades).values(ids.map((tradeId) => ({ proId: profile.id, tradeId, isPrimary: tradeId === primary })));
+  });
+  return c.json({ ok: true });
+});
+
+myProRoutes.put("/service-areas", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const { cityIds } = await parseBody(c, z.object({ cityIds: z.array(z.string().uuid()).max(30) }));
+  const ids = [...new Set(cityIds)];
+  const db = c.var.db;
+  if (ids.length) {
+    const found = await db.execute(sql`SELECT id FROM cities WHERE active AND id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
+    if (found.length !== ids.length) throw new ApiError(422, "city_invalid");
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.proServiceAreas).where(eq(schema.proServiceAreas.proId, profile.id));
+    if (ids.length) await tx.insert(schema.proServiceAreas).values(ids.map((cityId) => ({ proId: profile.id, cityId })));
+  });
+  return c.json({ ok: true });
+});
+
+const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+myProRoutes.put("/availability", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const { slots } = await parseBody(
+    c,
+    z.object({
+      slots: z
+        .array(z.object({ weekday: z.number().int().min(0).max(6), start: z.string().regex(timeRe), end: z.string().regex(timeRe) }))
+        .max(28),
+    }),
+  );
+  if (slots.some((s) => s.start >= s.end)) throw new ApiError(422, "slot_invalid");
+  await c.var.db.transaction(async (tx) => {
+    await tx.delete(schema.proAvailability).where(eq(schema.proAvailability.proId, profile.id));
+    if (slots.length) {
+      await tx.insert(schema.proAvailability).values(slots.map((s) => ({ proId: profile.id, weekday: s.weekday, startTime: s.start, endTime: s.end })));
+    }
+  });
+  return c.json({ ok: true });
+});
+
+myProRoutes.put("/prices", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const { prices } = await parseBody(
+    c,
+    z.object({
+      prices: z
+        .array(
+          z.object({
+            tradeId: z.string().uuid().nullish(),
+            label: z.string().trim().min(2).max(160),
+            unit: z.enum(["fixed", "hourly", "from", "on_quote"]),
+            amountMinor: z.number().int().min(0).max(1e12).nullish(),
+          }),
+        )
+        .max(30),
+    }),
+  );
+  if (prices.some((p) => p.unit !== "on_quote" && p.amountMinor == null)) throw new ApiError(422, "amount_required");
+  const db = c.var.db;
+  const [country] = await db.select({ currency: schema.countries.currencyCode }).from(schema.countries).where(eq(schema.countries.code, profile.countryCode));
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.proPrices).where(eq(schema.proPrices.proId, profile.id));
+    if (prices.length) {
+      await tx.insert(schema.proPrices).values(
+        prices.map((p) => ({
+          proId: profile.id,
+          tradeId: p.tradeId ?? null,
+          label: p.label,
+          unit: p.unit,
+          amountMinor: p.unit === "on_quote" ? null : (p.amountMinor ?? null),
+          currencyCode: country.currency,
+        })),
+      );
+    }
+  });
+  return c.json({ ok: true });
+});
+
+myProRoutes.post("/publish", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const { published } = await parseBody(c, z.object({ published: z.boolean() }));
+  if (published) {
+    const trades = await c.var.db.execute(sql`SELECT 1 FROM pro_trades WHERE pro_id = ${profile.id} LIMIT 1`);
+    if (!trades.length) throw new ApiError(422, "trades_required");
+  }
+  await c.var.db.update(schema.proProfiles).set({ published, updatedAt: new Date() }).where(eq(schema.proProfiles.id, profile.id));
+  return c.json({ ok: true, published });
+});
+
+/** Sends the file for review. The badge only appears after an administrator approves it. */
+myProRoutes.post("/submit-verification", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  if (profile.verificationStatus === "pending" || profile.verificationStatus === "approved") {
+    throw new ApiError(409, "already_" + profile.verificationStatus);
+  }
+  const docs = await c.var.db.execute(sql`SELECT 1 FROM pro_documents WHERE pro_id = ${profile.id} AND kind = 'identity' AND status <> 'rejected' LIMIT 1`);
+  if (!docs.length) throw new ApiError(422, "identity_document_required");
+  await c.var.db
+    .update(schema.proProfiles)
+    .set({ verificationStatus: "pending", rejectionReason: null, updatedAt: new Date() })
+    .where(eq(schema.proProfiles.id, profile.id));
+  return c.json({ ok: true, status: "pending" });
+});
+
+/* ---------------- Files: portfolio photos and verification documents ---------------- */
+
+const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+const DOC_TYPES: Record<string, string> = { ...IMAGE_TYPES, "application/pdf": "pdf" };
+const MAX_IMAGE = 8 * 1024 * 1024;
+const MAX_DOC = 10 * 1024 * 1024;
+
+async function readUpload(c: Parameters<typeof requireUser>[0], allowed: Record<string, string>, maxBytes: number) {
+  const form = await c.req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!file || typeof file === "string") throw new ApiError(422, "file_required");
+  const ext = allowed[file.type];
+  if (!ext) throw new ApiError(422, "file_type_not_allowed");
+  if (file.size > maxBytes) throw new ApiError(422, "file_too_large");
+  return { file, ext, form: form! };
+}
+
+myProRoutes.post("/photos", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const count = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM pro_photos WHERE pro_id = ${profile.id}`);
+  if (Number((count[0] as { n: number }).n) >= 20) throw new ApiError(422, "too_many_photos");
+  const { file, ext, form } = await readUpload(c, IMAGE_TYPES, MAX_IMAGE);
+  const key = `public/pros/${profile.id}/${randomToken(12)}.${ext}`;
+  await c.env.FILES.put(key, file.stream(), { httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" } });
+  const caption = String(form.get("caption") ?? "").slice(0, 200) || null;
+  const [photo] = await c.var.db.insert(schema.proPhotos).values({ proId: profile.id, objectKey: key, caption }).returning();
+  return c.json({ photo: { id: photo.id, objectKey: photo.objectKey, caption: photo.caption } }, 201);
+});
+
+myProRoutes.delete("/photos/:id", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const [photo] = await c.var.db
+    .delete(schema.proPhotos)
+    .where(and(eq(schema.proPhotos.id, c.req.param("id")), eq(schema.proPhotos.proId, profile.id)))
+    .returning();
+  if (!photo) throw new ApiError(404, "photo_not_found");
+  await c.env.FILES.delete(photo.objectKey);
+  return c.json({ ok: true });
+});
+
+myProRoutes.post("/documents", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const { file, ext, form } = await readUpload(c, DOC_TYPES, MAX_DOC);
+  const kind = z.enum(["identity", "business_registration", "certificate", "insurance", "other"]).safeParse(form.get("kind"));
+  if (!kind.success) throw new ApiError(422, "document_kind_invalid");
+  const key = `private/documents/${profile.id}/${randomToken(16)}.${ext}`;
+  await c.env.FILES.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  const [doc] = await c.var.db
+    .insert(schema.proDocuments)
+    .values({ proId: profile.id, kind: kind.data, objectKey: key, fileName: file.name.slice(0, 200) })
+    .returning({ id: schema.proDocuments.id, kind: schema.proDocuments.kind, status: schema.proDocuments.status });
+  return c.json({ document: doc }, 201);
+});

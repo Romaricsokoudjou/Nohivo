@@ -1,0 +1,169 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router";
+import { Clock, House, MapPin, Phone, Wrench } from "lucide-react";
+import { Avatar } from "../components/ProCard";
+import { Alert, Rating, Spinner, Stars, VerifiedBadge } from "../components/ui";
+import { api, fileUrl, formatMoney } from "../lib/api";
+import { useI18n } from "../lib/i18n";
+
+interface ProDetail {
+  id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
+  yearsExperience: number | null; workshopAddress: string | null; travelRadiusKm: number; offersHome: boolean; offersWorkshop: boolean;
+  publicPhone: string | null; verified: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
+  avatarKey: string | null; memberSince: string; city: string; country: string; lat: number | null; lng: number | null;
+  companyName: string | null; published: boolean;
+  trades: { id: string; name: string; isPrimary: boolean }[];
+  serviceAreas: { id: string; name: string }[];
+  availability: { weekday: number; start: string; end: string }[];
+  prices: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
+  photos: { id: string; objectKey: string; caption: string | null }[];
+  reviews: { id: string; rating: number; comment: string | null; proReply: string | null; createdAt: string; author: string }[];
+}
+
+export function ProProfilePage() {
+  const { slug } = useParams();
+  const { t, lang, errorText } = useI18n();
+  const [pro, setPro] = useState<ProDetail | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.get<{ pro: ProDetail }>(`/pros/${slug}?lang=${lang}`).then((r) => setPro(r.pro)).catch((e) => setError(e.status === 404 ? t("notFound") : errorText(e.code)));
+  }, [slug, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error) return <div className="mx-auto max-w-3xl px-4 py-16"><Alert>{error}</Alert></div>;
+  if (!pro) return <Spinner />;
+
+  const days = t("days").split(",");
+  const dateFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" });
+
+  return (
+    <div className="bg-slate-50 pb-16">
+      <div className="bg-gradient-to-br from-brand-900 to-brand-700">
+        <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center">
+          <Avatar name={pro.displayName} src={fileUrl(pro.avatarKey)} size="h-24 w-24 text-2xl" />
+          <div className="text-white">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold sm:text-3xl">{pro.displayName}</h1>
+              {pro.verified && <VerifiedBadge />}
+            </div>
+            {pro.headline && <p className="mt-1 text-brand-100">{pro.headline}</p>}
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-brand-100">
+              <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4 text-gold-400" aria-hidden="true" />{pro.city}, {pro.country}</span>
+              <span>{t(`pro.kind.${pro.kind}` as "pro.kind.artisan")}{pro.companyName ? ` · ${pro.companyName}` : ""}</span>
+              <span className="rounded-lg bg-white/10 px-2 py-0.5"><Rating value={pro.ratingAvg} count={pro.ratingCount} /></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {!pro.published && (
+        <div className="mx-auto mt-6 max-w-5xl px-4">
+          <Alert kind="info">{lang === "en" ? "This profile is not published yet. Only you can see it." : "Ce profil n'est pas encore publié. Vous seul pouvez le voir."}</Alert>
+        </div>
+      )}
+
+      <div className="mx-auto mt-8 grid max-w-5xl gap-6 px-4 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-6">
+          <section className="card p-6">
+            <h2 className="font-semibold text-brand-800">{t("pro.about")}</h2>
+            <p className="mt-3 whitespace-pre-line text-sm text-slate-700">{pro.bio || "-"}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {pro.trades.map((tr) => (
+                <span key={tr.id} className={`badge ${tr.isPrimary ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-700"}`}>{tr.name}</span>
+              ))}
+            </div>
+          </section>
+
+          {pro.prices.length > 0 && (
+            <section className="card p-6">
+              <h2 className="font-semibold text-brand-800">{t("pro.prices")}</h2>
+              <ul className="mt-3 divide-y divide-slate-100">
+                {pro.prices.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between py-2.5 text-sm">
+                    <span>{p.label}</span>
+                    <span className="font-semibold text-brand-700">
+                      {p.unit === "on_quote" ? t("unit.on_quote") : `${p.unit === "from" ? t("unit.from") + " " : ""}${formatMoney(p.amountMinor, p.currency, lang)}${p.unit === "hourly" ? " / h" : ""}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {pro.photos.length > 0 && (
+            <section className="card p-6">
+              <h2 className="font-semibold text-brand-800">{t("pro.photos")}</h2>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {pro.photos.map((ph) => (
+                  <figure key={ph.id}>
+                    <img src={fileUrl(ph.objectKey)!} alt={ph.caption ?? ""} className="aspect-square w-full rounded-xl object-cover" loading="lazy" />
+                    {ph.caption && <figcaption className="mt-1 text-xs text-slate-500">{ph.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="card p-6">
+            <h2 className="font-semibold text-brand-800">{lang === "en" ? "Reviews" : "Avis clients"}</h2>
+            {pro.reviews.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">{t("pro.noReviews")}</p>
+            ) : (
+              <ul className="mt-3 space-y-4">
+                {pro.reviews.map((r) => (
+                  <li key={r.id} className="border-b border-slate-100 pb-4 last:border-0">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-semibold">{r.author}</span>
+                      <Stars value={r.rating} />
+                    </div>
+                    {r.comment && <p className="mt-1 text-sm text-slate-700">{r.comment}</p>}
+                    {r.proReply && <p className="mt-2 rounded-lg bg-brand-50 p-2 text-xs text-brand-800">{r.proReply}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <aside className="space-y-6">
+          <section className="card space-y-3 p-6 text-sm">
+            <h2 className="font-semibold text-brand-800">{t("pro.contact")}</h2>
+            {pro.publicPhone && (
+              <a href={`tel:${pro.publicPhone}`} className="btn-primary w-full"><Phone className="h-4 w-4" aria-hidden="true" />{t("pro.call")} {pro.publicPhone}</a>
+            )}
+            {pro.offersHome && <p className="flex items-center gap-2"><House className="h-4 w-4 text-gold-600" aria-hidden="true" />{t("pro.travel", { n: pro.travelRadiusKm })}</p>}
+            {pro.offersWorkshop && pro.workshopAddress && (
+              <p className="flex items-start gap-2"><Wrench className="mt-0.5 h-4 w-4 text-gold-600" aria-hidden="true" /><span>{t("pro.workshopAddress")} : {pro.workshopAddress}</span></p>
+            )}
+            {pro.lat != null && pro.lng != null && (
+              <a className="text-brand-700 underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${pro.lat}&mlon=${pro.lng}#map=16/${pro.lat}/${pro.lng}`}>
+                {lang === "en" ? "View on the map" : "Voir sur la carte"}
+              </a>
+            )}
+            {pro.yearsExperience != null && <p>{t("pro.experience", { n: pro.yearsExperience })}</p>}
+            <p>{t("pro.jobs", { n: pro.completedJobs })}</p>
+            <p className="text-slate-500">{t("pro.memberSince", { d: dateFmt.format(new Date(pro.memberSince)) })}</p>
+          </section>
+
+          {pro.availability.length > 0 && (
+            <section className="card p-6 text-sm">
+              <h2 className="flex items-center gap-2 font-semibold text-brand-800"><Clock className="h-4 w-4" aria-hidden="true" />{t("pro.hours")}</h2>
+              <ul className="mt-3 space-y-1">
+                {pro.availability.map((a, i) => (
+                  <li key={i} className="flex justify-between"><span>{days[a.weekday]}</span><span>{a.start} - {a.end}</span></li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {pro.serviceAreas.length > 0 && (
+            <section className="card p-6 text-sm">
+              <h2 className="font-semibold text-brand-800">{t("pro.zones")}</h2>
+              <p className="mt-2">{pro.serviceAreas.map((a) => a.name).join(", ")}</p>
+            </section>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

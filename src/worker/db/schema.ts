@@ -1,0 +1,766 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  char,
+  customType,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  time,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+/**
+ * Geographic point stored as PostGIS geography(Point, 4326).
+ * Written as { lng, lat } and read back as { lng, lat }.
+ */
+export const geoPoint = customType<{ data: { lng: number; lat: number }; driverData: string }>({
+  dataType() {
+    return "geography(Point, 4326)";
+  },
+  toDriver(value) {
+    return sql`ST_SetSRID(ST_MakePoint(${value.lng}, ${value.lat}), 4326)::geography` as unknown as string;
+  },
+});
+
+const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+
+/* ------------------------------------------------------------------ */
+/* Enums                                                               */
+/* ------------------------------------------------------------------ */
+
+export const userStatus = pgEnum("user_status", ["active", "suspended", "disabled"]);
+export const userRole = pgEnum("user_role", ["client", "pro", "company_member"]);
+export const proKind = pgEnum("pro_kind", ["independent", "artisan", "technician", "company"]);
+export const verificationStatus = pgEnum("verification_status", [
+  "draft",
+  "pending",
+  "approved",
+  "rejected",
+]);
+export const documentKind = pgEnum("document_kind", [
+  "identity",
+  "business_registration",
+  "certificate",
+  "insurance",
+  "other",
+]);
+export const documentStatus = pgEnum("document_status", ["pending", "approved", "rejected"]);
+export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop"]);
+export const priceUnit = pgEnum("price_unit", ["fixed", "hourly", "from", "on_quote"]);
+export const requestStatus = pgEnum("request_status", [
+  "open",
+  "quoted",
+  "booked",
+  "cancelled",
+  "expired",
+]);
+export const quoteStatus = pgEnum("quote_status", ["sent", "accepted", "declined", "withdrawn"]);
+export const bookingStatus = pgEnum("booking_status", [
+  "pending",
+  "accepted",
+  "declined",
+  "in_progress",
+  "completed",
+  "confirmed",
+  "cancelled",
+  "disputed",
+]);
+export const disputeStatus = pgEnum("dispute_status", ["open", "investigating", "resolved", "rejected"]);
+export const reportStatus = pgEnum("report_status", ["open", "reviewed", "dismissed"]);
+export const commissionStatus = pgEnum("commission_status", ["due", "paid", "waived"]);
+export const paymentStatus = pgEnum("payment_status", ["pending", "succeeded", "failed", "refunded"]);
+export const notificationChannel = pgEnum("notification_channel", ["in_app", "email", "sms", "whatsapp", "push"]);
+export const companyMemberRole = pgEnum("company_member_role", ["owner", "manager", "technician"]);
+
+/* ------------------------------------------------------------------ */
+/* International reference data                                        */
+/* ------------------------------------------------------------------ */
+
+export const currencies = pgTable("currencies", {
+  code: char("code", { length: 3 }).primaryKey(), // ISO 4217
+  name: varchar("name", { length: 80 }).notNull(),
+  symbol: varchar("symbol", { length: 8 }).notNull(),
+  minorUnits: smallint("minor_units").notNull().default(2),
+  active: boolean("active").notNull().default(true),
+});
+
+export const exchangeRates = pgTable(
+  "exchange_rates",
+  {
+    base: char("base", { length: 3 }).notNull().references(() => currencies.code),
+    quote: char("quote", { length: 3 }).notNull().references(() => currencies.code),
+    rate: numeric("rate", { precision: 20, scale: 10 }).notNull(),
+    source: varchar("source", { length: 40 }).notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.base, t.quote] })],
+);
+
+export const languages = pgTable("languages", {
+  code: varchar("code", { length: 8 }).primaryKey(), // BCP 47, e.g. fr, en
+  name: varchar("name", { length: 60 }).notNull(),
+  nativeName: varchar("native_name", { length: 60 }).notNull(),
+  active: boolean("active").notNull().default(true),
+});
+
+export const countries = pgTable("countries", {
+  code: char("code", { length: 2 }).primaryKey(), // ISO 3166-1 alpha-2
+  nameFr: varchar("name_fr", { length: 100 }).notNull(),
+  nameEn: varchar("name_en", { length: 100 }).notNull(),
+  phonePrefix: varchar("phone_prefix", { length: 8 }).notNull(),
+  currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+  defaultLanguage: varchar("default_language", { length: 8 }).notNull().references(() => languages.code),
+  timezone: varchar("timezone", { length: 64 }).notNull(),
+  /** Visible in country selectors and searchable. */
+  active: boolean("active").notNull().default(false),
+  /** Commercial launch done (marketing, payment methods configured). */
+  launched: boolean("launched").notNull().default(false),
+  /** Local rules shown to users: terms, legal notices, regulated trades. */
+  legalNotes: text("legal_notes"),
+  paymentMethods: jsonb("payment_methods").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+});
+
+export const regions = pgTable(
+  "regions",
+  {
+    id: id(),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    name: varchar("name", { length: 120 }).notNull(),
+  },
+  (t) => [uniqueIndex("regions_country_name_uq").on(t.countryCode, t.name)],
+);
+
+export const cities = pgTable(
+  "cities",
+  {
+    id: id(),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    regionId: uuid("region_id").references(() => regions.id),
+    name: varchar("name", { length: 120 }).notNull(),
+    slug: varchar("slug", { length: 140 }).notNull(),
+    location: geoPoint("location").notNull(),
+    timezone: varchar("timezone", { length: 64 }).notNull(),
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => [
+    uniqueIndex("cities_country_slug_uq").on(t.countryCode, t.slug),
+    index("cities_location_gix").using("gist", t.location),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Accounts                                                            */
+/* ------------------------------------------------------------------ */
+
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    email: varchar("email", { length: 254 }),
+    phone: varchar("phone", { length: 20 }), // E.164
+    passwordHash: text("password_hash").notNull(),
+    firstName: varchar("first_name", { length: 80 }).notNull(),
+    lastName: varchar("last_name", { length: 80 }).notNull(),
+    avatarKey: text("avatar_key"),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    cityId: uuid("city_id").references(() => cities.id),
+    language: varchar("language", { length: 8 }).notNull().references(() => languages.code),
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
+    status: userStatus("status").notNull().default("active"),
+    adminRoleId: uuid("admin_role_id").references(() => adminRoles.id),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("users_email_uq").on(sql`lower(${t.email})`),
+    uniqueIndex("users_phone_uq").on(t.phone),
+  ],
+);
+
+export const userRoles = pgTable(
+  "user_roles",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: userRole("role").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.role] })],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: char("token_hash", { length: 64 }).notNull(),
+    userAgent: text("user_agent"),
+    ip: varchar("ip", { length: 64 }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("sessions_token_uq").on(t.tokenHash), index("sessions_user_idx").on(t.userId)],
+);
+
+export const verificationCodes = pgTable(
+  "verification_codes",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    purpose: varchar("purpose", { length: 30 }).notNull(), // verify_email, verify_phone, reset_password
+    target: varchar("target", { length: 254 }).notNull(),
+    codeHash: char("code_hash", { length: 64 }).notNull(),
+    attempts: smallint("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("verification_codes_user_idx").on(t.userId, t.purpose)],
+);
+
+export const addresses = pgTable("addresses", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  label: varchar("label", { length: 60 }),
+  cityId: uuid("city_id").notNull().references(() => cities.id),
+  line: varchar("line", { length: 255 }).notNull(),
+  landmark: varchar("landmark", { length: 255 }),
+  location: geoPoint("location"),
+  createdAt: createdAt(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Administration                                                      */
+/* ------------------------------------------------------------------ */
+
+export const adminRoles = pgTable("admin_roles", {
+  id: id(),
+  key: varchar("key", { length: 40 }).notNull().unique(),
+  name: varchar("name", { length: 80 }).notNull(),
+  description: text("description"),
+});
+
+export const adminPermissions = pgTable("admin_permissions", {
+  key: varchar("key", { length: 60 }).primaryKey(),
+  description: text("description").notNull(),
+});
+
+export const adminRolePermissions = pgTable(
+  "admin_role_permissions",
+  {
+    roleId: uuid("role_id").notNull().references(() => adminRoles.id, { onDelete: "cascade" }),
+    permission: varchar("permission", { length: 60 }).notNull().references(() => adminPermissions.key, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permission] })],
+);
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: id(),
+    actorId: uuid("actor_id").references(() => users.id),
+    action: varchar("action", { length: 80 }).notNull(),
+    entityType: varchar("entity_type", { length: 60 }).notNull(),
+    entityId: varchar("entity_id", { length: 80 }),
+    details: jsonb("details"),
+    ip: varchar("ip", { length: 64 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("audit_logs_entity_idx").on(t.entityType, t.entityId), index("audit_logs_created_idx").on(t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Catalogue                                                           */
+/* ------------------------------------------------------------------ */
+
+export const categories = pgTable("categories", {
+  id: id(),
+  slug: varchar("slug", { length: 80 }).notNull().unique(),
+  icon: varchar("icon", { length: 40 }).notNull().default("tools"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const categoryTranslations = pgTable(
+  "category_translations",
+  {
+    categoryId: uuid("category_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
+    language: varchar("language", { length: 8 }).notNull().references(() => languages.code),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description"),
+  },
+  (t) => [primaryKey({ columns: [t.categoryId, t.language] })],
+);
+
+export const trades = pgTable(
+  "trades",
+  {
+    id: id(),
+    categoryId: uuid("category_id").notNull().references(() => categories.id),
+    slug: varchar("slug", { length: 100 }).notNull().unique(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    /** Trades that require extra checks (e.g. phone unlocking). */
+    regulated: boolean("regulated").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("trades_category_idx").on(t.categoryId)],
+);
+
+export const tradeTranslations = pgTable(
+  "trade_translations",
+  {
+    tradeId: uuid("trade_id").notNull().references(() => trades.id, { onDelete: "cascade" }),
+    language: varchar("language", { length: 8 }).notNull().references(() => languages.code),
+    name: varchar("name", { length: 120 }).notNull(),
+    keywords: text("keywords"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tradeId, t.language] }),
+    index("trade_translations_name_trgm").using("gin", sql`${t.name} gin_trgm_ops`),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Companies                                                           */
+/* ------------------------------------------------------------------ */
+
+export const companies = pgTable("companies", {
+  id: id(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  name: varchar("name", { length: 160 }).notNull(),
+  slug: varchar("slug", { length: 180 }).notNull().unique(),
+  description: text("description"),
+  logoKey: text("logo_key"),
+  countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+  registrationNumber: varchar("registration_number", { length: 80 }),
+  phone: varchar("phone", { length: 20 }),
+  email: varchar("email", { length: 254 }),
+  website: varchar("website", { length: 255 }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const companyBranches = pgTable(
+  "company_branches",
+  {
+    id: id(),
+    companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    address: varchar("address", { length: 255 }).notNull(),
+    location: geoPoint("location"),
+    phone: varchar("phone", { length: 20 }),
+    isWorkshop: boolean("is_workshop").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("company_branches_location_gix").using("gist", t.location)],
+);
+
+export const companyMembers = pgTable(
+  "company_members",
+  {
+    companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: companyMemberRole("role").notNull().default("technician"),
+    branchId: uuid("branch_id").references(() => companyBranches.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.userId] })],
+);
+
+/* ------------------------------------------------------------------ */
+/* Professionals                                                       */
+/* ------------------------------------------------------------------ */
+
+export const proProfiles = pgTable(
+  "pro_profiles",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id").references(() => companies.id),
+    kind: proKind("kind").notNull().default("independent"),
+    displayName: varchar("display_name", { length: 160 }).notNull(),
+    slug: varchar("slug", { length: 180 }).notNull().unique(),
+    headline: varchar("headline", { length: 200 }),
+    bio: text("bio"),
+    yearsExperience: smallint("years_experience"),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    workshopAddress: varchar("workshop_address", { length: 255 }),
+    location: geoPoint("location"),
+    /** Distance the professional travels around their base, in kilometres. */
+    travelRadiusKm: smallint("travel_radius_km").notNull().default(10),
+    offersHomeService: boolean("offers_home_service").notNull().default(true),
+    offersWorkshopService: boolean("offers_workshop_service").notNull().default(false),
+    publicPhone: varchar("public_phone", { length: 20 }),
+    verificationStatus: verificationStatus("verification_status").notNull().default("draft"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: uuid("verified_by").references(() => users.id),
+    rejectionReason: text("rejection_reason"),
+    published: boolean("published").notNull().default(false),
+    ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
+    ratingCount: integer("rating_count").notNull().default(0),
+    completedJobs: integer("completed_jobs").notNull().default(0),
+    premiumUntil: timestamp("premium_until", { withTimezone: true }),
+    boostedUntil: timestamp("boosted_until", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("pro_profiles_city_idx").on(t.cityId),
+    index("pro_profiles_location_gix").using("gist", t.location),
+  ],
+);
+
+export const proTrades = pgTable(
+  "pro_trades",
+  {
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+    tradeId: uuid("trade_id").notNull().references(() => trades.id),
+    isPrimary: boolean("is_primary").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.proId, t.tradeId] }), index("pro_trades_trade_idx").on(t.tradeId)],
+);
+
+export const proServiceAreas = pgTable(
+  "pro_service_areas",
+  {
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+  },
+  (t) => [primaryKey({ columns: [t.proId, t.cityId] })],
+);
+
+export const proAvailability = pgTable("pro_availability", {
+  id: id(),
+  proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+  weekday: smallint("weekday").notNull(), // 0 = Sunday
+  startTime: time("start_time").notNull(),
+  endTime: time("end_time").notNull(),
+});
+
+export const proPhotos = pgTable("pro_photos", {
+  id: id(),
+  proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+  objectKey: text("object_key").notNull(),
+  caption: varchar("caption", { length: 200 }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const proDocuments = pgTable("pro_documents", {
+  id: id(),
+  proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+  kind: documentKind("kind").notNull(),
+  objectKey: text("object_key").notNull(),
+  fileName: varchar("file_name", { length: 200 }).notNull(),
+  status: documentStatus("status").notNull().default("pending"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewNote: text("review_note"),
+  createdAt: createdAt(),
+});
+
+export const proPrices = pgTable("pro_prices", {
+  id: id(),
+  proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+  tradeId: uuid("trade_id").references(() => trades.id),
+  label: varchar("label", { length: 160 }).notNull(),
+  unit: priceUnit("unit").notNull().default("fixed"),
+  amountMinor: bigint("amount_minor", { mode: "number" }),
+  currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+  createdAt: createdAt(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Requests, quotes, bookings                                          */
+/* ------------------------------------------------------------------ */
+
+export const serviceRequests = pgTable(
+  "service_requests",
+  {
+    id: id(),
+    clientId: uuid("client_id").notNull().references(() => users.id),
+    tradeId: uuid("trade_id").notNull().references(() => trades.id),
+    /** Set when the client addresses one professional directly. */
+    proId: uuid("pro_id").references(() => proProfiles.id),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    location: serviceLocation("location").notNull(),
+    address: varchar("address", { length: 255 }),
+    title: varchar("title", { length: 160 }).notNull(),
+    description: text("description").notNull(),
+    wantsQuote: boolean("wants_quote").notNull().default(false),
+    preferredDate: date("preferred_date"),
+    preferredTime: varchar("preferred_time", { length: 40 }),
+    status: requestStatus("status").notNull().default("open"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("service_requests_client_idx").on(t.clientId), index("service_requests_pro_idx").on(t.proId)],
+);
+
+export const requestPhotos = pgTable("request_photos", {
+  id: id(),
+  requestId: uuid("request_id").notNull().references(() => serviceRequests.id, { onDelete: "cascade" }),
+  objectKey: text("object_key").notNull(),
+  createdAt: createdAt(),
+});
+
+export const quotes = pgTable("quotes", {
+  id: id(),
+  requestId: uuid("request_id").notNull().references(() => serviceRequests.id, { onDelete: "cascade" }),
+  proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+  message: text("message"),
+  validUntil: date("valid_until"),
+  status: quoteStatus("status").notNull().default("sent"),
+  createdAt: createdAt(),
+});
+
+export const bookings = pgTable(
+  "bookings",
+  {
+    id: id(),
+    requestId: uuid("request_id").references(() => serviceRequests.id),
+    quoteId: uuid("quote_id").references(() => quotes.id),
+    clientId: uuid("client_id").notNull().references(() => users.id),
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+    assignedMemberId: uuid("assigned_member_id").references(() => users.id),
+    tradeId: uuid("trade_id").notNull().references(() => trades.id),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    location: serviceLocation("location").notNull(),
+    address: varchar("address", { length: 255 }),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    priceMinor: bigint("price_minor", { mode: "number" }),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    status: bookingStatus("status").notNull().default("pending"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("bookings_client_idx").on(t.clientId),
+    index("bookings_pro_idx").on(t.proId, t.scheduledAt),
+  ],
+);
+
+export const bookingStatusHistory = pgTable("booking_status_history", {
+  id: id(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id, { onDelete: "cascade" }),
+  fromStatus: bookingStatus("from_status"),
+  toStatus: bookingStatus("to_status").notNull(),
+  actorId: uuid("actor_id").references(() => users.id),
+  note: text("note"),
+  createdAt: createdAt(),
+});
+
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: id(),
+    bookingId: uuid("booking_id").notNull().unique().references(() => bookings.id),
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+    clientId: uuid("client_id").notNull().references(() => users.id),
+    rating: smallint("rating").notNull(),
+    comment: text("comment"),
+    proReply: text("pro_reply"),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("reviews_pro_idx").on(t.proId)],
+);
+
+export const disputes = pgTable("disputes", {
+  id: id(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id),
+  openedBy: uuid("opened_by").notNull().references(() => users.id),
+  reason: varchar("reason", { length: 80 }).notNull(),
+  description: text("description").notNull(),
+  status: disputeStatus("status").notNull().default("open"),
+  resolution: text("resolution"),
+  handledBy: uuid("handled_by").references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const reports = pgTable("reports", {
+  id: id(),
+  reporterId: uuid("reporter_id").notNull().references(() => users.id),
+  entityType: varchar("entity_type", { length: 40 }).notNull(), // pro, review, message, user
+  entityId: uuid("entity_id").notNull(),
+  reason: varchar("reason", { length: 80 }).notNull(),
+  details: text("details"),
+  status: reportStatus("status").notNull().default("open"),
+  handledBy: uuid("handled_by").references(() => users.id),
+  createdAt: createdAt(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Messaging and notifications                                         */
+/* ------------------------------------------------------------------ */
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: id(),
+    clientId: uuid("client_id").notNull().references(() => users.id),
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+    requestId: uuid("request_id").references(() => serviceRequests.id),
+    bookingId: uuid("booking_id").references(() => bookings.id),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("conversations_pair_uq").on(t.clientId, t.proId)],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    senderId: uuid("sender_id").notNull().references(() => users.id),
+    body: text("body"),
+    attachmentKey: text("attachment_key"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    type: varchar("type", { length: 60 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: text("body"),
+    link: varchar("link", { length: 255 }),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    channel: notificationChannel("channel").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.channel] })],
+);
+
+/* ------------------------------------------------------------------ */
+/* Finance                                                             */
+/* ------------------------------------------------------------------ */
+
+export const commissionRules = pgTable(
+  "commission_rules",
+  {
+    id: id(),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    /** Null means every category of the country. */
+    categoryId: uuid("category_id").references(() => categories.id),
+    /** Null means every trade of the category. */
+    tradeId: uuid("trade_id").references(() => trades.id),
+    /** Null means both home and workshop services. */
+    location: serviceLocation("location"),
+    flatMinor: bigint("flat_minor", { mode: "number" }).notNull().default(0),
+    /** Basis points applied to the booking price (250 = 2.5 %). */
+    percentBp: integer("percent_bp").notNull().default(0),
+    minMinor: bigint("min_minor", { mode: "number" }),
+    maxMinor: bigint("max_minor", { mode: "number" }),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("commission_rules_country_idx").on(t.countryCode)],
+);
+
+export const commissions = pgTable(
+  "commissions",
+  {
+    id: id(),
+    bookingId: uuid("booking_id").notNull().unique().references(() => bookings.id),
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+    ruleId: uuid("rule_id").references(() => commissionRules.id),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    status: commissionStatus("status").notNull().default("due"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paymentId: uuid("payment_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("commissions_pro_idx").on(t.proId, t.status)],
+);
+
+export const payments = pgTable("payments", {
+  id: id(),
+  payerId: uuid("payer_id").notNull().references(() => users.id),
+  purpose: varchar("purpose", { length: 40 }).notNull(), // commission, subscription, boost
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+  provider: varchar("provider", { length: 40 }).notNull(), // manual, notchpay, stripe
+  providerRef: varchar("provider_ref", { length: 120 }),
+  method: varchar("method", { length: 40 }), // mtn_momo, orange_money, card, cash
+  status: paymentStatus("status").notNull().default("pending"),
+  recordedBy: uuid("recorded_by").references(() => users.id),
+  createdAt: createdAt(),
+});
+
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: id(),
+  key: varchar("key", { length: 40 }).notNull(),
+  countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+  name: varchar("name", { length: 80 }).notNull(),
+  priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
+  currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+  periodDays: smallint("period_days").notNull().default(30),
+  features: jsonb("features").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  active: boolean("active").notNull().default(true),
+});
+
+export const subscriptions = pgTable("subscriptions", {
+  id: id(),
+  proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+  planId: uuid("plan_id").notNull().references(() => subscriptionPlans.id),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  paymentId: uuid("payment_id").references(() => payments.id),
+  createdAt: createdAt(),
+});
+
+export const boosts = pgTable("boosts", {
+  id: id(),
+  proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+  cityId: uuid("city_id").references(() => cities.id),
+  tradeId: uuid("trade_id").references(() => trades.id),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  paymentId: uuid("payment_id").references(() => payments.id),
+  createdAt: createdAt(),
+});
+
+export type GeoPoint = { lng: number; lat: number };

@@ -1,0 +1,34 @@
+import { NavLink, Outlet } from "react-router";
+import { BadgeCheck, Coins, Globe, LayoutDashboard, ListTree, ScrollText, Users } from "lucide-react";
+import { useAuth } from "../../lib/auth";
+
+const items = [
+  { to: "/admin", label: "Tableau de bord", icon: LayoutDashboard, perm: "stats.read", end: true },
+  { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
+  { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
+  { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
+  { to: "/admin/pays", label: "Pays et villes", icon: Globe, perm: "geo.manage" },
+  { to: "/admin/commissions", label: "Commissions", icon: Coins, perm: "finance.read" },
+  { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
+];
+
+export function AdminLayout() {
+  const { user } = useAuth();
+  const visible = items.filter((i) => user?.permissions.includes(i.perm));
+  return (
+    <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 lg:grid-cols-[230px_1fr]">
+      <aside className="card h-fit p-3">
+        <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-gold-600">Administration</p>
+        <nav className="flex flex-col gap-1">
+          {visible.map((i) => (
+            <NavLink key={i.to} to={i.to} end={i.end}
+              className={({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-brand-50"}`}>
+              <i.icon className="h-4 w-4" aria-hidden="true" />{i.label}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+      <div className="min-w-0"><Outlet /></div>
+    </div>
+  );
+}

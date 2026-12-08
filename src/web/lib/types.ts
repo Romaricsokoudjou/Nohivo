@@ -1,0 +1,68 @@
+export interface User {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  firstName: string;
+  lastName: string;
+  countryCode: string;
+  cityId: string | null;
+  language: "fr" | "en";
+  status: string;
+  emailVerifiedAt: string | null;
+  roles: string[];
+  adminRole: string | null;
+  permissions: string[];
+}
+
+export interface Country {
+  code: string;
+  name: string;
+  phonePrefix: string;
+  currencyCode: string;
+  defaultLanguage: string;
+  timezone: string;
+  launched: boolean;
+}
+
+export interface City {
+  id: string;
+  name: string;
+  slug: string;
+  lat: number;
+  lng: number;
+}
+
+export interface Trade {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface Category {
+  id: string;
+  slug: string;
+  icon: string;
+  name: string;
+  trades: Trade[];
+}
+
+export interface ProCard {
+  id: string;
+  slug: string;
+  displayName: string;
+  headline: string | null;
+  kind: string;
+  verified: boolean;
+  ratingAvg: number;
+  ratingCount: number;
+  completedJobs: number;
+  offersHome: boolean;
+  offersWorkshop: boolean;
+  boosted: boolean;
+  city: string;
+  avatarKey: string | null;
+  coverKey: string | null;
+  distanceKm: string | null;
+  trades: string[] | null;
+  priceFrom: { amountMinor: number; currency: string; unit: string } | null;
+}
