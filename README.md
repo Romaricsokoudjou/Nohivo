@@ -71,6 +71,17 @@ Le script crée le compte (ou met à jour son mot de passe s'il existe déjà) a
 
 ## Déploiement sur Cloudflare
 
+### Automatique (GitHub Actions)
+
+Chaque push sur `main` lance `.github/workflows/deploy.yml` : création du bucket R2 et de la configuration Hyperdrive si besoin, migrations, build puis déploiement. Secrets GitHub requis :
+
+- `CLOUDFLARE_API_TOKEN` : jeton « Edit Cloudflare Workers » complété du droit Account > Hyperdrive > Edit.
+- `DATABASE_URL` : chaîne de connexion Neon.
+
+R2 doit être activé une fois dans le tableau de bord Cloudflare.
+
+### Manuel
+
 1. Se connecter : `npx wrangler login`
 2. Créer le bucket R2 : `npx wrangler r2 bucket create nohivo-files`
 3. Créer la configuration Hyperdrive avec la chaîne de connexion Neon :
