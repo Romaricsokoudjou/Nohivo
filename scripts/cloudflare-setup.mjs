@@ -38,19 +38,6 @@ if (!accountId) {
 console.log(`Compte Cloudflare : ${accountId}`);
 if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `CLOUDFLARE_ACCOUNT_ID=${accountId}\n`);
 
-// R2
-const bucket = await cf(`/accounts/${accountId}/r2/buckets/${BUCKET}`);
-if (bucket.ok) {
-  console.log(`Bucket R2 ${BUCKET} : present`);
-} else {
-  const created = await cf(`/accounts/${accountId}/r2/buckets`, { method: "POST", body: JSON.stringify({ name: BUCKET }) });
-  if (!created.ok) {
-    if (errors(created).includes("10042")) fail("R2 n'est pas active : Tableau de bord Cloudflare > R2 > activer, puis relancer.");
-    fail(`Creation du bucket R2 impossible (${errors(created)}).`);
-  }
-  console.log(`Bucket R2 ${BUCKET} : cree`);
-}
-
 // Hyperdrive (connexion directe, sans le pooler Neon)
 const u = new URL(dbUrl);
 const origin = {
@@ -81,6 +68,19 @@ if (existing) {
   if (!created.ok) fail(`Creation Hyperdrive impossible (${errors(created)}).`);
   hyperdriveId = created.body.result.id;
   console.log(`Hyperdrive ${HYPERDRIVE} : cree`);
+}
+
+// R2
+const bucket = await cf(`/accounts/${accountId}/r2/buckets/${BUCKET}`);
+if (bucket.ok) {
+  console.log(`Bucket R2 ${BUCKET} : present`);
+} else {
+  const created = await cf(`/accounts/${accountId}/r2/buckets`, { method: "POST", body: JSON.stringify({ name: BUCKET }) });
+  if (!created.ok) {
+    if (errors(created).includes("10042")) fail("R2 n'est pas active : Tableau de bord Cloudflare > R2 > activer, puis relancer.");
+    fail(`Creation du bucket R2 impossible (${errors(created)}). Le jeton doit avoir le droit Account > Workers R2 Storage > Edit.`);
+  }
+  console.log(`Bucket R2 ${BUCKET} : cree`);
 }
 
 const wranglerPath = join(root, "wrangler.jsonc");
