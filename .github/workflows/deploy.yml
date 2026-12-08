@@ -13,8 +13,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || vars.CLOUDFLARE_API_TOKEN }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL || vars.DATABASE_URL }}
+      RAW_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || vars.CLOUDFLARE_API_TOKEN }}
+      RAW_DATABASE_URL: ${{ secrets.DATABASE_URL || vars.DATABASE_URL }}
     steps:
       - uses: actions/checkout@v5
 
@@ -26,15 +26,15 @@ jobs:
       - name: Verifier les secrets
         run: |
           # Nettoie un jeton colle avec des espaces ou des lignes en trop.
-          clean=$(printf '%s\n' "$CLOUDFLARE_API_TOKEN" | tr -d '\r' | grep -oE '[A-Za-z0-9_-]{35,}' | head -n1 || true)
+          clean=$(printf '%s\n' "$RAW_CF_TOKEN" | tr -d '\r' | grep -oE '[A-Za-z0-9_-]{35,}' | head -n1 || true)
           if [ -n "$clean" ]; then
             echo "::add-mask::$clean"
             echo "CLOUDFLARE_API_TOKEN=$clean" >> "$GITHUB_ENV"
             CLOUDFLARE_API_TOKEN=$clean
           fi
-          db=$(printf '%s' "$DATABASE_URL" | tr -d '\r\n' | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]"]*$//' -e 's/^psql[[:space:]]*//' -e "s/^'//" -e "s/'$//")
-          echo "::add-mask::$db"
-          echo "DATABASE_URL=$db" >> "$GITHUB_ENV"
+          DATABASE_URL=$(printf '%s' "$RAW_DATABASE_URL" | tr -d '\r\n' | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]"]*$//' -e 's/^psql[[:space:]]*//' -e "s/^'//" -e "s/'$//")
+          echo "::add-mask::$DATABASE_URL"
+          echo "DATABASE_URL=$DATABASE_URL" >> "$GITHUB_ENV"
           missing=0
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Secret CLOUDFLARE_API_TOKEN manquant (Settings > Secrets and variables > Actions)."; missing=1; }
           [ -n "$DATABASE_URL" ] || { echo "::error::Secret DATABASE_URL manquant (chaine de connexion Neon)."; missing=1; }
