@@ -1,8 +1,7 @@
 name: Deploiement
 
+# Lancement manuel (onglet Actions). Le deploiement courant passe par l'integration Git de Cloudflare.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

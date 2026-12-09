@@ -43,6 +43,7 @@ Fichier `.dev.vars` (non versionné) :
 ```
 APP_ENV="development"
 APP_URL="http://localhost:5173"
+DATABASE_URL="postgresql://nohivo:nohivo@localhost:5432/nohivo"
 ```
 
 Lancer l'API et l'interface dans deux terminaux :
@@ -71,27 +72,23 @@ Le script crée le compte (ou met à jour son mot de passe s'il existe déjà) a
 
 ## Déploiement sur Cloudflare
 
-### Automatique (GitHub Actions)
+### Intégration Git de Cloudflare (recommandé)
 
-Chaque push sur `main` lance `.github/workflows/deploy.yml` : création du bucket R2 et de la configuration Hyperdrive si besoin, migrations, build puis déploiement. Secrets GitHub requis :
+1. Tableau de bord Cloudflare > Workers & Pages > Create > Import a repository > dépôt `nohivo`.
+2. Nom du Worker : `nohivo`. Build command : `npm run build`. Deploy command : `npx wrangler deploy`.
+3. Après le premier déploiement : Worker `nohivo` > Settings > Variables and Secrets > Add, type **Secret**, nom `DATABASE_URL`, valeur : chaîne de connexion Neon.
 
-- `CLOUDFLARE_API_TOKEN` : jeton « Edit Cloudflare Workers » complété du droit Account > Hyperdrive > Edit.
-- `DATABASE_URL` : chaîne de connexion Neon.
+Chaque push sur `main` redéploie ensuite le site. Les migrations s'appliquent avec `npm run db:migrate`.
 
-R2 doit être activé une fois dans le tableau de bord Cloudflare.
+Sans Hyperdrive, le Worker se connecte directement à Neon via `DATABASE_URL`. Sans bucket R2 (`FILES`), les fichiers sont conservés dans la table `stored_files`. Pour activer R2 plus tard : créer le bucket `nohivo-files` et ajouter dans `wrangler.jsonc` :
 
-### Manuel
+```json
+"r2_buckets": [{ "binding": "FILES", "bucket_name": "nohivo-files" }]
+```
 
-1. Se connecter : `npx wrangler login`
-2. Créer le bucket R2 : `npx wrangler r2 bucket create nohivo-files`
-3. Créer la configuration Hyperdrive avec la chaîne de connexion Neon :
-   `npx wrangler hyperdrive create nohivo-db --connection-string="postgresql://..."`
-   puis reporter l'identifiant obtenu dans `wrangler.jsonc` (`hyperdrive[0].id`).
-4. Ajuster `APP_URL` et `MAIL_FROM` dans `wrangler.jsonc`.
-5. Facultatif, pour les e-mails : `npx wrangler secret put RESEND_API_KEY`
-6. Déployer : `npm run deploy`
+### GitHub Actions (manuel)
 
-Les migrations et données de référence s'appliquent sur Neon avec `npm run db:migrate` et `npm run db:seed` (variable `DATABASE_URL` pointant vers Neon).
+`.github/workflows/deploy.yml` (onglet Actions > Run workflow) crée si possible Hyperdrive et R2, applique les migrations et déploie. Secrets requis : `CLOUDFLARE_API_TOKEN` (modèle « Edit Cloudflare Workers ») et `DATABASE_URL`.
 
 ## Évolution du schéma
 

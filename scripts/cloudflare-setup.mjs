@@ -84,7 +84,8 @@ const wranglerPath = join(root, "wrangler.jsonc");
 const conf = JSON.parse(readFileSync(wranglerPath, "utf8"));
 if (hyperdriveId) conf.hyperdrive = [{ binding: "HYPERDRIVE", id: hyperdriveId }];
 else delete conf.hyperdrive;
-if (!r2Ready) delete conf.r2_buckets;
+if (r2Ready) conf.r2_buckets = [{ binding: "FILES", bucket_name: BUCKET }];
+else delete conf.r2_buckets;
 writeFileSync(wranglerPath, JSON.stringify(conf, null, 2));
 
 // Secret transmis au Worker avec la version deployee (fichier temporaire hors du depot).
