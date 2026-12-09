@@ -59,7 +59,8 @@ api.route("/", messageRoutes);
 api.onError((err, c) => {
   if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
   if (err instanceof HTTPException) return err.getResponse();
-  console.error(err);
+  const cause = (err as { cause?: { message?: string; code?: string } }).cause;
+  console.error(`${err.name}: ${err.message.split("\n")[0].slice(0, 200)}`, cause ? `cause: ${cause.code ?? ""} ${cause.message ?? ""}` : "");
   return c.json({ error: "internal_error" }, 500);
 });
 api.notFound((c) => c.json({ error: "not_found" }, 404));
