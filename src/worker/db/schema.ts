@@ -764,3 +764,21 @@ export const boosts = pgTable("boosts", {
 });
 
 export type GeoPoint = { lng: number; lat: number };
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+/**
+ * Fallback file storage used only while the R2 bucket is not available.
+ * Once R2 is enabled, new files go to R2 and these rows can be migrated.
+ */
+export const storedFiles = pgTable("stored_files", {
+  key: text("key").primaryKey(),
+  contentType: varchar("content_type", { length: 100 }).notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: createdAt(),
+});

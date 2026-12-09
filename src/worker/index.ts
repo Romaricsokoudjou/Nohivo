@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv, Env } from "./env";
-import { createDb } from "./db/client";
+import { createDbFromEnv } from "./db/client";
+import { getObject } from "./lib/storage";
 import { ApiError } from "./lib/http";
 import { sessionMiddleware } from "./lib/session";
 import { refreshExchangeRates } from "./lib/rates";
@@ -18,7 +19,7 @@ api.use(secureHeaders());
 
 // One database client per request, closed once the response is sent.
 api.use(async (c, next) => {
-  const { db, client } = createDb(c.env.HYPERDRIVE.connectionString);
+  const { db, client } = createDbFromEnv(c.env);
   c.set("db", db);
   try {
     await next();
@@ -64,15 +65,20 @@ app.route("/api/v1", api);
 app.get("/files/public/*", async (c) => {
   const key = c.req.path.slice("/files/".length);
   if (key.includes("..")) return c.notFound();
-  const object = await c.env.FILES.get(key);
-  if (!object) return c.notFound();
-  return new Response(object.body, {
-    headers: {
-      "Content-Type": object.httpMetadata?.contentType ?? "application/octet-stream",
-      "Cache-Control": "public, max-age=31536000, immutable",
-      ETag: object.httpEtag,
-    },
-  });
+  const { db, client } = createDbFromEnv(c.env);
+  try {
+    const object = await getObject(c.env, db, key);
+    if (!object) return c.notFound();
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": object.contentType,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } finally {
+    c.executionCtx.waitUntil(client.end());
+  }
 });
 
 app.all("/files/*", (c) => c.notFound());
@@ -83,7 +89,7 @@ app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 export default {
   fetch: app.fetch,
   async scheduled(_event, env, ctx) {
-    const { db, client } = createDb(env.HYPERDRIVE.connectionString);
+    const { db, client } = createDbFromEnv(env);
     ctx.waitUntil(
       refreshExchangeRates(db)
         .catch((e) => console.error("exchange rates refresh failed", e))

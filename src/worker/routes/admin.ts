@@ -1,3 +1,4 @@
+import { getObject } from "../lib/storage";
 import { Hono } from "hono";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -153,12 +154,12 @@ adminRoutes.get("/documents/:id/file", async (c) => {
   requirePermission(c, "pros.verify");
   const [doc] = await c.var.db.select().from(schema.proDocuments).where(eq(schema.proDocuments.id, c.req.param("id")));
   if (!doc) throw new ApiError(404, "document_not_found");
-  const object = await c.env.FILES.get(doc.objectKey);
+  const object = await getObject(c.env, c.var.db, doc.objectKey);
   if (!object) throw new ApiError(404, "file_missing");
   await audit(c, "document.viewed", "pro_document", doc.id);
   return new Response(object.body, {
     headers: {
-      "Content-Type": object.httpMetadata?.contentType ?? "application/octet-stream",
+      "Content-Type": object.contentType,
       "Cache-Control": "private, no-store",
       "Content-Disposition": `inline; filename="${doc.fileName.replace(/"/g, "")}"`,
     },

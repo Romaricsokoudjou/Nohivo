@@ -49,4 +49,10 @@ jobs:
         run: npm run db:migrate
 
       - name: Construire et deployer
-        run: npm run deploy
+        run: |
+          npm run build
+          npx wrangler deploy --secrets-file "$SECRETS_FILE"
+
+      - name: Nettoyage
+        if: always()
+        run: rm -f "${SECRETS_FILE:-/nonexistent}"

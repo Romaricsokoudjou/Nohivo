@@ -38,7 +38,11 @@ if (!accountId) {
 console.log(`Compte Cloudflare : ${accountId}`);
 if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `CLOUDFLARE_ACCOUNT_ID=${accountId}\n`);
 
-// Hyperdrive (connexion directe, sans le pooler Neon)
+const warn = (msg) => console.log(`::warning::${msg}`);
+
+// Hyperdrive (connexion directe, sans le pooler Neon). Facultatif : sans ce droit,
+// le Worker se connecte directement a Neon avec le secret DATABASE_URL.
+let hyperdriveId = null;
 const u = new URL(dbUrl);
 const origin = {
   host: u.hostname.replace("-pooler.", "."),
@@ -49,47 +53,45 @@ const origin = {
   scheme: "postgres",
 };
 const list = await cf(`/accounts/${accountId}/hyperdrive/configs`);
-if (!list.ok) fail(`Lecture Hyperdrive impossible (${errors(list)}). Le jeton doit avoir le droit Hyperdrive:Edit.`);
-const existing = list.body.result.find((c) => c.name === HYPERDRIVE);
-let hyperdriveId;
-if (existing) {
-  const upd = await cf(`/accounts/${accountId}/hyperdrive/configs/${existing.id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ origin }),
-  });
-  if (!upd.ok) fail(`Mise a jour Hyperdrive impossible (${errors(upd)}).`);
-  hyperdriveId = existing.id;
-  console.log(`Hyperdrive ${HYPERDRIVE} : mis a jour`);
+if (!list.ok) {
+  warn(`Hyperdrive indisponible (${errors(list)}) : connexion directe a Neon.`);
 } else {
-  const created = await cf(`/accounts/${accountId}/hyperdrive/configs`, {
-    method: "POST",
-    body: JSON.stringify({ name: HYPERDRIVE, origin }),
-  });
-  if (!created.ok) fail(`Creation Hyperdrive impossible (${errors(created)}).`);
-  hyperdriveId = created.body.result.id;
-  console.log(`Hyperdrive ${HYPERDRIVE} : cree`);
+  const existing = list.body.result.find((c) => c.name === HYPERDRIVE);
+  const r = existing
+    ? await cf(`/accounts/${accountId}/hyperdrive/configs/${existing.id}`, { method: "PATCH", body: JSON.stringify({ origin }) })
+    : await cf(`/accounts/${accountId}/hyperdrive/configs`, { method: "POST", body: JSON.stringify({ name: HYPERDRIVE, origin }) });
+  if (r.ok) {
+    hyperdriveId = existing ? existing.id : r.body.result.id;
+    console.log(`Hyperdrive ${HYPERDRIVE} : ${existing ? "mis a jour" : "cree"}`);
+  } else {
+    warn(`Hyperdrive non configure (${errors(r)}) : connexion directe a Neon.`);
+  }
 }
 
-// R2
-const bucket = await cf(`/accounts/${accountId}/r2/buckets/${BUCKET}`);
-if (bucket.ok) {
+// R2. Facultatif : sans bucket, les fichiers sont conserves dans Postgres.
+let r2Ready = (await cf(`/accounts/${accountId}/r2/buckets/${BUCKET}`)).ok;
+if (r2Ready) {
   console.log(`Bucket R2 ${BUCKET} : present`);
 } else {
   const created = await cf(`/accounts/${accountId}/r2/buckets`, { method: "POST", body: JSON.stringify({ name: BUCKET }) });
-  if (!created.ok) {
-    if (errors(created).includes("10042")) fail("R2 n'est pas active : Tableau de bord Cloudflare > R2 > activer, puis relancer.");
-    fail(`Creation du bucket R2 impossible (${errors(created)}). Le jeton doit avoir le droit Account > Workers R2 Storage > Edit.`);
-  }
-  console.log(`Bucket R2 ${BUCKET} : cree`);
+  r2Ready = created.ok;
+  if (r2Ready) console.log(`Bucket R2 ${BUCKET} : cree`);
+  else warn(`R2 indisponible (${errors(created)}) : fichiers conserves dans Postgres en attendant.`);
 }
 
+// Configuration du deploiement
 const wranglerPath = join(root, "wrangler.jsonc");
-const conf = readFileSync(wranglerPath, "utf8").replace(
-  /("binding":\s*"HYPERDRIVE",\s*"id":\s*")[^"]*(")/,
-  `$1${hyperdriveId}$2`,
-);
-writeFileSync(wranglerPath, conf);
-console.log(`Identifiant Hyperdrive inscrit : ${hyperdriveId}`);
+const conf = JSON.parse(readFileSync(wranglerPath, "utf8"));
+if (hyperdriveId) conf.hyperdrive = [{ binding: "HYPERDRIVE", id: hyperdriveId }];
+else delete conf.hyperdrive;
+if (!r2Ready) delete conf.r2_buckets;
+writeFileSync(wranglerPath, JSON.stringify(conf, null, 2));
+
+// Secret transmis au Worker avec la version deployee (fichier temporaire hors du depot).
+const secretsPath = join(process.env.RUNNER_TEMP || "/tmp", "nohivo-secrets.json");
+writeFileSync(secretsPath, JSON.stringify({ DATABASE_URL: dbUrl }), { mode: 0o600 });
+if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `SECRETS_FILE=${secretsPath}\n`);
+console.log(`Base : ${hyperdriveId ? "Hyperdrive" : "connexion directe"} ; fichiers : ${r2Ready ? "R2" : "Postgres"}`);
 
 function fail(msg) {
   console.error(`::error::${msg}`);

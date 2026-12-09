@@ -1,3 +1,4 @@
+import { deleteObject, putObject } from "../lib/storage";
 import { Hono } from "hono";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -393,7 +394,7 @@ myProRoutes.post("/photos", async (c) => {
   if (Number((count[0] as { n: number }).n) >= 20) throw new ApiError(422, "too_many_photos");
   const { file, ext, form } = await readUpload(c, IMAGE_TYPES, MAX_IMAGE);
   const key = `public/pros/${profile.id}/${randomToken(12)}.${ext}`;
-  await c.env.FILES.put(key, file.stream(), { httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" } });
+  await putObject(c.env, c.var.db, key, file);
   const caption = String(form.get("caption") ?? "").slice(0, 200) || null;
   const [photo] = await c.var.db.insert(schema.proPhotos).values({ proId: profile.id, objectKey: key, caption }).returning();
   return c.json({ photo: { id: photo.id, objectKey: photo.objectKey, caption: photo.caption } }, 201);
@@ -406,7 +407,7 @@ myProRoutes.delete("/photos/:id", async (c) => {
     .where(and(eq(schema.proPhotos.id, c.req.param("id")), eq(schema.proPhotos.proId, profile.id)))
     .returning();
   if (!photo) throw new ApiError(404, "photo_not_found");
-  await c.env.FILES.delete(photo.objectKey);
+  await deleteObject(c.env, c.var.db, photo.objectKey);
   return c.json({ ok: true });
 });
 
@@ -416,7 +417,7 @@ myProRoutes.post("/documents", async (c) => {
   const kind = z.enum(["identity", "business_registration", "certificate", "insurance", "other"]).safeParse(form.get("kind"));
   if (!kind.success) throw new ApiError(422, "document_kind_invalid");
   const key = `private/documents/${profile.id}/${randomToken(16)}.${ext}`;
-  await c.env.FILES.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  await putObject(c.env, c.var.db, key, file);
   const [doc] = await c.var.db
     .insert(schema.proDocuments)
     .values({ proId: profile.id, kind: kind.data, objectKey: key, fileName: file.name.slice(0, 200) })

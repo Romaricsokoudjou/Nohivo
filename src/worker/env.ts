@@ -1,6 +1,9 @@
 export interface Env {
-  HYPERDRIVE: Hyperdrive;
-  FILES: R2Bucket;
+  /** Present when Hyperdrive is configured; otherwise DATABASE_URL is used. */
+  HYPERDRIVE?: Hyperdrive;
+  DATABASE_URL?: string;
+  /** Present once the R2 bucket exists; otherwise files are kept in Postgres. */
+  FILES?: R2Bucket;
   ASSETS: Fetcher;
   APP_URL: string;
   APP_ENV: "development" | "production";
