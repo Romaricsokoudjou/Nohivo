@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import {
-  ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, House, MessagesSquare, ShieldCheck, Star, Users, Wrench,
+  ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, FileCheck, GraduationCap, House, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
 } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
 import { CategoryIcon } from "../components/Icon";
@@ -257,8 +257,76 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Verified professionals */}
+      <section className="bg-ivory">
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 lg:grid-cols-[1fr_1.1fr]">
+          <div className="relative">
+            <img
+              src={photo("photo-1621905252507-b35492cc74b4", 900, 1000)}
+              alt=""
+              loading="lazy"
+              className="aspect-[4/5] w-full rounded-3xl object-cover shadow-[0_30px_60px_-30px_rgba(10,40,31,0.5)]"
+            />
+            <div className="absolute -bottom-6 left-6 right-6 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-xl ring-1 ring-gold-200 sm:left-auto sm:right-6 sm:w-72">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300">
+                <BadgeCheck className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="text-sm font-semibold leading-snug text-ink">
+                {l("Badge attribué uniquement après validation du dossier", "Badge granted only after the file is approved")}
+              </p>
+            </div>
+          </div>
+          <div>
+            <p className="eyebrow">{l("Confiance et sécurité", "Trust and safety")}</p>
+            <h2 className="mt-2 font-display text-3xl font-bold leading-tight sm:text-4xl">
+              {l("Des professionnels rigoureusement vérifiés", "Rigorously vetted professionals")}
+            </h2>
+            <p className="mt-4 text-slate-600">
+              {l(
+                "Chez NOHIVO, la confiance et la sécurité de nos utilisateurs sont une priorité.",
+                "At NOHIVO, the trust and safety of our users come first.",
+              )}
+            </p>
+            <p className="mt-3 text-slate-600">
+              {l(
+                "Avant d'obtenir un badge de vérification, chaque professionnel fait l'objet d'un processus de contrôle adapté à son métier.",
+                "Before earning a verification badge, every professional goes through a screening process suited to their trade.",
+              )}
+            </p>
+            <p className="mt-6 text-sm font-semibold text-ink">{l("Notre processus peut notamment comprendre :", "Our process may include:")}</p>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              {[
+                { icon: IdCard, fr: "La vérification de son identité et de ses coordonnées.", en: "Checking their identity and contact details." },
+                { icon: GraduationCap, fr: "Le contrôle de ses qualifications et de son expérience professionnelle.", en: "Checking their qualifications and work experience." },
+                { icon: Users, fr: "La vérification de ses références auprès d'anciens clients ou employeurs.", en: "Checking references with former clients or employers." },
+                { icon: Wrench, fr: "L'évaluation de ses compétences techniques.", en: "Assessing their technical skills." },
+                { icon: FileCheck, fr: "Le contrôle des documents administratifs et des justificatifs requis.", en: "Checking the required administrative documents and proofs." },
+                { icon: ShieldCheck, fr: "La vérification des garanties et assurances professionnelles applicables.", en: "Checking applicable professional guarantees and insurance." },
+              ].map((item) => (
+                <li key={item.en} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                  <item.icon className="mt-0.5 h-5 w-5 shrink-0 text-gold-500" aria-hidden="true" />
+                  <span className="text-sm leading-relaxed text-slate-700">{l(item.fr, item.en)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-6 text-sm text-slate-600">
+              {l(
+                "Seuls les professionnels ayant satisfait aux exigences du niveau de vérification correspondant peuvent obtenir le badge associé.",
+                "Only professionals who have met the requirements of the matching verification level can earn the associated badge.",
+              )}
+            </p>
+            <p className="mt-5 border-l-2 border-gold-400 pl-4 text-lg font-semibold text-brand-800">
+              {l(
+                "Parce que faire entrer un professionnel chez soi doit être une décision prise en toute confiance.",
+                "Because letting a professional into your home should be a decision made with complete confidence.",
+              )}
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Companies */}
-      <section className="mx-auto max-w-7xl px-4 pb-20">
+      <section className="mx-auto max-w-7xl px-4 pb-20 pt-20">
         <div className="relative overflow-hidden rounded-3xl bg-[#0b1f19] text-white">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_left,rgba(42,108,83,0.5),transparent_60%)]" aria-hidden="true" />
           <div className="relative grid gap-10 p-8 sm:p-12 lg:grid-cols-[1.1fr_1fr] lg:items-center">
