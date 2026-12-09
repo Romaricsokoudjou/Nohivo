@@ -117,7 +117,7 @@ export function AccountPage() {
 
         <section className="card p-6">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-display text-lg font-medium text-ink"><Bell className="h-4 w-4" aria-hidden="true" />Notifications</h2>
+            <h2 className="flex items-center gap-2 font-display font-bold text-lg text-ink"><Bell className="h-4 w-4" aria-hidden="true" />Notifications</h2>
             {notifications.some((n) => !n.readAt) && <button className="text-sm text-brand-700 underline" onClick={markRead}>{lang === "en" ? "Mark all as read" : "Tout marquer comme lu"}</button>}
           </div>
           {notifications.length === 0 ? (

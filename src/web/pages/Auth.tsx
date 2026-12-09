@@ -13,7 +13,7 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
     <div className="flex min-h-[calc(100vh-4rem)] items-start justify-center bg-ivory px-4 py-12">
       <div className="card w-full max-w-lg p-8">
         <LogoMark className="mx-auto h-12 w-12" />
-        <h1 className="mt-4 text-center font-display text-3xl font-medium text-ink">{title}</h1>
+        <h1 className="mt-4 text-center font-display font-bold text-3xl text-ink">{title}</h1>
         <div className="mt-6">{children}</div>
       </div>
     </div>

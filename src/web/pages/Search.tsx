@@ -53,7 +53,7 @@ export function SearchPage() {
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[260px_1fr]">
         <aside className="card h-fit space-y-6 p-5">
-          <h2 className="font-display text-lg font-medium text-ink">{t("search.filters")}</h2>
+          <h2 className="font-display font-bold text-lg text-ink">{t("search.filters")}</h2>
           <fieldset>
             <legend className="label">{t("search.mode")}</legend>
             {["", "at_home", "at_workshop"].map((m) => (
@@ -74,7 +74,7 @@ export function SearchPage() {
         </aside>
 
         <section>
-          {label && <h1 className="mb-1 font-display text-3xl font-medium text-ink">{label}</h1>}
+          {label && <h1 className="mb-1 font-display font-bold text-3xl text-ink">{label}</h1>}
           {error && <Alert>{error}</Alert>}
           {!data && !error && <Spinner />}
           {data && (

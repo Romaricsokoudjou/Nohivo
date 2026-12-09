@@ -51,7 +51,7 @@ export function Spinner() {
 export function PageTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
     <div className="mb-6">
-      <h1 className="font-display text-3xl font-medium text-ink sm:text-4xl">{children}</h1>
+      <h1 className="font-display font-bold text-3xl text-ink sm:text-4xl">{children}</h1>
       {sub && <p className="mt-1 text-slate-600">{sub}</p>}
     </div>
   );

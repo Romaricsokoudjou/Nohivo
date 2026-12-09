@@ -47,7 +47,7 @@ export function EarningsPage() {
         </div>
       </div>
 
-      <h2 className="mb-3 mt-8 font-display text-xl font-medium text-ink">{l("Détail des commissions", "Commission details")}</h2>
+      <h2 className="mb-3 mt-8 font-display font-bold text-xl text-ink">{l("Détail des commissions", "Commission details")}</h2>
       {data.commissions.length === 0 ? (
         <p className="card p-6 text-sm text-slate-600">{l("Aucune commission pour le moment : elles sont calculées quand un client confirme une intervention.", "No commissions yet: they are calculated when a client confirms a job.")}</p>
       ) : (

@@ -97,11 +97,11 @@ export function HomePage() {
               <span className="h-1.5 w-1.5 rounded-full bg-gold-400" aria-hidden="true" />
               {t("slogan")}
             </p>
-            <h1 className="mt-6 font-display text-4xl font-medium leading-[1.08] text-white sm:text-5xl lg:text-6xl">
+            <h1 className="mt-6 font-display font-bold text-4xl leading-[1.08] text-white sm:text-5xl lg:text-6xl">
               {lang === "en" ? (
-                <>Trusted professionals, <em className="font-normal text-gold-300">wherever you are.</em></>
+                <>Trusted professionals, <span className="text-gold-300">wherever you are.</span></>
               ) : (
-                <>Des professionnels de confiance, <em className="font-normal text-gold-300">où que vous soyez.</em></>
+                <>Des professionnels de confiance, <span className="text-gold-300">où que vous soyez.</span></>
               )}
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-brand-100/90 sm:text-lg">{t("home.subtitle")}</p>
@@ -150,7 +150,7 @@ export function HomePage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">{l("Explorer", "Explore")}</p>
-            <h2 className="mt-2 font-display text-3xl font-medium sm:text-4xl">{t("home.categories")}</h2>
+            <h2 className="mt-2 font-display font-bold text-3xl sm:text-4xl">{t("home.categories")}</h2>
           </div>
           <Link to="/recherche" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-900">
             {l("Voir tous les professionnels", "See all professionals")}
@@ -179,7 +179,7 @@ export function HomePage() {
         <section className="bg-ivory">
           <div className="mx-auto max-w-7xl px-4 py-20">
             <p className="eyebrow">{l("Les plus demandés", "Most requested")}</p>
-            <h2 className="mt-2 font-display text-3xl font-medium sm:text-4xl">{l("Services populaires", "Popular services")}</h2>
+            <h2 className="mt-2 font-display font-bold text-3xl sm:text-4xl">{l("Services populaires", "Popular services")}</h2>
             <div className="mt-10 grid grid-cols-2 gap-4 md:grid-cols-4">
               {popular.map(({ cat, trade }, i) => (
                 <Link
@@ -194,7 +194,7 @@ export function HomePage() {
                   </svg>
                   <span className="relative text-xs font-medium uppercase tracking-wider text-gold-200/90">{cat.name}</span>
                   <span className="relative">
-                    <span className="block font-display text-xl font-medium leading-snug">{trade.name}</span>
+                    <span className="block font-display font-bold text-xl leading-snug">{trade.name}</span>
                     <span className="mt-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/25 transition group-hover:bg-gold-400 group-hover:text-brand-950">
                       <CategoryIcon name={cat.icon} className="h-4 w-4" />
                     </span>
@@ -211,7 +211,7 @@ export function HomePage() {
         <div className="grid items-center gap-14 lg:grid-cols-2">
           <div>
             <p className="eyebrow">{l("Pourquoi NOHIVO", "Why NOHIVO")}</p>
-            <h2 className="mt-2 font-display text-3xl font-medium leading-tight sm:text-4xl">
+            <h2 className="mt-2 font-display font-bold text-3xl leading-tight sm:text-4xl">
               {l("La confiance, au cœur de chaque intervention", "Trust at the heart of every job")}
             </h2>
             <div className="mt-10 grid gap-8 sm:grid-cols-2">
@@ -227,11 +227,11 @@ export function HomePage() {
           <div className="relative overflow-hidden rounded-3xl bg-brand-800 p-8 text-white sm:p-10">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(207,170,92,0.25),transparent_50%)]" aria-hidden="true" />
             <div className="relative">
-              <h3 className="font-display text-2xl font-medium text-white">{t("home.how")}</h3>
+              <h3 className="font-display font-bold text-2xl text-white">{t("home.how")}</h3>
               <ol className="mt-8 space-y-7">
                 {steps.map((s, i) => (
                   <li key={i} className="flex gap-4">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold-300/50 font-display text-lg text-gold-300">{i + 1}</span>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold-300/50 font-display font-bold text-lg text-gold-300">{i + 1}</span>
                     <div>
                       <p className="flex items-center gap-2 font-semibold text-white">
                         <s.icon className="h-4 w-4 text-gold-300" aria-hidden="true" />
@@ -257,8 +257,8 @@ export function HomePage() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_left,rgba(42,108,83,0.5),transparent_60%)]" aria-hidden="true" />
           <div className="relative grid gap-10 p-8 sm:p-12 lg:grid-cols-[1.1fr_1fr] lg:items-center">
             <div>
-              <p className="font-display text-lg italic text-gold-300">nohivo <span className="not-italic font-semibold tracking-wide">Entreprise</span></p>
-              <h2 className="mt-3 font-display text-3xl font-medium leading-tight text-white sm:text-4xl">
+              <p className="text-lg font-semibold text-gold-300">nohivo <span className="not-italic font-semibold tracking-wide">Entreprise</span></p>
+              <h2 className="mt-3 font-display font-bold text-3xl leading-tight text-white sm:text-4xl">
                 {l("Pilotez toute votre équipe depuis un seul espace", "Run your whole team from a single space")}
               </h2>
               <p className="mt-4 max-w-lg text-brand-100/85">
@@ -293,7 +293,7 @@ export function HomePage() {
       <section className="border-t border-slate-200 bg-ivory">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-4 py-16 md:flex-row md:items-center">
           <div>
-            <h2 className="font-display text-3xl font-medium">{t("home.proCta.t")}</h2>
+            <h2 className="font-display font-bold text-3xl">{t("home.proCta.t")}</h2>
             <p className="mt-3 max-w-xl text-slate-600">{t("home.proCta.d")}</p>
           </div>
           <Link to={user ? "/pro" : "/inscription?type=pro"} className="btn-primary px-7 py-3.5 text-base">

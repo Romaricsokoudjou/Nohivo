@@ -110,7 +110,7 @@ export function Layout() {
           <div className="grid gap-10 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
             <div>
               <Logo />
-              <p className="mt-4 max-w-xs font-display text-lg italic text-brand-800">{t("slogan")}</p>
+              <p className="mt-4 max-w-xs text-lg font-semibold text-brand-800">{t("slogan")}</p>
               <p className="mt-3 max-w-xs text-sm text-slate-500">{t("home.launch")}</p>
             </div>
             <div>

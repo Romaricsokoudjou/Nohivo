@@ -48,7 +48,7 @@ function useMsg() {
 function Section({ title, children, msg }: { title: string; children: React.ReactNode; msg?: Msg }) {
   return (
     <section className="card space-y-4 p-6">
-      <h2 className="font-display text-xl font-medium text-ink">{title}</h2>
+      <h2 className="font-display font-bold text-xl text-ink">{title}</h2>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {children}
     </section>

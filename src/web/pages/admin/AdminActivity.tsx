@@ -236,7 +236,7 @@ export function AdminPayments() {
       <PageTitle sub="Commissions dues par les professionnels sur les interventions confirmées, et leur encaissement.">Encaissements</PageTitle>
       {status === "due" && data && data.duePerPro.length > 0 && (
         <div className="card mb-6 p-5">
-          <h2 className="mb-2 font-display text-lg font-medium text-ink">Soldes dus par professionnel</h2>
+          <h2 className="mb-2 font-display font-bold text-lg text-ink">Soldes dus par professionnel</h2>
           <ul className="grid gap-2 text-sm sm:grid-cols-2">
             {data.duePerPro.map((p) => (
               <li key={p.proSlug + p.currency} className="flex justify-between rounded-lg bg-slate-50 px-3 py-2">

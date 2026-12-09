@@ -75,7 +75,7 @@ export function AdminVerificationDetail() {
       {msg && <div className="mb-4"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="card space-y-2 p-6 text-sm">
-          <h2 className="font-display text-lg font-medium text-ink">Informations</h2>
+          <h2 className="font-display font-bold text-lg text-ink">Informations</h2>
           <p><span className="text-slate-500">Titulaire : </span>{pro.ownerName}</p>
           <p><span className="text-slate-500">E-mail : </span>{pro.email ?? "-"}</p>
           <p><span className="text-slate-500">Téléphone : </span>{pro.phone ?? "-"}</p>
@@ -84,7 +84,7 @@ export function AdminVerificationDetail() {
           <Link to={`/p/${pro.slug}`} className="text-brand-700 underline">Voir la page publique</Link>
         </section>
         <section className="card space-y-3 p-6 text-sm">
-          <h2 className="font-display text-lg font-medium text-ink">Documents</h2>
+          <h2 className="font-display font-bold text-lg text-ink">Documents</h2>
           {documents.length === 0 && <p className="text-slate-500">Aucun document envoyé.</p>}
           {documents.map((d) => (
             <div key={d.id} className="rounded-xl border border-slate-200 p-3">
@@ -106,7 +106,7 @@ export function AdminVerificationDetail() {
       </div>
       {pro.status === "pending" && (
         <section className="card mt-6 space-y-3 p-6">
-          <h2 className="font-display text-lg font-medium text-ink">Décision</h2>
+          <h2 className="font-display font-bold text-lg text-ink">Décision</h2>
           <textarea className="input" placeholder="Motif (obligatoire en cas de refus, visible par le professionnel)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex gap-2">
             <button className="btn-primary" onClick={() => act(() => api.post(`/admin/verifications/${pro.id}/decision`, { decision: "approved" }), "Professionnel vérifié.")}>Accorder le badge Vérifié</button>

@@ -23,7 +23,7 @@ export function Logo({ light = false }: { light?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <LogoMark className="h-9 w-9" />
-      <span className={`font-display text-[1.6rem] font-semibold leading-none ${light ? "text-white" : "text-brand-800"}`}>
+      <span className={`font-display text-[1.6rem] font-extrabold leading-none tracking-tight ${light ? "text-white" : "text-brand-800"}`}>
         nohivo<span className="text-gold-500">.</span>
       </span>
     </span>

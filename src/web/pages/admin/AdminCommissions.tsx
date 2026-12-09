@@ -77,7 +77,7 @@ export function AdminCommissions() {
               flatMinor: minor(form.flat), percentBp: Math.round(Number(form.percent || 0) * 100),
             }), "Règle créée.")) setForm({ categoryId: "", tradeId: "", location: "", flat: "", percent: "" });
           }}>
-          <h2 className="font-display text-lg font-medium text-ink md:col-span-3">Nouvelle règle ({currency})</h2>
+          <h2 className="font-display font-bold text-lg text-ink md:col-span-3">Nouvelle règle ({currency})</h2>
           <select className="input" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value, tradeId: "" })}>
             <option value="">Toutes les catégories</option>{(catalog ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>

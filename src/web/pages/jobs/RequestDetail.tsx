@@ -31,7 +31,7 @@ interface Detail {
 function Box({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="card space-y-3 p-6">
-      <h2 className="font-display text-lg font-medium text-ink">{title}</h2>
+      <h2 className="font-display font-bold text-lg text-ink">{title}</h2>
       {children}
     </section>
   );
@@ -72,7 +72,7 @@ export function RequestDetailPage() {
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />{role === "pro" ? l("Demandes reçues", "Incoming requests") : l("Mes demandes", "My requests")}
       </Link>
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-3xl font-medium text-ink">{r.title}</h1>
+        <h1 className="font-display font-bold text-3xl text-ink">{r.title}</h1>
         <span className={`badge ${statusColor(status)}`}>{statusLabel(status, lang)}</span>
       </div>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
@@ -183,7 +183,7 @@ export function RequestDetailPage() {
 
         <aside className="space-y-6">
           <section className="card space-y-3 p-6 text-sm">
-            <h2 className="font-display text-lg font-medium text-ink">{role === "client" ? l("Professionnel", "Professional") : l("Client", "Client")}</h2>
+            <h2 className="font-display font-bold text-lg text-ink">{role === "client" ? l("Professionnel", "Professional") : l("Client", "Client")}</h2>
             {role === "client" ? <Link to={`/p/${r.proSlug}`} className="font-semibold text-brand-700 underline">{r.proName}</Link> : <p className="font-semibold">{r.clientName}</p>}
             {role === "client" && r.proPhone && <a href={`tel:${r.proPhone}`} className="flex items-center gap-2 text-brand-700"><Phone className="h-4 w-4" aria-hidden="true" />{r.proPhone}</a>}
             {role === "pro" && r.clientPhone && <a href={`tel:${r.clientPhone}`} className="flex items-center gap-2 text-brand-700"><Phone className="h-4 w-4" aria-hidden="true" />{r.clientPhone}</a>}
@@ -199,7 +199,7 @@ export function RequestDetailPage() {
           </section>
           {role === "pro" && b?.commission && (
             <section className="card space-y-2 p-6 text-sm">
-              <h2 className="font-display text-lg font-medium text-ink">{l("Commission NOHIVO", "NOHIVO commission")}</h2>
+              <h2 className="font-display font-bold text-lg text-ink">{l("Commission NOHIVO", "NOHIVO commission")}</h2>
               <p><strong>{money(b.commission.amountMinor, b.commission.currency)}</strong> · {b.commission.status === "paid" ? l("réglée", "paid") : b.commission.status === "waived" ? l("offerte", "waived") : l("à régler", "due")}</p>
             </section>
           )}

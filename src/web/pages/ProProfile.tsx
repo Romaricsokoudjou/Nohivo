@@ -53,7 +53,7 @@ export function ProProfilePage() {
           <Avatar name={pro.displayName} src={fileUrl(pro.avatarKey)} size="h-24 w-24 text-2xl" />
           <div className="text-white">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-3xl font-medium text-white sm:text-4xl">{pro.displayName}</h1>
+              <h1 className="font-display font-bold text-3xl text-white sm:text-4xl">{pro.displayName}</h1>
               {pro.verified && <VerifiedBadge />}
             </div>
             {pro.headline && <p className="mt-1 text-brand-100">{pro.headline}</p>}
@@ -75,7 +75,7 @@ export function ProProfilePage() {
       <div className="mx-auto mt-8 grid max-w-5xl gap-6 px-4 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
           <section className="card p-6">
-            <h2 className="font-display text-lg font-medium text-ink">{t("pro.about")}</h2>
+            <h2 className="font-display font-bold text-lg text-ink">{t("pro.about")}</h2>
             <p className="mt-3 whitespace-pre-line text-sm text-slate-700">{pro.bio || "-"}</p>
             <div className="mt-4 flex flex-wrap gap-2">
               {pro.trades.map((tr) => (
@@ -86,7 +86,7 @@ export function ProProfilePage() {
 
           {pro.prices.length > 0 && (
             <section className="card p-6">
-              <h2 className="font-display text-lg font-medium text-ink">{t("pro.prices")}</h2>
+              <h2 className="font-display font-bold text-lg text-ink">{t("pro.prices")}</h2>
               <ul className="mt-3 divide-y divide-slate-100">
                 {pro.prices.map((p) => (
                   <li key={p.id} className="flex items-center justify-between py-2.5 text-sm">
@@ -102,7 +102,7 @@ export function ProProfilePage() {
 
           {pro.photos.length > 0 && (
             <section className="card p-6">
-              <h2 className="font-display text-lg font-medium text-ink">{t("pro.photos")}</h2>
+              <h2 className="font-display font-bold text-lg text-ink">{t("pro.photos")}</h2>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {pro.photos.map((ph) => (
                   <figure key={ph.id}>
@@ -115,7 +115,7 @@ export function ProProfilePage() {
           )}
 
           <section className="card p-6">
-            <h2 className="font-display text-lg font-medium text-ink">{lang === "en" ? "Reviews" : "Avis clients"}</h2>
+            <h2 className="font-display font-bold text-lg text-ink">{lang === "en" ? "Reviews" : "Avis clients"}</h2>
             {pro.reviews.length === 0 ? (
               <p className="mt-3 text-sm text-slate-500">{t("pro.noReviews")}</p>
             ) : (
@@ -156,7 +156,7 @@ export function ProProfilePage() {
           )}
 
           <section className="card space-y-3 p-6 text-sm">
-            <h2 className="font-display text-lg font-medium text-ink">{t("pro.contact")}</h2>
+            <h2 className="font-display font-bold text-lg text-ink">{t("pro.contact")}</h2>
             {pro.publicPhone && (
               <a href={`tel:${pro.publicPhone}`} className="btn-primary w-full"><Phone className="h-4 w-4" aria-hidden="true" />{t("pro.call")} {pro.publicPhone}</a>
             )}
@@ -176,7 +176,7 @@ export function ProProfilePage() {
 
           {pro.availability.length > 0 && (
             <section className="card p-6 text-sm">
-              <h2 className="flex items-center gap-2 font-display text-lg font-medium text-ink"><Clock className="h-4 w-4" aria-hidden="true" />{t("pro.hours")}</h2>
+              <h2 className="flex items-center gap-2 font-display font-bold text-lg text-ink"><Clock className="h-4 w-4" aria-hidden="true" />{t("pro.hours")}</h2>
               <ul className="mt-3 space-y-1">
                 {pro.availability.map((a, i) => (
                   <li key={i} className="flex justify-between"><span>{days[a.weekday]}</span><span>{a.start} - {a.end}</span></li>
@@ -217,7 +217,7 @@ export function ProProfilePage() {
 
           {pro.branches.length > 0 && (
             <section className="card p-6 text-sm">
-              <h2 className="font-display text-lg font-medium text-ink">{l("Agences", "Branches")}</h2>
+              <h2 className="font-display font-bold text-lg text-ink">{l("Agences", "Branches")}</h2>
               <ul className="mt-2 space-y-2">
                 {pro.branches.map((b) => (
                   <li key={b.id}>
@@ -232,7 +232,7 @@ export function ProProfilePage() {
 
           {pro.serviceAreas.length > 0 && (
             <section className="card p-6 text-sm">
-              <h2 className="font-display text-lg font-medium text-ink">{t("pro.zones")}</h2>
+              <h2 className="font-display font-bold text-lg text-ink">{t("pro.zones")}</h2>
               <p className="mt-2">{pro.serviceAreas.map((a) => a.name).join(", ")}</p>
             </section>
           )}
