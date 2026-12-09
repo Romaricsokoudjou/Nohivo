@@ -39,6 +39,7 @@ export function Layout() {
         </NavLink>
       )}
       {user?.roles.includes("pro") && <NavLink to="/pro" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
+      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className="hover:text-brand-700" onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
       {!user?.roles.includes("pro") && (
         <NavLink to={user ? "/pro" : "/inscription?type=pro"} className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>

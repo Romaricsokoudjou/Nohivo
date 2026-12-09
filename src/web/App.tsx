@@ -24,6 +24,7 @@ import { MyRequestsPage } from "./pages/jobs/MyRequests";
 import { RequestDetailPage } from "./pages/jobs/RequestDetail";
 import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
+import { CompanySpacePage } from "./pages/company/CompanySpace";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -50,6 +51,7 @@ export function App() {
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="pro" element={<RequireAuth><ProDashboard /></RequireAuth>} />
+        <Route path="entreprise" element={<RequireAuth><CompanySpacePage /></RequireAuth>} />
         <Route path="pro/revenus" element={<RequireAuth><EarningsPage /></RequireAuth>} />
         <Route path="p/:slug/demande" element={<RequireAuth><NewRequestPage /></RequireAuth>} />
         <Route path="demandes" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />

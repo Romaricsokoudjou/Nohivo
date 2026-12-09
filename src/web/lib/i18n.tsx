@@ -271,6 +271,13 @@ const errorsFr: Record<string, string> = {
   method_required: "Indiquez le moyen de paiement.",
   commission_not_due: "Cette commission n'est plus due.",
   file_required: "Choisissez un fichier.",
+  company_missing: "Aucune entreprise.",
+  pro_profile_required: "Créez d'abord votre profil professionnel.",
+  member_account_not_found: "Aucun compte NOHIVO actif avec cet e-mail ou ce téléphone.",
+  member_already_in_company: "Cette personne fait déjà partie d'une entreprise.",
+  member_not_found: "Membre introuvable.",
+  branch_not_found: "Agence introuvable.",
+  booking_not_found: "Intervention introuvable.",
 };
 const errorsEn: Record<string, string> = {
   invalid_credentials: "Incorrect credentials.",
@@ -324,6 +331,13 @@ const errorsEn: Record<string, string> = {
   method_required: "Enter the payment method.",
   commission_not_due: "This commission is no longer due.",
   file_required: "Choose a file.",
+  company_missing: "No company.",
+  pro_profile_required: "Create your professional profile first.",
+  member_account_not_found: "No active NOHIVO account with this e-mail or phone.",
+  member_already_in_company: "This person already belongs to a company.",
+  member_not_found: "Member not found.",
+  branch_not_found: "Branch not found.",
+  booking_not_found: "Job not found.",
 };
 
 type Lang = "fr" | "en";

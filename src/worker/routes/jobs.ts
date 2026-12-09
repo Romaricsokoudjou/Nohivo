@@ -60,6 +60,13 @@ async function loadRequest(c: Ctx, id: string): Promise<{ req: RequestRow; role:
   if (!req) throw new ApiError(404, "request_not_found");
   if (req.clientId === user.id) return { req, role: "client" };
   if (req.proUserId === user.id) return { req, role: "pro" };
+  // Company staff: owners and managers handle every job of the company, technicians the jobs assigned to them.
+  const staff = await c.var.db.execute(sql`
+    SELECT m.role FROM company_members m JOIN pro_profiles pp ON pp.company_id = m.company_id
+    WHERE pp.id = ${req.proId} AND m.user_id = ${user.id}
+      AND (m.role IN ('owner', 'manager')
+           OR EXISTS (SELECT 1 FROM bookings b WHERE b.request_id = ${req.id} AND b.assigned_member_id = ${user.id}))`);
+  if (staff.length) return { req, role: "pro" };
   throw new ApiError(404, "request_not_found");
 }
 
@@ -137,7 +144,11 @@ jobsRoutes.get("/requests", async (c) => {
   const user = requireUser(c);
   const { as } = parseQuery(c, listSchema);
   const lang = user.language === "en" ? "en" : "fr";
-  const who = as === "client" ? sql`r.client_id = ${user.id}` : sql`pp.user_id = ${user.id}`;
+  const who = as === "client"
+    ? sql`r.client_id = ${user.id}`
+    : sql`(pp.user_id = ${user.id}
+        OR pp.company_id IN (SELECT company_id FROM company_members WHERE user_id = ${user.id} AND role IN ('owner', 'manager'))
+        OR b.assigned_member_id = ${user.id})`;
   const rows = await c.var.db.execute(sql`
     SELECT r.id, r.title, r.status, r.location, r.wants_quote AS "wantsQuote", r.created_at AS "createdAt",
            tt.name AS trade, ci.name AS city, pp.display_name AS "proName", pp.slug AS "proSlug",
@@ -179,6 +190,7 @@ jobsRoutes.get("/requests/:id", async (c) => {
     db.execute(sql`SELECT id, amount_minor::float8 AS "amountMinor", currency_code AS currency, message, valid_until AS "validUntil",
       status, created_at AS "createdAt" FROM quotes WHERE request_id = ${req.id} ORDER BY created_at DESC`),
     db.execute(sql`SELECT id, status, scheduled_at AS "scheduledAt", price_minor::float8 AS "priceMinor", currency_code AS currency,
+      assigned_member_id AS "assignedMemberId",
       location, address, completed_at AS "completedAt", confirmed_at AS "confirmedAt", cancel_reason AS "cancelReason",
       created_at AS "createdAt" FROM bookings WHERE request_id = ${req.id}`),
   ]);
@@ -204,6 +216,14 @@ jobsRoutes.get("/requests/:id", async (c) => {
     commission = cm[0] ?? null;
   }
   const conv = await db.execute(sql`SELECT id FROM conversations WHERE client_id = ${req.clientId} AND pro_id = ${req.proId}`);
+  // Team members a manager can assign the job to.
+  const team = role === "pro"
+    ? await db.execute(sql`SELECT u.id, u.first_name || ' ' || u.last_name AS name FROM company_members m
+        JOIN users u ON u.id = m.user_id JOIN pro_profiles pp ON pp.company_id = m.company_id
+        WHERE pp.id = ${req.proId} AND EXISTS (SELECT 1 FROM company_members me WHERE me.company_id = m.company_id
+          AND me.user_id = ${user.id} AND me.role IN ('owner', 'manager'))
+        ORDER BY u.first_name`)
+    : [];
   return c.json({
     role,
     currency: req.currencyCode,
@@ -212,6 +232,7 @@ jobsRoutes.get("/requests/:id", async (c) => {
     quotes,
     booking: booking ? { ...booking, history, review, dispute, commission } : null,
     conversationId: (conv[0] as { id: string } | undefined)?.id ?? null,
+    team,
   });
 });
 

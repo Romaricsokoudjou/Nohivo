@@ -69,7 +69,9 @@ proRoutes.get("/search", async (c) => {
     const radiusM = p.radiusKm * 1000;
     // In range of the search, or the pro declares the searched city in their travel zone.
     filters.push(sql`(ST_DWithin(${proPoint}, ${point}, greatest(${radiusM}, pp.travel_radius_km * 1000))
-      ${p.city ? sql`OR pp.city_id = ${p.city} OR EXISTS (SELECT 1 FROM pro_service_areas a WHERE a.pro_id = pp.id AND a.city_id = ${p.city})` : sql``})`);
+      OR EXISTS (SELECT 1 FROM company_branches cb WHERE cb.company_id = pp.company_id AND ST_DWithin(cb.location, ${point}, ${radiusM}))
+      ${p.city ? sql`OR pp.city_id = ${p.city} OR EXISTS (SELECT 1 FROM pro_service_areas a WHERE a.pro_id = pp.id AND a.city_id = ${p.city})
+        OR EXISTS (SELECT 1 FROM company_branches cb WHERE cb.company_id = pp.company_id AND cb.city_id = ${p.city})` : sql``})`);
   }
   const where = sql.join(filters, sql` AND `);
   const distance = point ? sql`round((ST_Distance(${proPoint}, ${point}) / 1000)::numeric, 1)` : sql`NULL::numeric`;
@@ -137,7 +139,7 @@ proRoutes.get("/:slug", async (c) => {
   const pro = rows[0] as Record<string, unknown> | undefined;
   if (!pro || (!pro.published && pro.userId !== c.var.user?.id)) throw new ApiError(404, "pro_not_found");
 
-  const [trades, areas, availability, prices, photos, reviews] = await Promise.all([
+  const [trades, areas, availability, prices, photos, reviews, branches] = await Promise.all([
     db.execute(sql`SELECT t.id, t.slug, tt.name, x.is_primary AS "isPrimary" FROM pro_trades x JOIN trades t ON t.id = x.trade_id
       JOIN trade_translations tt ON tt.trade_id = t.id AND tt.language = ${lang} WHERE x.pro_id = ${pro.id} ORDER BY x.is_primary DESC, tt.name`),
     db.execute(sql`SELECT ci.id, ci.name FROM pro_service_areas a JOIN cities ci ON ci.id = a.city_id WHERE a.pro_id = ${pro.id} ORDER BY ci.name`),
@@ -148,9 +150,13 @@ proRoutes.get("/:slug", async (c) => {
     db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt",
       u.first_name || ' ' || left(u.last_name, 1) || '.' AS author
       FROM reviews r JOIN users u ON u.id = r.client_id WHERE r.pro_id = ${pro.id} AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 20`),
+    db.execute(sql`SELECT b.id, b.name, ci.name AS city, b.address, b.phone, b.is_workshop AS "isWorkshop",
+      ST_Y(b.location::geometry) AS lat, ST_X(b.location::geometry) AS lng
+      FROM company_branches b JOIN cities ci ON ci.id = b.city_id JOIN pro_profiles pp ON pp.company_id = b.company_id
+      WHERE pp.id = ${pro.id} ORDER BY b.created_at`),
   ]);
   const { userId: _u, ...publicPro } = pro;
-  return c.json({ pro: { ...publicPro, isOwner: pro.userId === c.var.user?.id, trades, serviceAreas: areas, availability, prices, photos, reviews } });
+  return c.json({ pro: { ...publicPro, isOwner: pro.userId === c.var.user?.id, trades, serviceAreas: areas, availability, prices, photos, reviews, branches } });
 });
 
 /* ------------------------------------------------------------------ */

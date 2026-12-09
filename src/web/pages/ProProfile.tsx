@@ -19,6 +19,7 @@ interface ProDetail {
   availability: { weekday: number; start: string; end: string }[];
   prices: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
   photos: { id: string; objectKey: string; caption: string | null }[];
+  branches: { id: string; name: string; city: string; address: string; phone: string | null; isWorkshop: boolean }[];
   reviews: { id: string; rating: number; comment: string | null; proReply: string | null; createdAt: string; author: string }[];
 }
 
@@ -212,6 +213,21 @@ export function ProProfilePage() {
                 </form>
               )}
             </div>
+          )}
+
+          {pro.branches.length > 0 && (
+            <section className="card p-6 text-sm">
+              <h2 className="font-semibold text-brand-800">{l("Agences", "Branches")}</h2>
+              <ul className="mt-2 space-y-2">
+                {pro.branches.map((b) => (
+                  <li key={b.id}>
+                    <p className="font-medium">{b.name}</p>
+                    <p className="text-slate-600">{b.city} · {b.address}</p>
+                    {b.phone && <a className="text-brand-700" href={`tel:${b.phone}`}>{b.phone}</a>}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
 
           {pro.serviceAreas.length > 0 && (

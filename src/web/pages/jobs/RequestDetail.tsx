@@ -10,6 +10,7 @@ interface Detail {
   role: "client" | "pro";
   currency: string;
   conversationId: string | null;
+  team: { id: string; name: string }[];
   request: {
     id: string; title: string; description: string; status: string; location: "at_home" | "at_workshop"; address: string | null;
     wantsQuote: boolean; preferredDate: string | null; preferredTime: string | null; createdAt: string; trade: string; city: string;
@@ -18,7 +19,7 @@ interface Detail {
   photos: { id: string }[];
   quotes: { id: string; amountMinor: number; currency: string; message: string | null; validUntil: string | null; status: string; createdAt: string }[];
   booking: null | {
-    id: string; status: string; scheduledAt: string; priceMinor: number | null; currency: string; cancelReason: string | null;
+    id: string; status: string; scheduledAt: string; priceMinor: number | null; currency: string; cancelReason: string | null; assignedMemberId: string | null;
     completedAt: string | null; confirmedAt: string | null;
     history: { from: string | null; to: string; note: string | null; createdAt: string }[];
     review: { id: string; rating: number; comment: string | null; proReply: string | null } | null;
@@ -143,6 +144,15 @@ export function RequestDetailPage() {
               <p className="flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 text-gold-600" aria-hidden="true" />{formatDateTime(b.scheduledAt, lang)}</p>
               {b.priceMinor != null && <p className="text-sm">{l("Prix : ", "Price: ")}<strong>{money(b.priceMinor, b.currency)}</strong></p>}
               {b.cancelReason && <p className="text-sm text-slate-600">{l("Motif d'annulation : ", "Cancellation reason: ")}{b.cancelReason}</p>}
+              {data.team.length > 0 && ["accepted", "in_progress"].includes(b.status) && (
+                <Field label={l("Affecter à un membre de l'équipe", "Assign to a team member")}>
+                  <select className="input" disabled={action.busy} value={b.assignedMemberId ?? ""}
+                    onChange={(e) => act(() => api.post(`/me/company/bookings/${b.id}/assign`, { memberId: e.target.value || null }), l("Affectation enregistrée.", "Assignment saved."))}>
+                    <option value="">{l("Non affectée", "Unassigned")}</option>
+                    {data.team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                </Field>
+              )}
               <BookingActions data={data} busy={action.busy} act={act} />
               <ol className="mt-4 space-y-2 border-l-2 border-brand-100 pl-4 text-xs text-slate-600">
                 {b.history.map((h, i) => (
