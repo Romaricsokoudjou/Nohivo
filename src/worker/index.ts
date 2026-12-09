@@ -12,6 +12,8 @@ import { referenceRoutes } from "./routes/reference";
 import { myProRoutes, proRoutes } from "./routes/pros";
 import { adminRoutes } from "./routes/admin";
 import { meRoutes } from "./routes/me";
+import { jobsRoutes } from "./routes/jobs";
+import { messageRoutes } from "./routes/messages";
 
 const api = new Hono<AppEnv>();
 
@@ -49,6 +51,8 @@ api.route("/pros", proRoutes);
 api.route("/me/pro", myProRoutes);
 api.route("/me", meRoutes);
 api.route("/admin", adminRoutes);
+api.route("/", jobsRoutes);
+api.route("/", messageRoutes);
 
 api.onError((err, c) => {
   if (err instanceof ApiError) return c.json({ error: err.code }, err.status);

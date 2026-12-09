@@ -1,0 +1,580 @@
+import { Hono, type Context } from "hono";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import type { AppEnv } from "../env";
+import type { Database } from "../db/client";
+import { ApiError, parseBody, parseQuery } from "../lib/http";
+import { requireUser } from "../lib/session";
+import { randomToken } from "../lib/crypto";
+import { notify } from "../lib/notify";
+import { getObject, putObject } from "../lib/storage";
+import { createCommission } from "../lib/commissions";
+
+/**
+ * Service requests, quotes, bookings, reviews, disputes and reports.
+ *
+ * Flow: the client sends a request to a professional (optionally asking for a quote).
+ * The professional either accepts it with a date (booking) or sends a quote that the
+ * client accepts. The booking then moves accepted -> in_progress -> completed, and the
+ * client confirms it, which records the commission and unlocks the review.
+ */
+export const jobsRoutes = new Hono<AppEnv>();
+
+type Ctx = Context<AppEnv>;
+type Role = "client" | "pro";
+
+interface RequestRow {
+  id: string;
+  clientId: string;
+  proId: string;
+  proUserId: string;
+  proName: string;
+  clientName: string;
+  tradeId: string;
+  categoryId: string;
+  cityId: string;
+  countryCode: string;
+  currencyCode: string;
+  location: "at_home" | "at_workshop";
+  address: string | null;
+  title: string;
+  status: string;
+}
+
+async function loadRequest(c: Ctx, id: string): Promise<{ req: RequestRow; role: Role }> {
+  const user = requireUser(c);
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "request_not_found");
+  const rows = await c.var.db.execute(sql`
+    SELECT r.id, r.client_id AS "clientId", r.pro_id AS "proId", pp.user_id AS "proUserId", pp.display_name AS "proName",
+           cu.first_name || ' ' || cu.last_name AS "clientName",
+           r.trade_id AS "tradeId", t.category_id AS "categoryId", r.city_id AS "cityId", ci.country_code AS "countryCode",
+           co.currency_code AS "currencyCode", r.location, r.address, r.title, r.status
+    FROM service_requests r
+    JOIN pro_profiles pp ON pp.id = r.pro_id
+    JOIN users cu ON cu.id = r.client_id
+    JOIN trades t ON t.id = r.trade_id
+    JOIN cities ci ON ci.id = r.city_id
+    JOIN countries co ON co.code = ci.country_code
+    WHERE r.id = ${id}`);
+  const req = rows[0] as unknown as RequestRow | undefined;
+  if (!req) throw new ApiError(404, "request_not_found");
+  if (req.clientId === user.id) return { req, role: "client" };
+  if (req.proUserId === user.id) return { req, role: "pro" };
+  throw new ApiError(404, "request_not_found");
+}
+
+function requireRole(role: Role, expected: Role) {
+  if (role !== expected) throw new ApiError(403, "forbidden");
+}
+
+const link = (id: string) => `/demandes/${id}`;
+
+/* ------------------------------------------------------------------ */
+/* Requests                                                            */
+/* ------------------------------------------------------------------ */
+
+const createRequestSchema = z.object({
+  proSlug: z.string().min(1).max(160),
+  tradeId: z.string().uuid(),
+  location: z.enum(["at_home", "at_workshop"]),
+  cityId: z.string().uuid(),
+  address: z.string().trim().max(255).optional(),
+  title: z.string().trim().min(3).max(160),
+  description: z.string().trim().min(10).max(4000),
+  wantsQuote: z.boolean().default(false),
+  preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  preferredTime: z.string().trim().max(40).optional(),
+});
+
+jobsRoutes.post("/requests", async (c) => {
+  const user = requireUser(c);
+  const input = await parseBody(c, createRequestSchema);
+  const db = c.var.db;
+  const pros = await db.execute(sql`
+    SELECT pp.id, pp.user_id AS "userId", pp.offers_home_service AS "home", pp.offers_workshop_service AS "workshop"
+    FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
+    WHERE pp.slug = ${input.proSlug} AND pp.published AND u.status = 'active'`);
+  const pro = pros[0] as { id: string; userId: string; home: boolean; workshop: boolean } | undefined;
+  if (!pro) throw new ApiError(404, "pro_not_found");
+  if (pro.userId === user.id) throw new ApiError(422, "cannot_request_self");
+  if (input.location === "at_home" && !pro.home) throw new ApiError(422, "location_not_offered");
+  if (input.location === "at_workshop" && !pro.workshop) throw new ApiError(422, "location_not_offered");
+  if (input.location === "at_home" && !input.address) throw new ApiError(422, "address_required");
+  const offered = await db.execute(sql`SELECT 1 FROM pro_trades WHERE pro_id = ${pro.id} AND trade_id = ${input.tradeId}`);
+  if (!offered.length) throw new ApiError(422, "trade_not_offered");
+  const city = await db.execute(sql`SELECT 1 FROM cities WHERE id = ${input.cityId} AND active`);
+  if (!city.length) throw new ApiError(422, "city_invalid");
+
+  // Light anti-spam: at most 10 open requests per client per day.
+  const recent = await db.execute(sql`SELECT count(*)::int AS n FROM service_requests
+    WHERE client_id = ${user.id} AND created_at > now() - interval '1 day'`);
+  if (Number((recent[0] as { n: number }).n) >= 10) throw new ApiError(429, "too_many_requests");
+
+  const rows = await db.execute(sql`
+    INSERT INTO service_requests (client_id, trade_id, pro_id, city_id, location, address, title, description,
+                                  wants_quote, preferred_date, preferred_time)
+    VALUES (${user.id}, ${input.tradeId}, ${pro.id}, ${input.cityId}, ${input.location}, ${input.address ?? null},
+            ${input.title}, ${input.description}, ${input.wantsQuote}, ${input.preferredDate ?? null}, ${input.preferredTime ?? null})
+    RETURNING id`);
+  const id = (rows[0] as { id: string }).id;
+  await db.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
+  await notify(
+    db,
+    pro.userId,
+    "request.new",
+    input.wantsQuote
+      ? { fr: "Nouvelle demande de devis", en: "New quote request" }
+      : { fr: "Nouvelle demande d'intervention", en: "New service request" },
+    { fr: input.title, en: input.title },
+    link(id),
+  );
+  return c.json({ request: { id } }, 201);
+});
+
+const listSchema = z.object({ as: z.enum(["client", "pro"]).default("client") });
+
+jobsRoutes.get("/requests", async (c) => {
+  const user = requireUser(c);
+  const { as } = parseQuery(c, listSchema);
+  const lang = user.language === "en" ? "en" : "fr";
+  const who = as === "client" ? sql`r.client_id = ${user.id}` : sql`pp.user_id = ${user.id}`;
+  const rows = await c.var.db.execute(sql`
+    SELECT r.id, r.title, r.status, r.location, r.wants_quote AS "wantsQuote", r.created_at AS "createdAt",
+           tt.name AS trade, ci.name AS city, pp.display_name AS "proName", pp.slug AS "proSlug",
+           cu.first_name || ' ' || left(cu.last_name, 1) || '.' AS "clientName",
+           b.id AS "bookingId", b.status AS "bookingStatus", b.scheduled_at AS "scheduledAt",
+           (SELECT count(*)::int FROM quotes q WHERE q.request_id = r.id AND q.status = 'sent') AS "pendingQuotes"
+    FROM service_requests r
+    JOIN pro_profiles pp ON pp.id = r.pro_id
+    JOIN users cu ON cu.id = r.client_id
+    JOIN cities ci ON ci.id = r.city_id
+    JOIN trade_translations tt ON tt.trade_id = r.trade_id AND tt.language = ${lang}
+    LEFT JOIN bookings b ON b.request_id = r.id
+    WHERE ${who}
+    ORDER BY coalesce(b.updated_at, r.updated_at) DESC
+    LIMIT 100`);
+  return c.json({ requests: rows });
+});
+
+jobsRoutes.get("/requests/:id", async (c) => {
+  const { req, role } = await loadRequest(c, c.req.param("id"));
+  const user = requireUser(c);
+  const lang = user.language === "en" ? "en" : "fr";
+  const db = c.var.db;
+  const [detail] = await db.execute(sql`
+    SELECT r.id, r.title, r.description, r.status, r.location, r.address, r.wants_quote AS "wantsQuote",
+           r.preferred_date AS "preferredDate", r.preferred_time AS "preferredTime", r.created_at AS "createdAt",
+           tt.name AS trade, ci.name AS city,
+           pp.id AS "proId", pp.slug AS "proSlug", pp.display_name AS "proName", pp.public_phone AS "proPhone",
+           pp.workshop_address AS "workshopAddress",
+           cu.first_name || ' ' || cu.last_name AS "clientName", ${role === "pro" ? sql`cu.phone` : sql`NULL`} AS "clientPhone"
+    FROM service_requests r
+    JOIN pro_profiles pp ON pp.id = r.pro_id
+    JOIN users cu ON cu.id = r.client_id
+    JOIN cities ci ON ci.id = r.city_id
+    JOIN trade_translations tt ON tt.trade_id = r.trade_id AND tt.language = ${lang}
+    WHERE r.id = ${req.id}`);
+  const [photos, quotes, bookingRows] = await Promise.all([
+    db.execute(sql`SELECT id FROM request_photos WHERE request_id = ${req.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, amount_minor::float8 AS "amountMinor", currency_code AS currency, message, valid_until AS "validUntil",
+      status, created_at AS "createdAt" FROM quotes WHERE request_id = ${req.id} ORDER BY created_at DESC`),
+    db.execute(sql`SELECT id, status, scheduled_at AS "scheduledAt", price_minor::float8 AS "priceMinor", currency_code AS currency,
+      location, address, completed_at AS "completedAt", confirmed_at AS "confirmedAt", cancel_reason AS "cancelReason",
+      created_at AS "createdAt" FROM bookings WHERE request_id = ${req.id}`),
+  ]);
+  const booking = bookingRows[0] as { id: string } | undefined;
+  let history: unknown[] = [];
+  let review: unknown = null;
+  let dispute: unknown = null;
+  let commission: unknown = null;
+  if (booking) {
+    const [h, rv, d, cm] = await Promise.all([
+      db.execute(sql`SELECT from_status AS "from", to_status AS "to", note, created_at AS "createdAt"
+        FROM booking_status_history WHERE booking_id = ${booking.id} ORDER BY created_at`),
+      db.execute(sql`SELECT id, rating, comment, pro_reply AS "proReply", created_at AS "createdAt" FROM reviews WHERE booking_id = ${booking.id}`),
+      db.execute(sql`SELECT id, reason, description, status, resolution, created_at AS "createdAt"
+        FROM disputes WHERE booking_id = ${booking.id} ORDER BY created_at DESC LIMIT 1`),
+      role === "pro"
+        ? db.execute(sql`SELECT amount_minor::float8 AS "amountMinor", currency_code AS currency, status FROM commissions WHERE booking_id = ${booking.id}`)
+        : Promise.resolve([]),
+    ]);
+    history = h;
+    review = rv[0] ?? null;
+    dispute = d[0] ?? null;
+    commission = cm[0] ?? null;
+  }
+  const conv = await db.execute(sql`SELECT id FROM conversations WHERE client_id = ${req.clientId} AND pro_id = ${req.proId}`);
+  return c.json({
+    role,
+    currency: req.currencyCode,
+    request: detail,
+    photos,
+    quotes,
+    booking: booking ? { ...booking, history, review, dispute, commission } : null,
+    conversationId: (conv[0] as { id: string } | undefined)?.id ?? null,
+  });
+});
+
+const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+jobsRoutes.post("/requests/:id/photos", async (c) => {
+  const { req, role } = await loadRequest(c, c.req.param("id"));
+  requireRole(role, "client");
+  if (!["open", "quoted"].includes(req.status)) throw new ApiError(409, "request_closed");
+  const count = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM request_photos WHERE request_id = ${req.id}`);
+  if (Number((count[0] as { n: number }).n) >= 5) throw new ApiError(422, "too_many_photos");
+  const form = await c.req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!file || typeof file === "string") throw new ApiError(422, "file_required");
+  const ext = IMAGE_TYPES[file.type];
+  if (!ext) throw new ApiError(422, "file_type_not_allowed");
+  if (file.size > 8 * 1024 * 1024) throw new ApiError(422, "file_too_large");
+  const key = `private/requests/${req.id}/${randomToken(12)}.${ext}`;
+  await putObject(c.env, c.var.db, key, file);
+  const rows = await c.var.db.execute(sql`INSERT INTO request_photos (request_id, object_key) VALUES (${req.id}, ${key}) RETURNING id`);
+  return c.json({ photo: rows[0] }, 201);
+});
+
+/** Request photos are private to the client and the professional. */
+jobsRoutes.get("/requests/:id/photos/:photoId", async (c) => {
+  const { req } = await loadRequest(c, c.req.param("id"));
+  const photoId = c.req.param("photoId");
+  if (!z.string().uuid().safeParse(photoId).success) throw new ApiError(404, "photo_not_found");
+  const rows = await c.var.db.execute(sql`SELECT object_key AS key FROM request_photos WHERE id = ${photoId} AND request_id = ${req.id}`);
+  const key = (rows[0] as { key: string } | undefined)?.key;
+  if (!key) throw new ApiError(404, "photo_not_found");
+  const object = await getObject(c.env, c.var.db, key);
+  if (!object) throw new ApiError(404, "file_missing");
+  return new Response(object.body, { headers: { "Content-Type": object.contentType, "Cache-Control": "private, max-age=3600" } });
+});
+
+jobsRoutes.post("/requests/:id/cancel", async (c) => {
+  const { req, role } = await loadRequest(c, c.req.param("id"));
+  requireRole(role, "client");
+  const rows = await c.var.db.execute(sql`UPDATE service_requests SET status = 'cancelled', updated_at = now()
+    WHERE id = ${req.id} AND status IN ('open', 'quoted') RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "request_not_cancellable");
+  await c.var.db.execute(sql`UPDATE quotes SET status = 'declined' WHERE request_id = ${req.id} AND status = 'sent'`);
+  await notify(c.var.db, req.proUserId, "request.cancelled", { fr: "Demande annulée par le client", en: "Request cancelled by the client" },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/requests/:id/decline", async (c) => {
+  const { req, role } = await loadRequest(c, c.req.param("id"));
+  requireRole(role, "pro");
+  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().max(500).optional() }));
+  const rows = await c.var.db.execute(sql`UPDATE service_requests SET status = 'cancelled', updated_at = now()
+    WHERE id = ${req.id} AND status IN ('open', 'quoted') RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "request_not_open");
+  await c.var.db.execute(sql`UPDATE quotes SET status = 'withdrawn' WHERE request_id = ${req.id} AND status = 'sent'`);
+  await notify(c.var.db, req.clientId, "request.declined",
+    { fr: `${req.proName} ne peut pas donner suite`, en: `${req.proName} cannot take this request` },
+    reason ? { fr: reason, en: reason } : null, link(req.id));
+  return c.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Quotes                                                              */
+/* ------------------------------------------------------------------ */
+
+jobsRoutes.post("/requests/:id/quotes", async (c) => {
+  const { req, role } = await loadRequest(c, c.req.param("id"));
+  requireRole(role, "pro");
+  const input = await parseBody(c, z.object({
+    amountMinor: z.number().int().positive().max(1e12),
+    message: z.string().trim().max(2000).optional(),
+    validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  }));
+  if (!["open", "quoted"].includes(req.status)) throw new ApiError(409, "request_not_open");
+  const rows = await c.var.db.execute(sql`
+    INSERT INTO quotes (request_id, pro_id, amount_minor, currency_code, message, valid_until)
+    VALUES (${req.id}, ${req.proId}, ${input.amountMinor}, ${req.currencyCode}, ${input.message ?? null}, ${input.validUntil ?? null})
+    RETURNING id`);
+  await c.var.db.execute(sql`UPDATE service_requests SET status = 'quoted', updated_at = now() WHERE id = ${req.id}`);
+  await notify(c.var.db, req.clientId, "quote.new", { fr: `Devis reçu de ${req.proName}`, en: `Quote received from ${req.proName}` },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ quote: rows[0] }, 201);
+});
+
+async function loadQuote(c: Ctx) {
+  const id = c.req.param("id") ?? "";
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "quote_not_found");
+  const rows = await c.var.db.execute(sql`SELECT id, request_id AS "requestId", amount_minor::float8 AS "amountMinor", status,
+    valid_until AS "validUntil" FROM quotes WHERE id = ${id}`);
+  const quote = rows[0] as { id: string; requestId: string; amountMinor: number; status: string; validUntil: string | null } | undefined;
+  if (!quote) throw new ApiError(404, "quote_not_found");
+  const { req, role } = await loadRequest(c, quote.requestId);
+  return { quote, req, role };
+}
+
+const scheduleSchema = z.object({ scheduledAt: z.string().datetime({ offset: true }) });
+
+function checkSchedule(value: string) {
+  const at = new Date(value);
+  if (at.getTime() < Date.now() - 60 * 60 * 1000) throw new ApiError(422, "date_in_past");
+  if (at.getTime() > Date.now() + 365 * 24 * 3600 * 1000) throw new ApiError(422, "date_too_far");
+  return at;
+}
+
+async function createBooking(db: Database, req: RequestRow, scheduledAt: Date, priceMinor: number | null, quoteId: string | null, actorId: string) {
+  const rows = await db.execute(sql`
+    INSERT INTO bookings (request_id, quote_id, client_id, pro_id, trade_id, city_id, location, address, scheduled_at,
+                          price_minor, currency_code, status)
+    VALUES (${req.id}, ${quoteId}, ${req.clientId}, ${req.proId}, ${req.tradeId}, ${req.cityId}, ${req.location}, ${req.address},
+            ${scheduledAt.toISOString()}, ${priceMinor}, ${req.currencyCode}, 'accepted')
+    RETURNING id`);
+  const bookingId = (rows[0] as { id: string }).id;
+  await db.execute(sql`INSERT INTO booking_status_history (booking_id, from_status, to_status, actor_id) VALUES (${bookingId}, NULL, 'accepted', ${actorId})`);
+  await db.execute(sql`UPDATE service_requests SET status = 'booked', updated_at = now() WHERE id = ${req.id}`);
+  await db.execute(sql`UPDATE conversations SET booking_id = ${bookingId} WHERE client_id = ${req.clientId} AND pro_id = ${req.proId}`);
+  return bookingId;
+}
+
+jobsRoutes.post("/quotes/:id/accept", async (c) => {
+  const { quote, req, role } = await loadQuote(c);
+  requireRole(role, "client");
+  const { scheduledAt } = await parseBody(c, scheduleSchema);
+  const at = checkSchedule(scheduledAt);
+  if (quote.status !== "sent" || req.status !== "quoted") throw new ApiError(409, "quote_not_available");
+  if (quote.validUntil && new Date(quote.validUntil + "T23:59:59Z") < new Date()) throw new ApiError(409, "quote_expired");
+  const user = requireUser(c);
+  const db = c.var.db;
+  await db.execute(sql`UPDATE quotes SET status = CASE WHEN id = ${quote.id} THEN 'accepted'::quote_status ELSE 'declined'::quote_status END
+    WHERE request_id = ${req.id} AND status = 'sent'`);
+  await createBooking(db, req, at, Number(quote.amountMinor), quote.id, user.id);
+  await notify(db, req.proUserId, "quote.accepted", { fr: "Devis accepté : intervention réservée", en: "Quote accepted: job booked" },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/quotes/:id/decline", async (c) => {
+  const { quote, req, role } = await loadQuote(c);
+  requireRole(role, "client");
+  if (quote.status !== "sent") throw new ApiError(409, "quote_not_available");
+  await c.var.db.execute(sql`UPDATE quotes SET status = 'declined' WHERE id = ${quote.id}`);
+  await c.var.db.execute(sql`UPDATE service_requests SET status = 'open', updated_at = now()
+    WHERE id = ${req.id} AND status = 'quoted' AND NOT EXISTS (SELECT 1 FROM quotes WHERE request_id = ${req.id} AND status = 'sent')`);
+  await notify(c.var.db, req.proUserId, "quote.declined", { fr: "Devis refusé par le client", en: "Quote declined by the client" },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/quotes/:id/withdraw", async (c) => {
+  const { quote, req, role } = await loadQuote(c);
+  requireRole(role, "pro");
+  if (quote.status !== "sent") throw new ApiError(409, "quote_not_available");
+  await c.var.db.execute(sql`UPDATE quotes SET status = 'withdrawn' WHERE id = ${quote.id}`);
+  await c.var.db.execute(sql`UPDATE service_requests SET status = 'open', updated_at = now()
+    WHERE id = ${req.id} AND status = 'quoted' AND NOT EXISTS (SELECT 1 FROM quotes WHERE request_id = ${req.id} AND status = 'sent')`);
+  return c.json({ ok: true });
+});
+
+/** The professional accepts the request directly and sets the appointment. */
+jobsRoutes.post("/requests/:id/accept", async (c) => {
+  const { req, role } = await loadRequest(c, c.req.param("id"));
+  requireRole(role, "pro");
+  const input = await parseBody(c, scheduleSchema.extend({ priceMinor: z.number().int().positive().max(1e12).optional() }));
+  const at = checkSchedule(input.scheduledAt);
+  if (!["open", "quoted"].includes(req.status)) throw new ApiError(409, "request_not_open");
+  const user = requireUser(c);
+  await c.var.db.execute(sql`UPDATE quotes SET status = 'withdrawn' WHERE request_id = ${req.id} AND status = 'sent'`);
+  await createBooking(c.var.db, req, at, input.priceMinor ?? null, null, user.id);
+  await notify(c.var.db, req.clientId, "booking.accepted",
+    { fr: `${req.proName} a accepté votre demande`, en: `${req.proName} accepted your request` },
+    { fr: "Rendez-vous fixé : " + at.toISOString(), en: "Appointment set: " + at.toISOString() }, link(req.id));
+  return c.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Bookings                                                            */
+/* ------------------------------------------------------------------ */
+
+interface BookingRow {
+  id: string;
+  requestId: string;
+  status: string;
+  priceMinor: number | null;
+}
+
+async function loadBooking(c: Ctx) {
+  const id = c.req.param("id") ?? "";
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "booking_not_found");
+  const rows = await c.var.db.execute(sql`SELECT id, request_id AS "requestId", status, price_minor::float8 AS "priceMinor" FROM bookings WHERE id = ${id}`);
+  const booking = rows[0] as unknown as BookingRow | undefined;
+  if (!booking?.requestId) throw new ApiError(404, "booking_not_found");
+  const { req, role } = await loadRequest(c, booking.requestId);
+  return { booking, req, role };
+}
+
+async function transition(c: Ctx, booking: BookingRow, from: string[], to: string, extra = sql``, note: string | null = null) {
+  const user = requireUser(c);
+  const rows = await c.var.db.execute(sql`
+    UPDATE bookings SET status = ${to}::booking_status, updated_at = now() ${extra}
+    WHERE id = ${booking.id} AND status::text IN (${sql.join(from.map((s) => sql`${s}`), sql`, `)})
+    RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "booking_status_conflict");
+  await c.var.db.execute(sql`INSERT INTO booking_status_history (booking_id, from_status, to_status, actor_id, note)
+    VALUES (${booking.id}, ${booking.status}::booking_status, ${to}::booking_status, ${user.id}, ${note})`);
+}
+
+jobsRoutes.post("/bookings/:id/start", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "pro");
+  await transition(c, booking, ["accepted"], "in_progress");
+  await notify(c.var.db, req.clientId, "booking.in_progress", { fr: "Intervention commencée", en: "Job started" },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/bookings/:id/complete", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "pro");
+  const input = await parseBody(c, z.object({ priceMinor: z.number().int().positive().max(1e12).optional() }));
+  const price = input.priceMinor ?? booking.priceMinor;
+  if (!price) throw new ApiError(422, "price_required");
+  await transition(c, booking, ["accepted", "in_progress"], "completed", sql`, completed_at = now(), price_minor = ${price}`);
+  await notify(c.var.db, req.clientId, "booking.completed",
+    { fr: "Intervention terminée : merci de confirmer", en: "Job finished: please confirm" },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/bookings/:id/confirm", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "client");
+  await transition(c, booking, ["completed"], "confirmed", sql`, confirmed_at = now()`);
+  await c.var.db.execute(sql`UPDATE pro_profiles SET completed_jobs = completed_jobs + 1, updated_at = now() WHERE id = ${req.proId}`);
+  await createCommission(c.var.db, booking.id);
+  await notify(c.var.db, req.proUserId, "booking.confirmed", { fr: "Intervention confirmée par le client", en: "Job confirmed by the client" },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/bookings/:id/cancel", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().min(3).max(500) }));
+  await transition(c, booking, ["pending", "accepted"], "cancelled", sql`, cancel_reason = ${reason}`, reason);
+  await c.var.db.execute(sql`UPDATE service_requests SET status = 'cancelled', updated_at = now() WHERE id = ${req.id}`);
+  const other = role === "client" ? req.proUserId : req.clientId;
+  await notify(c.var.db, other, "booking.cancelled", { fr: "Rendez-vous annulé", en: "Appointment cancelled" },
+    { fr: reason, en: reason }, link(req.id));
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/bookings/:id/reschedule", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  const { scheduledAt } = await parseBody(c, scheduleSchema);
+  const at = checkSchedule(scheduledAt);
+  if (booking.status !== "accepted") throw new ApiError(409, "booking_status_conflict");
+  await c.var.db.execute(sql`UPDATE bookings SET scheduled_at = ${at.toISOString()}, updated_at = now() WHERE id = ${booking.id}`);
+  const user = requireUser(c);
+  await c.var.db.execute(sql`INSERT INTO booking_status_history (booking_id, from_status, to_status, actor_id, note)
+    VALUES (${booking.id}, 'accepted', 'accepted', ${user.id}, ${"reschedule:" + at.toISOString()})`);
+  const other = role === "client" ? req.proUserId : req.clientId;
+  await notify(c.var.db, other, "booking.rescheduled", { fr: "Rendez-vous déplacé", en: "Appointment rescheduled" },
+    { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Reviews                                                             */
+/* ------------------------------------------------------------------ */
+
+jobsRoutes.post("/bookings/:id/review", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "client");
+  // Reviews are reserved to clients whose job has been confirmed.
+  if (booking.status !== "confirmed") throw new ApiError(409, "review_not_allowed");
+  const input = await parseBody(c, z.object({ rating: z.number().int().min(1).max(5), comment: z.string().trim().max(2000).optional() }));
+  const db = c.var.db;
+  const rows = await db.execute(sql`INSERT INTO reviews (booking_id, pro_id, client_id, rating, comment)
+    VALUES (${booking.id}, ${req.proId}, ${req.clientId}, ${input.rating}, ${input.comment || null})
+    ON CONFLICT (booking_id) DO NOTHING RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "already_reviewed");
+  await refreshRating(db, req.proId);
+  await notify(db, req.proUserId, "review.new", { fr: `Nouvel avis : ${input.rating}/5`, en: `New review: ${input.rating}/5` },
+    input.comment ? { fr: input.comment.slice(0, 200), en: input.comment.slice(0, 200) } : null, link(req.id));
+  return c.json({ review: rows[0] }, 201);
+});
+
+export async function refreshRating(db: Database, proId: string) {
+  await db.execute(sql`UPDATE pro_profiles SET
+      rating_avg = coalesce((SELECT round(avg(rating)::numeric, 2) FROM reviews WHERE pro_id = ${proId} AND NOT hidden), 0),
+      rating_count = (SELECT count(*) FROM reviews WHERE pro_id = ${proId} AND NOT hidden),
+      updated_at = now()
+    WHERE id = ${proId}`);
+}
+
+jobsRoutes.post("/reviews/:id/reply", async (c) => {
+  const user = requireUser(c);
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "review_not_found");
+  const { reply } = await parseBody(c, z.object({ reply: z.string().trim().min(2).max(2000) }));
+  const rows = await c.var.db.execute(sql`UPDATE reviews r SET pro_reply = ${reply}
+    FROM pro_profiles pp WHERE r.id = ${id} AND pp.id = r.pro_id AND pp.user_id = ${user.id} RETURNING r.id`);
+  if (!rows.length) throw new ApiError(404, "review_not_found");
+  return c.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Disputes and reports                                                */
+/* ------------------------------------------------------------------ */
+
+jobsRoutes.post("/bookings/:id/dispute", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  const input = await parseBody(c, z.object({
+    reason: z.enum(["no_show", "quality", "price", "damage", "behaviour", "other"]),
+    description: z.string().trim().min(10).max(4000),
+  }));
+  if (!["accepted", "in_progress", "completed", "confirmed"].includes(booking.status)) throw new ApiError(409, "dispute_not_allowed");
+  const user = requireUser(c);
+  const open = await c.var.db.execute(sql`SELECT 1 FROM disputes WHERE booking_id = ${booking.id} AND status IN ('open', 'investigating')`);
+  if (open.length) throw new ApiError(409, "dispute_already_open");
+  await c.var.db.execute(sql`INSERT INTO disputes (booking_id, opened_by, reason, description)
+    VALUES (${booking.id}, ${user.id}, ${input.reason}, ${input.description})`);
+  await transition(c, booking, [booking.status], "disputed", sql``, input.reason);
+  const other = role === "client" ? req.proUserId : req.clientId;
+  await notify(c.var.db, other, "dispute.opened", { fr: "Réclamation ouverte", en: "Complaint opened" },
+    { fr: "L'équipe NOHIVO va examiner la situation.", en: "The NOHIVO team will review the situation." }, link(req.id));
+  return c.json({ ok: true }, 201);
+});
+
+jobsRoutes.post("/reports", async (c) => {
+  const user = requireUser(c);
+  const input = await parseBody(c, z.object({
+    entityType: z.enum(["pro", "review", "message", "user"]),
+    entityId: z.string().uuid(),
+    reason: z.enum(["fake_profile", "fraud", "inappropriate", "spam", "dangerous", "other"]),
+    details: z.string().trim().max(2000).optional(),
+  }));
+  const recent = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM reports WHERE reporter_id = ${user.id} AND created_at > now() - interval '1 day'`);
+  if (Number((recent[0] as { n: number }).n) >= 20) throw new ApiError(429, "too_many_reports");
+  await c.var.db.execute(sql`INSERT INTO reports (reporter_id, entity_type, entity_id, reason, details)
+    VALUES (${user.id}, ${input.entityType}, ${input.entityId}, ${input.reason}, ${input.details ?? null})`);
+  return c.json({ ok: true }, 201);
+});
+
+/* ------------------------------------------------------------------ */
+/* Professional earnings                                               */
+/* ------------------------------------------------------------------ */
+
+jobsRoutes.get("/pro/earnings", async (c) => {
+  const user = requireUser(c);
+  const rows = await c.var.db.execute(sql`SELECT id FROM pro_profiles WHERE user_id = ${user.id}`);
+  const proId = (rows[0] as { id: string } | undefined)?.id;
+  if (!proId) throw new ApiError(404, "pro_profile_missing");
+  const db = c.var.db;
+  const [totals, commissions] = await Promise.all([
+    db.execute(sql`SELECT currency_code AS currency,
+        coalesce(sum(price_minor) FILTER (WHERE status = 'confirmed'), 0)::float8 AS "revenueMinor",
+        count(*) FILTER (WHERE status = 'confirmed')::int AS "confirmedJobs",
+        count(*) FILTER (WHERE status IN ('accepted', 'in_progress'))::int AS "upcomingJobs"
+      FROM bookings WHERE pro_id = ${proId} GROUP BY currency_code`),
+    db.execute(sql`SELECT cm.id, cm.amount_minor::float8 AS "amountMinor", cm.currency_code AS currency, cm.status, cm.paid_at AS "paidAt",
+        cm.created_at AS "createdAt", r.id AS "requestId", r.title
+      FROM commissions cm JOIN bookings b ON b.id = cm.booking_id JOIN service_requests r ON r.id = b.request_id
+      WHERE cm.pro_id = ${proId} ORDER BY cm.created_at DESC LIMIT 100`),
+  ]);
+  return c.json({ totals, commissions });
+});

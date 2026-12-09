@@ -163,4 +163,151 @@ r = await pro("POST", "/auth/login", { identifier: `PAUL${stamp}@exemple.cm`, pa
 assert.equal(r.status, 200);
 step("déconnexion et reconnexion");
 
+
+
+/* ---------------- Demandes, devis, réservations ---------------- */
+const cli = client();
+r = await cli("POST", "/auth/register", { firstName: "Awa", lastName: "Bella", email: `awa${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+assert.equal(r.status, 201);
+r = await cli("POST", "/requests", { proSlug: slug, tradeId: electricien.id, location: "at_home", cityId: douala.id, title: "Panne de courant", description: "Plus de courant dans la cuisine depuis hier.", wantsQuote: true });
+assert.equal(r.status, 422, "adresse requise à domicile");
+r = await cli("POST", "/requests", { proSlug: slug, tradeId: electricien.id, location: "at_home", cityId: douala.id, address: "Bonapriso, rue 1.234", title: "Panne de courant", description: "Plus de courant dans la cuisine depuis hier.", wantsQuote: true, preferredDate: "2027-01-10" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+const reqId = r.data.request.id;
+fd = new FormData();
+fd.append("file", new Blob([png], { type: "image/png" }), "panne.png");
+r = await cli("POST", `/requests/${reqId}/photos`, fd, true);
+assert.equal(r.status, 201);
+const photoId = r.data.photo.id;
+r = await visitor("GET", `/requests/${reqId}`);
+assert.equal(r.status, 401);
+r = await admin("GET", `/requests/${reqId}`);
+assert.equal(r.status, 404, "demande invisible pour un tiers");
+step("demande avec photo, privée");
+
+r = await pro("GET", "/requests?as=pro");
+assert.ok(r.data.requests.some((x) => x.id === reqId));
+r = await pro("GET", `/requests/${reqId}/photos/${photoId}`);
+assert.equal(r.status, 200);
+r = await pro("POST", `/requests/${reqId}/quotes`, { amountMinor: 25000, message: "Remplacement du disjoncteur" });
+assert.equal(r.status, 201);
+const quoteId = r.data.quote.id;
+r = await cli("GET", `/requests/${reqId}`);
+assert.equal(r.data.request.status, "quoted");
+assert.equal(r.data.quotes[0].amountMinor, 25000);
+r = await cli("POST", `/quotes/${quoteId}/accept`, { scheduledAt: "2020-01-01T10:00:00Z" });
+assert.equal(r.status, 422, "date passée refusée");
+r = await cli("POST", `/quotes/${quoteId}/accept`, { scheduledAt: "2027-01-10T09:00:00+01:00" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await cli("GET", `/requests/${reqId}`);
+const bookingId = r.data.booking.id;
+assert.equal(r.data.booking.status, "accepted");
+assert.equal(r.data.booking.priceMinor, 25000);
+step("devis envoyé, accepté, rendez-vous fixé");
+
+r = await cli("POST", `/bookings/${bookingId}/review`, { rating: 5 });
+assert.equal(r.status, 409, "avis impossible avant confirmation");
+r = await cli("POST", `/bookings/${bookingId}/start`);
+assert.equal(r.status, 403);
+r = await pro("POST", `/bookings/${bookingId}/start`);
+assert.equal(r.status, 200);
+r = await pro("POST", `/bookings/${bookingId}/complete`, {});
+assert.equal(r.status, 200);
+r = await cli("POST", `/bookings/${bookingId}/confirm`);
+assert.equal(r.status, 200);
+r = await cli("POST", `/bookings/${bookingId}/confirm`);
+assert.equal(r.status, 409);
+r = await pro("GET", `/requests/${reqId}`);
+assert.equal(r.data.booking.status, "confirmed");
+assert.equal(r.data.booking.commission.amountMinor, 2500, "grille électricité Cameroun");
+assert.deepEqual(r.data.booking.history.map((h) => h.to), ["accepted", "in_progress", "completed", "confirmed"]);
+step("intervention commencée, terminée, confirmée, commission 2 500 FCFA");
+
+r = await cli("POST", `/bookings/${bookingId}/review`, { rating: 4, comment: "Travail propre et rapide." });
+assert.equal(r.status, 201);
+const reviewId = r.data.review.id;
+r = await cli("POST", `/bookings/${bookingId}/review`, { rating: 1 });
+assert.equal(r.status, 409);
+r = await pro("POST", `/reviews/${reviewId}/reply`, { reply: "Merci pour votre confiance." });
+assert.equal(r.status, 200);
+r = await visitor("GET", `/pros/${slug}`);
+assert.equal(r.data.pro.ratingCount, 1);
+assert.equal(r.data.pro.ratingAvg, 4);
+assert.equal(r.data.pro.completedJobs, 1);
+assert.equal(r.data.pro.reviews[0].proReply, "Merci pour votre confiance.");
+step("avis réservé au client confirmé, réponse du pro, note publique");
+
+r = await pro("GET", "/pro/earnings");
+assert.equal(r.data.commissions[0].status, "due");
+r = await admin("GET", "/admin/commissions?status=due");
+const cm = r.data.commissions.find((x) => x.proSlug === slug);
+assert.ok(cm);
+r = await admin("POST", `/admin/commissions/${cm.id}/settle`, { action: "paid" });
+assert.equal(r.status, 422);
+r = await admin("POST", `/admin/commissions/${cm.id}/settle`, { action: "paid", method: "orange_money", reference: "OM123" });
+assert.equal(r.status, 200);
+r = await pro("GET", "/pro/earnings");
+assert.equal(r.data.commissions[0].status, "paid");
+step("commission due puis encaissée par l'administration");
+
+// Seconde demande : acceptation directe, réclamation, arbitrage
+r = await cli("POST", "/requests", { proSlug: slug, tradeId: electricien.id, location: "at_workshop", cityId: douala.id, title: "Rallonge à réparer", description: "La rallonge ne fonctionne plus du tout." });
+const req2 = r.data.request.id;
+r = await pro("POST", `/requests/${req2}/accept`, { scheduledAt: "2027-02-01T10:00:00Z", priceMinor: 3000 });
+assert.equal(r.status, 200);
+r = await cli("GET", `/requests/${req2}`);
+const booking2 = r.data.booking.id;
+r = await cli("POST", `/bookings/${booking2}/dispute`, { reason: "no_show", description: "Le professionnel n'était pas présent à l'atelier." });
+assert.equal(r.status, 201);
+r = await admin("GET", "/admin/disputes");
+const dispute = r.data.disputes.find((d) => d.bookingId === booking2);
+assert.ok(dispute && dispute.previousStatus === "accepted");
+r = await admin("POST", `/admin/disputes/${dispute.id}`, { status: "resolved", resolution: "Rendez-vous annulé, aucun frais.", bookingOutcome: "cancelled" });
+assert.equal(r.status, 200);
+r = await cli("GET", `/requests/${req2}`);
+assert.equal(r.data.booking.status, "cancelled");
+assert.equal(r.data.booking.dispute.status, "resolved");
+step("réclamation ouverte puis arbitrée");
+
+// Signalement et modération d'un avis
+r = await cli("POST", "/reports", { entityType: "pro", entityId: hit.id, reason: "spam" });
+assert.equal(r.status, 201);
+r = await admin("GET", "/admin/reports");
+assert.ok(r.data.reports.some((x) => x.entityId === hit.id));
+r = await admin("POST", `/admin/reviews/${reviewId}/visibility`, { hidden: true });
+assert.equal(r.status, 200);
+r = await visitor("GET", `/pros/${slug}`);
+assert.equal(r.data.pro.ratingCount, 0);
+await admin("POST", `/admin/reviews/${reviewId}/visibility`, { hidden: false });
+step("signalement et masquage d'un avis");
+
+/* ---------------- Messagerie ---------------- */
+r = await cli("POST", "/conversations", { proSlug: slug });
+assert.equal(r.status, 200);
+const convId = r.data.conversation.id;
+r = await cli("POST", "/conversations", { proSlug: slug });
+assert.equal(r.data.conversation.id, convId, "une seule conversation par paire");
+r = await cli("POST", `/conversations/${convId}/messages`, { body: "Bonjour, êtes-vous disponible samedi ?" });
+assert.equal(r.status, 201);
+fd = new FormData();
+fd.append("body", "Voici la prise");
+fd.append("file", new Blob([png], { type: "image/png" }), "prise.png");
+r = await cli("POST", `/conversations/${convId}/messages`, fd, true);
+assert.equal(r.status, 201);
+const msgId = r.data.message.id;
+r = await pro("GET", "/conversations/unread");
+assert.equal(r.data.unread, 2);
+r = await pro("GET", `/conversations/${convId}`);
+assert.equal(r.data.messages.length, 2);
+assert.equal(r.data.messages[0].mine, false);
+r = await pro("GET", `/messages/${msgId}/attachment`);
+assert.equal(r.status, 200);
+r = await admin("GET", `/conversations/${convId}`);
+assert.equal(r.status, 404);
+r = await pro("POST", `/conversations/${convId}/messages`, { body: "Oui, à partir de 9 h." });
+r = await pro("GET", "/conversations/unread");
+assert.equal(r.data.unread, 0);
+r = await cli("GET", "/me/notifications");
+assert.equal(r.data.notifications.filter((n) => n.type === "message.new").length, 1);
+step("messagerie avec photo, accès limité aux participants");
 console.log("\nTous les tests sont passés.");

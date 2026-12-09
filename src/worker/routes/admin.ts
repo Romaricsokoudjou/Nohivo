@@ -7,6 +7,9 @@ import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
+import { createCommission } from "../lib/commissions";
+import { notify } from "../lib/notify";
+import { refreshRating } from "./jobs";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -471,4 +474,189 @@ adminRoutes.get("/audit", async (c) => {
     FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
     ORDER BY a.created_at DESC LIMIT 100 OFFSET ${(page - 1) * 100}`);
   return c.json({ entries: rows });
+});
+
+/* ---------------- Interventions ---------------- */
+
+adminRoutes.get("/bookings", async (c) => {
+  requirePermission(c, "bookings.read");
+  const p = parseQuery(c, z.object({
+    status: z.enum(["pending", "accepted", "declined", "in_progress", "completed", "confirmed", "cancelled", "disputed"]).optional(),
+    page: z.coerce.number().int().min(1).max(200).default(1),
+  }));
+  const rows = await c.var.db.execute(sql`
+    SELECT b.id, b.status, b.scheduled_at AS "scheduledAt", b.price_minor::float8 AS "priceMinor", b.currency_code AS currency,
+           b.created_at AS "createdAt", r.title, pp.display_name AS "proName", pp.slug AS "proSlug",
+           u.first_name || ' ' || u.last_name AS "clientName", ci.name AS city, ci.country_code AS "countryCode",
+           cm.amount_minor::float8 AS "commissionMinor", cm.status AS "commissionStatus",
+           count(*) OVER() AS total
+    FROM bookings b
+    JOIN service_requests r ON r.id = b.request_id
+    JOIN pro_profiles pp ON pp.id = b.pro_id
+    JOIN users u ON u.id = b.client_id
+    JOIN cities ci ON ci.id = b.city_id
+    LEFT JOIN commissions cm ON cm.booking_id = b.id
+    WHERE ${p.status ? sql`b.status = ${p.status}` : sql`true`}
+    ORDER BY b.updated_at DESC LIMIT 50 OFFSET ${(p.page - 1) * 50}`);
+  const total = rows.length ? Number((rows[0] as { total: number }).total) : 0;
+  return c.json({ bookings: rows.map(({ total: _t, ...r }) => r), total });
+});
+
+/* ---------------- Disputes ---------------- */
+
+adminRoutes.get("/disputes", async (c) => {
+  requirePermission(c, "disputes.manage");
+  const status = c.req.query("status");
+  const rows = await c.var.db.execute(sql`
+    SELECT d.id, d.reason, d.description, d.status, d.resolution, d.created_at AS "createdAt",
+           b.id AS "bookingId", b.status AS "bookingStatus", b.price_minor::float8 AS "priceMinor", b.currency_code AS currency,
+           r.title, pp.display_name AS "proName", pp.slug AS "proSlug",
+           cu.first_name || ' ' || cu.last_name AS "clientName", cu.email AS "clientEmail", cu.phone AS "clientPhone",
+           ou.first_name || ' ' || ou.last_name AS "openedByName", (d.opened_by = b.client_id) AS "openedByClient",
+           (SELECT h.from_status FROM booking_status_history h WHERE h.booking_id = b.id AND h.to_status = 'disputed'
+              ORDER BY h.created_at DESC LIMIT 1) AS "previousStatus"
+    FROM disputes d
+    JOIN bookings b ON b.id = d.booking_id
+    JOIN service_requests r ON r.id = b.request_id
+    JOIN pro_profiles pp ON pp.id = b.pro_id
+    JOIN users cu ON cu.id = b.client_id
+    JOIN users ou ON ou.id = d.opened_by
+    WHERE ${status === "closed" ? sql`d.status IN ('resolved', 'rejected')` : sql`d.status IN ('open', 'investigating')`}
+    ORDER BY d.created_at DESC LIMIT 100`);
+  return c.json({ disputes: rows });
+});
+
+adminRoutes.post("/disputes/:id", async (c) => {
+  const actor = requirePermission(c, "disputes.manage");
+  const input = await parseBody(c, z.object({
+    status: z.enum(["investigating", "resolved", "rejected"]),
+    resolution: z.string().trim().max(2000).optional(),
+    /** Booking outcome when the dispute is closed. */
+    bookingOutcome: z.enum(["restore", "cancelled", "confirmed"]).optional(),
+  }));
+  const id = c.req.param("id");
+  const rows = await c.var.db.execute(sql`
+    SELECT d.id, d.booking_id AS "bookingId", b.client_id AS "clientId", pp.user_id AS "proUserId", b.request_id AS "requestId", b.status AS "bookingStatus",
+           (SELECT h.from_status FROM booking_status_history h WHERE h.booking_id = b.id AND h.to_status = 'disputed'
+              ORDER BY h.created_at DESC LIMIT 1) AS "previousStatus"
+    FROM disputes d JOIN bookings b ON b.id = d.booking_id JOIN pro_profiles pp ON pp.id = b.pro_id
+    WHERE d.id = ${id} AND d.status IN ('open', 'investigating')`);
+  const d = rows[0] as { id: string; bookingId: string; clientId: string; proUserId: string; requestId: string; bookingStatus: string; previousStatus: string | null } | undefined;
+  if (!d) throw new ApiError(404, "dispute_not_found");
+  const closing = input.status !== "investigating";
+  if (closing && !input.resolution) throw new ApiError(422, "resolution_required");
+  await c.var.db.execute(sql`UPDATE disputes SET status = ${input.status}, resolution = ${input.resolution ?? null},
+    handled_by = ${actor.id}, updated_at = now() WHERE id = ${d.id}`);
+  if (closing && d.bookingStatus === "disputed") {
+    const outcome = input.bookingOutcome ?? "restore";
+    const target = outcome === "restore" ? (d.previousStatus ?? "accepted") : outcome;
+    await c.var.db.execute(sql`UPDATE bookings SET status = ${target}::booking_status, updated_at = now()
+      ${target === "confirmed" ? sql`, confirmed_at = coalesce(confirmed_at, now())` : sql``} WHERE id = ${d.bookingId}`);
+    await c.var.db.execute(sql`INSERT INTO booking_status_history (booking_id, from_status, to_status, actor_id, note)
+      VALUES (${d.bookingId}, 'disputed', ${target}::booking_status, ${actor.id}, ${input.resolution ?? null})`);
+    if (target === "confirmed" && d.previousStatus !== "confirmed") {
+      await createCommission(c.var.db, d.bookingId);
+    }
+  }
+  for (const userId of [d.clientId, d.proUserId]) {
+    await notify(c.var.db, userId, "dispute." + input.status,
+      closing ? { fr: "Réclamation traitée", en: "Complaint handled" } : { fr: "Réclamation en cours d'examen", en: "Complaint under review" },
+      input.resolution ? { fr: input.resolution, en: input.resolution } : null, `/demandes/${d.requestId}`);
+  }
+  await audit(c, "dispute." + input.status, "dispute", d.id, { resolution: input.resolution, outcome: input.bookingOutcome });
+  return c.json({ ok: true });
+});
+
+/* ---------------- Reports and reviews ---------------- */
+
+adminRoutes.get("/reports", async (c) => {
+  requirePermission(c, "moderation.manage");
+  const status = c.req.query("status") === "closed" ? sql`r.status <> 'open'` : sql`r.status = 'open'`;
+  const rows = await c.var.db.execute(sql`
+    SELECT r.id, r.entity_type AS "entityType", r.entity_id AS "entityId", r.reason, r.details, r.status, r.created_at AS "createdAt",
+           u.first_name || ' ' || u.last_name AS "reporterName",
+           CASE r.entity_type
+             WHEN 'pro' THEN (SELECT display_name FROM pro_profiles WHERE id = r.entity_id)
+             WHEN 'review' THEN (SELECT left(coalesce(comment, rating || '/5'), 200) FROM reviews WHERE id = r.entity_id)
+             WHEN 'message' THEN (SELECT left(coalesce(body, ''), 200) FROM messages WHERE id = r.entity_id)
+             WHEN 'user' THEN (SELECT first_name || ' ' || last_name FROM users WHERE id = r.entity_id)
+           END AS "entityLabel",
+           CASE WHEN r.entity_type = 'pro' THEN (SELECT slug FROM pro_profiles WHERE id = r.entity_id) END AS "proSlug",
+           CASE WHEN r.entity_type = 'review' THEN (SELECT hidden FROM reviews WHERE id = r.entity_id) END AS "reviewHidden"
+    FROM reports r JOIN users u ON u.id = r.reporter_id
+    WHERE ${status} ORDER BY r.created_at DESC LIMIT 100`);
+  return c.json({ reports: rows });
+});
+
+adminRoutes.post("/reports/:id", async (c) => {
+  const actor = requirePermission(c, "moderation.manage");
+  const { status } = await parseBody(c, z.object({ status: z.enum(["reviewed", "dismissed"]) }));
+  const rows = await c.var.db.execute(sql`UPDATE reports SET status = ${status}, handled_by = ${actor.id} WHERE id = ${c.req.param("id")} RETURNING id`);
+  if (!rows.length) throw new ApiError(404, "report_not_found");
+  await audit(c, "report." + status, "report", c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+adminRoutes.post("/reviews/:id/visibility", async (c) => {
+  requirePermission(c, "moderation.manage");
+  const { hidden } = await parseBody(c, z.object({ hidden: z.boolean() }));
+  const rows = await c.var.db.execute(sql`UPDATE reviews SET hidden = ${hidden} WHERE id = ${c.req.param("id")} RETURNING pro_id AS "proId"`);
+  const review = rows[0] as { proId: string } | undefined;
+  if (!review) throw new ApiError(404, "review_not_found");
+  await refreshRating(c.var.db, review.proId);
+  await audit(c, hidden ? "review.hidden" : "review.shown", "review", c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+/* ---------------- Commissions owed and payments ---------------- */
+
+adminRoutes.get("/commissions", async (c) => {
+  requirePermission(c, "finance.read");
+  const p = parseQuery(c, z.object({ status: z.enum(["due", "paid", "waived"]).default("due"), q: z.string().trim().max(100).optional() }));
+  const search = p.q ? sql`AND unaccent(pp.display_name) ILIKE unaccent(${"%" + p.q + "%"})` : sql``;
+  const [rows, byPro] = await Promise.all([
+    c.var.db.execute(sql`
+      SELECT cm.id, cm.amount_minor::float8 AS "amountMinor", cm.currency_code AS currency, cm.status, cm.paid_at AS "paidAt",
+             cm.created_at AS "createdAt", pp.display_name AS "proName", pp.slug AS "proSlug", r.title,
+             b.price_minor::float8 AS "priceMinor", p.method, p.provider_ref AS reference
+      FROM commissions cm
+      JOIN pro_profiles pp ON pp.id = cm.pro_id
+      JOIN bookings b ON b.id = cm.booking_id
+      JOIN service_requests r ON r.id = b.request_id
+      LEFT JOIN payments p ON p.id = cm.payment_id
+      WHERE cm.status = ${p.status} ${search}
+      ORDER BY cm.created_at DESC LIMIT 200`),
+    c.var.db.execute(sql`
+      SELECT pp.display_name AS "proName", pp.slug AS "proSlug", cm.currency_code AS currency,
+             sum(cm.amount_minor)::float8 AS "dueMinor", count(*)::int AS count
+      FROM commissions cm JOIN pro_profiles pp ON pp.id = cm.pro_id
+      WHERE cm.status = 'due' GROUP BY pp.id, pp.display_name, pp.slug, cm.currency_code
+      ORDER BY sum(cm.amount_minor) DESC LIMIT 50`),
+  ]);
+  return c.json({ commissions: rows, duePerPro: byPro });
+});
+
+adminRoutes.post("/commissions/:id/settle", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const input = await parseBody(c, z.object({
+    action: z.enum(["paid", "waived"]),
+    method: z.enum(["mtn_momo", "orange_money", "cash", "bank_transfer", "card", "other"]).optional(),
+    reference: z.string().trim().max(120).optional(),
+  }));
+  const id = c.req.param("id");
+  const rows = await c.var.db.execute(sql`SELECT cm.id, cm.amount_minor::float8 AS "amountMinor", cm.currency_code AS currency, pp.user_id AS "proUserId"
+    FROM commissions cm JOIN pro_profiles pp ON pp.id = cm.pro_id WHERE cm.id = ${id} AND cm.status = 'due'`);
+  const cm = rows[0] as { id: string; amountMinor: number; currency: string; proUserId: string } | undefined;
+  if (!cm) throw new ApiError(404, "commission_not_due");
+  if (input.action === "paid") {
+    if (!input.method) throw new ApiError(422, "method_required");
+    const pay = await c.var.db.execute(sql`INSERT INTO payments (payer_id, purpose, amount_minor, currency_code, provider, provider_ref, method, status, recorded_by)
+      VALUES (${cm.proUserId}, 'commission', ${cm.amountMinor}, ${cm.currency}, 'manual', ${input.reference ?? null}, ${input.method}, 'succeeded', ${actor.id})
+      RETURNING id`);
+    await c.var.db.execute(sql`UPDATE commissions SET status = 'paid', paid_at = now(), payment_id = ${(pay[0] as { id: string }).id} WHERE id = ${cm.id}`);
+  } else {
+    await c.var.db.execute(sql`UPDATE commissions SET status = 'waived' WHERE id = ${cm.id}`);
+  }
+  await audit(c, "commission." + input.action, "commission", cm.id, { method: input.method, reference: input.reference });
+  return c.json({ ok: true });
 });

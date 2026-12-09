@@ -143,7 +143,7 @@ proRoutes.get("/:slug", async (c) => {
     db.execute(sql`SELECT ci.id, ci.name FROM pro_service_areas a JOIN cities ci ON ci.id = a.city_id WHERE a.pro_id = ${pro.id} ORDER BY ci.name`),
     db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end"
       FROM pro_availability WHERE pro_id = ${pro.id} ORDER BY weekday, start_time`),
-    db.execute(sql`SELECT id, label, unit, amount_minor AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${pro.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${pro.id} ORDER BY created_at`),
     db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${pro.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt",
       u.first_name || ' ' || left(u.last_name, 1) || '.' AS author
@@ -177,7 +177,7 @@ myProRoutes.get("/", async (c) => {
     db.execute(sql`SELECT trade_id AS "tradeId", is_primary AS "isPrimary" FROM pro_trades WHERE pro_id = ${profile.id}`),
     db.execute(sql`SELECT city_id AS "cityId" FROM pro_service_areas WHERE pro_id = ${profile.id}`),
     db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end" FROM pro_availability WHERE pro_id = ${profile.id} ORDER BY weekday, start_time`),
-    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${profile.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${profile.id} ORDER BY created_at`),
     db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${profile.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt" FROM pro_documents WHERE pro_id = ${profile.id} ORDER BY created_at DESC`),
   ]);
