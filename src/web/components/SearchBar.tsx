@@ -80,7 +80,7 @@ export function SearchBar({ compact = false, initial }: { compact?: boolean; ini
   };
 
   return (
-    <form onSubmit={submit} className={`grid gap-2 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-200 ${compact ? "md:grid-cols-[1.4fr_1fr_auto]" : "md:grid-cols-[1.5fr_1fr_auto]"}`}>
+    <form onSubmit={submit} className={`grid gap-2 rounded-2xl bg-white p-2 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.45)] ring-1 ring-black/5 ${compact ? "md:grid-cols-[1.3fr_minmax(260px,1fr)_auto]" : "md:grid-cols-[1.3fr_minmax(260px,1fr)_auto]"}`}>
       <div className="relative">
         <label className="sr-only" htmlFor="q">{t("search.trade")}</label>
         <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -122,7 +122,7 @@ export function SearchBar({ compact = false, initial }: { compact?: boolean; ini
           <LocateFixed className={`h-5 w-5 ${locating ? "animate-pulse" : ""}`} aria-hidden="true" />
         </button>
       </div>
-      <button type="submit" className="btn-gold px-6 py-3 text-base">
+      <button type="submit" className="btn-primary rounded-xl px-7 py-3 text-base">
         <Search className="h-5 w-5" aria-hidden="true" />
         {t("search.submit")}
       </button>

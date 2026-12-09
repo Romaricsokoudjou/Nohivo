@@ -18,18 +18,18 @@ export function ProCard({ pro }: { pro: Pro }) {
   const { t, lang } = useI18n();
   const cover = fileUrl(pro.coverKey);
   return (
-    <Link to={`/p/${pro.slug}`} className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md">
-      <div className="relative h-32 bg-gradient-to-br from-brand-700 to-brand-900">
+    <Link to={`/p/${pro.slug}`} className="card group flex flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:border-gold-300 hover:shadow-[0_18px_40px_-20px_rgba(15,54,42,0.35)]">
+      <div className="relative h-32 bg-gradient-to-br from-brand-700 to-brand-950">
         {cover && <img src={cover} alt="" className="h-full w-full object-cover" loading="lazy" />}
         {pro.boosted && <span className="badge absolute right-3 top-3 bg-gold-500 text-brand-900">Premium</span>}
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="-mt-11 flex items-end gap-3">
+        <div className="relative z-10 -mt-11 flex items-end gap-3">
           <Avatar name={pro.displayName} src={fileUrl(pro.avatarKey)} />
           {pro.verified && <VerifiedBadge />}
         </div>
         <div>
-          <h3 className="font-semibold text-slate-900 group-hover:text-brand-700">{pro.displayName}</h3>
+          <h3 className="font-semibold text-ink group-hover:text-brand-700">{pro.displayName}</h3>
           <p className="text-sm text-slate-600">{(pro.trades ?? []).slice(0, 2).join(" · ")}</p>
         </div>
         <Rating value={pro.ratingAvg} count={pro.ratingCount} />

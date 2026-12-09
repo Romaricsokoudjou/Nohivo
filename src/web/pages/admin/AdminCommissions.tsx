@@ -45,7 +45,7 @@ export function AdminCommissions() {
       {!rules ? <Spinner /> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="px-3 py-2">Catégorie</th><th className="px-3 py-2">Métier</th><th className="px-3 py-2">Intervention</th><th className="px-3 py-2">Montant fixe</th><th className="px-3 py-2">Pourcentage</th><th className="px-3 py-2">Statut</th>{canEdit && <th />}</tr></thead>
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2">Catégorie</th><th className="px-3 py-2">Métier</th><th className="px-3 py-2">Intervention</th><th className="px-3 py-2">Montant fixe</th><th className="px-3 py-2">Pourcentage</th><th className="px-3 py-2">Statut</th>{canEdit && <th />}</tr></thead>
             <tbody>
               {rules.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-slate-500">Aucune règle pour ce pays.</td></tr>}
               {rules.map((r) => (
@@ -77,7 +77,7 @@ export function AdminCommissions() {
               flatMinor: minor(form.flat), percentBp: Math.round(Number(form.percent || 0) * 100),
             }), "Règle créée.")) setForm({ categoryId: "", tradeId: "", location: "", flat: "", percent: "" });
           }}>
-          <h2 className="font-semibold text-brand-800 md:col-span-3">Nouvelle règle ({currency})</h2>
+          <h2 className="font-display text-lg font-medium text-ink md:col-span-3">Nouvelle règle ({currency})</h2>
           <select className="input" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value, tradeId: "" })}>
             <option value="">Toutes les catégories</option>{(catalog ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>

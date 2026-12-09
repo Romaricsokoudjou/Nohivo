@@ -29,16 +29,16 @@ export function AdminHome() {
           const body = (
             <>
               <p className="text-sm text-slate-500">{label}</p>
-              <p className="mt-1 text-3xl font-bold text-brand-800">{value}</p>
+              <p className="mt-1 font-display text-3xl font-medium text-brand-800">{value}</p>
             </>
           );
           return link ? <Link key={label} to={link} className="card p-5 hover:border-gold-400">{body}</Link> : <div key={label} className="card p-5">{body}</div>;
         })}
       </div>
-      <h2 className="mt-8 text-lg font-semibold text-brand-800">Commissions</h2>
+      <h2 className="mt-8 font-display text-xl font-medium text-ink">Commissions</h2>
       <div className="card mt-3 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="px-4 py-2">Devise</th><th className="px-4 py-2">Dues</th><th className="px-4 py-2">Encaissées</th></tr></thead>
+          <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2">Devise</th><th className="px-4 py-2">Dues</th><th className="px-4 py-2">Encaissées</th></tr></thead>
           <tbody>
             {stats.commissions.length === 0 && <tr><td colSpan={3} className="px-4 py-3 text-slate-500">Aucune commission enregistrée pour le moment.</td></tr>}
             {stats.commissions.map((c) => (

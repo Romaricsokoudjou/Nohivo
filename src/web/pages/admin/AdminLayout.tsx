@@ -26,7 +26,7 @@ export function AdminLayout() {
         <nav className="flex flex-col gap-1">
           {visible.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.end}
-              className={({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-brand-50"}`}>
+              className={({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-brand-800 text-gold-100" : "text-slate-700 hover:bg-brand-50"}`}>
               <i.icon className="h-4 w-4" aria-hidden="true" />{i.label}
             </NavLink>
           ))}

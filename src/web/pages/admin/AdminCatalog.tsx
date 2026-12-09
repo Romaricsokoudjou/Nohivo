@@ -94,7 +94,7 @@ export function AdminCatalog() {
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
           <form className="card w-full max-w-md space-y-3 p-6"
             onSubmit={async (e) => { e.preventDefault(); if (await act(() => api.patch(`/admin/${edit.type === "category" ? "categories" : "trades"}/${edit.id}`, { names: { fr: edit.fr, en: edit.en } }), "Nom mis à jour.")) setEdit(null); }}>
-            <h2 className="font-semibold text-brand-800">Renommer</h2>
+            <h2 className="font-display text-lg font-medium text-ink">Renommer</h2>
             <input className="input" required value={edit.fr} onChange={(e) => setEdit({ ...edit, fr: e.target.value })} />
             <input className="input" required value={edit.en} onChange={(e) => setEdit({ ...edit, en: e.target.value })} />
             <div className="flex justify-end gap-2">

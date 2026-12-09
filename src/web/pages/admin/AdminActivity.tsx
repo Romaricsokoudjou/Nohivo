@@ -34,7 +34,7 @@ export function AdminBookings() {
       {!data ? <Spinner /> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
               <tr><th className="p-3">Intervention</th><th className="p-3">Client / Pro</th><th className="p-3">Rendez-vous</th><th className="p-3">Prix</th><th className="p-3">Commission</th><th className="p-3">Statut</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -236,7 +236,7 @@ export function AdminPayments() {
       <PageTitle sub="Commissions dues par les professionnels sur les interventions confirmées, et leur encaissement.">Encaissements</PageTitle>
       {status === "due" && data && data.duePerPro.length > 0 && (
         <div className="card mb-6 p-5">
-          <h2 className="mb-2 font-semibold text-brand-800">Soldes dus par professionnel</h2>
+          <h2 className="mb-2 font-display text-lg font-medium text-ink">Soldes dus par professionnel</h2>
           <ul className="grid gap-2 text-sm sm:grid-cols-2">
             {data.duePerPro.map((p) => (
               <li key={p.proSlug + p.currency} className="flex justify-between rounded-lg bg-slate-50 px-3 py-2">
@@ -258,7 +258,7 @@ export function AdminPayments() {
       {!data ? <Spinner /> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
               <tr><th className="p-3">Professionnel</th><th className="p-3">Intervention</th><th className="p-3">Date</th><th className="p-3">Commission</th><th className="p-3">{status === "due" ? "Action" : "Paiement"}</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

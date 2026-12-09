@@ -74,7 +74,7 @@ function CompanyForm({ data, onSaved }: { data: CompanyData; onSaved: () => void
   const submit = (e: FormEvent) => { e.preventDefault(); run(() => api.put("/me/company", form), l("Enregistré.", "Saved.")).then((ok) => ok && onSaved()); };
   const body = (
     <form onSubmit={submit} className="card space-y-4 p-6">
-      <h2 className="text-lg font-semibold text-brand-800">{c ? l("Informations de l'entreprise", "Company details") : l("Créer la page de votre entreprise", "Create your company page")}</h2>
+      <h2 className="font-display text-xl font-medium text-ink">{c ? l("Informations de l'entreprise", "Company details") : l("Créer la page de votre entreprise", "Create your company page")}</h2>
       {!c && <p className="text-sm text-slate-600">{l("Votre profil professionnel devient la page publique de l'entreprise. Vous pourrez ensuite ajouter des agences et des membres d'équipe.", "Your professional profile becomes the company's public page. You can then add branches and team members.")}</p>}
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -108,7 +108,7 @@ function Stats({ activity }: { activity: Activity }) {
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {tiles.map(([k, v]) => (
-        <div key={k} className="card p-4"><p className="text-xs text-slate-500">{k}</p><p className="mt-1 text-xl font-bold text-brand-800">{v}</p></div>
+        <div key={k} className="card p-4"><p className="text-xs text-slate-500">{k}</p><p className="mt-1 font-display text-2xl font-medium text-brand-800">{v}</p></div>
       ))}
     </div>
   );
@@ -120,7 +120,7 @@ function Jobs({ activity, members, manager, onChange }: { activity: Activity; me
   const { msg, busy, run } = useAction();
   return (
     <section className="card space-y-3 p-6">
-      <h2 className="text-lg font-semibold text-brand-800">{l("Interventions", "Jobs")}</h2>
+      <h2 className="font-display text-xl font-medium text-ink">{l("Interventions", "Jobs")}</h2>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {activity.bookings.length === 0 ? <p className="text-sm text-slate-600">{l("Aucune intervention en cours.", "No ongoing jobs.")}</p> : (
         <div className="overflow-x-auto">
@@ -167,7 +167,7 @@ function Team({ data, onChange }: { data: CompanyData; onChange: () => void }) {
   };
   return (
     <section className="card space-y-4 p-6">
-      <h2 className="text-lg font-semibold text-brand-800">{l("Équipe", "Team")}</h2>
+      <h2 className="font-display text-xl font-medium text-ink">{l("Équipe", "Team")}</h2>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       <ul className="divide-y divide-slate-100 text-sm">
         {data.members!.map((m) => (
@@ -236,7 +236,7 @@ function Branches({ data, onChange }: { data: CompanyData; onChange: () => void 
   };
   return (
     <section className="card space-y-4 p-6">
-      <h2 className="text-lg font-semibold text-brand-800">{l("Agences et ateliers", "Branches and workshops")}</h2>
+      <h2 className="font-display text-xl font-medium text-ink">{l("Agences et ateliers", "Branches and workshops")}</h2>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {data.branches!.length === 0 && <p className="text-sm text-slate-600">{l("Ajoutez vos agences : elles apparaissent sur votre page et vous rendent visible dans chaque ville.", "Add your branches: they appear on your page and make you visible in each city.")}</p>}
       <ul className="grid gap-3 sm:grid-cols-2">

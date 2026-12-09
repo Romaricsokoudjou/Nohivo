@@ -10,10 +10,10 @@ import type { User } from "../lib/types";
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-start justify-center bg-brand-50 px-4 py-12">
+    <div className="flex min-h-[calc(100vh-4rem)] items-start justify-center bg-ivory px-4 py-12">
       <div className="card w-full max-w-lg p-8">
         <LogoMark className="mx-auto h-12 w-12" />
-        <h1 className="mt-4 text-center text-2xl font-bold text-brand-800">{title}</h1>
+        <h1 className="mt-4 text-center font-display text-3xl font-medium text-ink">{title}</h1>
         <div className="mt-6">{children}</div>
       </div>
     </div>

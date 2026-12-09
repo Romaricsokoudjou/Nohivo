@@ -2,23 +2,29 @@
 export function LogoMark({ className = "h-10 w-10" }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <circle cx="38" cy="26" r="18" fill="#136039" />
-      <path d="M26 18c6 3 9 9 8 16M44 12c-3 6-2 13 3 18M22 26h32" stroke="#1f7a4a" strokeWidth="1.5" fill="none" />
-      <path d="M8 34 26 18l18 16v18H8z" fill="#0b4d2c" />
-      <rect x="22" y="30" width="8" height="8" rx="1" fill="#d4a62a" />
-      <path d="M4 44c14 10 42 8 56-12" stroke="#d4a62a" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-      <path d="M52 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill="#d4a62a" />
-      <circle cx="52" cy="21" r="2.6" fill="#0b4d2c" />
+      <defs>
+        <linearGradient id="nh-gold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ddc07e" />
+          <stop offset="1" stopColor="#bb9043" />
+        </linearGradient>
+      </defs>
+      <circle cx="38" cy="26" r="18" fill="#1c5641" />
+      <path d="M26 18c6 3 9 9 8 16M44 12c-3 6-2 13 3 18M22 26h32" stroke="#2a6c53" strokeWidth="1.5" fill="none" />
+      <path d="M8 34 26 18l18 16v18H8z" fill="#0f362a" />
+      <rect x="22" y="30" width="8" height="8" rx="1" fill="url(#nh-gold)" />
+      <path d="M4 44c14 10 42 8 56-12" stroke="url(#nh-gold)" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+      <path d="M52 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill="url(#nh-gold)" />
+      <circle cx="52" cy="21" r="2.6" fill="#0f362a" />
     </svg>
   );
 }
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-2.5">
       <LogoMark className="h-9 w-9" />
-      <span className={`text-xl font-extrabold tracking-tight ${light ? "text-white" : "text-brand-700"}`}>
-        Nohiv<span className="text-gold-500">o</span>
+      <span className={`font-display text-[1.6rem] font-semibold leading-none ${light ? "text-white" : "text-brand-800"}`}>
+        nohivo<span className="text-gold-500">.</span>
       </span>
     </span>
   );

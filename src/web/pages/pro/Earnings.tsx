@@ -47,13 +47,13 @@ export function EarningsPage() {
         </div>
       </div>
 
-      <h2 className="mb-3 mt-8 text-lg font-semibold text-brand-800">{l("Détail des commissions", "Commission details")}</h2>
+      <h2 className="mb-3 mt-8 font-display text-xl font-medium text-ink">{l("Détail des commissions", "Commission details")}</h2>
       {data.commissions.length === 0 ? (
         <p className="card p-6 text-sm text-slate-600">{l("Aucune commission pour le moment : elles sont calculées quand un client confirme une intervention.", "No commissions yet: they are calculated when a client confirms a job.")}</p>
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
               <tr><th className="p-3">{l("Intervention", "Job")}</th><th className="p-3">{l("Date", "Date")}</th><th className="p-3">{l("Montant", "Amount")}</th><th className="p-3">{l("Statut", "Status")}</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

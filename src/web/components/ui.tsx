@@ -24,7 +24,7 @@ export function Alert({ kind = "error", children }: { kind?: "error" | "success"
 export function VerifiedBadge() {
   const { t } = useI18n();
   return (
-    <span className="badge bg-brand-50 text-brand-700">
+    <span className="badge bg-brand-50 text-brand-700 ring-1 ring-brand-200">
       <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
       {t("pro.verified")}
     </span>
@@ -51,7 +51,7 @@ export function Spinner() {
 export function PageTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
     <div className="mb-6">
-      <h1 className="text-2xl font-bold text-brand-800 sm:text-3xl">{children}</h1>
+      <h1 className="font-display text-3xl font-medium text-ink sm:text-4xl">{children}</h1>
       {sub && <p className="mt-1 text-slate-600">{sub}</p>}
     </div>
   );

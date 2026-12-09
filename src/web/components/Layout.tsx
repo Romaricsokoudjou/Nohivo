@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { LogOut, Menu, X } from "lucide-react";
+import { Globe, LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
+import { useCatalog } from "../lib/ref";
 
 export function Layout() {
   const { t, lang, setLang } = useI18n();
@@ -14,6 +15,9 @@ export function Layout() {
   const location = useLocation();
   const [unread, setUnread] = useState(0);
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const catalog = useCatalog();
+  const navCls = ({ isActive }: { isActive: boolean }) =>
+    `relative py-1 transition hover:text-brand-700 ${isActive ? "text-brand-700 after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full after:bg-gold-500 max-md:after:hidden" : ""}`;
 
   useEffect(() => {
     if (!user) return setUnread(0);
@@ -30,41 +34,46 @@ export function Layout() {
 
   const links = (
     <>
-      <NavLink to="/recherche" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>
-      {user && <NavLink to="/demandes" end className="hover:text-brand-700" onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
+      <NavLink to="/recherche" className={navCls} onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>
+      {user && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && (
-        <NavLink to="/messages" className="inline-flex items-center gap-1 hover:text-brand-700" onClick={() => setOpen(false)}>
+        <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>
           {l("Messages", "Messages")}
-          {unread > 0 && <span className="rounded-full bg-gold-500 px-1.5 text-xs font-bold text-brand-900">{unread}</span>}
+          {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
         </NavLink>
       )}
-      {user?.roles.includes("pro") && <NavLink to="/pro" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
-      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className="hover:text-brand-700" onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
-      {user?.adminRole && <NavLink to="/admin" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
+      {user?.roles.includes("pro") && <NavLink to="/pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
+      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
+      {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
       {!user?.roles.includes("pro") && (
-        <NavLink to={user ? "/pro" : "/inscription?type=pro"} className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
+        <NavLink to={user ? "/pro" : "/inscription?type=pro"} className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
       )}
     </>
   );
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4">
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
-          <nav className="hidden items-center gap-6 text-sm font-medium text-slate-700 md:flex">{links}</nav>
+          <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links}</nav>
           <div className="hidden items-center gap-3 md:flex">
             {user ? (
               <>
-                <Link to="/compte" className="text-sm font-semibold text-brand-700">{user.firstName}</Link>
+                <Link to="/compte" className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-brand-700">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
+                    {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
+                  </span>
+                  {user.firstName}
+                </Link>
                 <button className="btn-outline px-3" onClick={async () => { await logout(); navigate("/"); }} aria-label={t("nav.logout")}>
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                 </button>
               </>
             ) : (
               <>
-                <Link to="/connexion" className="btn-outline">{t("nav.login")}</Link>
-                <Link to="/inscription" className="btn-primary">{t("nav.register")}</Link>
+                <Link to="/connexion" className="px-2 text-[15px] font-semibold text-ink hover:text-brand-700">{t("nav.login")}</Link>
+                <Link to="/inscription" className="btn border border-brand-700 px-5 text-brand-700 hover:bg-brand-700 hover:text-white">{t("nav.register")}</Link>
               </>
             )}
           </div>
@@ -96,25 +105,57 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <footer className="bg-brand-900 text-brand-100">
-        <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 md:flex-row md:items-center md:justify-between">
-          <div>
-            <Logo light />
-            <p className="mt-2 text-sm text-gold-300">{t("slogan")}</p>
+      <footer className="border-t border-slate-200 bg-ivory">
+        <div className="mx-auto max-w-7xl px-4 pb-8 pt-14">
+          <div className="grid gap-10 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
+            <div>
+              <Logo />
+              <p className="mt-4 max-w-xs font-display text-lg italic text-brand-800">{t("slogan")}</p>
+              <p className="mt-3 max-w-xs text-sm text-slate-500">{t("home.launch")}</p>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-ink">{l("Catégories", "Categories")}</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
+                {(catalog ?? []).slice(0, 6).map((c) => (
+                  <li key={c.id}><Link className="hover:text-brand-700" to={`/recherche?category=${c.slug}&label=${encodeURIComponent(c.name)}`}>{c.name}</Link></li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-ink">{l("Clients", "Clients")}</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
+                <li><Link className="hover:text-brand-700" to="/recherche">{t("nav.search")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/demandes">{l("Mes demandes", "My requests")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
+                {!user && <li><Link className="hover:text-brand-700" to="/inscription">{t("nav.register")}</Link></li>}
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-ink">{l("Professionnels", "Professionals")}</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
+                <li><Link className="hover:text-brand-700" to={user ? "/pro" : "/inscription?type=pro"}>{t("nav.becomePro")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/pro">{t("nav.proSpace")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/entreprise">{l("Espace entreprise", "Company space")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/pro/revenus">{l("Revenus et commissions", "Earnings and fees")}</Link></li>
+              </ul>
+            </div>
           </div>
-          <div className="flex items-center gap-3 text-sm">
-            <span>{t("footer.lang")}</span>
-            {(["fr", "en"] as const).map((l) => (
-              <button
-                key={l}
-                onClick={() => changeLang(l)}
-                className={`rounded-lg px-2.5 py-1 font-semibold ${lang === l ? "bg-gold-500 text-brand-900" : "bg-brand-800 text-brand-100 hover:bg-brand-700"}`}
-              >
-                {l.toUpperCase()}
-              </button>
-            ))}
+          <div className="mt-12 flex flex-col gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
+            <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")}</p>
+            <div className="flex items-center gap-2">
+              <Globe className="h-4 w-4 text-brand-700" aria-hidden="true" />
+              <span className="sr-only">{t("footer.lang")}</span>
+              {(["fr", "en"] as const).map((code) => (
+                <button
+                  key={code}
+                  onClick={() => changeLang(code)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${lang === code ? "bg-brand-800 text-gold-200" : "text-slate-600 hover:bg-white hover:text-brand-700"}`}
+                >
+                  {code === "fr" ? "Français" : "English"}
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="text-xs text-brand-200">© {new Date().getFullYear()} NOHIVO. {t("footer.rights")}</p>
         </div>
       </footer>
     </div>

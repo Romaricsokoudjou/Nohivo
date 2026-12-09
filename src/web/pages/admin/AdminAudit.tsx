@@ -14,7 +14,7 @@ export function AdminAudit() {
       {!entries ? <Spinner /> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Auteur</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Élément</th><th className="px-3 py-2">Détails</th></tr></thead>
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Auteur</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Élément</th><th className="px-3 py-2">Détails</th></tr></thead>
             <tbody>
               {entries.length === 0 && <tr><td colSpan={5} className="px-3 py-3 text-slate-500">Aucune entrée.</td></tr>}
               {entries.map((e) => (

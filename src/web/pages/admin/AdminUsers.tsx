@@ -55,7 +55,7 @@ export function AdminUsers() {
       {!rows ? <Spinner /> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="px-3 py-2">Nom</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2">Rôles</th><th className="px-3 py-2">Pays</th><th className="px-3 py-2">Statut</th>{canAdmins && <th className="px-3 py-2">Admin</th>}{canManage && <th />}</tr></thead>
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2">Nom</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2">Rôles</th><th className="px-3 py-2">Pays</th><th className="px-3 py-2">Statut</th>{canAdmins && <th className="px-3 py-2">Admin</th>}{canManage && <th />}</tr></thead>
             <tbody>
               {rows.map((u) => (
                 <tr key={u.id} className="border-t border-slate-100">
