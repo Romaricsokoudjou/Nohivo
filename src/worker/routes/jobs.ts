@@ -108,7 +108,7 @@ jobsRoutes.post("/requests", async (c) => {
   // Light anti-spam: at most 10 open requests per client per day.
   const recent = await db.execute(sql`SELECT count(*)::int AS n FROM service_requests
     WHERE client_id = ${user.id} AND created_at > now() - interval '1 day'`);
-  if (Number((recent[0] as { n: number }).n) >= 10) throw new ApiError(429, "too_many_requests");
+  if (Number((recent[0] as { n: number }).n) >= 10) throw new ApiError(429, "too_many_service_requests");
 
   const rows = await db.execute(sql`
     INSERT INTO service_requests (client_id, trade_id, pro_id, city_id, location, address, title, description,

@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
-import { Clock, House, MapPin, Phone, Wrench } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
+import { CalendarPlus, Clock, Flag, House, MapPin, MessageCircle, Phone, Wrench } from "lucide-react";
 import { Avatar } from "../components/ProCard";
 import { Alert, Rating, Spinner, Stars, VerifiedBadge } from "../components/ui";
 import { api, fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { useAuth } from "../lib/auth";
+import { L, useAction } from "../lib/jobs";
 
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
   yearsExperience: number | null; workshopAddress: string | null; travelRadiusKm: number; offersHome: boolean; offersWorkshop: boolean;
   publicPhone: string | null; verified: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
   avatarKey: string | null; memberSince: string; city: string; country: string; lat: number | null; lng: number | null;
-  companyName: string | null; published: boolean;
+  companyName: string | null; published: boolean; isOwner: boolean;
   trades: { id: string; name: string; isPrimary: boolean }[];
   serviceAreas: { id: string; name: string }[];
   availability: { weekday: number; start: string; end: string }[];
@@ -25,6 +27,13 @@ export function ProProfilePage() {
   const { t, lang, errorText } = useI18n();
   const [pro, setPro] = useState<ProDetail | null>(null);
   const [error, setError] = useState("");
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const action = useAction();
+  const [reporting, setReporting] = useState(false);
+  const [reportReason, setReportReason] = useState("fake_profile");
+  const [reportDetails, setReportDetails] = useState("");
+  const l = L(lang);
 
   useEffect(() => {
     api.get<{ pro: ProDetail }>(`/pros/${slug}?lang=${lang}`).then((r) => setPro(r.pro)).catch((e) => setError(e.status === 404 ? t("notFound") : errorText(e.code)));
@@ -126,6 +135,25 @@ export function ProProfilePage() {
         </div>
 
         <aside className="space-y-6">
+          {!pro.isOwner && pro.published && (
+            <section className="card space-y-3 p-6 text-sm">
+              {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+              <Link to={user ? `/p/${pro.slug}/demande` : `/connexion?next=${encodeURIComponent(`/p/${pro.slug}/demande`)}`} className="btn-gold w-full">
+                <CalendarPlus className="h-4 w-4" aria-hidden="true" />{l("Demander une intervention", "Request a service")}
+              </Link>
+              <button className="btn-outline w-full" disabled={action.busy}
+                onClick={() => {
+                  if (!user) return navigate(`/connexion?next=${encodeURIComponent(`/p/${pro.slug}`)}`);
+                  action.run(async () => {
+                    const r = await api.post<{ conversation: { id: string } }>("/conversations", { proSlug: pro.slug });
+                    navigate(`/messages/${r.conversation.id}`);
+                  });
+                }}>
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Envoyer un message", "Send a message")}
+              </button>
+            </section>
+          )}
+
           <section className="card space-y-3 p-6 text-sm">
             <h2 className="font-semibold text-brand-800">{t("pro.contact")}</h2>
             {pro.publicPhone && (
@@ -154,6 +182,36 @@ export function ProProfilePage() {
                 ))}
               </ul>
             </section>
+          )}
+
+          {user && !pro.isOwner && (
+            <div className="px-2 text-xs">
+              {!reporting ? (
+                <button className="inline-flex items-center gap-1 text-slate-500 hover:text-red-700" onClick={() => setReporting(true)}>
+                  <Flag className="h-3.5 w-3.5" aria-hidden="true" />{l("Signaler ce profil", "Report this profile")}
+                </button>
+              ) : (
+                <form className="card space-y-2 p-4" onSubmit={(e) => {
+                  e.preventDefault();
+                  action.run(() => api.post("/reports", { entityType: "pro", entityId: pro.id, reason: reportReason, details: reportDetails || undefined }),
+                    l("Merci, l'équipe NOHIVO va examiner ce signalement.", "Thank you, the NOHIVO team will review this report.")).then((ok) => ok && setReporting(false));
+                }}>
+                  <select className="input" value={reportReason} onChange={(e) => setReportReason(e.target.value)} aria-label={l("Motif", "Reason")}>
+                    <option value="fake_profile">{l("Faux profil", "Fake profile")}</option>
+                    <option value="fraud">{l("Fraude ou arnaque", "Fraud or scam")}</option>
+                    <option value="inappropriate">{l("Contenu inapproprié", "Inappropriate content")}</option>
+                    <option value="dangerous">{l("Comportement dangereux", "Dangerous behaviour")}</option>
+                    <option value="spam">Spam</option>
+                    <option value="other">{l("Autre", "Other")}</option>
+                  </select>
+                  <textarea className="input min-h-16" maxLength={2000} value={reportDetails} onChange={(e) => setReportDetails(e.target.value)} placeholder={l("Précisions (facultatif)", "Details (optional)")} />
+                  <div className="flex gap-2">
+                    <button className="btn-danger px-3 py-1.5" disabled={action.busy}>{l("Envoyer", "Send")}</button>
+                    <button type="button" className="btn-outline px-3 py-1.5" onClick={() => setReporting(false)}>{l("Annuler", "Cancel")}</button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
           {pro.serviceAreas.length > 0 && (

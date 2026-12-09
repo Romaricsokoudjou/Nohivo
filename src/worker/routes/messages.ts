@@ -38,7 +38,21 @@ async function loadConversation(c: Ctx, id: string) {
 /** Opens (or reuses) the conversation between the current user and a professional. */
 messageRoutes.post("/conversations", async (c) => {
   const user = requireUser(c);
-  const { proSlug } = await parseBody(c, z.object({ proSlug: z.string().min(1).max(160) }));
+  const input = await parseBody(c, z.union([
+    z.object({ proSlug: z.string().min(1).max(160) }),
+    z.object({ requestId: z.string().uuid() }),
+  ]));
+  if ("requestId" in input) {
+    // Either party of a service request can open the conversation about it.
+    const reqs = await c.var.db.execute(sql`SELECT r.client_id AS "clientId", r.pro_id AS "proId", r.id FROM service_requests r
+      JOIN pro_profiles pp ON pp.id = r.pro_id WHERE r.id = ${input.requestId} AND (r.client_id = ${user.id} OR pp.user_id = ${user.id})`);
+    const req = reqs[0] as { clientId: string; proId: string; id: string } | undefined;
+    if (!req) throw new ApiError(404, "request_not_found");
+    const rows = await c.var.db.execute(sql`INSERT INTO conversations (client_id, pro_id, request_id) VALUES (${req.clientId}, ${req.proId}, ${req.id})
+      ON CONFLICT (client_id, pro_id) DO UPDATE SET request_id = coalesce(conversations.request_id, EXCLUDED.request_id) RETURNING id`);
+    return c.json({ conversation: rows[0] });
+  }
+  const { proSlug } = input;
   const pros = await c.var.db.execute(sql`SELECT pp.id, pp.user_id AS "userId" FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
     WHERE pp.slug = ${proSlug} AND pp.published AND u.status = 'active'`);
   const pro = pros[0] as { id: string; userId: string } | undefined;

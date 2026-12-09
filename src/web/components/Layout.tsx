@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { useI18n } from "../lib/i18n";
@@ -11,6 +11,14 @@ export function Layout() {
   const { user, logout, setUser } = useAuth();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const [unread, setUnread] = useState(0);
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+
+  useEffect(() => {
+    if (!user) return setUnread(0);
+    api.get<{ unread: number }>("/conversations/unread").then((r) => setUnread(r.unread)).catch(() => null);
+  }, [user, location.pathname]);
 
   const changeLang = async (l: "fr" | "en") => {
     setLang(l);
@@ -23,6 +31,13 @@ export function Layout() {
   const links = (
     <>
       <NavLink to="/recherche" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>
+      {user && <NavLink to="/demandes" end className="hover:text-brand-700" onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
+      {user && (
+        <NavLink to="/messages" className="inline-flex items-center gap-1 hover:text-brand-700" onClick={() => setOpen(false)}>
+          {l("Messages", "Messages")}
+          {unread > 0 && <span className="rounded-full bg-gold-500 px-1.5 text-xs font-bold text-brand-900">{unread}</span>}
+        </NavLink>
+      )}
       {user?.roles.includes("pro") && <NavLink to="/pro" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className="hover:text-brand-700" onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
       {!user?.roles.includes("pro") && (

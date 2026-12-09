@@ -19,7 +19,7 @@ export function AdminHome() {
     ["Utilisateurs", stats.users], ["Clients", stats.clients], ["Professionnels", stats.pros], ["Pros vérifiés", stats.verifiedPros],
     ["Vérifications en attente", stats.pendingVerifications, "/admin/verifications"], ["Entreprises", stats.companies],
     ["Demandes", stats.requests], ["Réservations", stats.bookings], ["Interventions confirmées", stats.confirmedBookings],
-    ["Litiges ouverts", stats.openDisputes], ["Signalements ouverts", stats.openReports],
+    ["Réclamations ouvertes", stats.openDisputes, "/admin/reclamations"], ["Signalements ouverts", stats.openReports, "/admin/signalements"],
   ];
   return (
     <>

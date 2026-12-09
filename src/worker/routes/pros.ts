@@ -150,7 +150,7 @@ proRoutes.get("/:slug", async (c) => {
       FROM reviews r JOIN users u ON u.id = r.client_id WHERE r.pro_id = ${pro.id} AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 20`),
   ]);
   const { userId: _u, ...publicPro } = pro;
-  return c.json({ pro: { ...publicPro, trades, serviceAreas: areas, availability, prices, photos, reviews } });
+  return c.json({ pro: { ...publicPro, isOwner: pro.userId === c.var.user?.id, trades, serviceAreas: areas, availability, prices, photos, reviews } });
 });
 
 /* ------------------------------------------------------------------ */

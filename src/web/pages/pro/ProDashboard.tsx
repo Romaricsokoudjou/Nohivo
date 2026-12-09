@@ -433,6 +433,13 @@ export function ProDashboard() {
       <PageTitle sub={lang === "en" ? "Complete each section, then publish your profile." : "Complétez chaque rubrique, puis publiez votre profil."}>
         {lang === "en" ? "Professional space" : "Espace professionnel"}
       </PageTitle>
+      {data.profile && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Incoming requests" : "Demandes reçues"}</Link>
+          <Link to="/messages" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Messages" : "Messages"}</Link>
+          <Link to="/pro/revenus" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Earnings and commissions" : "Revenus et commissions"}</Link>
+        </div>
+      )}
       {data.profile && <StatusBar data={data} onSaved={load} />}
       <ProfileForm key={data.profile?.id ?? "new"} data={data} onSaved={load} />
       {data.profile ? (

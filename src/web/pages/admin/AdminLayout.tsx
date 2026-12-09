@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, Coins, Globe, LayoutDashboard, ListTree, ScrollText, Users } from "lucide-react";
+import { BadgeCheck, CalendarCheck, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
@@ -8,7 +8,11 @@ const items = [
   { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
   { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
   { to: "/admin/pays", label: "Pays et villes", icon: Globe, perm: "geo.manage" },
-  { to: "/admin/commissions", label: "Commissions", icon: Coins, perm: "finance.read" },
+  { to: "/admin/interventions", label: "Interventions", icon: CalendarCheck, perm: "bookings.read" },
+  { to: "/admin/reclamations", label: "Réclamations", icon: ShieldAlert, perm: "disputes.manage" },
+  { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
+  { to: "/admin/commissions", label: "Grille de commissions", icon: Coins, perm: "finance.read" },
+  { to: "/admin/encaissements", label: "Encaissements", icon: Wallet, perm: "finance.read" },
   { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
 ];
 
