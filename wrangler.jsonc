@@ -25,6 +25,13 @@
     "APP_URL": "https://nohivo.tonymc522.workers.dev",
     "MAIL_FROM": "NOHIVO <no-reply@nohivo.com>"
   },
+  "previews": {
+    "vars": {
+      "APP_ENV": "production",
+      "APP_URL": "https://nohivo.tonymc522.workers.dev",
+      "MAIL_FROM": "NOHIVO <no-reply@nohivo.com>"
+    }
+  },
   "triggers": {
     "crons": [
       "0 5 * * *"
