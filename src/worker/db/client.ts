@@ -4,8 +4,25 @@ import * as schema from "./schema";
 
 import type { Env } from "../env";
 
+/**
+ * Accepts the string as copied from the Neon console: tolerates a leading "psql", quotes and spaces,
+ * and drops channel_binding, which the Workers runtime cannot negotiate.
+ */
+export function cleanConnectionString(raw: string) {
+  let s = raw.trim().replace(/^psql\s+/, "").trim().replace(/^['"]|['"]$/g, "").trim();
+  try {
+    const u = new URL(s);
+    u.searchParams.delete("channel_binding");
+    if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require");
+    s = u.toString();
+  } catch {
+    // Leave it untouched; postgres() will report the problem.
+  }
+  return s;
+}
+
 export function createDb(connectionString: string, viaHyperdrive = true) {
-  const client = postgres(connectionString, {
+  const client = postgres(viaHyperdrive ? connectionString : cleanConnectionString(connectionString), {
     max: 5,
     fetch_types: false,
     // Prepared statements are cached by Hyperdrive; Neon's pooler is used directly otherwise.
