@@ -163,12 +163,14 @@ export function HomePage() {
             <Link
               key={cat.id}
               to={searchLink(cat)}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-gold-300 hover:shadow-[0_18px_40px_-20px_rgba(15,54,42,0.35)]"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition [&>span:first-child]:rounded-t-2xl duration-300 hover:-translate-y-1 hover:border-gold-300 hover:shadow-[0_18px_40px_-20px_rgba(15,54,42,0.35)]"
             >
-              <span className="relative block h-28 overflow-hidden bg-brand-100">
-                <img src={categoryPhoto(cat.slug, 480, 240)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-                <span className="absolute inset-0 bg-gradient-to-t from-brand-950/40 to-transparent" aria-hidden="true" />
-                <span className="absolute -bottom-5 left-4 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-brand-700 shadow-md ring-1 ring-gold-200 transition group-hover:bg-brand-800 group-hover:text-gold-300">
+              <span className="relative block h-28 bg-brand-100">
+                <span className="absolute inset-0 overflow-hidden">
+                  <img src={categoryPhoto(cat.slug, 480, 240)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                  <span className="absolute inset-0 bg-gradient-to-t from-brand-950/40 to-transparent" aria-hidden="true" />
+                </span>
+                <span className="absolute -bottom-5 left-4 z-10 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-brand-700 shadow-md ring-1 ring-gold-200 transition group-hover:bg-brand-800 group-hover:text-gold-300">
                   <CategoryIcon name={cat.icon} className="h-5 w-5" />
                 </span>
               </span>
