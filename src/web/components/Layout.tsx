@@ -141,7 +141,7 @@ export function Layout() {
             </div>
           </div>
           <div className="mt-12 flex flex-col gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
-            <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")}</p>
+            <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-brand-700" aria-hidden="true" />
               <span className="sr-only">{t("footer.lang")}</span>

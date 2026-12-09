@@ -1,0 +1,34 @@
+/**
+ * Real photos from Unsplash (free licence, hot-linked through their CDN as their guidelines recommend).
+ * One image per category; categories added later by the admin fall back to the generic workshop photo.
+ */
+const ids: Record<string, string> = {
+  "electricite-energie": "photo-1621905251189-08b45d6a269e",
+  "plomberie-sanitaires": "photo-1787672357491-d43acdf974cb",
+  "climatisation-refrigeration": "photo-1738617456836-521b634c0141",
+  "telephonie-electronique": "photo-1639776739505-1e55563c9938",
+  "informatique-technologies": "photo-1528901166007-3784c7dd3653",
+  "securite-surveillance": "photo-1589935447067-5531094415d1",
+  "batiment-construction": "photo-1644778055925-cf45809c2c17",
+  "automobile-transport": "photo-1534789266363-adfa086f3f63",
+  "pressing-textile": "photo-1781023547621-e3a7952c3f76",
+  "beaute-soins": "photo-1512864084360-7c0c4d0a0845",
+  "maison-entretien": "photo-1758273238415-01ec03d9ef27",
+  "couture-artisanat": "photo-1742485246496-49f63a4a04b8",
+  "electromenager-equipements": "photo-1626806819282-2c1dc01a5e0c",
+  "autres-services": "photo-1631396328075-9c65a7406f09",
+};
+
+export const photoIds = {
+  hero: "photo-1787672357497-9d9e025f01b3",
+  team: "photo-1773844389459-110d2b5e18e2",
+  workshop: "photo-1631396328075-9c65a7406f09",
+};
+
+export function photo(id: string, w = 800, h?: number) {
+  return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}${h ? `&h=${h}` : ""}&q=70`;
+}
+
+export function categoryPhoto(slug: string, w = 600, h?: number) {
+  return photo(ids[slug] ?? photoIds.workshop, w, h);
+}

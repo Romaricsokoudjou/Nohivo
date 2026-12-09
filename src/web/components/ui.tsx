@@ -1,5 +1,5 @@
-import { BadgeCheck, Star } from "lucide-react";
-import type { ReactNode } from "react";
+import { BadgeCheck, Eye, EyeOff, Star } from "lucide-react";
+import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
@@ -64,5 +64,26 @@ export function Stars({ value, size = "h-4 w-4" }: { value: number; size?: strin
         <Star key={i} className={`${size} ${i <= value ? "fill-gold-500 text-gold-500" : "text-slate-300"}`} aria-hidden="true" />
       ))}
     </span>
+  );
+}
+
+/** Password field with a button to show or hide what is typed. */
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const { lang } = useI18n();
+  const [visible, setVisible] = useState(false);
+  const label = visible ? (lang === "en" ? "Hide password" : "Masquer le mot de passe") : lang === "en" ? "Show password" : "Afficher le mot de passe";
+  return (
+    <div className="relative">
+      <input {...props} type={visible ? "text" : "password"} className={`input pr-11 ${props.className ?? ""}`} />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 transition hover:text-brand-700"
+        aria-label={label}
+        title={label}
+      >
+        {visible ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+      </button>
+    </div>
   );
 }

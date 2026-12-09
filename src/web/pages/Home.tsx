@@ -8,6 +8,7 @@ import { useI18n } from "../lib/i18n";
 import { useCatalog } from "../lib/ref";
 import { useAuth } from "../lib/auth";
 import type { Category } from "../lib/types";
+import { categoryPhoto, photo, photoIds } from "../lib/photos";
 
 /** Deep, quiet tones for the popular-services tiles. */
 const tones = [
@@ -81,19 +82,20 @@ export function HomePage() {
   return (
     <>
       {/* Hero */}
-      <section className="relative overflow-hidden bg-brand-900">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(207,170,92,0.18),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(42,108,83,0.55),transparent_60%)]" aria-hidden="true" />
-        <svg className="absolute inset-0 h-full w-full opacity-[0.07]" aria-hidden="true">
-          <defs>
-            <pattern id="hero-grid" width="56" height="56" patternUnits="userSpaceOnUse">
-              <path d="M56 0H0v56" fill="none" stroke="#ddc07e" strokeWidth="0.6" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#hero-grid)" />
-        </svg>
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-14 sm:pt-20 lg:grid-cols-[1.25fr_1fr] lg:pb-28">
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-gold-300/30 bg-white/5 px-3 py-1 text-xs font-medium text-gold-200">
+      <section className="relative overflow-hidden bg-brand-950">
+        <img
+          src={photo(photoIds.hero, 2000)}
+          srcSet={`${photo(photoIds.hero, 900)} 900w, ${photo(photoIds.hero, 1400)} 1400w, ${photo(photoIds.hero, 2000)} 2000w`}
+          sizes="100vw"
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover object-[70%_30%]"
+          fetchPriority="high"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-brand-950/95 via-brand-900/80 to-brand-900/30" aria-hidden="true" />
+        <div className="absolute inset-0 bg-gradient-to-t from-brand-950/70 via-transparent to-transparent" aria-hidden="true" />
+        <div className="relative mx-auto max-w-7xl px-4 pb-24 pt-16 sm:pt-24 lg:pb-32">
+          <div className="max-w-3xl">
+            <p className="inline-flex items-center gap-2 rounded-full border border-gold-300/30 bg-white/10 backdrop-blur px-3 py-1 text-xs font-medium text-gold-200">
               <span className="h-1.5 w-1.5 rounded-full bg-gold-400" aria-hidden="true" />
               {t("slogan")}
             </p>
@@ -124,7 +126,6 @@ export function HomePage() {
               </div>
             )}
           </div>
-          <HeroArt />
         </div>
       </section>
 
@@ -162,13 +163,19 @@ export function HomePage() {
             <Link
               key={cat.id}
               to={searchLink(cat)}
-              className="group flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 transition duration-300 hover:-translate-y-1 hover:border-gold-300 hover:shadow-[0_18px_40px_-20px_rgba(15,54,42,0.35)]"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-gold-300 hover:shadow-[0_18px_40px_-20px_rgba(15,54,42,0.35)]"
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-ivory text-brand-700 ring-1 ring-gold-200 transition group-hover:bg-brand-800 group-hover:text-gold-300">
-                <CategoryIcon name={cat.icon} />
+              <span className="relative block h-28 overflow-hidden bg-brand-100">
+                <img src={categoryPhoto(cat.slug, 480, 240)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                <span className="absolute inset-0 bg-gradient-to-t from-brand-950/40 to-transparent" aria-hidden="true" />
+                <span className="absolute -bottom-5 left-4 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-brand-700 shadow-md ring-1 ring-gold-200 transition group-hover:bg-brand-800 group-hover:text-gold-300">
+                  <CategoryIcon name={cat.icon} className="h-5 w-5" />
+                </span>
               </span>
-              <span className="text-[15px] font-semibold leading-snug text-ink">{cat.name}</span>
-              <span className="mt-auto text-xs text-slate-500">{cat.trades.length} {cat.trades.length > 1 ? "services" : "service"}</span>
+              <span className="flex flex-1 flex-col gap-1 px-4 pb-4 pt-8">
+                <span className="text-[15px] font-semibold leading-snug text-ink">{cat.name}</span>
+                <span className="mt-auto text-xs text-slate-500">{cat.trades.length} {cat.trades.length > 1 ? "services" : "service"}</span>
+              </span>
             </Link>
           ))}
         </div>
@@ -185,18 +192,15 @@ export function HomePage() {
                 <Link
                   key={trade.id}
                   to={`/recherche?trade=${trade.slug}&label=${encodeURIComponent(trade.name)}`}
-                  className={`group relative flex h-48 flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white transition duration-300 hover:-translate-y-1 hover:shadow-xl ${tones[i % tones.length]}`}
+                  className={`group relative flex h-64 flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white transition duration-300 hover:-translate-y-1 hover:shadow-xl ${tones[i % tones.length]}`}
                 >
-                  <svg className="absolute -bottom-10 -right-10 h-44 w-44 opacity-20 transition duration-500 group-hover:rotate-12 group-hover:opacity-30" viewBox="0 0 100 100" aria-hidden="true">
-                    <circle cx="50" cy="50" r="46" fill="none" stroke="#ddc07e" strokeWidth="1" />
-                    <circle cx="50" cy="50" r="30" fill="none" stroke="#ddc07e" strokeWidth="1" />
-                    <path d="M4 50h92M50 4v92" stroke="#ddc07e" strokeWidth="0.6" />
-                  </svg>
-                  <span className="relative text-xs font-medium uppercase tracking-wider text-gold-200/90">{cat.name}</span>
+                  <img src={categoryPhoto(cat.slug, 600, 640)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                  <span className="absolute inset-0 bg-gradient-to-b from-brand-950/70 via-brand-950/20 to-brand-950/85" aria-hidden="true" />
+                  <span className="relative text-xs font-semibold uppercase tracking-wider text-gold-200">{cat.name}</span>
                   <span className="relative">
-                    <span className="block font-display font-bold text-xl leading-snug">{trade.name}</span>
-                    <span className="mt-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/25 transition group-hover:bg-gold-400 group-hover:text-brand-950">
-                      <CategoryIcon name={cat.icon} className="h-4 w-4" />
+                    <span className="block text-xl font-bold leading-snug">{trade.name}</span>
+                    <span className="mt-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/30 backdrop-blur transition group-hover:bg-gold-400 group-hover:text-brand-950">
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </span>
                   </span>
                 </Link>
@@ -272,6 +276,8 @@ export function HomePage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
+            <div className="space-y-4">
+            <img src={photo(photoIds.team, 900, 420)} alt="" loading="lazy" className="h-48 w-full rounded-2xl object-cover ring-1 ring-white/10" />
             <ul className="grid gap-4 sm:grid-cols-2">
               {[
                 { icon: Building2, t: l("Plusieurs agences et ateliers", "Multiple branches and workshops") },
@@ -285,6 +291,7 @@ export function HomePage() {
                 </li>
               ))}
             </ul>
+            </div>
           </div>
         </div>
       </section>
@@ -303,60 +310,5 @@ export function HomePage() {
         </div>
       </section>
     </>
-  );
-}
-
-/** Decorative hero visual: a globe with gold orbits and location pins. */
-function HeroArt() {
-  return (
-    <div className="relative mx-auto hidden aspect-square w-full max-w-md lg:block" aria-hidden="true">
-      <svg viewBox="0 0 400 400" className="h-full w-full">
-        <defs>
-          <radialGradient id="globe" cx="35%" cy="30%" r="75%">
-            <stop offset="0" stopColor="#2a6c53" />
-            <stop offset="1" stopColor="#0a281f" />
-          </radialGradient>
-          <linearGradient id="goldline" x1="0" x2="1">
-            <stop offset="0" stopColor="#ddc07e" stopOpacity="0" />
-            <stop offset="0.5" stopColor="#ddc07e" />
-            <stop offset="1" stopColor="#ddc07e" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <circle cx="200" cy="200" r="130" fill="url(#globe)" />
-        <g fill="none" stroke="#89b7a0" strokeOpacity="0.35" strokeWidth="1">
-          <ellipse cx="200" cy="200" rx="130" ry="45" />
-          <ellipse cx="200" cy="200" rx="130" ry="95" />
-          <ellipse cx="200" cy="200" rx="45" ry="130" />
-          <ellipse cx="200" cy="200" rx="95" ry="130" />
-          <path d="M70 200h260M200 70v260" />
-        </g>
-        <ellipse cx="200" cy="200" rx="185" ry="62" fill="none" stroke="url(#goldline)" strokeWidth="2" transform="rotate(-18 200 200)" />
-        <ellipse cx="200" cy="200" rx="170" ry="120" fill="none" stroke="#ddc07e" strokeOpacity="0.25" strokeWidth="1" strokeDasharray="2 6" transform="rotate(24 200 200)" />
-        {[
-          [150, 150],
-          [255, 175],
-          [205, 250],
-          [120, 230],
-        ].map(([x, y], i) => (
-          <g key={i} transform={`translate(${x} ${y})`}>
-            <circle r="16" fill="#ddc07e" opacity="0.15" />
-            <path d="M0-14c-6 0-10 4-10 10 0 7 10 16 10 16s10-9 10-16c0-6-4-10-10-10z" fill="#cfaa5c" />
-            <circle cy="-4" r="3.5" fill="#0a281f" />
-          </g>
-        ))}
-      </svg>
-      <FloatTile className="left-0 top-10" icon="bolt" />
-      <FloatTile className="right-2 top-24" icon="droplet" />
-      <FloatTile className="bottom-14 left-6" icon="car" />
-      <FloatTile className="bottom-6 right-12" icon="scissors" />
-    </div>
-  );
-}
-
-function FloatTile({ className, icon }: { className: string; icon: string }) {
-  return (
-    <span className={`absolute flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-gold-200 shadow-2xl backdrop-blur-md ${className}`}>
-      <CategoryIcon name={icon} className="h-6 w-6" />
-    </span>
   );
 }

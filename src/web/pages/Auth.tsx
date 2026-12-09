@@ -1,20 +1,32 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { LogoMark } from "../components/Logo";
-import { Alert, Field } from "../components/ui";
+import { Alert, Field, PasswordInput } from "../components/ui";
 import { api, ApiRequestError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
+import { photo, photoIds } from "../lib/photos";
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
+  const { t } = useI18n();
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-start justify-center bg-ivory px-4 py-12">
-      <div className="card w-full max-w-lg p-8">
-        <LogoMark className="mx-auto h-12 w-12" />
-        <h1 className="mt-4 text-center font-display font-bold text-3xl text-ink">{title}</h1>
-        <div className="mt-6">{children}</div>
+    <div className="grid min-h-[calc(100vh-72px)] bg-ivory lg:grid-cols-[1fr_1.05fr]">
+      <div className="relative hidden overflow-hidden lg:block">
+        <img src={photo(photoIds.hero, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover object-[65%_30%]" />
+        <div className="absolute inset-0 bg-gradient-to-t from-brand-950/90 via-brand-900/45 to-brand-900/20" aria-hidden="true" />
+        <div className="absolute inset-x-0 bottom-0 p-12 text-white">
+          <p className="max-w-md text-3xl font-bold leading-tight text-white">{t("slogan")}</p>
+          <p className="mt-3 max-w-md text-brand-100/90">{t("home.launch")}</p>
+        </div>
+      </div>
+      <div className="flex items-start justify-center px-4 py-12">
+        <div className="card w-full max-w-lg p-8">
+          <LogoMark className="mx-auto h-12 w-12" />
+          <h1 className="mt-4 text-center font-display font-bold text-3xl text-ink">{title}</h1>
+          <div className="mt-6">{children}</div>
+        </div>
       </div>
     </div>
   );
@@ -61,7 +73,7 @@ export function LoginPage() {
           <input className="input" autoComplete="username" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
         </Field>
         <Field label={t("auth.password")}>
-          <input className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitLogin")}</button>
         <p className="text-center text-sm text-slate-600">
@@ -160,7 +172,7 @@ export function RegisterPage() {
           </div>
         </Field>
         <Field label={t("auth.password")} hint={lang === "en" ? "8 characters minimum" : "8 caractères minimum"}>
-          <input className="input" type="password" minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
+          <PasswordInput minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
         </Field>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitRegister")}</button>
         <p className="text-center text-xs text-slate-500">{t("auth.free")}</p>
