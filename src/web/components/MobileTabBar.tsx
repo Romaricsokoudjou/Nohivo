@@ -3,6 +3,7 @@ import { BriefcaseBusiness, ClipboardList, House, LogIn, MessageCircle, Search, 
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
+import { isMobileApp } from "../lib/platform";
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number };
 
@@ -25,7 +26,9 @@ export function MobileTabBar({ unread }: { unread: number }) {
     : [
         { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
         { to: "/recherche", label: l("Rechercher", "Search"), icon: Search },
-        { to: "/inscription?type=pro", label: l("Devenir pro", "Become a pro"), icon: BriefcaseBusiness },
+        isMobileApp()
+          ? { to: "/inscription", label: l("S'inscrire", "Sign up"), icon: UserRound }
+          : { to: "/devenir-pro", label: l("Devenir pro", "Become a pro"), icon: BriefcaseBusiness },
         { to: "/connexion", label: l("Connexion", "Log in"), icon: LogIn },
       ];
 

@@ -4,6 +4,7 @@ import { Globe, LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
+import { isMobileApp } from "../lib/platform";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
@@ -46,9 +47,10 @@ export function Layout() {
       )}
       {user?.roles.includes("pro") && <NavLink to="/pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
       {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
+      {!isMobileApp() && <NavLink to="/application" className={navCls} onClick={() => setOpen(false)}>{l("Application", "App")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
       {!user?.roles.includes("pro") && (
-        <NavLink to={user ? "/pro" : "/inscription?type=pro"} className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
+        <NavLink to="/devenir-pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
       )}
     </>
   );
@@ -129,13 +131,14 @@ export function Layout() {
                 <li><Link className="hover:text-brand-700" to="/recherche">{t("nav.search")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/demandes">{l("Mes demandes", "My requests")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/application">{l("Télécharger l'application", "Download the app")}</Link></li>
                 {!user && <li><Link className="hover:text-brand-700" to="/inscription">{t("nav.register")}</Link></li>}
               </ul>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-ink">{l("Professionnels", "Professionals")}</h3>
               <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
-                <li><Link className="hover:text-brand-700" to={user ? "/pro" : "/inscription?type=pro"}>{t("nav.becomePro")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/devenir-pro">{t("nav.becomePro")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/pro">{t("nav.proSpace")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/entreprise">{l("Espace entreprise", "Company space")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/pro/revenus">{l("Revenus et commissions", "Earnings and fees")}</Link></li>

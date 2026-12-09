@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { isAppRequest } from "../lib/client";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -37,6 +38,8 @@ export const authRoutes = new Hono<AppEnv>();
 
 authRoutes.post("/register", async (c) => {
   const input = await parseBody(c, registerSchema);
+  // Professionals sign up on the website only; the mobile apps create client accounts.
+  if (input.accountType === "pro" && isAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
   const db = c.var.db;
 
   const [country] = await db
