@@ -782,3 +782,126 @@ export const storedFiles = pgTable("stored_files", {
   data: bytea("data").notNull(),
   createdAt: createdAt(),
 });
+
+/* ------------------------------------------------------------------ */
+/* NOHIVO FLASH (delivery) and NOHIVO GO (transport)                   */
+/* ------------------------------------------------------------------ */
+
+export const mobilityService = pgEnum("mobility_service", ["flash", "go"]);
+export const vehicleType = pgEnum("vehicle_type", ["moto", "car", "tricycle", "van"]);
+export const rideStatus = pgEnum("ride_status", ["requested", "accepted", "in_progress", "completed", "cancelled"]);
+
+/** Delivery riders and drivers. Verified by the team before they can take any ride. */
+export const couriers = pgTable(
+  "couriers",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    vehicleType: vehicleType("vehicle_type").notNull(),
+    /** Make, model and colour, shown to the client. */
+    vehicleLabel: varchar("vehicle_label", { length: 120 }).notNull(),
+    plate: varchar("plate", { length: 20 }).notNull(),
+    offersFlash: boolean("offers_flash").notNull().default(true),
+    offersGo: boolean("offers_go").notNull().default(false),
+    verificationStatus: verificationStatus("verification_status").notNull().default("draft"),
+    rejectionReason: text("rejection_reason"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: uuid("verified_by").references(() => users.id),
+    available: boolean("available").notNull().default(false),
+    ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
+    ratingCount: integer("rating_count").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("couriers_city_idx").on(t.cityId, t.verificationStatus, t.available)],
+);
+
+export const courierDocuments = pgTable("courier_documents", {
+  id: id(),
+  courierId: uuid("courier_id").notNull().references(() => couriers.id, { onDelete: "cascade" }),
+  /** identity, driving_license, vehicle_registration, insurance, other */
+  kind: varchar("kind", { length: 40 }).notNull(),
+  objectKey: text("object_key").notNull(),
+  fileName: varchar("file_name", { length: 200 }).notNull(),
+  status: documentStatus("status").notNull().default("pending"),
+  reviewNote: text("review_note"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/**
+ * Price grid per country (and optionally per city), service and vehicle.
+ * Price = base + per km x distance, never below the minimum.
+ * The platform fee is a share of that price, in basis points.
+ */
+export const mobilityTariffs = pgTable(
+  "mobility_tariffs",
+  {
+    id: id(),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    /** Null means every city of the country. */
+    cityId: uuid("city_id").references(() => cities.id),
+    service: mobilityService("service").notNull(),
+    vehicleType: vehicleType("vehicle_type").notNull(),
+    baseMinor: bigint("base_minor", { mode: "number" }).notNull().default(0),
+    perKmMinor: bigint("per_km_minor", { mode: "number" }).notNull().default(0),
+    minMinor: bigint("min_minor", { mode: "number" }).notNull().default(0),
+    feeBp: integer("fee_bp").notNull().default(0),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mobility_tariffs_country_idx").on(t.countryCode, t.service)],
+);
+
+export const rides = pgTable(
+  "rides",
+  {
+    id: id(),
+    service: mobilityService("service").notNull(),
+    clientId: uuid("client_id").notNull().references(() => users.id),
+    courierId: uuid("courier_id").references(() => couriers.id),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    vehicleType: vehicleType("vehicle_type").notNull(),
+    pickupAddress: varchar("pickup_address", { length: 255 }).notNull(),
+    pickupLat: numeric("pickup_lat", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    pickupLng: numeric("pickup_lng", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    dropoffAddress: varchar("dropoff_address", { length: 255 }).notNull(),
+    dropoffLat: numeric("dropoff_lat", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    dropoffLng: numeric("dropoff_lng", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    distanceM: integer("distance_m").notNull(),
+    tariffId: uuid("tariff_id").references(() => mobilityTariffs.id),
+    priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
+    feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    /** Null means as soon as possible. */
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    passengers: smallint("passengers"),
+    packageDescription: varchar("package_description", { length: 255 }),
+    recipientName: varchar("recipient_name", { length: 120 }),
+    recipientPhone: varchar("recipient_phone", { length: 20 }),
+    /** Given by the recipient to the rider to prove the parcel was handed over. */
+    deliveryCode: varchar("delivery_code", { length: 6 }),
+    note: varchar("note", { length: 500 }),
+    status: rideStatus("status").notNull().default("requested"),
+    feeStatus: commissionStatus("fee_status"),
+    feePaidAt: timestamp("fee_paid_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledBy: uuid("cancelled_by").references(() => users.id),
+    cancelReason: varchar("cancel_reason", { length: 500 }),
+    rating: smallint("rating"),
+    ratingComment: varchar("rating_comment", { length: 1000 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("rides_client_idx").on(t.clientId, t.createdAt),
+    index("rides_courier_idx").on(t.courierId, t.status),
+    index("rides_open_idx").on(t.cityId, t.status, t.service),
+  ],
+);

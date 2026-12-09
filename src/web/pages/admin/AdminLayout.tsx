@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, CalendarCheck, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet } from "lucide-react";
+import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
@@ -13,6 +13,9 @@ const items = [
   { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
   { to: "/admin/commissions", label: "Grille de commissions", icon: Coins, perm: "finance.read" },
   { to: "/admin/encaissements", label: "Encaissements", icon: Wallet, perm: "finance.read" },
+  { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: "pros.verify" },
+  { to: "/admin/courses", label: "Courses FLASH et GO", icon: RouteIcon, perm: "bookings.read" },
+  { to: "/admin/tarifs-courses", label: "Tarifs FLASH et GO", icon: Tags, perm: "finance.read" },
   { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
 ];
 

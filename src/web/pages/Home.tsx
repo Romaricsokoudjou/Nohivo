@@ -3,6 +3,7 @@ import {
   ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, House, MessagesSquare, ShieldCheck, Star, Users, Wrench,
 } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
+import { MobilityPromo } from "../components/MobilityPromo";
 import { CategoryIcon } from "../components/Icon";
 import { useI18n } from "../lib/i18n";
 import { useCatalog } from "../lib/ref";
@@ -182,6 +183,9 @@ export function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* NOHIVO FLASH and NOHIVO GO */}
+      <MobilityPromo />
 
       {/* Popular services */}
       {popular.length > 0 && (

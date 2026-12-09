@@ -168,3 +168,14 @@ export const initialRatesFromEUR = {
   XAF: 655.957,
   XOF: 655.957,
 };
+
+// NOHIVO FLASH (livraison) et NOHIVO GO (transport) : grille de test au Cameroun, en FCFA.
+// [service, vehicule, prise en charge, prix par km, minimum, part plateforme en points de base]
+export const mobilityTariffsCM = [
+  ["flash", "moto", 500, 150, 1000, 1000],
+  ["flash", "tricycle", 1000, 200, 2000, 1000],
+  ["flash", "car", 1500, 250, 2500, 1000],
+  ["flash", "van", 5000, 500, 10000, 1000],
+  ["go", "moto", 200, 100, 300, 1000],
+  ["go", "car", 1000, 250, 1500, 1000],
+];

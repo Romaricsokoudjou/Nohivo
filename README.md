@@ -23,6 +23,7 @@ db/migrations/     Migrations SQL
 db/seed/           Données de référence (pays, villes, devises, métiers, rôles, commissions)
 scripts/           Migration, données de référence, création d'administrateur
 tests/e2e.mjs      Tests de bout en bout de l'API
+tests/mobility.mjs Tests NOHIVO FLASH (livraison) et NOHIVO GO (transport)
 ```
 
 ## Développement local
@@ -107,3 +108,16 @@ NOHIVO s'installe comme une application sur iPhone (et Android) directement depu
 L'application s'ouvre alors en plein écran avec son icône, une barre d'onglets en bas, la prise en compte de l'encoche et un écran hors ligne. Fichiers concernés : `public/manifest.webmanifest`, `public/sw.js` (cache des fichiers de l'application, jamais de l'API), `public/offline.html`, `public/icons/`, `src/web/components/MobileTabBar.tsx` et `src/web/components/InstallHint.tsx`.
 
 Une publication sur l'App Store pourra se faire plus tard en enveloppant ce même site (Capacitor), avec un compte Apple Developer et un Mac équipé de Xcode. L'API accepte déjà les sessions par jeton Bearer pour les applications natives.
+
+## NOHIVO FLASH et NOHIVO GO
+
+- **FLASH** (`/flash`) : livraison de colis en ville. **GO** (`/go`) : transport de passagers en moto ou en voiture.
+- Le client place le départ et l'arrivée sur une carte OpenStreetMap. Le prix est calculé par le serveur : prise en charge + prix au km (distance à vol d'oiseau x 1,3), jamais sous le minimum. Les tarifs sont réglables par pays et par ville dans l'administration (`/admin/tarifs-courses`).
+- Livreurs et chauffeurs (`/partenaire`) : véhicule, plaque, documents. Ils ne reçoivent aucune course avant la validation de leur pièce d'identité et de leur permis par l'équipe (`/admin/livreurs`). Un changement de véhicule retire la vérification.
+- Une course passe par : en attente, acceptée, en cours, terminée (ou annulée). Le premier partenaire en ligne qui accepte l'obtient. Pour une livraison, le livreur doit saisir le code de remise que détient le destinataire.
+- Paiement en espèces au partenaire. La part NOHIVO (pourcentage du tarif) est suivie comme due puis encaissée (`/admin/courses`).
+- Grille de test au Cameroun (FCFA) incluse dans la migration `0002_flash_go.sql`.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
+```

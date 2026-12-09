@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
@@ -25,6 +25,14 @@ import { RequestDetailPage } from "./pages/jobs/RequestDetail";
 import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
+
+// The map library is only downloaded when a delivery or ride page is opened.
+const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
+const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyRidesPage })));
+const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
+const CourierSpacePage = lazy(() => import("./pages/mobility/CourierSpace").then((m) => ({ default: m.CourierSpacePage })));
+const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
+import { AdminCouriers, AdminMobilityTariffs, AdminRides } from "./pages/admin/AdminMobility";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -58,6 +66,11 @@ export function App() {
         <Route path="demandes/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
         <Route path="messages" element={<RequireAuth><ConversationsPage /></RequireAuth>} />
         <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
+        <Route path="flash" element={<Lazy><OrderRidePage key="flash" service="flash" /></Lazy>} />
+        <Route path="go" element={<Lazy><OrderRidePage key="go" service="go" /></Lazy>} />
+        <Route path="courses" element={<RequireAuth><Lazy><MyRidesPage /></Lazy></RequireAuth>} />
+        <Route path="courses/:id" element={<RequireAuth><Lazy><RideDetailPage /></Lazy></RequireAuth>} />
+        <Route path="partenaire" element={<RequireAuth><Lazy><CourierSpacePage /></Lazy></RequireAuth>} />
         <Route path="admin" element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
           <Route index element={<AdminHome />} />
           <Route path="verifications" element={<AdminVerifications />} />
@@ -71,6 +84,9 @@ export function App() {
           <Route path="reclamations" element={<AdminDisputes />} />
           <Route path="signalements" element={<AdminReports />} />
           <Route path="encaissements" element={<AdminPayments />} />
+          <Route path="livreurs" element={<AdminCouriers />} />
+          <Route path="tarifs-courses" element={<AdminMobilityTariffs />} />
+          <Route path="courses" element={<AdminRides />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

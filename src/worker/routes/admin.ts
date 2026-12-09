@@ -10,6 +10,7 @@ import { audit } from "../lib/audit";
 import { createCommission } from "../lib/commissions";
 import { notify } from "../lib/notify";
 import { refreshRating } from "./jobs";
+import { mobilityAdminRoutes } from "./mobility";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -660,3 +661,7 @@ adminRoutes.post("/commissions/:id/settle", async (c) => {
   await audit(c, "commission." + input.action, "commission", cm.id, { method: input.method, reference: input.reference });
   return c.json({ ok: true });
 });
+
+/* ---------------- NOHIVO FLASH and NOHIVO GO ---------------- */
+
+adminRoutes.route("/mobility", mobilityAdminRoutes);
