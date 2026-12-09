@@ -1,0 +1,13 @@
+{
+  "appId": "com.nohivo.app",
+  "appName": "NOHIVO",
+  "webDir": "dist",
+  "server": {
+    "url": "https://nohivo.tonymc522.workers.dev",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "backgroundColor": "#0a281f"
+  }
+}
