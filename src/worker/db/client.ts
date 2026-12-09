@@ -13,7 +13,7 @@ export function cleanConnectionString(raw: string) {
   try {
     const u = new URL(s);
     u.searchParams.delete("channel_binding");
-    if (!u.searchParams.has("sslmode")) u.searchParams.set("sslmode", "require");
+    if (!u.searchParams.has("sslmode") && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) u.searchParams.set("sslmode", "require");
     s = u.toString();
   } catch {
     // Leave it untouched; postgres() will report the problem.
