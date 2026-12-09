@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "nohivo",
+  "workers_dev": true,
+  "preview_urls": false,
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
@@ -20,7 +22,7 @@
   },
   "vars": {
     "APP_ENV": "production",
-    "APP_URL": "https://nohivo.workers.dev",
+    "APP_URL": "https://nohivo.tonymc522.workers.dev",
     "MAIL_FROM": "NOHIVO <no-reply@nohivo.com>"
   },
   "triggers": {
