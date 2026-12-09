@@ -31,7 +31,11 @@
 }
 
 @layer base {
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  /* iPhone: Safari zooms into any field under 16px when it gets focus */
+  @media (max-width: 767px) {
+    input, select, textarea { font-size: 16px !important; }
+  }
   body { @apply bg-white text-slate-700 antialiased; }
   h1, h2, h3, h4 { @apply text-ink; }
   ::selection { @apply bg-gold-200 text-brand-900; }

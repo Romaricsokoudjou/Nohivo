@@ -1,0 +1,50 @@
+name: Application Android
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - "capacitor.config.json"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Installer les dependances
+        run: npm ci
+      - name: Construire le site
+        run: npm run build
+      - name: Synchroniser le projet Android
+        run: npx cap sync android
+      - name: Construire l'APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Renommer l'APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk nohivo.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nohivo-apk
+          path: nohivo.apk
+      - name: Publier l'APK en telechargement
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --target "$GITHUB_SHA" --prerelease \
+            --title "NOHIVO pour Android" \
+            --notes "Telechargez nohivo.apk sur votre telephone Android, ouvrez-le et autorisez l'installation."
+          gh release upload android nohivo.apk --clobber

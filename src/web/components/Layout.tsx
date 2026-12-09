@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Globe, LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
+import { MobileTabBar } from "./MobileTabBar";
+import { InstallHint } from "./InstallHint";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
@@ -53,8 +55,8 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+        <div className="mx-auto flex h-16 max-w-7xl md:h-[72px] items-center justify-between gap-4 px-4">
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
           <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links}</nav>
           <div className="hidden items-center gap-3 md:flex">
@@ -105,7 +107,7 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-slate-200 bg-ivory">
+      <footer className="border-t border-slate-200 bg-ivory max-md:pb-[calc(env(safe-area-inset-bottom)+56px)]">
         <div className="mx-auto max-w-7xl px-4 pb-8 pt-14">
           <div className="grid gap-10 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
             <div>
@@ -158,6 +160,9 @@ export function Layout() {
           </div>
         </div>
       </footer>
+
+      <MobileTabBar unread={unread} />
+      <InstallHint />
     </div>
   );
 }

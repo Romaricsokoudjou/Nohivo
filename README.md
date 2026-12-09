@@ -96,3 +96,14 @@ Sans Hyperdrive, le Worker se connecte directement à Neon via `DATABASE_URL`. S
 npm run db:generate   # génère la migration et corrige le type PostGIS
 npm run db:migrate
 ```
+
+## Application iPhone et Android
+
+NOHIVO s'installe comme une application sur iPhone (et Android) directement depuis le site, sans passer par l'App Store :
+
+1. Ouvrir le site dans **Safari** sur l'iPhone.
+2. Toucher le bouton **Partager**, puis **Sur l'écran d'accueil**.
+
+L'application s'ouvre alors en plein écran avec son icône, une barre d'onglets en bas, la prise en compte de l'encoche et un écran hors ligne. Fichiers concernés : `public/manifest.webmanifest`, `public/sw.js` (cache des fichiers de l'application, jamais de l'API), `public/offline.html`, `public/icons/`, `src/web/components/MobileTabBar.tsx` et `src/web/components/InstallHint.tsx`.
+
+Une publication sur l'App Store pourra se faire plus tard en enveloppant ce même site (Capacitor), avec un compte Apple Developer et un Mac équipé de Xcode. L'API accepte déjà les sessions par jeton Bearer pour les applications natives.
