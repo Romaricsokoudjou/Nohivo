@@ -8,6 +8,9 @@ on:
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -36,3 +39,12 @@ jobs:
         with:
           name: nohivo-apk
           path: nohivo.apk
+      - name: Publier l'APK en telechargement
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --target "$GITHUB_SHA" --prerelease \
+            --title "NOHIVO pour Android" \
+            --notes "Telechargez nohivo.apk sur votre telephone Android, ouvrez-le et autorisez l'installation."
+          gh release upload android nohivo.apk --clobber
