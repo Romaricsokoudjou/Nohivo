@@ -1,0 +1,83 @@
+import { sql } from "drizzle-orm";
+import type { Database as Db } from "../db/client";
+
+/**
+ * What a professional's file must contain before it can be sent for verification.
+ * Required items block the request; recommended items only improve the profile.
+ */
+export type ProFileItemKey =
+  | "profile"
+  | "trades"
+  | "location"
+  | "hours"
+  | "avatar"
+  | "identity"
+  | "business_registration"
+  | "work_photos"
+  | "prices";
+
+export interface ProFileItem {
+  key: ProFileItemKey;
+  required: boolean;
+  done: boolean;
+}
+
+export interface ProFileStatus {
+  items: ProFileItem[];
+  /** Every required item is done: the file can be sent for verification. */
+  complete: boolean;
+  missing: ProFileItemKey[];
+}
+
+const MIN_BIO = 30;
+
+/** Computes the checklist for one professional profile. */
+export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatus> {
+  const [row] = (await db.execute(sql`
+    SELECT pp.kind, pp.headline, pp.bio, pp.years_experience AS "yearsExperience",
+           pp.offers_home_service AS "home", pp.offers_workshop_service AS "workshop", pp.workshop_address AS "workshopAddress",
+           u.avatar_key AS "avatarKey",
+           (SELECT count(*) FROM pro_trades t WHERE t.pro_id = pp.id)::int AS trades,
+           (SELECT count(*) FROM teacher_offers o WHERE o.pro_id = pp.id)::int AS offers,
+           (SELECT count(*) FROM pro_availability a WHERE a.pro_id = pp.id)::int AS slots,
+           (SELECT count(*) FROM pro_photos p WHERE p.pro_id = pp.id)::int AS photos,
+           (SELECT count(*) FROM pro_prices pr WHERE pr.pro_id = pp.id)::int AS prices,
+           EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'identity' AND d.status <> 'rejected') AS identity,
+           EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'business_registration' AND d.status <> 'rejected') AS registration
+    FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
+    WHERE pp.id = ${proId}`)) as unknown as {
+    kind: string; headline: string | null; bio: string | null; yearsExperience: number | null;
+    home: boolean; workshop: boolean; workshopAddress: string | null; avatarKey: string | null;
+    trades: number; offers: number; slots: number; photos: number; prices: number; identity: boolean; registration: boolean;
+  }[];
+  if (!row) return { items: [], complete: false, missing: [] };
+
+  const items: ProFileItem[] = [
+    { key: "profile", required: true, done: !!row.headline?.trim() && (row.bio?.trim().length ?? 0) >= MIN_BIO && row.yearsExperience != null },
+    { key: "trades", required: true, done: row.trades + row.offers > 0 },
+    { key: "location", required: true, done: row.home || (row.workshop && !!row.workshopAddress?.trim()) },
+    { key: "hours", required: true, done: row.slots > 0 },
+    { key: "avatar", required: true, done: !!row.avatarKey },
+    { key: "identity", required: true, done: row.identity },
+  ];
+  if (row.kind === "company") items.push({ key: "business_registration", required: true, done: row.registration });
+  items.push({ key: "work_photos", required: false, done: row.photos > 0 });
+  items.push({ key: "prices", required: false, done: row.prices > 0 });
+
+  const missing = items.filter((i) => i.required && !i.done).map((i) => i.key);
+  return { items, complete: missing.length === 0, missing };
+}
+
+/** Documents an administrator must approve before granting the badge. */
+export async function missingApprovedDocuments(db: Db, proId: string): Promise<string[]> {
+  const [row] = (await db.execute(sql`
+    SELECT pp.kind,
+           EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'identity' AND d.status = 'approved') AS identity,
+           EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'business_registration' AND d.status = 'approved') AS registration
+    FROM pro_profiles pp WHERE pp.id = ${proId}`)) as unknown as { kind: string; identity: boolean; registration: boolean }[];
+  if (!row) return [];
+  const missing: string[] = [];
+  if (!row.identity) missing.push("identity");
+  if (row.kind === "company" && !row.registration) missing.push("business_registration");
+  return missing;
+}

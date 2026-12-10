@@ -13,6 +13,7 @@ import { notify } from "../lib/notify";
 import { refreshRating } from "./jobs";
 import { mobilityAdminRoutes } from "./mobility";
 import { adminOverviewRoutes } from "./adminOverview";
+import { missingApprovedDocuments, proFileStatus } from "../lib/proFile";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -149,13 +150,14 @@ adminRoutes.get("/verifications/:proId", async (c) => {
   const proId = c.req.param("proId");
   const [pro] = await c.var.db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.kind, pp.verification_status AS status, pp.headline, pp.bio,
-           pp.rejection_reason AS "rejectionReason", ci.name AS city, u.email, u.phone, u.first_name || ' ' || u.last_name AS "ownerName"
+           pp.rejection_reason AS "rejectionReason", ci.name AS city, u.avatar_key AS "avatarKey", u.email, u.phone, u.first_name || ' ' || u.last_name AS "ownerName"
     FROM pro_profiles pp JOIN users u ON u.id = pp.user_id JOIN cities ci ON ci.id = pp.city_id WHERE pp.id = ${proId}`);
   if (!pro) throw new ApiError(404, "pro_not_found");
   const documents = await c.var.db.execute(sql`
     SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt"
     FROM pro_documents WHERE pro_id = ${proId} ORDER BY created_at DESC`);
-  return c.json({ pro, documents });
+  const file = await proFileStatus(c.var.db, proId);
+  return c.json({ pro, documents, file });
 });
 
 /** Streams a private verification document to an authorised reviewer. */
@@ -197,10 +199,11 @@ adminRoutes.post("/verifications/:proId/decision", async (c) => {
   );
   if (decision === "rejected" && !reason) throw new ApiError(422, "reason_required");
   if (decision === "approved") {
-    const ok = await c.var.db.execute(
-      sql`SELECT 1 FROM pro_documents WHERE pro_id = ${proId} AND kind = 'identity' AND status = 'approved' LIMIT 1`,
-    );
-    if (!ok.length) throw new ApiError(422, "approved_identity_document_required");
+    // The green badge is only granted on a complete file whose documents have been approved one by one.
+    const file = await proFileStatus(c.var.db, proId);
+    if (!file.complete) return c.json({ error: "pro_file_incomplete", missing: file.missing }, 422);
+    const docs = await missingApprovedDocuments(c.var.db, proId);
+    if (docs.length) return c.json({ error: "approved_documents_required", missing: docs }, 422);
   }
   const [pro] = await c.var.db
     .update(schema.proProfiles)

@@ -752,6 +752,29 @@ export const notifications = pgTable(
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
 
+/** Devices registered for Web Push (calls ring even when the app is closed). */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: varchar("p256dh", { length: 200 }).notNull(),
+    auth: varchar("auth", { length: 64 }).notNull(),
+    userAgent: varchar("user_agent", { length: 255 }),
+    createdAt: createdAt(),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+/** Technical keys generated once by the platform (e.g. the VAPID pair for Web Push). */
+export const platformKeys = pgTable("platform_keys", {
+  name: varchar("name", { length: 40 }).primaryKey(),
+  value: text("value").notNull(),
+  createdAt: createdAt(),
+});
+
 export const notificationPreferences = pgTable(
   "notification_preferences",
   {

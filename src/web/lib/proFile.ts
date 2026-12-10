@@ -1,0 +1,66 @@
+/** Checklist of a professional's file, shared by the guided sign-up and the professional space. */
+
+export type ProFileItemKey =
+  | "profile"
+  | "trades"
+  | "location"
+  | "hours"
+  | "avatar"
+  | "identity"
+  | "business_registration"
+  | "work_photos"
+  | "prices";
+
+export interface ProFileChecklist {
+  status?: "draft" | "pending" | "approved" | "rejected";
+  published?: boolean;
+  avatarKey?: string | null;
+  items: { key: ProFileItemKey; required: boolean; done: boolean }[];
+  complete: boolean;
+  missing: ProFileItemKey[];
+}
+
+/** Steps of the guided sign-up, in order. */
+export const ONBOARDING_STEPS = [
+  "bienvenue",
+  "compte",
+  "activite",
+  "metiers",
+  "experience",
+  "lieu",
+  "horaires",
+  "tarifs",
+  "photos",
+  "documents",
+  "fin",
+] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/** Step of the guided sign-up where each checklist item is filled in. */
+export const ITEM_STEP: Record<ProFileItemKey, OnboardingStep> = {
+  profile: "experience",
+  trades: "metiers",
+  location: "lieu",
+  hours: "horaires",
+  avatar: "photos",
+  identity: "documents",
+  business_registration: "documents",
+  work_photos: "photos",
+  prices: "tarifs",
+};
+
+const LABELS: Record<ProFileItemKey, [string, string]> = {
+  profile: ["Présentation : accroche, expérience et description", "Introduction: headline, experience and description"],
+  trades: ["Vos métiers", "Your trades"],
+  location: ["Lieu d'intervention", "Where you work"],
+  hours: ["Horaires de travail", "Working hours"],
+  avatar: ["Photo de profil", "Profile photo"],
+  identity: ["Pièce d'identité", "Identity document"],
+  business_registration: ["Registre de commerce ou patente", "Business registration"],
+  work_photos: ["Photos de vos réalisations", "Photos of your work"],
+  prices: ["Tarifs", "Prices"],
+};
+
+export function itemLabel(key: ProFileItemKey, lang: string) {
+  return lang === "en" ? LABELS[key][1] : LABELS[key][0];
+}

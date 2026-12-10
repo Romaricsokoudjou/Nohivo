@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { isMobileApp } from "../../lib/platform";
+import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
+import { ITEM_STEP, itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { BadgeCheck, Eye, FileText, Plus, Trash2, Upload } from "lucide-react";
-import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
+import { Alert, Field, PageTitle, Spinner, VerifiedBadge } from "../../components/ui";
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { useCatalog, useCities, useCountries } from "../../lib/ref";
+import { CallRingingCard } from "../../components/CallRingingCard";
 
 interface ProfileData {
   profile: null | {
@@ -382,38 +384,53 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
 
 /* ---------------- Status bar ---------------- */
 
-function StatusBar({ data, onSaved }: { data: ProfileData; onSaved: () => void }) {
+function StatusBar({ data, checklist, onSaved }: { data: ProfileData; checklist: ProFileChecklist | null; onSaved: () => void }) {
   const { lang } = useI18n();
   const p = data.profile!;
   const { msg, run } = useMsg();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const verified = p.verificationStatus === "approved";
+  const missing = checklist?.missing ?? [];
   const labels = {
-    draft: ["Profil non vérifié", "Profile not verified"],
-    pending: ["Vérification en cours", "Verification in progress"],
+    draft: [missing.length ? "Profil non vérifié : dossier incomplet" : "Profil non vérifié : dossier prêt à envoyer", missing.length ? "Not verified: file incomplete" : "Not verified: file ready to send"],
+    pending: ["Dossier complet, vérification en cours", "File complete, verification in progress"],
     approved: ["Profil vérifié", "Verified profile"],
     rejected: ["Vérification refusée", "Verification rejected"],
   }[p.verificationStatus];
   return (
-    <section className="card flex flex-col gap-4 p-6 md:flex-row md:items-center md:justify-between">
-      <div className="space-y-1">
-        <p className="flex items-center gap-2 font-semibold">
-          <BadgeCheck className={`h-5 w-5 ${p.verificationStatus === "approved" ? "text-brand-700" : "text-slate-300"}`} aria-hidden="true" />
-          {lang === "en" ? labels[1] : labels[0]}
+    <section className={`card flex flex-col gap-4 p-6 md:flex-row md:items-start md:justify-between ${verified ? "border-emerald-300" : ""}`}>
+      <div className="space-y-2">
+        <p className="flex flex-wrap items-center gap-2 font-semibold">
+          {verified ? <VerifiedBadge large /> : <BadgeCheck className="h-5 w-5 text-slate-300" aria-hidden="true" />}
+          {!verified && (lang === "en" ? labels[1] : labels[0])}
         </p>
+        {verified && <p className="text-sm text-slate-600">{l("Le badge vert est visible sur votre profil et vous apparaissez dans la liste des professionnels vérifiés.", "The green badge shows on your profile and you appear in the verified professionals list.")}</p>}
         {p.rejectionReason && <p className="text-sm text-red-700">{p.rejectionReason}</p>}
+        {!verified && missing.length > 0 && (
+          <div className="text-sm text-slate-700">
+            <p>{l("Pour obtenir le badge vert, il manque :", "To get the green badge, you still need:")}</p>
+            <ul className="mt-1 list-inside list-disc text-slate-600">
+              {missing.map((k) => <li key={k}><Link className="font-medium text-brand-700 hover:underline" to={`${PRO_SIGNUP_PATH}?etape=${ITEM_STEP[k]}`}>{itemLabel(k, lang)}</Link></li>)}
+            </ul>
+          </div>
+        )}
         <p className="text-sm text-slate-600">
-          {p.published ? (lang === "en" ? "Your profile is visible in search results." : "Votre profil est visible dans les résultats de recherche.") : (lang === "en" ? "Your profile is hidden." : "Votre profil est masqué.")}
+          {p.published ? l("Votre profil est visible dans les résultats de recherche.", "Your profile is visible in search results.") : l("Votre profil est masqué.", "Your profile is hidden.")}
         </p>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link to={`/p/${p.slug}`} className="btn-outline"><Eye className="h-4 w-4" />{lang === "en" ? "View my page" : "Voir ma page"}</Link>
-        {(p.verificationStatus === "draft" || p.verificationStatus === "rejected") && (
-          <button className="btn-gold" onClick={() => run(async () => { await api.post("/me/pro/submit-verification"); onSaved(); }, lang === "en" ? "Request sent." : "Demande envoyée.")}>
-            {lang === "en" ? "Request verification" : "Demander la vérification"}
+        {!verified && p.verificationStatus !== "pending" && missing.length > 0 && (
+          <Link to={`${PRO_SIGNUP_PATH}?etape=${ITEM_STEP[missing[0]]}`} className="btn-gold">{l("Compléter mon dossier", "Complete my file")}</Link>
+        )}
+        <Link to={`/p/${p.slug}`} className="btn-outline"><Eye className="h-4 w-4" />{l("Voir ma page", "View my page")}</Link>
+        {(p.verificationStatus === "draft" || p.verificationStatus === "rejected") && missing.length === 0 && (
+          <button className="btn-gold" onClick={() => run(async () => { await api.post("/me/pro/submit-verification"); onSaved(); }, l("Demande envoyée.", "Request sent."))}>
+            {l("Demander la vérification", "Request verification")}
           </button>
         )}
         <button className={p.published ? "btn-outline" : "btn-primary"} onClick={() => run(async () => { await api.post("/me/pro/publish", { published: !p.published }); onSaved(); })}>
-          {p.published ? (lang === "en" ? "Hide my profile" : "Masquer mon profil") : (lang === "en" ? "Publish my profile" : "Publier mon profil")}
+          {p.published ? l("Masquer mon profil", "Hide my profile") : l("Publier mon profil", "Publish my profile")}
         </button>
       </div>
     </section>
@@ -424,7 +441,11 @@ export function ProDashboard() {
   const { lang } = useI18n();
   const countries = useCountries();
   const [data, setData] = useState<ProfileData | null>(null);
-  const load = useCallback(() => api.get<ProfileData>("/me/pro").then(setData), []);
+  const [checklist, setChecklist] = useState<ProFileChecklist | null>(null);
+  const load = useCallback(
+    () => Promise.all([api.get<ProfileData>("/me/pro"), api.get<ProFileChecklist>("/me/pro/checklist")]).then(([d, c]) => { setData(d); setChecklist(c); }),
+    [],
+  );
   useEffect(() => { load(); }, [load]);
 
   if (!data) return <Spinner />;
@@ -436,6 +457,8 @@ export function ProDashboard() {
       </div>
     );
   }
+  // On the website, new professionals are guided step by step.
+  if (!data.profile) return <Navigate to={PRO_SIGNUP_PATH} replace />;
   const currency = countries.find((c) => c.code === data.profile?.countryCode)?.currencyCode ?? "XAF";
 
   return (
@@ -443,6 +466,8 @@ export function ProDashboard() {
       <PageTitle sub={lang === "en" ? "Complete each section, then publish your profile." : "Complétez chaque rubrique, puis publiez votre profil."}>
         {lang === "en" ? "Professional space" : "Espace professionnel"}
       </PageTitle>
+      <CallRingingCard compact />
+      {data.profile && <StatusBar data={data} checklist={checklist} onSaved={load} />}
       {data.profile && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Incoming requests" : "Demandes reçues"}</Link>
@@ -453,7 +478,6 @@ export function ProDashboard() {
           <Link to="/entreprise" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Company space" : "Espace entreprise"}</Link>
         </div>
       )}
-      {data.profile && <StatusBar data={data} onSaved={load} />}
       <ProfileForm key={data.profile?.id ?? "new"} data={data} onSaved={load} />
       {data.profile ? (
         <>

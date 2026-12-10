@@ -1,14 +1,18 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
   ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, FileCheck, GraduationCap, House, Languages, Monitor, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
 } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
+import { ProCard } from "../components/ProCard";
+import { api, qs } from "../lib/api";
 import { MobilityPromo } from "../components/MobilityPromo";
 import { CategoryIcon } from "../components/Icon";
 import { useI18n } from "../lib/i18n";
 import { useCatalog } from "../lib/ref";
 import { useAuth } from "../lib/auth";
-import type { Category } from "../lib/types";
+import { PRO_SIGNUP_PATH } from "../lib/platform";
+import type { Category, ProCard as Pro } from "../lib/types";
 import { categoryPhoto, photo, photoIds } from "../lib/photos";
 
 /** Deep, quiet tones for the popular-services tiles. */
@@ -189,6 +193,8 @@ export function HomePage() {
           ))}
         </div>
       </section>
+
+      <VerifiedPros />
 
       {/* NOHIVO FLASH and NOHIVO GO */}
       <MobilityPromo />
@@ -418,12 +424,46 @@ export function HomePage() {
             <h2 className="font-display font-bold text-3xl">{t("home.proCta.t")}</h2>
             <p className="mt-3 max-w-xl text-slate-600">{t("home.proCta.d")}</p>
           </div>
-          <Link to={user?.roles.includes("pro") ? "/pro" : "/devenir-pro"} className="btn-primary px-7 py-3.5 text-base">
+          <Link to={user?.roles.includes("pro") ? "/pro" : PRO_SIGNUP_PATH} className="btn-primary px-7 py-3.5 text-base">
             {t("nav.becomePro")}
             <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
         </div>
       </section>
     </>
+  );
+}
+
+/** Professionals whose complete file was approved by the team. Hidden while there are none. */
+function VerifiedPros() {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [pros, setPros] = useState<Pro[] | null>(null);
+  useEffect(() => {
+    api.get<{ results: Pro[] }>(`/pros/search${qs({ verified: "1", lang })}`).then((d) => setPros(d.results.slice(0, 4))).catch(() => setPros([]));
+  }, [lang]);
+  if (!pros?.length) return null;
+  return (
+    <section className="mx-auto max-w-7xl px-4 pb-20">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">{l("Confiance", "Trust")}</p>
+          <h2 className="mt-2 flex items-center gap-3 font-display text-3xl font-bold sm:text-4xl">
+            {l("Professionnels vérifiés", "Verified professionals")}
+            <BadgeCheck className="h-8 w-8 text-emerald-600" aria-hidden="true" />
+          </h2>
+          <p className="mt-2 max-w-2xl text-slate-600">
+            {l("Identité et documents contrôlés un par un par l'équipe NOHIVO.", "Identity and documents checked one by one by the NOHIVO team.")}
+          </p>
+        </div>
+        <Link to="/recherche?verified=1" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:text-brand-900">
+          {l("Voir tous les professionnels vérifiés", "See all verified professionals")}
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </div>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {pros.map((p) => <ProCard key={p.id} pro={p} />)}
+      </div>
+    </section>
   );
 }
