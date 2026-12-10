@@ -226,8 +226,9 @@ r = await admin("GET", "/admin/audit");
 assert.ok(r.data.entries.some((e) => e.action === "wallet.withdrawal_paid"));
 step("synthèse et journal d'audit");
 
-// Grand livre cohérent : chaque solde = somme de ses mouvements
-const check = execSync(`psql "${PSQL}" -Atc "SELECT count(*) FROM wallets w WHERE balance_minor <> (SELECT coalesce(sum(amount_minor),0) FROM wallet_transactions t WHERE t.wallet_id = w.id)"`).toString().trim();
+// Grand livre cohérent : chaque compartiment de chaque portefeuille = somme de ses mouvements
+const bucketSum = (b) => `(SELECT coalesce(sum(amount_minor),0) FROM wallet_transactions t WHERE t.wallet_id = w.id AND t.bucket = '${b}')`;
+const check = execSync(`psql "${PSQL}" -Atc "SELECT count(*) FROM wallets w WHERE balance_minor <> ${bucketSum("main")} OR bonus_minor <> ${bucketSum("bonus")} OR commission_minor <> ${bucketSum("commission")}"`).toString().trim();
 assert.equal(check, "0");
 step("grand livre cohérent");
 console.log("Portefeuille : tous les tests passent.");

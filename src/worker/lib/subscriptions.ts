@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { ApiError } from "./http";
 import { move, walletId, type Executor } from "./wallet";
+import { onSubscriptionPaid } from "./referrals";
 
 /**
  * 30-day subscriptions of NOHIVO FLASH riders and NOHIVO GO drivers.
@@ -125,6 +126,9 @@ export async function addSubscription(
     const [row] = await tx.execute(sql`INSERT INTO courier_subscriptions (courier_id, plan, price_minor, currency_code, starts_at, ends_at, method, recorded_by, note)
       VALUES (${courier.id}, ${state.plan}, ${state.priceMinor}, ${state.currencyCode}, ${from.toISOString()}, ${to.toISOString()}, ${method}, ${actorId}, ${note ?? null})
       RETURNING id, starts_at AS "startsAt", ends_at AS "endsAt"`);
-    return row as { id: string; startsAt: string; endsAt: string };
+    const sub = row as { id: string; startsAt: string; endsAt: string };
+    // The payment is confirmed: the partner's direct sponsor earns their commission.
+    await onSubscriptionPaid(tx, { id: sub.id, partnerUserId: courier.userId, priceMinor: state.priceMinor, currency: state.currencyCode });
+    return sub;
   });
 }

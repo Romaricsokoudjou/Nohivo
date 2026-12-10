@@ -9,6 +9,7 @@ import { hashPassword, verifyPassword } from "../lib/password";
 import { createSession, destroySession, loadUser, requireUser } from "../lib/session";
 import { randomDigits, sha256Hex } from "../lib/crypto";
 import { sendMail } from "../lib/mailer";
+import { ensureReferralCode, linkReferral, normalizeCode } from "../lib/referrals";
 
 const phoneSchema = z
   .string()
@@ -26,6 +27,8 @@ const registerSchema = z
     cityId: z.string().uuid().optional(),
     language: z.enum(["fr", "en"]).default("fr"),
     accountType: z.enum(["client", "pro"]).default("client"),
+    /** Code of the person who recommended NOHIVO. */
+    referralCode: z.string().trim().max(20).optional(),
   })
   .refine((v) => v.email || v.phone, { message: "E-mail ou téléphone requis", path: ["email"] });
 
@@ -65,6 +68,13 @@ authRoutes.post("/register", async (c) => {
     if (exists.length) throw new ApiError(409, "phone_taken");
   }
 
+  // An unknown sponsor code is refused before the account exists, so the person can correct it.
+  const referralCode = input.referralCode ? normalizeCode(input.referralCode) : "";
+  if (referralCode) {
+    const sponsor = await db.execute(sql`SELECT 1 FROM users WHERE referral_code = ${referralCode} AND status = 'active'`);
+    if (!sponsor.length) throw new ApiError(422, "referral_code_invalid");
+  }
+
   const passwordHash = await hashPassword(input.password);
   const [user] = await db
     .insert(schema.users)
@@ -82,6 +92,10 @@ authRoutes.post("/register", async (c) => {
 
   const roles: ("client" | "pro")[] = input.accountType === "pro" ? ["client", "pro"] : ["client"];
   await db.insert(schema.userRoles).values(roles.map((role) => ({ userId: user.id, role })));
+  await ensureReferralCode(db, user.id);
+  if (referralCode) {
+    await linkReferral(db, { program: "user", code: referralCode, refereeId: user.id, ip: c.req.header("cf-connecting-ip") ?? null });
+  }
 
   await createSession(c, user.id);
   return c.json({ user: await loadUser(c, user.id) }, 201);
