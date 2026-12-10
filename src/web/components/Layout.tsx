@@ -24,7 +24,7 @@ export function Layout() {
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const catalog = useCatalog();
   const navCls = ({ isActive }: { isActive: boolean }) =>
-    `relative py-1 transition hover:text-brand-700 ${isActive ? "text-brand-700 after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full after:bg-gold-500 max-md:after:hidden" : ""}`;
+    `relative whitespace-nowrap py-1 transition hover:text-brand-700 ${isActive ? "text-brand-700 after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full after:bg-gold-500 max-md:after:hidden" : ""}`;
 
   const { notifyIncoming } = useCalls();
   useEffect(() => {
@@ -61,6 +61,7 @@ export function Layout() {
       <NavLink to="/pro/revenus" className={navCls} onClick={() => setOpen(false)}>{l("Revenus", "Earnings")}</NavLink>
       <NavLink to="/portefeuille" className={navCls} onClick={() => setOpen(false)}>{l("Portefeuille", "Wallet")}</NavLink>
       <NavLink to="/pro/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
+      <NavLink to="/pro/boutique" className={navCls} onClick={() => setOpen(false)}>{l("Ma boutique", "My shop")}</NavLink>
       {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
     </>
@@ -70,6 +71,7 @@ export function Layout() {
       <NavLink to="/flash" className={navCls} onClick={() => setOpen(false)}>FLASH</NavLink>
       <NavLink to="/go" className={navCls} onClick={() => setOpen(false)}>GO</NavLink>
       <NavLink to="/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
+      <NavLink to="/boutique" className={navCls} onClick={() => setOpen(false)}>{l("Boutique", "Shop")}</NavLink>
       {user && !inMenu && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && !inMenu && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>

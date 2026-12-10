@@ -21,6 +21,7 @@ import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/w
 
 export { SignalHub } from "./realtime";
 import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lessons";
+import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
 
 const api = new Hono<AppEnv>();
 
@@ -61,6 +62,9 @@ api.route("/me/wallet", walletRoutes);
 api.route("/me/lessons", myLessonRoutes);
 api.route("/lessons", lessonRoutes);
 api.route("/admin/lessons", adminLessonRoutes);
+api.route("/me/shop", myShopRoutes);
+api.route("/shop", shopRoutes);
+api.route("/admin/shop", adminShopRoutes);
 api.route("/me/push", pushRoutes);
 api.route("/me", meRoutes);
 api.route("/admin/wallet", walletAdminRoutes);

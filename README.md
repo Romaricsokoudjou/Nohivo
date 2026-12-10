@@ -25,6 +25,7 @@ scripts/           Migration, données de référence, création d'administrateu
 tests/e2e.mjs      Tests de bout en bout de l'API
 tests/mobility.mjs Tests NOHIVO FLASH (livraison) et NOHIVO GO (transport)
 tests/lessons.mjs  Parcours des cours de langue (professeur, validation, réservation à l'heure)
+tests/shop.mjs     Boutique (appareils neufs vérifiés, photos fond blanc, garantie, commandes)
 ```
 
 ## Développement local
@@ -60,6 +61,7 @@ Tests de bout en bout (API lancée) :
 ```bash
 PSQL_URL=$DATABASE_URL node tests/e2e.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/lessons.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/shop.mjs http://localhost:8787
 ```
 
 ## Compte administrateur

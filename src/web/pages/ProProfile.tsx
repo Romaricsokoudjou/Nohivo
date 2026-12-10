@@ -8,6 +8,7 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { L, useAction } from "../lib/jobs";
 import { ProLessons } from "./lessons/Languages";
+import { ProShop } from "./shop/Shop";
 
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
@@ -95,6 +96,8 @@ export function ProProfilePage() {
           </section>
 
           <ProLessons slug={pro.slug} isOwner={pro.isOwner} />
+
+          <ProShop slug={pro.slug} />
 
           {pro.prices.length > 0 && (
             <section className="card p-6">

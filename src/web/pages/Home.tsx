@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ShopShowcase } from "./shop/Shop";
 import { Link } from "react-router";
 import {
   ArrowRight, BadgeCheck, CalendarCheck, ClipboardList, FileCheck, GraduationCap, House, Languages, Monitor, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
@@ -337,6 +338,8 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      <ShopShowcase />
 
       {/* Language lessons */}
       <section className="mx-auto max-w-7xl px-4 pt-20">
