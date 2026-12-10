@@ -86,3 +86,72 @@
 @utility eyebrow {
   @apply text-xs font-semibold uppercase tracking-[0.18em] text-gold-600;
 }
+
+/* ------------------------------------------------------------------ */
+/* Thème sombre : activé par la classe .dark sur <html>                */
+/* (choix Système / Clair / Sombre, voir src/web/lib/theme.tsx).       */
+/* Les neutres sont redéfinis ; les teintes claires de la marque sont  */
+/* remplacées là où elles servent de fond ou de texte sur fond clair.  */
+/* ------------------------------------------------------------------ */
+html.dark {
+  --nv-page: #0b1411;
+  --nv-surface: #111c18;
+  --nv-surface-raised: #16231e;
+  --color-ivory: #0e1814;
+  --color-ink: #eef3f0;
+  --color-slate-50: #15211c;
+  --color-slate-100: #1b2924;
+  --color-slate-200: #263731;
+  --color-slate-300: #34463f;
+  --color-slate-400: #6f817a;
+  --color-slate-500: #93a49d;
+  --color-slate-600: #b1bfb9;
+  --color-slate-700: #c9d4cf;
+  --color-slate-800: #dde6e2;
+  --color-slate-900: #eef3f0;
+  color-scheme: dark;
+}
+
+@layer base {
+  html.dark body { background-color: var(--nv-page); }
+  html.dark ::selection { background-color: #7b5c2a; color: #fff; }
+}
+
+/* Surfaces blanches */
+html.dark :is(.bg-white, .card, .input, .btn-outline) { background-color: var(--nv-surface); }
+html.dark .bg-white\/90 { background-color: rgb(17 28 24 / 0.9); }
+html.dark .bg-white\/95 { background-color: rgb(17 28 24 / 0.95); }
+html.dark .hover\:bg-white:hover { background-color: var(--nv-surface-raised); }
+html.dark .card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5); }
+
+/* Teintes de fond claires */
+html.dark :is(.bg-brand-50, .hover\:bg-brand-50:hover) { background-color: rgb(42 108 83 / 0.2); }
+html.dark .bg-brand-100 { background-color: rgb(42 108 83 / 0.3); }
+html.dark :is(.bg-gold-50, .hover\:bg-gold-100:hover) { background-color: rgb(187 144 67 / 0.16); }
+html.dark .bg-amber-50 { background-color: rgb(245 158 11 / 0.14); }
+html.dark .bg-red-50 { background-color: rgb(239 68 68 / 0.14); }
+html.dark :is(.border-brand-100, .border-brand-200) { border-color: rgb(78 141 113 / 0.4); }
+html.dark .border-red-200 { border-color: rgb(239 68 68 / 0.35); }
+html.dark .ring-brand-200 { --tw-ring-color: rgb(78 141 113 / 0.45); }
+html.dark .focus\:ring-brand-100:focus { --tw-ring-color: rgb(42 108 83 / 0.4); }
+html.dark :is(.input:focus) { --tw-ring-color: rgb(42 108 83 / 0.4); }
+
+/* Textes foncés devenus clairs */
+html.dark :is(.text-brand-700, .hover\:text-brand-700:hover) { color: #7fc7a4; }
+html.dark .text-brand-800 { color: #93d1b2; }
+html.dark .text-brand-900 { color: #a9dcc2; }
+html.dark :is(.border-brand-700, .hover\:border-brand-700:hover) { border-color: #4e8d71; }
+html.dark .hover\:text-white:hover { color: #fff; }
+html.dark :is(.text-gold-600, .text-gold-700) { color: #d9b86e; }
+html.dark :is(.text-amber-700, .text-amber-800, .text-amber-900) { color: #f3c969; }
+html.dark :is(.text-red-600, .text-red-700, .text-red-800) { color: #f3a0a0; }
+
+/* Les puces actives restent sur fond vert foncé avec texte doré */
+html.dark .theme-pill-active { background-color: var(--color-brand-700); }
+/* Texte vert foncé sur fond doré : reste foncé */
+html.dark [class*="bg-gold-"]:is(.text-brand-800, .text-brand-900) { color: var(--color-brand-950); }
+/* Boutons blancs posés sur un bloc déjà sombre : restent blancs */
+html.dark .bg-white.keep-light { background-color: #fff; }
+html.dark .keep-light:is(.text-brand-700, .text-brand-800, .text-brand-900) { color: var(--color-brand-900); }
+html.dark .bg-white.keep-light:hover { background-color: var(--color-gold-100); }
+html.dark input[type="range"], html.dark input[type="checkbox"], html.dark input[type="radio"] { accent-color: #4e8d71; }
