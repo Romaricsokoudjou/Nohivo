@@ -1,4 +1,3 @@
-import { Link } from "react-router";
 import { ChevronDown, Download, Share, Smartphone, SquarePlus } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { ANDROID_APK_URL, isMobileApp } from "../../lib/platform";
@@ -17,8 +16,8 @@ export function AppDownloadPage() {
     {
       q: l("Qui peut créer un compte dans l'application ?", "Who can create an account in the app?"),
       a: l(
-        "Les clients : particuliers et entreprises qui commandent des services. Les professionnels et les entreprises prestataires s'inscrivent sur le site web, puis peuvent se connecter dans l'application.",
-        "Clients: individuals and companies ordering services. Professionals and service companies sign up on the website, then can log in to the app.",
+        "Tout le monde : particuliers et entreprises qui commandent des services, en quelques secondes.",
+        "Everyone: individuals and companies ordering services, in a few seconds.",
       ),
     },
     {
@@ -91,10 +90,6 @@ export function AppDownloadPage() {
           </div>
         </div>
 
-        <p className="mt-8 text-sm text-slate-600">
-          {l("Professionnel ou entreprise prestataire ?", "Professional or service company?")}{" "}
-          <Link to="/devenir-pro" className="font-semibold text-brand-700">{l("L'inscription se fait sur le site web", "Sign-up happens on the website")}</Link>.
-        </p>
 
         <h2 className="mt-16 font-display text-3xl">{l("Questions fréquentes", "Frequently asked questions")}</h2>
         <div className="mt-6 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">

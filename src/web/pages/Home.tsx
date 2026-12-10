@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
-  ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, FileCheck, GraduationCap, House, Languages, Monitor, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
+  ArrowRight, BadgeCheck, CalendarCheck, ClipboardList, FileCheck, GraduationCap, House, Languages, Monitor, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
 } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
 import { ProCard } from "../components/ProCard";
@@ -10,8 +10,6 @@ import { MobilityPromo } from "../components/MobilityPromo";
 import { CategoryIcon } from "../components/Icon";
 import { useI18n } from "../lib/i18n";
 import { useCatalog } from "../lib/ref";
-import { useAuth } from "../lib/auth";
-import { PRO_SIGNUP_PATH } from "../lib/platform";
 import type { Category, ProCard as Pro } from "../lib/types";
 import { categoryPhoto, photo, photoIds } from "../lib/photos";
 
@@ -33,7 +31,6 @@ function searchLink(c: Category) {
 
 export function HomePage() {
   const { t, lang } = useI18n();
-  const { user } = useAuth();
   const categories = useCatalog() ?? [];
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
 
@@ -357,7 +354,6 @@ export function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/langues" className="btn-primary px-6 py-3">{l("Trouver un professeur", "Find a teacher")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
-              <Link to={user ? "/pro/langues" : "/inscription?type=pro"} className="btn-outline px-6 py-3">{l("Enseigner une langue", "Teach a language")}</Link>
             </div>
           </div>
           <ul className="grid gap-4 sm:grid-cols-2">
@@ -376,60 +372,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Companies */}
-      <section className="mx-auto max-w-7xl px-4 pb-20 pt-20">
-        <div className="relative overflow-hidden rounded-3xl bg-[#0b1f19] text-white">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_left,rgba(42,108,83,0.5),transparent_60%)]" aria-hidden="true" />
-          <div className="relative grid gap-10 p-8 sm:p-12 lg:grid-cols-[1.1fr_1fr] lg:items-center">
-            <div>
-              <p className="text-lg font-semibold text-gold-300">nohivo <span className="not-italic font-semibold tracking-wide">Entreprise</span></p>
-              <h2 className="mt-3 font-display font-bold text-3xl leading-tight text-white sm:text-4xl">
-                {l("Pilotez toute votre équipe depuis un seul espace", "Run your whole team from a single space")}
-              </h2>
-              <p className="mt-4 max-w-lg text-brand-100/85">
-                {l(
-                  "Pour les entreprises de services, ateliers et agences : présentez vos services et recevez les demandes de vos clients.",
-                  "For service companies, workshops and agencies: showcase your services and receive client requests.",
-                )}
-              </p>
-              <Link to={user ? "/entreprise" : "/devenir-pro"} className="keep-light btn mt-8 bg-white px-6 py-3 text-brand-900 hover:bg-gold-100">
-                {l("Découvrir l'espace entreprise", "Explore the company space")}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="space-y-4">
-            <img src={photo(photoIds.team, 900, 420)} alt="" loading="lazy" className="h-48 w-full rounded-2xl object-cover ring-1 ring-white/10" />
-            <ul className="grid gap-4 sm:grid-cols-2">
-              {[
-                { icon: Building2, t: l("Plusieurs agences et ateliers", "Multiple branches and workshops") },
-                { icon: Users, t: l("Employés et techniciens", "Staff and technicians") },
-                { icon: CalendarCheck, t: l("Affectation des interventions", "Job assignment") },
-                { icon: ChartColumn, t: l("Statistiques d'activité", "Activity statistics") },
-              ].map((f) => (
-                <li key={f.t} className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur">
-                  <f.icon className="h-5 w-5 text-gold-300" aria-hidden="true" />
-                  <p className="mt-3 text-sm font-medium text-white">{f.t}</p>
-                </li>
-              ))}
-            </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Pro CTA */}
-      <section className="border-t border-slate-200 bg-ivory">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-4 py-16 md:flex-row md:items-center">
-          <div>
-            <h2 className="font-display font-bold text-3xl">{t("home.proCta.t")}</h2>
-            <p className="mt-3 max-w-xl text-slate-600">{t("home.proCta.d")}</p>
-          </div>
-          <Link to={user?.roles.includes("pro") ? "/pro" : PRO_SIGNUP_PATH} className="btn-primary px-7 py-3.5 text-base">
-            {t("nav.becomePro")}
-            <ArrowRight className="h-5 w-5" aria-hidden="true" />
-          </Link>
-        </div>
-      </section>
     </>
   );
 }

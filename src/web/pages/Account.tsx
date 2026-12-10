@@ -136,10 +136,6 @@ export function AccountPage() {
             {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
             <span className="block text-sm font-normal text-slate-600">NOHIVO FLASH · NOHIVO GO</span>
           </Link>
-          <Link to="/partenaire" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
-            {lang === "en" ? "Rider and driver space" : "Espace livreur et chauffeur"}
-            <span className="block text-sm font-normal text-slate-600">{lang === "en" ? "Earn money with your vehicle" : "Gagnez de l'argent avec votre véhicule"}</span>
-          </Link>
         </div>
         <form onSubmit={save} className="card space-y-4 p-6">
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}

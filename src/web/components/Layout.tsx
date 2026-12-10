@@ -4,7 +4,7 @@ import { LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
-import { isMobileApp, PRO_SIGNUP_PATH } from "../lib/platform";
+import { isMobileApp } from "../lib/platform";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
 import { useI18n } from "../lib/i18n";
@@ -64,9 +64,6 @@ export function Layout() {
       {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
       {!isMobileApp() && <NavLink to="/application" className={navCls} onClick={() => setOpen(false)}>{l("Application", "App")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
-      {!user?.roles.includes("pro") && !(inMenu && !user && !isMobileApp()) && (
-        <NavLink to={PRO_SIGNUP_PATH} className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
-      )}
     </>
   );
 
@@ -129,7 +126,7 @@ export function Layout() {
 
       <footer className="border-t border-slate-200 bg-ivory max-md:pb-[calc(env(safe-area-inset-bottom)+56px)]">
         <div className="mx-auto max-w-7xl px-4 pb-8 pt-14">
-          <div className="grid gap-10 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
+          <div className="grid gap-10 md:grid-cols-[1.3fr_1fr_1fr]">
             <div>
               <Logo />
               <p className="mt-4 max-w-xs text-lg font-semibold text-brand-800">{t("slogan")}</p>
@@ -187,20 +184,9 @@ export function Layout() {
                 {!user && <li><Link className="hover:text-brand-700" to="/inscription">{t("nav.register")}</Link></li>}
               </ul>
             </div>
-            <div>
-              <h3 className="text-sm font-semibold text-ink">{l("Professionnels", "Professionals")}</h3>
-              <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
-                <li><Link className="hover:text-brand-700" to={PRO_SIGNUP_PATH}>{t("nav.becomePro")}</Link></li>
-                <li><Link className="hover:text-brand-700" to="/pro">{t("nav.proSpace")}</Link></li>
-                <li><Link className="hover:text-brand-700" to="/entreprise">{l("Espace entreprise", "Company space")}</Link></li>
-                <li><Link className="hover:text-brand-700" to="/partenaire">{l("Devenir livreur ou chauffeur", "Become a rider or driver")}</Link></li>
-                <li><Link className="hover:text-brand-700" to="/pro/langues">{l("Enseigner une langue", "Teach a language")}</Link></li>
-                <li><Link className="hover:text-brand-700" to="/pro/revenus">{l("Revenus et commissions", "Earnings and fees")}</Link></li>
-              </ul>
-            </div>
           </div>
           <div className="mt-12 flex flex-col gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
-            <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
+            <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· <Link className="hover:text-brand-700" to="/devenir-pro">{l("Espace professionnels", "For professionals")}</Link></span> <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
           </div>
         </div>
       </footer>

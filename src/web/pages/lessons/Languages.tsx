@@ -307,15 +307,6 @@ export function LanguagesPage() {
               </label>
             )}
           </div>
-          <div className="card space-y-3 bg-ivory p-5">
-            <p className="font-semibold text-ink">{l("Vous enseignez une langue ?", "Do you teach a language?")}</p>
-            <p className="text-sm text-slate-600">
-              {l("Inscrivez-vous comme professeur, quel que soit votre pays, et fixez votre tarif à l'heure.", "Sign up as a teacher from any country and set your own hourly rate.")}
-            </p>
-            <Link to={user ? "/pro/langues" : "/inscription?type=pro"} className="btn-outline w-full">
-              {l("Devenir professeur", "Become a teacher")}<ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
         </aside>
 
         {asking ? (
