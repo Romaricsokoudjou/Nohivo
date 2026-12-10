@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { Bike, Car, Clock, LocateFixed, MapPin, Navigation, Package, ShieldCheck, Truck, Users, type LucideIcon } from "lucide-react";
 import { Alert, Field } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
@@ -273,10 +273,6 @@ export function OrderRidePage({ service }: { service: Service }) {
               <button className="btn-primary w-full py-3 text-base" disabled={busy || (!!user && !estimate)}>
                 {!user ? l("Se connecter pour commander", "Log in to order") : busy ? l("Envoi…", "Sending…") : flash ? l("Commander la livraison", "Order delivery") : l("Commander la course", "Order ride")}
               </button>
-              <p className="text-center text-xs text-slate-500">
-                {flash ? l("Vous êtes livreur ?", "Are you a rider?") : l("Vous êtes chauffeur ?", "Are you a driver?")}{" "}
-                <Link className="text-brand-700 underline" to="/partenaire">{l("Rejoignez NOHIVO", "Join NOHIVO")}</Link>
-              </p>
             </div>
           </form>
         )}

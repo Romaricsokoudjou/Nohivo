@@ -1,9 +1,8 @@
 import { NavLink } from "react-router";
-import { BriefcaseBusiness, ClipboardList, House, LogIn, MessageCircle, Search, UserRound } from "lucide-react";
+import { BriefcaseBusiness, ClipboardList, House, LogIn, MessageCircle, Search, UserRound, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
-import { isMobileApp, PRO_SIGNUP_PATH } from "../lib/platform";
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number };
 
@@ -13,22 +12,26 @@ export function MobileTabBar({ unread }: { unread: number }) {
   const { user } = useAuth();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
 
-  const tabs: Tab[] = user
+  const tabs: Tab[] = user?.roles.includes("pro")
+    ? [
+        { to: "/pro", label: l("Espace pro", "Pro"), icon: BriefcaseBusiness, end: true },
+        { to: "/demandes?vue=pro", label: l("Demandes", "Requests"), icon: ClipboardList, end: true },
+        { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
+        { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
+        { to: "/compte", label: l("Compte", "Account"), icon: UserRound },
+      ]
+    : user
     ? [
         { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
         { to: "/recherche", label: l("Rechercher", "Search"), icon: Search },
         { to: "/demandes", label: l("Demandes", "Requests"), icon: ClipboardList, end: true },
         { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
-        user.roles.includes("pro")
-          ? { to: "/pro", label: l("Espace pro", "Pro"), icon: BriefcaseBusiness, end: true }
-          : { to: "/compte", label: l("Compte", "Account"), icon: UserRound },
+        { to: "/compte", label: l("Compte", "Account"), icon: UserRound },
       ]
     : [
         { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
         { to: "/recherche", label: l("Rechercher", "Search"), icon: Search },
-        isMobileApp()
-          ? { to: "/inscription", label: l("S'inscrire", "Sign up"), icon: UserRound }
-          : { to: PRO_SIGNUP_PATH, label: l("Devenir pro", "Become a pro"), icon: BriefcaseBusiness },
+        { to: "/inscription", label: l("S'inscrire", "Sign up"), icon: UserRound },
         { to: "/connexion", label: l("Connexion", "Log in"), icon: LogIn },
       ];
 

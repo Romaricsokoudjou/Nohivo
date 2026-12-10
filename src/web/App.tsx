@@ -53,6 +53,14 @@ function RequireAuth({ children, admin = false }: { children: ReactNode; admin?:
   return <>{children}</>;
 }
 
+/** Professionals land on their professional space; clients and visitors on the consumer home page. */
+function HomeOrProSpace() {
+  const { user, loading } = useAuth();
+  if (loading) return <Spinner />;
+  if (user?.roles.includes("pro")) return <Navigate to="/pro" replace />;
+  return <HomePage />;
+}
+
 function NotFound() {
   const { t } = useI18n();
   return <div className="py-24 text-center text-lg text-slate-600">{t("notFound")}</div>;
@@ -62,7 +70,7 @@ export function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<HomePage />} />
+        <Route index element={<HomeOrProSpace />} />
         <Route path="recherche" element={<SearchPage />} />
         <Route path="devenir-pro" element={<BecomeProPage />} />
         <Route path="devenir-pro/inscription" element={<ProOnboardingPage />} />

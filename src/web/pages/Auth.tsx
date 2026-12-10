@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { isMobileApp } from "../lib/platform";
-import { ProSignupOnWeb } from "../components/ProSignupOnWeb";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { LogoMark } from "../components/Logo";
 import { Alert, Field, PasswordInput } from "../components/ui";
@@ -141,7 +140,7 @@ export function RegisterPage() {
     <AuthShell title={t("auth.registerTitle")}>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert>{error}</Alert>}
-        {inApp ? (
+        {!(params.get("type") === "pro" && !inApp) ? (
           <p className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
             {lang === "en" ? "Client account, for individuals and companies looking for professionals." : "Compte client, pour les particuliers et les entreprises qui recherchent des professionnels."}
           </p>
@@ -186,7 +185,6 @@ export function RegisterPage() {
         </Field>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitRegister")}</button>
         <p className="text-center text-xs text-slate-500">{t("auth.free")}</p>
-        {inApp && <ProSignupOnWeb compact />}
         <p className="text-center text-sm text-slate-600">
           {t("auth.haveAccount")} <Link to="/connexion" className="font-semibold text-brand-700">{t("nav.login")}</Link>
         </p>
