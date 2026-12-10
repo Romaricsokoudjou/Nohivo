@@ -46,14 +46,14 @@ export function Layout() {
     return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [user, location.pathname, notifyIncoming]);
 
-  const links = (
+  const links = (inMenu = false) => (
     <>
-      <NavLink to="/recherche" className={navCls} onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>
+      {!inMenu && <NavLink to="/recherche" className={navCls} onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>}
       <NavLink to="/flash" className={navCls} onClick={() => setOpen(false)}>FLASH</NavLink>
       <NavLink to="/go" className={navCls} onClick={() => setOpen(false)}>GO</NavLink>
       <NavLink to="/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
-      {user && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
-      {user && (
+      {user && !inMenu && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
+      {user && !inMenu && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>
           {l("Messages", "Messages")}
           {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
@@ -75,7 +75,7 @@ export function Layout() {
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md" style={{ paddingTop: "env(safe-area-inset-top)" }}>
         <div className="mx-auto flex h-16 max-w-7xl md:h-[72px] items-center justify-between gap-4 px-4">
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
-          <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links}</nav>
+          <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links()}</nav>
           <div className="hidden items-center gap-3 md:flex">
             <LanguageMenu />
             <ThemeSwitcher compact />
@@ -104,7 +104,7 @@ export function Layout() {
         </div>
         {open && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
-            <nav className="flex flex-col gap-3 text-sm font-medium">{links}</nav>
+            <nav className="flex flex-col gap-3 text-sm font-medium">{links(true)}</nav>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <ThemeSwitcher full />
               <LanguageMenu full />
@@ -204,10 +204,6 @@ export function Layout() {
           </div>
           <div className="mt-12 flex flex-col gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
             <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <ThemeSwitcher />
-            <LanguageMenu up />
-            </div>
           </div>
         </div>
       </footer>
