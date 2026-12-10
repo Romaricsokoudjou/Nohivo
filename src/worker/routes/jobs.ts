@@ -229,7 +229,8 @@ jobsRoutes.get("/requests/:id", async (c) => {
   return c.json({
     role,
     currency: req.currencyCode,
-    request: detail,
+    // Language lessons happen in NOHIVO: no phone numbers are exchanged.
+    request: lesson ? { ...detail, proPhone: null, clientPhone: null } : detail,
     lesson,
     photos,
     quotes,

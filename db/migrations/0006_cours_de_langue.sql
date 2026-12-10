@@ -73,9 +73,13 @@ CREATE TABLE "lesson_requests" (
 	"total_minor" bigint NOT NULL,
 	"currency_code" char(3) NOT NULL REFERENCES "currencies"("code"),
 	"learner_level" varchar(20) NOT NULL,
+	"online_mode" varchar(5),
+	"motivations" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"availability" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "lesson_requests_format_ck" CHECK ("format" IN ('online', 'at_student', 'at_teacher')),
-	CONSTRAINT "lesson_requests_hours_ck" CHECK ("hours" BETWEEN 1 AND 40)
+	CONSTRAINT "lesson_requests_hours_ck" CHECK ("hours" BETWEEN 1 AND 40),
+	CONSTRAINT "lesson_requests_mode_ck" CHECK ("online_mode" IS NULL OR "online_mode" IN ('video', 'audio'))
 );
 --> statement-breakpoint
 CREATE INDEX "lesson_requests_offer_idx" ON "lesson_requests" ("offer_id");--> statement-breakpoint
@@ -146,4 +150,10 @@ SELECT t.id, v.lang, v.name, v.kw FROM "trades" t, (VALUES
   ('fr', 'Cours de langue', 'professeur langue anglais français espagnol allemand chinois arabe cours particulier'),
   ('en', 'Language lessons', 'language teacher tutor english french spanish german chinese arabic')) AS v(lang, name, kw)
 WHERE t.slug = 'cours-de-langue'
-ON CONFLICT DO NOTHING;
+ON CONFLICT DO NOTHING;--> statement-breakpoint
+
+-- Part NOHIVO sur les cours de langue : 15 % du montant payé au professeur, dans chaque pays (modifiable dans la grille de commissions).
+INSERT INTO "commission_rules" ("country_code", "category_id", "percent_bp", "currency_code")
+SELECT co.code, c.id, 1500, co.currency_code FROM "countries" co, "categories" c
+WHERE c.slug = 'formation-langues'
+  AND NOT EXISTS (SELECT 1 FROM "commission_rules" r WHERE r.country_code = co.code AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL);

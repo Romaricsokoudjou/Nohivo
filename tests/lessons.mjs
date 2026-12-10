@@ -177,7 +177,8 @@ r = await learner("POST", "/lessons/requests", { offerId, format: "at_teacher", 
 assert.equal(r.data.error, "location_not_offered");
 r = await learner("POST", "/lessons/requests", { offerId, format: "at_student", hours: 3, learnerLevel: "beginner", goal: "Préparer un entretien en anglais." });
 assert.equal(r.data.error, "city_invalid");
-r = await learner("POST", "/lessons/requests", { offerId, format: "online", hours: 3, learnerLevel: "beginner", goal: "Préparer un entretien d'embauche en anglais.", preferredTime: "Le soir" });
+r = await learner("POST", "/lessons/requests", { offerId, format: "online", hours: 3, learnerLevel: "beginner", goal: "Préparer un entretien d'embauche en anglais.", preferredTime: "Le soir",
+  onlineMode: "audio", motivations: ["work", "travel"], availability: ["evening"] });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.request.totalMinor, 15000);
 const reqId = r.data.request.id;
@@ -187,6 +188,18 @@ r = await teacher("GET", `/requests/${reqId}`);
 assert.equal(r.data.lesson.hours, 3);
 assert.equal(r.data.lesson.totalMinor, 15000);
 assert.equal(r.data.request.location, "online");
+assert.equal(r.data.lesson.onlineMode, "audio");
+assert.deepEqual(r.data.lesson.motivations, ["work", "travel"]);
+assert.equal(r.data.request.clientPhone, null, "aucun numéro échangé pour un cours");
+// Messagerie : coordonnées masquées entre l'élève et le professeur
+r = await learner("POST", "/conversations", { requestId: reqId });
+const convId = r.data.conversation.id;
+r = await learner("POST", `/conversations/${convId}/messages`, { body: "Appelez-moi au +237 6 99 12 34 56 ou alice@exemple.cm, cours le 12/12/2026" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.ok(!r.data.message.body.includes("99 12"), r.data.message.body);
+assert.ok(!r.data.message.body.includes("alice@"), r.data.message.body);
+assert.ok(r.data.message.body.includes("12/12/2026"));
+step("cours en audio, motivations transmises, coordonnées masquées");
 const at = new Date(Date.now() + 2 * 86400000).toISOString();
 r = await teacher("POST", `/requests/${reqId}/accept`, { scheduledAt: at });
 assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -198,11 +211,16 @@ r = await learner("GET", `/requests/${reqId}`);
 const bookingId = r.data.booking.id;
 r = await learner("POST", `/bookings/${bookingId}/confirm`);
 assert.equal(r.status, 200);
+r = await teacher("GET", `/requests/${reqId}`);
+assert.equal(r.data.booking.commission.amountMinor, 2250, "part NOHIVO : 15 % de 15 000 FCFA");
+step("commission NOHIVO de 15 % : 2 250 FCFA");
 r = await learner("POST", `/bookings/${bookingId}/review`, { rating: 5, comment: "Très bon professeur." });
 assert.equal(r.status, 201);
 r = await visitor("GET", `/lessons/teachers?pro=${teacherSlug}`);
 assert.equal(r.data.results[0].hoursGiven, 3);
 assert.equal(r.data.results[0].ratingCount, 1);
+assert.equal(r.data.results[0].lessonsSold, 1);
+assert.equal(r.data.results[0].recentReviews[0].rating, 5);
 step("cours acceptés, terminés, confirmés et notés (3 h données)");
 
 // Le professeur ne peut pas supprimer une langue déjà réservée

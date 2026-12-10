@@ -20,7 +20,8 @@ interface Detail {
   photos: { id: string }[];
   lesson: null | {
     language: string; format: "online" | "at_student" | "at_teacher"; hours: number; hourlyRateMinor: number; totalMinor: number;
-    currency: string; learnerLevel: string; isNative: boolean; level: string;
+    currency: string; learnerLevel: string; isNative: boolean; level: string; onlineMode: "video" | "audio" | null;
+    motivations: string[]; availability: string[];
   };
   quotes: { id: string; amountMinor: number; currency: string; message: string | null; validUntil: string | null; status: string; createdAt: string }[];
   booking: null | {
@@ -90,7 +91,7 @@ export function RequestDetailPage() {
             <ul className="space-y-1 text-sm text-slate-700">
               <li className="flex items-center gap-2">
                 {r.location === "online" ? <Monitor className="h-4 w-4 text-gold-600" aria-hidden="true" /> : r.location === "at_home" ? <House className="h-4 w-4 text-gold-600" aria-hidden="true" /> : <Wrench className="h-4 w-4 text-gold-600" aria-hidden="true" />}
-                {data.lesson ? lessonLabel(data.lesson.format, lang) : r.location === "at_home" ? l("À domicile", "At the client's place") : l("À l'atelier", "At the workshop")}
+                {data.lesson ? lessonLabel(data.lesson.onlineMode ?? data.lesson.format, lang) : r.location === "at_home" ? l("À domicile", "At the client's place") : l("À l'atelier", "At the workshop")}
               </li>
               {r.location !== "online" && <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-gold-600" aria-hidden="true" />
                 {r.city}{r.location === "at_home" && r.address ? ` · ${r.address}` : ""}{r.location === "at_workshop" && r.workshopAddress ? ` · ${r.workshopAddress}` : ""}
@@ -107,6 +108,24 @@ export function RequestDetailPage() {
                   </p>
                   <p className="mt-1">{data.lesson.hours} h × {money(data.lesson.hourlyRateMinor, data.lesson.currency)} = <span className="font-semibold text-brand-700">{money(data.lesson.totalMinor, data.lesson.currency)}</span></p>
                   <p className="text-xs text-slate-600">{l("Niveau de l'élève : ", "Learner level: ")}{lessonLabel(data.lesson.learnerLevel, lang)}</p>
+                  {data.lesson.motivations.length > 0 && (
+                    <p className="text-xs text-slate-600">{l("Motivations : ", "Goals: ")}{data.lesson.motivations.map((m) => lessonLabel(m, lang)).join(", ")}</p>
+                  )}
+                  {data.lesson.availability.length > 0 && (
+                    <p className="text-xs text-slate-600">{l("Disponibilités : ", "Availability: ")}{data.lesson.availability.map((m) => lessonLabel(m, lang)).join(", ")}</p>
+                  )}
+                  {data.lesson.format === "online" && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button type="button" className="btn-primary" onClick={openConversation} disabled={action.busy}>
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Ouvrir la salle de cours", "Open the classroom")}
+                      </button>
+                      <span className="text-xs text-slate-600">
+                        {data.lesson.onlineMode === "audio"
+                          ? l("Le cours se fait en appel audio depuis la messagerie NOHIVO, sans échange de numéro.", "The lesson is an audio call from NOHIVO messages, without exchanging numbers.")
+                          : l("Le cours se fait en appel vidéo depuis la messagerie NOHIVO, sans échange de numéro.", "The lesson is a video call from NOHIVO messages, without exchanging numbers.")}
+                      </span>
+                    </div>
+                  )}
                 </li>
               )}
               {r.wantsQuote && <li className="text-amber-800">{l("Le client souhaite un devis avant l'intervention.", "The client wants a quote before the job.")}</li>}

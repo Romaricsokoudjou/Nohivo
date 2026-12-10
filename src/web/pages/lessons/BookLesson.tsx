@@ -2,12 +2,15 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft, Languages, MapPin, Minus, Plus } from "lucide-react";
 import { Avatar } from "../../components/ProCard";
-import { Alert, Field, Rating, Spinner, VerifiedBadge } from "../../components/ui";
+import { Alert, Field, Rating, Spinner, Stars, VerifiedBadge } from "../../components/ui";
 import { api, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { L, useAction } from "../../lib/jobs";
-import { formatAnswer, LEARNER_LEVELS, lessonLabel, type LearnerLevel, type LessonFormat, type TeacherOffer } from "../../lib/lessons";
+import {
+  AVAILABILITY, formatAnswer, LEARNER_LEVELS, lessonLabel, loadLearnerProfile, MOTIVATIONS, type Availability, type LearnerLevel, type LessonMode,
+  type Motivation, type TeacherOffer,
+} from "../../lib/lessons";
 import { useCities } from "../../lib/ref";
 import { FormatList, LevelBadge, RatePerHour, useViewerCurrency } from "./Languages";
 
@@ -22,10 +25,13 @@ export function BookLessonPage() {
   const [loadError, setLoadError] = useState("");
   const cities = useCities(offer?.countryCode);
   const { msg, busy, run } = useAction();
+  const learner = loadLearnerProfile();
   const [form, setForm] = useState({
-    format: "online" as LessonFormat,
+    format: (learner?.mode === "audio" ? "audio" : "video") as LessonMode,
     hours: 1,
-    learnerLevel: "beginner" as LearnerLevel,
+    learnerLevel: (learner?.level ?? "beginner") as LearnerLevel,
+    motivations: (learner?.motivations ?? []) as Motivation[],
+    availability: (learner?.availability ?? []) as Availability[],
     goal: "",
     cityId: "",
     address: "",
@@ -37,11 +43,12 @@ export function BookLessonPage() {
     api.get<{ offer: TeacherOffer }>(`/lessons/offers/${offerId}?lang=${lang}${viewerCurrency ? `&currency=${viewerCurrency}` : ""}`)
       .then(({ offer }) => {
         setOffer(offer);
+        const offered = (m: LessonMode) => (m === "video" || m === "audio" ? offer.online : m === "at_student" ? offer.atStudent : offer.atTeacher);
         setForm((f) => ({
           ...f,
-          format: offer[f.format === "online" ? "online" : f.format === "at_student" ? "atStudent" : "atTeacher"]
+          format: offered(f.format) && !(learner?.mode === "in_person" && offer.online && (offer.atStudent || offer.atTeacher))
             ? f.format
-            : offer.online ? "online" : offer.atStudent ? "at_student" : "at_teacher",
+            : offer.atStudent ? "at_student" : offer.atTeacher ? "at_teacher" : "video",
         }));
       })
       .catch((e) => setLoadError(errorText(e.code)));
@@ -61,10 +68,13 @@ export function BookLessonPage() {
   const totalConverted = offer.convertedRateMinor != null && viewerCurrency && viewerCurrency !== offer.currency ? offer.convertedRateMinor * form.hours : null;
   const today = new Date().toISOString().slice(0, 10);
   const formats = ([
-    ["online", offer.online],
+    ["video", offer.online],
+    ["audio", offer.online],
     ["at_student", offer.atStudent],
     ["at_teacher", offer.atTeacher],
-  ] as [LessonFormat, boolean][]).filter(([, ok]) => ok);
+  ] as [LessonMode, boolean][]).filter(([, ok]) => ok);
+  const online = form.format === "video" || form.format === "audio";
+  const toggle = <T extends string>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -75,9 +85,12 @@ export function BookLessonPage() {
     run(async () => {
       const r = await api.post<{ request: { id: string } }>("/lessons/requests", {
         offerId: offer.id,
-        format: form.format,
+        format: online ? "online" : form.format,
+        onlineMode: online ? form.format : undefined,
         hours: form.hours,
         learnerLevel: form.learnerLevel,
+        motivations: form.motivations,
+        availability: form.availability,
         goal: form.goal,
         cityId: form.format === "at_student" ? form.cityId : undefined,
         address: form.format === "at_student" ? form.address : undefined,
@@ -101,7 +114,7 @@ export function BookLessonPage() {
 
           <fieldset>
             <legend className="label">{l("Format des cours", "Lesson format")}</legend>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {formats.map(([f]) => (
                 <label key={f} className={`card flex cursor-pointer items-center gap-2 p-3 text-sm ${form.format === f ? "ring-2 ring-brand-600" : ""}`}>
                   <input type="radio" name="format" className="accent-brand-700" checked={form.format === f} onChange={() => set("format", f)} />
@@ -110,9 +123,10 @@ export function BookLessonPage() {
               ))}
             </div>
             {form.format === "at_teacher" && offer.workshopAddress && <p className="mt-2 text-xs text-slate-500">{offer.workshopAddress}, {offer.city}</p>}
-            {form.format === "online" && (
+            {online && (
               <p className="mt-2 text-xs text-slate-500">
-                {l("Le lien de la séance vous sera envoyé par le professeur dans la messagerie NOHIVO.", "The teacher will send you the session link in NOHIVO messages.")}
+                {l("Le cours a lieu dans NOHIVO, en appel vidéo ou audio depuis la messagerie : aucun numéro de téléphone n'est échangé.",
+                  "The lesson takes place in NOHIVO, as a video or audio call from messages: no phone numbers are exchanged.")}
               </p>
             )}
           </fieldset>
@@ -145,6 +159,30 @@ export function BookLessonPage() {
               </select>
             </Field>
           </div>
+
+          <fieldset>
+            <legend className="label">{l("Pourquoi apprenez-vous cette langue ?", "Why are you learning this language?")}</legend>
+            <div className="flex flex-wrap gap-2">
+              {MOTIVATIONS.map((m) => (
+                <button key={m} type="button" aria-pressed={form.motivations.includes(m)} onClick={() => set("motivations", toggle(form.motivations, m))}
+                  className={`rounded-full border px-3 py-1 text-xs ${form.motivations.includes(m) ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 text-slate-700"}`}>
+                  {lessonLabel(m, lang)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend className="label">{l("Vos disponibilités", "Your availability")}</legend>
+            <div className="flex flex-wrap gap-2">
+              {AVAILABILITY.map((v) => (
+                <button key={v} type="button" aria-pressed={form.availability.includes(v)} onClick={() => set("availability", toggle(form.availability, v))}
+                  className={`rounded-full border px-3 py-1 text-xs ${form.availability.includes(v) ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 text-slate-700"}`}>
+                  {lessonLabel(v, lang)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
           <Field label={l("Votre objectif", "Your goal")} hint={l("Ex. préparer un entretien, voyager, un examen (TOEFL, DELF...), aider mon enfant.", "E.g. prepare an interview, travel, an exam (TOEFL, DELF...), help my child.")}>
             <textarea className="input min-h-28" required minLength={10} maxLength={4000} value={form.goal} onChange={(e) => set("goal", e.target.value)} />
@@ -186,10 +224,18 @@ export function BookLessonPage() {
           <p className="flex items-center gap-1 text-sm text-slate-600"><MapPin className="h-4 w-4 text-gold-600" aria-hidden="true" />{offer.city}, {offer.country}</p>
           <FormatList offer={offer} />
           <Rating value={offer.ratingAvg} count={offer.ratingCount} />
+          <p className="text-sm text-slate-700">{offer.lessonsSold > 0 ? l(`${offer.lessonsSold} formation(s) vendue(s)`, `${offer.lessonsSold} course(s) sold`) : l("Nouveau professeur", "New teacher")}</p>
           {offer.levelsTaught.length > 0 && (
             <p className="text-xs text-slate-600">{l("Niveaux enseignés : ", "Levels taught: ")}{offer.levelsTaught.map((v) => lessonLabel(v, lang)).join(", ")}</p>
           )}
           {offer.description && <p className="whitespace-pre-line text-sm text-slate-700">{offer.description}</p>}
+          {offer.recentReviews.length > 0 && (
+            <ul className="space-y-2 border-t border-slate-100 pt-3 text-sm">
+              {offer.recentReviews.map((r, i) => (
+                <li key={i}><Stars value={r.rating} size="h-3.5 w-3.5" /> <span className="text-xs text-slate-500">{r.author}</span>{r.comment && <p className="text-slate-700">{r.comment}</p>}</li>
+              ))}
+            </ul>
+          )}
           {offer.highlights.length > 0 && (
             <dl className="space-y-2 border-t border-slate-100 pt-3 text-sm">
               {offer.highlights.map((h) => (

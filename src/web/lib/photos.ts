@@ -16,6 +16,7 @@ const ids: Record<string, string> = {
   "maison-entretien": "photo-1758273238415-01ec03d9ef27",
   "couture-artisanat": "photo-1742485246496-49f63a4a04b8",
   "electromenager-equipements": "photo-1626806819282-2c1dc01a5e0c",
+  "formation-langues": "photo-1523240795612-9a054b0db644",
   "autres-services": "photo-1631396328075-9c65a7406f09",
 };
 

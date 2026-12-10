@@ -32,6 +32,9 @@ const FORMATS = ["online", "at_student", "at_teacher"] as const;
 const LEARNER_LEVELS = ["beginner", "elementary", "intermediate", "upper_intermediate", "advanced"] as const;
 const LEVELS = ["native", "C2", "C1", "B2"] as const;
 const DOC_KINDS = ["identity", "cv", "language_certificate", "diploma", "teaching_certificate", "native_proof", "other"] as const;
+/** Why the learner wants to learn, asked before showing the teachers. */
+export const MOTIVATIONS = ["studies_abroad", "new_school", "travel", "work", "exam", "immigration", "child", "family", "culture"] as const;
+const AVAILABILITY = ["morning", "afternoon", "evening", "weekend"] as const;
 const FORMAT_TO_LOCATION = { online: "online", at_student: "at_home", at_teacher: "at_workshop" } as const;
 
 function langOf(c: Ctx, q?: string): "fr" | "en" {
@@ -90,6 +93,12 @@ function offerSelect(lang: "fr" | "en", currency?: string) {
     ci.name AS city, CASE WHEN ${lang} = 'en' THEN co.name_en ELSE co.name_fr END AS country, co.code AS "countryCode",
     (SELECT count(*)::int FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
       WHERE lr.offer_id = o.id AND b.status = 'confirmed') AS "lessonsGiven",
+    (SELECT count(*)::int FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
+      WHERE lr.offer_id = o.id AND b.status IN ('accepted', 'in_progress', 'completed', 'confirmed')) AS "lessonsSold",
+    (SELECT coalesce(json_agg(rv ORDER BY rv."createdAt" DESC), '[]'::json) FROM (
+       SELECT r.rating, r.comment, r.created_at AS "createdAt", cu.first_name || ' ' || left(cu.last_name, 1) || '.' AS author
+       FROM reviews r JOIN users cu ON cu.id = r.client_id
+       WHERE r.pro_id = pp.id AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 3) rv) AS "recentReviews",
     (SELECT coalesce(sum(lr.hours), 0)::int FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
       WHERE lr.offer_id = o.id AND b.status = 'confirmed') AS "hoursGiven",
     (SELECT coalesce(json_agg(json_build_object(
@@ -160,6 +169,9 @@ const lessonRequestSchema = z.object({
   format: z.enum(FORMATS),
   hours: z.number().int().min(1).max(40),
   learnerLevel: z.enum(LEARNER_LEVELS),
+  onlineMode: z.enum(["video", "audio"]).optional(),
+  motivations: z.array(z.enum(MOTIVATIONS)).max(MOTIVATIONS.length).default([]),
+  availability: z.array(z.enum(AVAILABILITY)).max(AVAILABILITY.length).default([]),
   goal: z.string().trim().min(10).max(4000),
   cityId: z.string().uuid().optional(),
   address: z.string().trim().max(255).optional(),
@@ -216,8 +228,11 @@ lessonRoutes.post("/requests", async (c) => {
       RETURNING id`);
     const requestId = req[0].id;
     await tx.execute(sql`
-      INSERT INTO lesson_requests (request_id, offer_id, language_code, format, hours, hourly_rate_minor, total_minor, currency_code, learner_level)
-      VALUES (${requestId}, ${offer.id}, ${offer.languageCode}, ${input.format}, ${input.hours}, ${offer.rate}, ${total}, ${offer.currency}, ${input.learnerLevel})`);
+      INSERT INTO lesson_requests (request_id, offer_id, language_code, format, hours, hourly_rate_minor, total_minor, currency_code, learner_level,
+                                   online_mode, motivations, availability)
+      VALUES (${requestId}, ${offer.id}, ${offer.languageCode}, ${input.format}, ${input.hours}, ${offer.rate}, ${total}, ${offer.currency}, ${input.learnerLevel},
+              ${input.format === "online" ? (input.onlineMode ?? "video") : null}, ${JSON.stringify([...new Set(input.motivations)])}::jsonb,
+              ${JSON.stringify([...new Set(input.availability)])}::jsonb)`);
     await tx.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
     return requestId;
   });
@@ -233,7 +248,8 @@ export async function lessonForRequest(db: Database, requestId: string, lang: "f
     SELECT lr.offer_id AS "offerId", lr.language_code AS "languageCode",
            CASE WHEN ${lang} = 'en' THEN tl.name_en ELSE tl.name_fr END AS language, lr.format, lr.hours,
            lr.hourly_rate_minor::float8 AS "hourlyRateMinor", lr.total_minor::float8 AS "totalMinor", lr.currency_code AS currency,
-           lr.learner_level AS "learnerLevel", o.is_native AS "isNative", o.level
+           lr.learner_level AS "learnerLevel", lr.online_mode AS "onlineMode", lr.motivations, lr.availability,
+           o.is_native AS "isNative", o.level
     FROM lesson_requests lr JOIN teaching_languages tl ON tl.code = lr.language_code JOIN teacher_offers o ON o.id = lr.offer_id
     WHERE lr.request_id = ${requestId}`);
   return (rows[0] as Record<string, unknown> | undefined) ?? null;
@@ -707,3 +723,27 @@ adminLessonRoutes.patch("/questions/:id", async (c) => {
   await audit(c, "teacher_question.updated", "teacher_question", id, { promptFr: q.promptFr, active: q.active });
   return c.json({ ok: true });
 });
+
+/* ------------------------------------------------------------------ */
+/* No exchange of contact details                                      */
+/* ------------------------------------------------------------------ */
+
+/** True when the client and the teacher are linked by a language lesson request. */
+export async function isLessonPair(db: Database, clientId: string, proId: string) {
+  const rows = await db.execute(sql`SELECT 1 FROM lesson_requests lr JOIN service_requests r ON r.id = lr.request_id
+    WHERE r.client_id = ${clientId} AND r.pro_id = ${proId} LIMIT 1`);
+  return rows.length > 0;
+}
+
+const HIDDEN = "[coordonnées masquées]";
+
+/**
+ * Lessons take place in NOHIVO (messages, audio or video calls): phone numbers, e-mail addresses
+ * and messaging links are hidden in the messages between a learner and their teacher.
+ */
+export function maskContacts(text: string): string {
+  return text
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, HIDDEN)
+    .replace(/\b(?:https?:\/\/)?(?:www\.)?(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com|t\.me|m\.me|instagram\.com|facebook\.com|fb\.com|zoom\.us|meet\.google\.com|skype\.com|telegram\.me)\S*/gi, HIDDEN)
+    .replace(/(?:\+|00)?\d(?:[\s.\-()]*\d){7,}/g, HIDDEN);
+}

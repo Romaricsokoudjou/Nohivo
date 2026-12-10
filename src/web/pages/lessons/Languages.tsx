@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, GraduationCap, Languages, MapPin, Monitor, House, School } from "lucide-react";
+import { ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, GraduationCap, Headphones, Languages, MapPin, Monitor, House, School, ShoppingBag, Video } from "lucide-react";
 import { Avatar } from "../../components/ProCard";
-import { Alert, Rating, Spinner, VerifiedBadge } from "../../components/ui";
+import { Alert, Rating, Spinner, Stars, VerifiedBadge } from "../../components/ui";
 import { api, fileUrl, formatMoney, qs } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { L } from "../../lib/jobs";
-import { formatAnswer, lessonLabel, levelBadge, useTeachingLanguages, type TeacherOffer } from "../../lib/lessons";
+import {
+  AVAILABILITY, formatAnswer, LEARNER_LEVELS, lessonLabel, levelBadge, loadLearnerProfile, MOTIVATIONS, saveLearnerProfile, useTeachingLanguages,
+  type LearnerProfile, type TeacherOffer, type TeachingLanguage,
+} from "../../lib/lessons";
 import { useCities, useCountries, useSearchCountry } from "../../lib/ref";
 
 /** Currency the visitor reads prices in: their account country, otherwise the country chosen for search. */
@@ -46,7 +49,8 @@ export function LevelBadge({ offer }: { offer: { isNative: boolean; level: strin
 export function FormatList({ offer }: { offer: TeacherOffer }) {
   const { lang } = useI18n();
   const items = [
-    offer.online && { icon: Monitor, label: lessonLabel("online", lang) },
+    offer.online && { icon: Video, label: lessonLabel("video", lang) },
+    offer.online && { icon: Headphones, label: lessonLabel("audio", lang) },
     offer.atStudent && { icon: House, label: lessonLabel("at_student", lang) },
     offer.atTeacher && { icon: School, label: lessonLabel("at_teacher", lang) },
   ].filter(Boolean) as { icon: typeof Monitor; label: string }[];
@@ -82,9 +86,27 @@ function TeacherCard({ offer }: { offer: TeacherOffer }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-gold-600" aria-hidden="true" />{offer.city}, {offer.country}</span>
           <FormatList offer={offer} />
-          {offer.hoursGiven > 0 && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" aria-hidden="true" />{l(`${offer.hoursGiven} h de cours données`, `${offer.hoursGiven} h taught`)}</span>}
         </div>
-        <Rating value={offer.ratingAvg} count={offer.ratingCount} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <Rating value={offer.ratingAvg} count={offer.ratingCount} />
+          <span className="inline-flex items-center gap-1 text-slate-700"><ShoppingBag className="h-4 w-4 text-gold-600" aria-hidden="true" />
+            {offer.lessonsSold > 0 ? l(`${offer.lessonsSold} formation(s) vendue(s)`, `${offer.lessonsSold} course(s) sold`) : l("Nouveau professeur", "New teacher")}
+          </span>
+        </div>
+        {offer.recentReviews.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-medium text-brand-700">{l("Voir les avis", "See reviews")}</summary>
+            <ul className="mt-2 space-y-2">
+              {offer.recentReviews.map((r, i) => (
+                <li key={i} className="rounded-lg bg-ivory p-3">
+                  <div className="flex items-center gap-2"><Stars value={r.rating} size="h-3.5 w-3.5" /><span className="text-xs text-slate-500">{r.author}</span></div>
+                  {r.comment && <p className="mt-1 text-slate-700">{r.comment}</p>}
+                </li>
+              ))}
+            </ul>
+            <Link to={`/p/${offer.slug}`} className="mt-2 inline-block text-xs text-brand-700 underline">{l("Tous les avis sur le profil", "All reviews on the profile")}</Link>
+          </details>
+        )}
       </div>
       <div className="flex shrink-0 flex-col items-start justify-between gap-3 border-t border-slate-100 pt-3 sm:items-end sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
         <RatePerHour offer={offer} />
@@ -93,6 +115,80 @@ function TeacherCard({ offer }: { offer: TeacherOffer }) {
     </article>
   );
 }
+
+function Chip({ on, children, onClick }: { on: boolean; children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on}
+      className={`rounded-full border px-3.5 py-1.5 text-sm transition ${on ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:border-brand-400"}`}>
+      {children}
+    </button>
+  );
+}
+
+/** A few questions before the teacher list: language, motivations, level, lesson format and availability. */
+function LearnerQuestionnaire({ languages, initial, onDone, onSkip }: {
+  languages: TeachingLanguage[]; initial: LearnerProfile; onDone: (p: LearnerProfile) => void; onSkip: () => void;
+}) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [p, setP] = useState<LearnerProfile>(initial);
+  const toggle = <T extends string>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const ready = p.language && p.motivations.length > 0;
+  const q = (n: number, title: string) => <h3 className="font-semibold text-ink"><span className="mr-2 text-gold-600">{n}.</span>{title}</h3>;
+  return (
+    <section className="card order-first space-y-6 p-6 lg:order-none">
+      <div>
+        <h2 className="font-display font-bold text-2xl text-ink">{l("Parlez-nous de votre projet", "Tell us about your goal")}</h2>
+        <p className="mt-1 text-sm text-slate-600">{l("Quelques questions pour vous proposer les professeurs qui vous correspondent.", "A few questions to show you the right teachers.")}</p>
+      </div>
+      <div className="space-y-2">
+        {q(1, l("Quelle langue voulez-vous apprendre ?", "Which language do you want to learn?"))}
+        <select className="input max-w-sm" value={p.language} onChange={(e) => setP({ ...p, language: e.target.value })}>
+          <option value="">{l("Choisir une langue", "Choose a language")}</option>
+          {languages.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+        </select>
+      </div>
+      <div className="space-y-2">
+        {q(2, l("Pourquoi voulez-vous l'apprendre ? (plusieurs choix possibles)", "Why do you want to learn it? (several choices)"))}
+        <div className="flex flex-wrap gap-2">
+          {MOTIVATIONS.map((m) => <Chip key={m} on={p.motivations.includes(m)} onClick={() => setP({ ...p, motivations: toggle(p.motivations, m) })}>{lessonLabel(m, lang)}</Chip>)}
+        </div>
+      </div>
+      <div className="space-y-2">
+        {q(3, l("Quel est votre niveau actuel ?", "What is your current level?"))}
+        <div className="flex flex-wrap gap-2">
+          {LEARNER_LEVELS.map((v) => <Chip key={v} on={p.level === v} onClick={() => setP({ ...p, level: v })}>{lessonLabel(v, lang)}</Chip>)}
+        </div>
+      </div>
+      <div className="space-y-2">
+        {q(4, l("Comment souhaitez-vous suivre vos cours ?", "How would you like to take your lessons?"))}
+        <div className="flex flex-wrap gap-2">
+          {([["video", l("En direct, en vidéo", "Live video")], ["audio", l("En audio", "Audio")], ["in_person", l("En personne", "In person")], ["any", l("Peu importe", "No preference")]] as const).map(([v, label]) => (
+            <Chip key={v} on={p.mode === v} onClick={() => setP({ ...p, mode: v })}>{label}</Chip>
+          ))}
+        </div>
+        {(p.mode === "video" || p.mode === "audio") && (
+          <p className="text-xs text-slate-500">{l("Les cours se déroulent dans NOHIVO : aucun numéro de téléphone n'est échangé.", "Lessons take place in NOHIVO: no phone numbers are exchanged.")}</p>
+        )}
+      </div>
+      <div className="space-y-2">
+        {q(5, l("Quand êtes-vous disponible ?", "When are you available?"))}
+        <div className="flex flex-wrap gap-2">
+          {AVAILABILITY.map((v) => <Chip key={v} on={p.availability.includes(v)} onClick={() => setP({ ...p, availability: toggle(p.availability, v) })}>{lessonLabel(v, lang)}</Chip>)}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4">
+        <button type="button" className="btn-primary px-6 py-3" disabled={!ready} onClick={() => onDone(p)}>
+          {l("Voir les professeurs", "See the teachers")}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+        {!ready && <span className="text-xs text-slate-500">{l("Choisissez une langue et au moins une motivation.", "Choose a language and at least one reason.")}</span>}
+        <button type="button" className="ml-auto text-sm text-slate-500 underline" onClick={onSkip}>{l("Passer et voir tous les professeurs", "Skip and see all teachers")}</button>
+      </div>
+    </section>
+  );
+}
+
+const modeToFormat = (m: LearnerProfile["mode"]) => (m === "video" || m === "audio" ? "online" : m === "in_person" ? "in_person" : "");
 
 export function LanguagesPage() {
   const { lang, errorText } = useI18n();
@@ -105,6 +201,8 @@ export function LanguagesPage() {
   const cities = useCities(user?.countryCode ?? searchCountry);
   const [data, setData] = useState<{ results: TeacherOffer[]; total: number; page: number; pageSize: number } | null>(null);
   const [error, setError] = useState("");
+  const [profile, setProfile] = useState<LearnerProfile | null>(loadLearnerProfile);
+  const [asking, setAsking] = useState(() => !loadLearnerProfile() && !params.get("langue") && !params.get("tous"));
 
   const language = params.get("langue") ?? "";
   const native = params.get("natif") === "1";
@@ -134,6 +232,13 @@ export function LanguagesPage() {
     for (const [k, v] of Object.entries(patch)) v === null || v === "" ? next.delete(k) : next.set(k, v);
     if (!("page" in patch)) next.delete("page");
     setParams(next);
+  };
+
+  const finishQuestionnaire = (p: LearnerProfile) => {
+    saveLearnerProfile(p);
+    setProfile(p);
+    setAsking(false);
+    update({ langue: p.language, format: modeToFormat(p.mode), ville: null });
   };
 
   const popular = useMemo(() => (languages ?? []).slice(0, 10), [languages]);
@@ -186,7 +291,7 @@ export function LanguagesPage() {
             </label>
             <fieldset>
               <legend className="label">{l("Format des cours", "Lesson format")}</legend>
-              {[["", l("Indifférent", "Any")], ["online", l("En ligne", "Online")], ["in_person", l("En personne", "In person")]].map(([v, label]) => (
+              {[["", l("Indifférent", "Any")], ["online", l("En ligne (vidéo ou audio)", "Online (video or audio)")], ["in_person", l("En personne", "In person")]].map(([v, label]) => (
                 <label key={v} className="flex items-center gap-2 py-1 text-sm">
                   <input type="radio" name="format" className="accent-brand-700" checked={format === v} onChange={() => update({ format: v })} />{label}
                 </label>
@@ -213,7 +318,25 @@ export function LanguagesPage() {
           </div>
         </aside>
 
+        {asking ? (
+          <LearnerQuestionnaire languages={languages ?? []}
+            initial={profile ?? { language: language, motivations: [], level: "beginner", mode: "any", availability: [] }}
+            onDone={finishQuestionnaire} onSkip={() => { setAsking(false); update({ tous: "1" }); }} />
+        ) : (
         <section>
+          {profile && (
+            <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-gold-200 bg-gold-50 px-4 py-3 text-sm">
+              <span className="font-medium text-ink">{l("Votre projet :", "Your goal:")}</span>
+              {profile.motivations.slice(0, 3).map((m) => <span key={m} className="badge bg-white text-slate-700 ring-1 ring-gold-200">{lessonLabel(m, lang)}</span>)}
+              <span className="badge bg-white text-slate-700 ring-1 ring-gold-200">{lessonLabel(profile.level, lang)}</span>
+              <button type="button" className="ml-auto font-semibold text-brand-700 underline" onClick={() => setAsking(true)}>{l("Modifier mes réponses", "Edit my answers")}</button>
+            </div>
+          )}
+          {!profile && (
+            <button type="button" className="mb-4 text-sm font-semibold text-brand-700 underline" onClick={() => setAsking(true)}>
+              {l("Répondre à quelques questions pour trouver le bon professeur", "Answer a few questions to find the right teacher")}
+            </button>
+          )}
           <h2 className="mb-1 font-display font-bold text-2xl text-ink">
             {current ? l(`Professeurs de ${current.name.toLowerCase()}`, `${current.name} teachers`) : l("Tous les professeurs", "All teachers")}
           </h2>
@@ -240,6 +363,7 @@ export function LanguagesPage() {
             </>
           )}
         </section>
+        )}
       </div>
     </>
   );

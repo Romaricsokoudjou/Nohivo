@@ -144,6 +144,9 @@ export const adminRoles = [
   ["catalog_manager", "Gestion du catalogue", "Métiers, pays et villes", ["catalog.manage", "geo.manage", "stats.read"]],
 ];
 
+// Part NOHIVO sur les cours de langue, en points de base (1500 = 15 %).
+export const lessonCommissionBp = 1500;
+
 // Grille de test au Cameroun : frais de mise en relation en FCFA par catégorie.
 export const commissionGridCM = {
   default: 1500,

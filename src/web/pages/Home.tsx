@@ -32,10 +32,16 @@ export function HomePage() {
   const categories = useCatalog() ?? [];
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
 
-  const popular = categories
-    .filter((c) => c.trades.length)
-    .slice(0, 8)
-    .map((c) => ({ cat: c, trade: c.trades[0] }));
+  type Tile = { key: string; to: string; name: string; group: string; img: string };
+  const tradeTiles: Tile[] = categories
+    .filter((c) => c.trades.length && c.slug !== "formation-langues")
+    .map((c) => ({
+      key: c.trades[0].id, group: c.name, name: c.trades[0].name, img: categoryPhoto(c.slug, 600, 640),
+      to: `/recherche?trade=${c.trades[0].slug}&label=${encodeURIComponent(c.trades[0].name)}`,
+    }));
+  // Language lessons are among the most requested services.
+  const lessonTile: Tile = { key: "langues", to: "/langues", name: l("Cours de langue", "Language lessons"), group: l("Formation et langues", "Training and languages"), img: categoryPhoto("formation-langues", 600, 640) };
+  const popular = tradeTiles.length ? [tradeTiles[0], lessonTile, ...tradeTiles.slice(1)].slice(0, 8) : [];
   const chips = popular.slice(0, 3);
 
   const steps = [
@@ -113,14 +119,14 @@ export function HomePage() {
             {chips.length > 0 && (
               <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
                 <span className="mr-1 text-brand-200">{l("Populaire :", "Popular:")}</span>
-                {chips.map(({ cat, trade }) => (
+                {chips.map((tile) => (
                   <Link
-                    key={trade.id}
-                    to={`/recherche?trade=${trade.slug}&label=${encodeURIComponent(trade.name)}`}
+                    key={tile.key}
+                    to={tile.to}
                     className="rounded-full border border-white/25 px-3.5 py-1 text-white/90 transition hover:border-gold-300 hover:bg-white/10 hover:text-white"
-                    title={cat.name}
+                    title={tile.group}
                   >
-                    {trade.name}
+                    {tile.name}
                   </Link>
                 ))}
               </div>
@@ -190,17 +196,17 @@ export function HomePage() {
             <p className="eyebrow">{l("Les plus demandés", "Most requested")}</p>
             <h2 className="mt-2 font-display font-bold text-3xl sm:text-4xl">{l("Services populaires", "Popular services")}</h2>
             <div className="mt-10 grid grid-cols-2 gap-4 md:grid-cols-4">
-              {popular.map(({ cat, trade }, i) => (
+              {popular.map((tile, i) => (
                 <Link
-                  key={trade.id}
-                  to={`/recherche?trade=${trade.slug}&label=${encodeURIComponent(trade.name)}`}
+                  key={tile.key}
+                  to={tile.to}
                   className={`group relative flex h-64 flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white transition duration-300 hover:-translate-y-1 hover:shadow-xl ${tones[i % tones.length]}`}
                 >
-                  <img src={categoryPhoto(cat.slug, 600, 640)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                  <img src={tile.img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
                   <span className="absolute inset-0 bg-gradient-to-b from-brand-950/70 via-brand-950/20 to-brand-950/85" aria-hidden="true" />
-                  <span className="relative text-xs font-semibold uppercase tracking-wider text-gold-200">{cat.name}</span>
+                  <span className="relative text-xs font-semibold uppercase tracking-wider text-gold-200">{tile.group}</span>
                   <span className="relative">
-                    <span className="block text-xl font-bold leading-snug">{trade.name}</span>
+                    <span className="block text-xl font-bold leading-snug">{tile.name}</span>
                     <span className="mt-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/30 backdrop-blur transition group-hover:bg-gold-400 group-hover:text-brand-950">
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </span>

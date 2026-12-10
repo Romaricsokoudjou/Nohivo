@@ -605,3 +605,8 @@ SELECT 'CM', c.id, v.amount, 'XAF' FROM (VALUES
 ('electromenager-equipements',1500)) v(slug, amount)
 JOIN categories c ON c.slug = v.slug
 WHERE NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = 'CM' AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL);
+
+INSERT INTO commission_rules (country_code, category_id, percent_bp, currency_code)
+SELECT co.code, c.id, 1500, co.currency_code FROM countries co, categories c
+WHERE c.slug = 'formation-langues'
+  AND NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = co.code AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL);

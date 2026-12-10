@@ -46,7 +46,9 @@ export interface TeacherOffer {
   country: string;
   countryCode: string;
   lessonsGiven: number;
+  lessonsSold: number;
   hoursGiven: number;
+  recentReviews: { rating: number; comment: string | null; createdAt: string; author: string }[];
   highlights: Highlight[];
   cityId?: string;
 }
@@ -62,6 +64,36 @@ export interface Question {
   public?: boolean;
 }
 
+export const MOTIVATIONS = ["studies_abroad", "new_school", "travel", "work", "exam", "immigration", "child", "family", "culture"] as const;
+export type Motivation = (typeof MOTIVATIONS)[number];
+export const AVAILABILITY = ["morning", "afternoon", "evening", "weekend"] as const;
+export type Availability = (typeof AVAILABILITY)[number];
+/** How the learner wants to take lessons: live video or audio in NOHIVO, or in person. */
+export type LessonMode = "video" | "audio" | "at_student" | "at_teacher";
+
+/** Answers to the learner questionnaire, kept on the device to personalise the teacher list and the booking form. */
+export interface LearnerProfile {
+  language: string;
+  motivations: Motivation[];
+  level: LearnerLevel;
+  mode: "video" | "audio" | "in_person" | "any";
+  availability: Availability[];
+}
+
+const PROFILE_KEY = "nohivo.lessonProfile";
+export function loadLearnerProfile(): LearnerProfile | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "null");
+    return v && typeof v === "object" && Array.isArray(v.motivations) ? (v as LearnerProfile) : null;
+  } catch {
+    return null;
+  }
+}
+export function saveLearnerProfile(p: LearnerProfile | null) {
+  if (p) localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+  else localStorage.removeItem(PROFILE_KEY);
+}
+
 export const LEARNER_LEVELS: LearnerLevel[] = ["beginner", "elementary", "intermediate", "upper_intermediate", "advanced"];
 export const FORMATS: LessonFormat[] = ["online", "at_student", "at_teacher"];
 export const DOC_KINDS = ["identity", "cv", "language_certificate", "diploma", "teaching_certificate", "native_proof", "other"] as const;
@@ -74,6 +106,21 @@ const labels = {
     upper_intermediate: "Intermédiaire avancé",
     advanced: "Avancé",
     online: "En ligne",
+    video: "En direct, en vidéo",
+    audio: "En audio",
+    studies_abroad: "Étudier à l'étranger",
+    new_school: "Intégrer une nouvelle école",
+    travel: "Voyager",
+    work: "Travail et carrière",
+    exam: "Réussir un examen (TOEFL, IELTS, DELF, HSK...)",
+    immigration: "M'installer dans un autre pays",
+    child: "Aider mon enfant à l'école",
+    family: "Parler avec ma famille ou mes proches",
+    culture: "Culture et plaisir personnel",
+    morning: "Le matin",
+    afternoon: "L'après-midi",
+    evening: "Le soir",
+    weekend: "Le week-end",
     at_student: "Chez l'élève",
     at_teacher: "Chez le professeur",
     native: "Langue maternelle",
@@ -99,6 +146,21 @@ const labels = {
     upper_intermediate: "Upper intermediate",
     advanced: "Advanced",
     online: "Online",
+    video: "Live video",
+    audio: "Audio",
+    studies_abroad: "Study abroad",
+    new_school: "Join a new school",
+    travel: "Travel",
+    work: "Work and career",
+    exam: "Pass an exam (TOEFL, IELTS, DELF, HSK...)",
+    immigration: "Move to another country",
+    child: "Help my child at school",
+    family: "Talk with family or loved ones",
+    culture: "Culture and personal enjoyment",
+    morning: "Mornings",
+    afternoon: "Afternoons",
+    evening: "Evenings",
+    weekend: "Weekends",
     at_student: "At the learner's place",
     at_teacher: "At the teacher's place",
     native: "Native speaker",

@@ -97,7 +97,7 @@ function DetailsFields({ value, set, currency, lockNative, newOffer, taken }: {
           </select>
         </Field>
       )}
-      <Field label={`${l("Votre tarif à l'heure", "Your hourly rate")} · ${currency}`} hint={l("Vous fixez librement votre tarif.", "You set your own rate.")}>
+      <Field label={`${l("Votre tarif à l'heure", "Your hourly rate")} · ${currency}`} hint={l("Vous fixez librement votre tarif. NOHIVO retient 15 % de chaque cours payé pour l'entretien de la plateforme.", "You set your own rate. NOHIVO keeps 15% of each paid lesson to run the platform.")}>
         <input type="number" className="input" required min={minorUnits(currency) ? 0.01 : 1} step={minorUnits(currency) ? 0.01 : 1}
           value={value.rate} onChange={(e) => set({ ...value, rate: e.target.value })} />
       </Field>
