@@ -4,10 +4,14 @@ import { Globe, LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
+import { isMobileApp } from "../lib/platform";
+import { ThemeMenu, ThemeSwitcher } from "./ThemeSwitcher";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { useCatalog } from "../lib/ref";
+import { useCalls } from "../lib/calls";
+import { realtime } from "../lib/realtime";
 
 export function Layout() {
   const { t, lang, setLang } = useI18n();
@@ -21,10 +25,25 @@ export function Layout() {
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `relative py-1 transition hover:text-brand-700 ${isActive ? "text-brand-700 after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full after:bg-gold-500 max-md:after:hidden" : ""}`;
 
+  const { notifyIncoming } = useCalls();
   useEffect(() => {
     if (!user) return setUnread(0);
-    api.get<{ unread: number }>("/conversations/unread").then((r) => setUnread(r.unread)).catch(() => null);
-  }, [user, location.pathname]);
+    const refresh = () =>
+      api.get<{ unread: number; call: Parameters<typeof notifyIncoming>[0] }>("/conversations/unread")
+        .then((r) => { setUnread(r.unread); notifyIncoming(r.call); })
+        .catch(() => null);
+    refresh();
+    // Realtime pushes new messages instantly; the timer is the fallback (and catches calls if the socket is down).
+    const off = realtime.subscribe((e) => { if (e.type === "message") refresh(); });
+    let tick = 0;
+    const timer = setInterval(() => {
+      tick++;
+      if (document.visibilityState === "visible" && (!realtime.connected || tick % 3 === 0)) refresh();
+    }, 20_000);
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [user, location.pathname, notifyIncoming]);
 
   const changeLang = async (l: "fr" | "en") => {
     setLang(l);
@@ -37,6 +56,9 @@ export function Layout() {
   const links = (
     <>
       <NavLink to="/recherche" className={navCls} onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>
+      <NavLink to="/flash" className={navCls} onClick={() => setOpen(false)}>FLASH</NavLink>
+      <NavLink to="/go" className={navCls} onClick={() => setOpen(false)}>GO</NavLink>
+      <NavLink to="/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
       {user && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>
@@ -44,11 +66,13 @@ export function Layout() {
           {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
         </NavLink>
       )}
+      {user && <NavLink to="/portefeuille" className={navCls} onClick={() => setOpen(false)}>{l("Portefeuille", "Wallet")}</NavLink>}
       {user?.roles.includes("pro") && <NavLink to="/pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
       {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
+      {!isMobileApp() && <NavLink to="/application" className={navCls} onClick={() => setOpen(false)}>{l("Application", "App")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
       {!user?.roles.includes("pro") && (
-        <NavLink to={user ? "/pro" : "/inscription?type=pro"} className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
+        <NavLink to="/devenir-pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
       )}
     </>
   );
@@ -60,6 +84,7 @@ export function Layout() {
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
           <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links}</nav>
           <div className="hidden items-center gap-3 md:flex">
+            <ThemeMenu />
             {user ? (
               <>
                 <Link to="/compte" className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-brand-700">
@@ -86,6 +111,7 @@ export function Layout() {
         {open && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
             <nav className="flex flex-col gap-3 text-sm font-medium">{links}</nav>
+            <ThemeSwitcher full className="mt-4" />
             <div className="mt-4 flex gap-2">
               {user ? (
                 <>
@@ -114,6 +140,21 @@ export function Layout() {
               <Logo />
               <p className="mt-4 max-w-xs text-lg font-semibold text-brand-800">{t("slogan")}</p>
               <p className="mt-3 max-w-xs text-sm text-slate-500">{t("home.launch")}</p>
+              <div className="mt-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{l("Suivez-nous", "Follow us")}</p>
+                <a
+                  href="https://www.tiktok.com/@nohivopro"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={l("NOHIVO sur TikTok", "NOHIVO on TikTok")}
+                  className="mt-2 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-ink transition hover:border-brand-700 hover:text-brand-700"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                  </svg>
+                  @nohivopro
+                </a>
+              </div>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-ink">{l("Catégories", "Categories")}</h3>
@@ -127,23 +168,33 @@ export function Layout() {
               <h3 className="text-sm font-semibold text-ink">{l("Clients", "Clients")}</h3>
               <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
                 <li><Link className="hover:text-brand-700" to="/recherche">{t("nav.search")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/langues">{l("Cours de langue", "Language lessons")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/demandes">{l("Mes demandes", "My requests")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/flash">NOHIVO FLASH · {l("livraison", "delivery")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/go">NOHIVO GO · {l("transport", "transport")}</Link></li>
+                {user && <li><Link className="hover:text-brand-700" to="/courses">{l("Mes courses", "My rides")}</Link></li>}
+                <li><Link className="hover:text-brand-700" to="/application">{l("Télécharger l'application", "Download the app")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/portefeuille">{l("Portefeuille", "Wallet")}</Link></li>
                 {!user && <li><Link className="hover:text-brand-700" to="/inscription">{t("nav.register")}</Link></li>}
               </ul>
             </div>
             <div>
               <h3 className="text-sm font-semibold text-ink">{l("Professionnels", "Professionals")}</h3>
               <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
-                <li><Link className="hover:text-brand-700" to={user ? "/pro" : "/inscription?type=pro"}>{t("nav.becomePro")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/devenir-pro">{t("nav.becomePro")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/pro">{t("nav.proSpace")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/entreprise">{l("Espace entreprise", "Company space")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/partenaire">{l("Devenir livreur ou chauffeur", "Become a rider or driver")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/pro/langues">{l("Enseigner une langue", "Teach a language")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/pro/revenus">{l("Revenus et commissions", "Earnings and fees")}</Link></li>
               </ul>
             </div>
           </div>
           <div className="mt-12 flex flex-col gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
             <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <ThemeSwitcher />
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-brand-700" aria-hidden="true" />
               <span className="sr-only">{t("footer.lang")}</span>
@@ -156,6 +207,7 @@ export function Layout() {
                   {code === "fr" ? "Français" : "English"}
                 </button>
               ))}
+            </div>
             </div>
           </div>
         </div>

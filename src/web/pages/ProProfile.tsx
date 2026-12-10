@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { CalendarPlus, Clock, Flag, House, MapPin, MessageCircle, Phone, Wrench } from "lucide-react";
+import { CalendarPlus, Clock, Flag, House, MapPin, MessageCircle, Mic, Phone, Video, Wrench } from "lucide-react";
 import { Avatar } from "../components/ProCard";
 import { Alert, Rating, Spinner, Stars, VerifiedBadge } from "../components/ui";
 import { api, fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { L, useAction } from "../lib/jobs";
+import { ProLessons } from "./lessons/Languages";
 
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
@@ -46,6 +47,15 @@ export function ProProfilePage() {
   const days = t("days").split(",");
   const dateFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" });
 
+  /** Opens the conversation with this professional, then calls, records or writes there. */
+  const openChat = (suffix: string) => {
+    if (!user) return navigate(`/connexion?next=${encodeURIComponent(`/p/${pro.slug}`)}`);
+    action.run(async () => {
+      const r = await api.post<{ conversation: { id: string } }>("/conversations", { proSlug: pro.slug });
+      navigate(`/messages/${r.conversation.id}${suffix}`);
+    });
+  };
+
   return (
     <div className="bg-ivory pb-16">
       <div className="bg-brand-900 bg-[radial-gradient(ellipse_at_top_right,rgba(207,170,92,0.18),transparent_55%)]">
@@ -83,6 +93,8 @@ export function ProProfilePage() {
               ))}
             </div>
           </section>
+
+          <ProLessons slug={pro.slug} isOwner={pro.isOwner} />
 
           {pro.prices.length > 0 && (
             <section className="card p-6">
@@ -142,16 +154,23 @@ export function ProProfilePage() {
               <Link to={user ? `/p/${pro.slug}/demande` : `/connexion?next=${encodeURIComponent(`/p/${pro.slug}/demande`)}`} className="btn-gold w-full">
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />{l("Demander une intervention", "Request a service")}
               </Link>
-              <button className="btn-outline w-full" disabled={action.busy}
-                onClick={() => {
-                  if (!user) return navigate(`/connexion?next=${encodeURIComponent(`/p/${pro.slug}`)}`);
-                  action.run(async () => {
-                    const r = await api.post<{ conversation: { id: string } }>("/conversations", { proSlug: pro.slug });
-                    navigate(`/messages/${r.conversation.id}`);
-                  });
-                }}>
+              <div className="grid grid-cols-2 gap-2">
+                <button className="btn-primary w-full" disabled={action.busy} onClick={() => openChat("?appel=audio")}>
+                  <Phone className="h-4 w-4" aria-hidden="true" />{l("Appeler", "Call")}
+                </button>
+                <button className="btn-outline w-full" disabled={action.busy} onClick={() => openChat("?appel=video")}>
+                  <Video className="h-4 w-4" aria-hidden="true" />{l("Vidéo", "Video")}
+                </button>
+              </div>
+              <button className="btn-outline w-full" disabled={action.busy} onClick={() => openChat("")}>
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Envoyer un message", "Send a message")}
               </button>
+              <button className="btn-outline w-full" disabled={action.busy} onClick={() => openChat("?vocal=1")}>
+                <Mic className="h-4 w-4" aria-hidden="true" />{l("Laisser un message vocal", "Leave a voice message")}
+              </button>
+              <p className="text-center text-xs text-slate-500">
+                {l("Appels et messages gratuits via NOHIVO, sans partager votre numéro.", "Free calls and messages through NOHIVO, without sharing your number.")}
+              </p>
             </section>
           )}
 

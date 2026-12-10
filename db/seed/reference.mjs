@@ -134,6 +134,7 @@ export const adminPermissions = [
   ["stats.read", "Consulter les statistiques"],
   ["audit.read", "Consulter le journal d'audit"],
   ["admins.manage", "Gérer les administrateurs et leurs rôles"],
+  ["tasks.assign", "Confier des tâches à d'autres comptes administrateurs et suivre celles de l'équipe"],
 ];
 
 export const adminRoles = [
@@ -143,6 +144,9 @@ export const adminRoles = [
   ["support", "Support", "Assistance aux utilisateurs et litiges", ["users.read", "bookings.read", "disputes.manage", "moderation.manage"]],
   ["catalog_manager", "Gestion du catalogue", "Métiers, pays et villes", ["catalog.manage", "geo.manage", "stats.read"]],
 ];
+
+// Part NOHIVO sur les cours de langue, en points de base (1500 = 15 %).
+export const lessonCommissionBp = 1500;
 
 // Grille de test au Cameroun : frais de mise en relation en FCFA par catégorie.
 export const commissionGridCM = {
@@ -168,3 +172,14 @@ export const initialRatesFromEUR = {
   XAF: 655.957,
   XOF: 655.957,
 };
+
+// NOHIVO FLASH (livraison) et NOHIVO GO (transport) : grille de test au Cameroun, en FCFA.
+// [service, vehicule, prise en charge, prix par km, minimum, part plateforme en points de base]
+export const mobilityTariffsCM = [
+  ["flash", "moto", 500, 150, 1000, 1000],
+  ["flash", "tricycle", 1000, 200, 2000, 1000],
+  ["flash", "car", 1500, 250, 2500, 1000],
+  ["flash", "van", 5000, 500, 10000, 1000],
+  ["go", "moto", 200, 100, 300, 1000],
+  ["go", "car", 1000, 250, 1500, 1000],
+];

@@ -1,4 +1,5 @@
 import { deleteObject, putObject } from "../lib/storage";
+import { isAppRequest } from "../lib/client";
 import { Hono } from "hono";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -250,6 +251,8 @@ myProRoutes.put("/", async (c) => {
   if (profile) {
     await db.update(schema.proProfiles).set(values).where(eq(schema.proProfiles.id, profile.id));
   } else {
+    // New professional profiles are created on the website only.
+    if (isAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
     const slug = `${slugify(input.displayName)}-${randomToken(3)}`;
     await db.insert(schema.proProfiles).values({ ...values, userId: user.id, slug });
     await db.insert(schema.userRoles).values({ userId: user.id, role: "pro" }).onConflictDoNothing();
@@ -355,7 +358,8 @@ myProRoutes.post("/publish", async (c) => {
   const { profile } = await requireOwnProfile(c);
   const { published } = await parseBody(c, z.object({ published: z.boolean() }));
   if (published) {
-    const trades = await c.var.db.execute(sql`SELECT 1 FROM pro_trades WHERE pro_id = ${profile.id} LIMIT 1`);
+    const trades = await c.var.db.execute(sql`SELECT 1 FROM pro_trades WHERE pro_id = ${profile.id}
+      UNION ALL SELECT 1 FROM teacher_offers WHERE pro_id = ${profile.id} LIMIT 1`);
     if (!trades.length) throw new ApiError(422, "trades_required");
   }
   await c.var.db.update(schema.proProfiles).set({ published, updatedAt: new Date() }).where(eq(schema.proProfiles.id, profile.id));

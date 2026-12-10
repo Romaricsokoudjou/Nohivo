@@ -23,6 +23,8 @@ db/migrations/     Migrations SQL
 db/seed/           Données de référence (pays, villes, devises, métiers, rôles, commissions)
 scripts/           Migration, données de référence, création d'administrateur
 tests/e2e.mjs      Tests de bout en bout de l'API
+tests/mobility.mjs Tests NOHIVO FLASH (livraison) et NOHIVO GO (transport)
+tests/lessons.mjs  Parcours des cours de langue (professeur, validation, réservation à l'heure)
 ```
 
 ## Développement local
@@ -57,6 +59,7 @@ Tests de bout en bout (API lancée) :
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/e2e.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/lessons.mjs http://localhost:8787
 ```
 
 ## Compte administrateur
@@ -86,6 +89,12 @@ Sans Hyperdrive, le Worker se connecte directement à Neon via `DATABASE_URL`. S
 "r2_buckets": [{ "binding": "FILES", "bucket_name": "nohivo-files" }]
 ```
 
+### Appels audio et vidéo
+
+Les appels passent en direct entre les deux téléphones (WebRTC). Le Durable Object `SignalHub` (déclaré dans `wrangler.jsonc`, créé automatiquement au déploiement) fait sonner l'appareil et transmet la mise en relation ; il sert aussi à afficher les nouveaux messages instantanément.
+
+Sur certains réseaux mobiles, une connexion directe est impossible : il faut alors un relais TURN. Pour l'activer : tableau de bord Cloudflare > Realtime > TURN Server > Create, puis ajouter au Worker deux secrets `TURN_KEY_ID` et `TURN_KEY_API_TOKEN`. Les 1 000 premiers Go par mois sont gratuits. Sans ces secrets, les appels utilisent seulement STUN.
+
 ### GitHub Actions (manuel)
 
 `.github/workflows/deploy.yml` (onglet Actions > Run workflow) crée si possible Hyperdrive et R2, applique les migrations et déploie. Secrets requis : `CLOUDFLARE_API_TOKEN` (modèle « Edit Cloudflare Workers ») et `DATABASE_URL`.
@@ -97,6 +106,17 @@ npm run db:generate   # génère la migration et corrige le type PostGIS
 npm run db:migrate
 ```
 
+## Portefeuille
+
+Chaque utilisateur a un portefeuille dans la devise de son pays (FCFA au Cameroun, euro en France...). Tous les mouvements sont inscrits dans `wallet_transactions` avec le solde qui en résulte ; un solde ne peut jamais devenir négatif.
+
+- **Recharge par transfert** : le client envoie l'argent sur un compte NOHIVO (Mobile Money ou banque) configuré par pays dans *Administration > Portefeuilles et retraits > Comptes de réception*, puis déclare la référence. La finance vérifie et crédite. Une même référence ne peut être déclarée qu'une fois.
+- **Recharge en ligne (facultatif)** : avec le secret `NOTCHPAY_PUBLIC_KEY` sur le Worker, le client paie sur la page Notch Pay (Mobile Money, carte). Le statut est toujours relu auprès de Notch Pay avant de créditer. Webhook à déclarer chez Notch Pay : `https://<domaine>/api/v1/webhooks/notchpay`. `NOTCHPAY_CURRENCIES` (par défaut `XAF`) limite les devises concernées.
+- **Paiement d'une intervention** : le client paie le prix convenu avec son solde. NOHIVO conserve le montant, puis le verse au professionnel quand le client confirme la fin de l'intervention, commission déduite automatiquement. Annulation : remboursement automatique. Réclamation : l'argent suit la décision de l'administrateur.
+- **Retrait** : un professionnel demande à tout moment le retrait de tout ou partie de son solde. Le montant est mis de côté aussitôt ; l'administrateur envoie l'argent puis valide avec la référence, ou refuse (le montant est recrédité).
+
+Tests : `PSQL_URL=$DATABASE_URL node tests/wallet.mjs http://localhost:8787`.
+
 ## Application iPhone et Android
 
 NOHIVO s'installe comme une application sur iPhone (et Android) directement depuis le site, sans passer par l'App Store :
@@ -107,3 +127,24 @@ NOHIVO s'installe comme une application sur iPhone (et Android) directement depu
 L'application s'ouvre alors en plein écran avec son icône, une barre d'onglets en bas, la prise en compte de l'encoche et un écran hors ligne. Fichiers concernés : `public/manifest.webmanifest`, `public/sw.js` (cache des fichiers de l'application, jamais de l'API), `public/offline.html`, `public/icons/`, `src/web/components/MobileTabBar.tsx` et `src/web/components/InstallHint.tsx`.
 
 Une publication sur l'App Store pourra se faire plus tard en enveloppant ce même site (Capacitor), avec un compte Apple Developer et un Mac équipé de Xcode. L'API accepte déjà les sessions par jeton Bearer pour les applications natives.
+
+## NOHIVO FLASH et NOHIVO GO
+
+- **FLASH** (`/flash`) : livraison de colis en ville. **GO** (`/go`) : transport de passagers en moto ou en voiture.
+- Le client place le départ et l'arrivée sur une carte OpenStreetMap. Le prix est calculé par le serveur : prise en charge + prix au km (distance à vol d'oiseau x 1,3), jamais sous le minimum. Les tarifs sont réglables par pays et par ville dans l'administration (`/admin/tarifs-courses`).
+- Livreurs et chauffeurs (`/partenaire`) : véhicule, plaque, documents. Ils ne reçoivent aucune course avant la validation de leur pièce d'identité et de leur permis par l'équipe (`/admin/livreurs`). Un changement de véhicule retire la vérification.
+- Une course passe par : en attente, acceptée, en cours, terminée (ou annulée). Le premier partenaire en ligne qui accepte l'obtient. Pour une livraison, le livreur doit saisir le code de remise que détient le destinataire.
+- Paiement en espèces au partenaire. La part NOHIVO (pourcentage du tarif) est suivie comme due puis encaissée (`/admin/courses`).
+- Grille de test au Cameroun (FCFA) incluse dans la migration `0002_flash_go.sql`.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
+```
+## Cours de langue
+
+- Tout professionnel, quel que soit son pays, ajoute une ou plusieurs langues depuis `/pro/langues` : langue maternelle ou non (niveau C2, C1 ou B2), tarif à l'heure libre, formats (en ligne, chez l'élève, chez le professeur).
+- Questionnaire d'aptitude administrable (`/admin/langues/parametres`) : questions pour tous, pour les natifs ou pour les non natifs ; certaines réponses sont affichées aux clients.
+- Documents exigés : pièce d'identité (celle du profil suffit), CV, et pour un non natif un certificat ou diplôme de langue.
+- Une langue n'est visible des clients qu'après validation par l'administration (`/admin/langues`), avec le badge Natif ou Niveau.
+- Le client choisit son professeur sur `/langues`, le format et le nombre d'heures : total = heures x tarif. La demande suit ensuite le parcours habituel (acceptation, cours terminés, confirmation, avis, commission).
+- Migration `0006_cours_de_langue.sql`.

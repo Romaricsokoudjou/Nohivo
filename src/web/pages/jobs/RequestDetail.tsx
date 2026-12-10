@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, CalendarDays, CheckCircle2, House, MapPin, MessageCircle, Phone, Star, Wrench } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench, GraduationCap, Monitor } from "lucide-react";
 import { Alert, Field, Spinner, Stars } from "../../components/ui";
 import { api, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
+import { lessonLabel } from "../../lib/lessons";
 import { defaultLocalInput, formatDate, formatDateTime, L, localInputToIso, statusColor, statusLabel, useAction } from "../../lib/jobs";
 
 interface Detail {
@@ -12,15 +13,20 @@ interface Detail {
   conversationId: string | null;
   team: { id: string; name: string }[];
   request: {
-    id: string; title: string; description: string; status: string; location: "at_home" | "at_workshop"; address: string | null;
+    id: string; title: string; description: string; status: string; location: "at_home" | "at_workshop" | "online"; address: string | null;
     wantsQuote: boolean; preferredDate: string | null; preferredTime: string | null; createdAt: string; trade: string; city: string;
     proSlug: string; proName: string; proPhone: string | null; workshopAddress: string | null; clientName: string; clientPhone: string | null;
   };
   photos: { id: string }[];
+  lesson: null | {
+    language: string; format: "online" | "at_student" | "at_teacher"; hours: number; hourlyRateMinor: number; totalMinor: number;
+    currency: string; learnerLevel: string; isNative: boolean; level: string; onlineMode: "video" | "audio" | null;
+    motivations: string[]; availability: string[];
+  };
   quotes: { id: string; amountMinor: number; currency: string; message: string | null; validUntil: string | null; status: string; createdAt: string }[];
   booking: null | {
     id: string; status: string; scheduledAt: string; priceMinor: number | null; currency: string; cancelReason: string | null; assignedMemberId: string | null;
-    completedAt: string | null; confirmedAt: string | null;
+    completedAt: string | null; confirmedAt: string | null; paidMinor: number | null; paymentState: "unpaid" | "held" | "released" | "refunded";
     history: { from: string | null; to: string; note: string | null; createdAt: string }[];
     review: { id: string; rating: number; comment: string | null; proReply: string | null } | null;
     dispute: { id: string; reason: string; description: string; status: string; resolution: string | null } | null;
@@ -84,15 +90,42 @@ export function RequestDetailPage() {
             <p className="whitespace-pre-line text-sm text-slate-800">{r.description}</p>
             <ul className="space-y-1 text-sm text-slate-700">
               <li className="flex items-center gap-2">
-                {r.location === "at_home" ? <House className="h-4 w-4 text-gold-600" aria-hidden="true" /> : <Wrench className="h-4 w-4 text-gold-600" aria-hidden="true" />}
-                {r.location === "at_home" ? l("À domicile", "At the client's place") : l("À l'atelier", "At the workshop")}
+                {r.location === "online" ? <Monitor className="h-4 w-4 text-gold-600" aria-hidden="true" /> : r.location === "at_home" ? <House className="h-4 w-4 text-gold-600" aria-hidden="true" /> : <Wrench className="h-4 w-4 text-gold-600" aria-hidden="true" />}
+                {data.lesson ? lessonLabel(data.lesson.onlineMode ?? data.lesson.format, lang) : r.location === "at_home" ? l("À domicile", "At the client's place") : l("À l'atelier", "At the workshop")}
               </li>
-              <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-gold-600" aria-hidden="true" />
+              {r.location !== "online" && <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-gold-600" aria-hidden="true" />
                 {r.city}{r.location === "at_home" && r.address ? ` · ${r.address}` : ""}{r.location === "at_workshop" && r.workshopAddress ? ` · ${r.workshopAddress}` : ""}
-              </li>
+              </li>}
               {(r.preferredDate || r.preferredTime) && (
                 <li className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-gold-600" aria-hidden="true" />
                   {l("Souhaité : ", "Preferred: ")}{r.preferredDate ? formatDate(r.preferredDate, lang) : ""} {r.preferredTime ?? ""}
+                </li>
+              )}
+              {data.lesson && (
+                <li className="mt-2 rounded-xl bg-ivory p-3">
+                  <p className="flex items-center gap-2 font-medium text-ink"><GraduationCap className="h-4 w-4 text-gold-600" aria-hidden="true" />
+                    {l("Cours de", "Lessons:")} {data.lesson.language.toLowerCase()} · {data.lesson.isNative ? l("professeur natif", "native teacher") : `${l("niveau", "level")} ${data.lesson.level}`}
+                  </p>
+                  <p className="mt-1">{data.lesson.hours} h × {money(data.lesson.hourlyRateMinor, data.lesson.currency)} = <span className="font-semibold text-brand-700">{money(data.lesson.totalMinor, data.lesson.currency)}</span></p>
+                  <p className="text-xs text-slate-600">{l("Niveau de l'élève : ", "Learner level: ")}{lessonLabel(data.lesson.learnerLevel, lang)}</p>
+                  {data.lesson.motivations.length > 0 && (
+                    <p className="text-xs text-slate-600">{l("Motivations : ", "Goals: ")}{data.lesson.motivations.map((m) => lessonLabel(m, lang)).join(", ")}</p>
+                  )}
+                  {data.lesson.availability.length > 0 && (
+                    <p className="text-xs text-slate-600">{l("Disponibilités : ", "Availability: ")}{data.lesson.availability.map((m) => lessonLabel(m, lang)).join(", ")}</p>
+                  )}
+                  {data.lesson.format === "online" && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button type="button" className="btn-primary" onClick={openConversation} disabled={action.busy}>
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Ouvrir la salle de cours", "Open the classroom")}
+                      </button>
+                      <span className="text-xs text-slate-600">
+                        {data.lesson.onlineMode === "audio"
+                          ? l("Le cours se fait en appel audio depuis la messagerie NOHIVO, sans échange de numéro.", "The lesson is an audio call from NOHIVO messages, without exchanging numbers.")
+                          : l("Le cours se fait en appel vidéo depuis la messagerie NOHIVO, sans échange de numéro.", "The lesson is a video call from NOHIVO messages, without exchanging numbers.")}
+                      </span>
+                    </div>
+                  )}
                 </li>
               )}
               {r.wantsQuote && <li className="text-amber-800">{l("Le client souhaite un devis avant l'intervention.", "The client wants a quote before the job.")}</li>}
@@ -143,6 +176,7 @@ export function RequestDetailPage() {
             <Box title={l("Rendez-vous", "Appointment")}>
               <p className="flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 text-gold-600" aria-hidden="true" />{formatDateTime(b.scheduledAt, lang)}</p>
               {b.priceMinor != null && <p className="text-sm">{l("Prix : ", "Price: ")}<strong>{money(b.priceMinor, b.currency)}</strong></p>}
+              <PaymentBlock data={data} busy={action.busy} act={act} />
               {b.cancelReason && <p className="text-sm text-slate-600">{l("Motif d'annulation : ", "Cancellation reason: ")}{b.cancelReason}</p>}
               {data.team.length > 0 && ["accepted", "in_progress"].includes(b.status) && (
                 <Field label={l("Affecter à un membre de l'équipe", "Assign to a team member")}>
@@ -232,7 +266,8 @@ function ProResponse({ data, busy, act }: { data: Detail; busy: boolean; act: Ac
   const r = data.request;
   const [mode, setMode] = useState<"accept" | "quote" | "decline">(r.wantsQuote ? "quote" : "accept");
   const [at, setAt] = useState(defaultLocalInput(r.preferredDate));
-  const [price, setPrice] = useState("");
+  const [price, setPrice] = useState(() =>
+    data.lesson ? String(data.lesson.totalMinor / 10 ** (["XAF", "XOF", "GNF", "RWF"].includes(data.currency) ? 0 : 2)) : "");
   const [message, setMessage] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [reason, setReason] = useState("");
@@ -303,6 +338,44 @@ function ProResponse({ data, busy, act }: { data: Detail; busy: boolean; act: Ac
   );
 }
 
+function PaymentBlock({ data, busy, act }: { data: Detail; busy: boolean; act: Act }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const b = data.booking!;
+  const client = data.role === "client";
+  const money = (v: number | null) => formatMoney(v, b.currency, lang);
+  if (b.paymentState === "held") {
+    return (
+      <p className="flex items-start gap-2 rounded-xl bg-brand-50 p-3 text-sm text-brand-800">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        {client
+          ? l(`Payé ${money(b.paidMinor)} avec votre portefeuille. NOHIVO conserve ce montant et ne le verse au professionnel qu'après votre confirmation.`,
+              `Paid ${money(b.paidMinor)} with your wallet. NOHIVO holds it and only pays the professional after you confirm.`)
+          : l(`Le client a payé ${money(b.paidMinor)}. Le montant sera versé sur votre portefeuille dès qu'il confirmera la fin de l'intervention.`,
+              `The client paid ${money(b.paidMinor)}. It will reach your wallet as soon as the client confirms the job is finished.`)}
+      </p>
+    );
+  }
+  if (b.paymentState === "released") {
+    return <p className="text-sm text-brand-700">{client ? l(`Payé ${money(b.paidMinor)}, versé au professionnel.`, `Paid ${money(b.paidMinor)}, sent to the professional.`) : l(`${money(b.paidMinor)} versés sur votre portefeuille.`, `${money(b.paidMinor)} sent to your wallet.`)} <Link className="underline" to="/portefeuille">{l("Voir le portefeuille", "View wallet")}</Link></p>;
+  }
+  if (b.paymentState === "refunded") {
+    return <p className="text-sm text-slate-600">{l(`${money(b.paidMinor)} remboursés sur le portefeuille du client.`, `${money(b.paidMinor)} refunded to the client's wallet.`)}</p>;
+  }
+  if (client && b.priceMinor && ["accepted", "in_progress", "completed"].includes(b.status)) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gold-300 bg-amber-50 p-3 text-sm">
+        <span className="flex-1 text-amber-900">{l("Payez en toute sécurité avec votre portefeuille : le professionnel n'est payé qu'après votre confirmation.", "Pay safely with your wallet: the professional is only paid after you confirm.")}</span>
+        <button className="btn-gold" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/pay`), l("Paiement effectué.", "Payment done."))}>
+          <WalletIcon className="h-4 w-4" aria-hidden="true" />{l(`Payer ${money(b.priceMinor)}`, `Pay ${money(b.priceMinor)}`)}
+        </button>
+        <Link className="text-xs text-amber-900 underline" to="/portefeuille">{l("Recharger", "Top up")}</Link>
+      </div>
+    );
+  }
+  return null;
+}
+
 function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act: Act }) {
   const { lang } = useI18n();
   const l = L(lang);
@@ -339,7 +412,7 @@ function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act:
       {panel === "complete" && (
         <form className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4" onSubmit={(e) => { e.preventDefault(); act(() => api.post(`/bookings/${b.id}/complete`, { priceMinor: toMinor(Number(price), b.currency) }), l("Intervention terminée : le client doit confirmer.", "Job finished: the client must confirm.")).then(() => setPanel("")); }}>
           <Field label={`${l("Prix final", "Final price")} · ${b.currency}`}>
-            <input type="number" min="1" step="any" className="input" value={price} onChange={(e) => setPrice(e.target.value)} required />
+            <input type="number" min="1" step="any" className="input" value={price} onChange={(e) => setPrice(e.target.value)} required readOnly={b.paymentState === "held"} />
           </Field>
           <button className="btn-primary" disabled={busy}>{l("Valider", "Confirm")}</button>
         </form>

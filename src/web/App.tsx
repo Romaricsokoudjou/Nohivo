@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
 import { useAuth } from "./lib/auth";
 import { useI18n } from "./lib/i18n";
 import { HomePage } from "./pages/Home";
+import { BecomeProPage } from "./pages/info/BecomePro";
+import { AppDownloadPage } from "./pages/info/AppDownload";
 import { SearchPage } from "./pages/Search";
 import { ProProfilePage } from "./pages/ProProfile";
 import { LoginPage, RegisterPage } from "./pages/Auth";
@@ -12,6 +14,7 @@ import { AccountPage } from "./pages/Account";
 import { ProDashboard } from "./pages/pro/ProDashboard";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { AdminHome } from "./pages/admin/AdminHome";
+import { AdminTasks, AdminTaskDetail } from "./pages/admin/AdminTasks";
 import { AdminVerifications, AdminVerificationDetail } from "./pages/admin/AdminVerifications";
 import { AdminCatalog } from "./pages/admin/AdminCatalog";
 import { AdminUsers } from "./pages/admin/AdminUsers";
@@ -25,6 +28,20 @@ import { RequestDetailPage } from "./pages/jobs/RequestDetail";
 import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
+import { WalletPage } from "./pages/Wallet";
+import { AdminWallet } from "./pages/admin/AdminWallet";
+
+// The map library is only downloaded when a delivery or ride page is opened.
+const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
+const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyRidesPage })));
+const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
+const CourierSpacePage = lazy(() => import("./pages/mobility/CourierSpace").then((m) => ({ default: m.CourierSpacePage })));
+const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
+import { AdminCouriers, AdminMobilityTariffs, AdminRides } from "./pages/admin/AdminMobility";
+import { LanguagesPage } from "./pages/lessons/Languages";
+import { BookLessonPage } from "./pages/lessons/BookLesson";
+import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
+import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/admin/AdminLessons";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -46,7 +63,12 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route path="recherche" element={<SearchPage />} />
+        <Route path="devenir-pro" element={<BecomeProPage />} />
+        <Route path="application" element={<AppDownloadPage />} />
         <Route path="p/:slug" element={<ProProfilePage />} />
+        <Route path="langues" element={<LanguagesPage />} />
+        <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
+        <Route path="pro/langues" element={<RequireAuth><TeacherSpacePage /></RequireAuth>} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
@@ -56,13 +78,22 @@ export function App() {
         <Route path="p/:slug/demande" element={<RequireAuth><NewRequestPage /></RequireAuth>} />
         <Route path="demandes" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
         <Route path="demandes/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
+        <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
         <Route path="messages" element={<RequireAuth><ConversationsPage /></RequireAuth>} />
         <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
+        <Route path="flash" element={<Lazy><OrderRidePage key="flash" service="flash" /></Lazy>} />
+        <Route path="go" element={<Lazy><OrderRidePage key="go" service="go" /></Lazy>} />
+        <Route path="courses" element={<RequireAuth><Lazy><MyRidesPage /></Lazy></RequireAuth>} />
+        <Route path="courses/:id" element={<RequireAuth><Lazy><RideDetailPage /></Lazy></RequireAuth>} />
+        <Route path="partenaire" element={<RequireAuth><Lazy><CourierSpacePage /></Lazy></RequireAuth>} />
         <Route path="admin" element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
           <Route index element={<AdminHome />} />
           <Route path="verifications" element={<AdminVerifications />} />
           <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
           <Route path="catalogue" element={<AdminCatalog />} />
+          <Route path="langues" element={<AdminLessons />} />
+          <Route path="langues/parametres" element={<AdminLessonSettings />} />
+          <Route path="langues/:offerId" element={<AdminLessonDetail />} />
           <Route path="utilisateurs" element={<AdminUsers />} />
           <Route path="pays" element={<AdminCountries />} />
           <Route path="commissions" element={<AdminCommissions />} />
@@ -71,6 +102,12 @@ export function App() {
           <Route path="reclamations" element={<AdminDisputes />} />
           <Route path="signalements" element={<AdminReports />} />
           <Route path="encaissements" element={<AdminPayments />} />
+          <Route path="livreurs" element={<AdminCouriers />} />
+          <Route path="tarifs-courses" element={<AdminMobilityTariffs />} />
+          <Route path="courses" element={<AdminRides />} />
+          <Route path="taches" element={<AdminTasks />} />
+          <Route path="taches/:id" element={<AdminTaskDetail />} />
+          <Route path="portefeuilles" element={<AdminWallet />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

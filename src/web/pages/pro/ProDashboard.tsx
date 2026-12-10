@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isMobileApp } from "../../lib/platform";
+import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { Link } from "react-router";
 import { BadgeCheck, Eye, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
@@ -426,6 +428,14 @@ export function ProDashboard() {
   useEffect(() => { load(); }, [load]);
 
   if (!data) return <Spinner />;
+  // New professional profiles are created on the website, not in the mobile apps.
+  if (!data.profile && isMobileApp()) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-10">
+        <ProSignupOnWeb />
+      </div>
+    );
+  }
   const currency = countries.find((c) => c.code === data.profile?.countryCode)?.currencyCode ?? "XAF";
 
   return (
@@ -434,10 +444,12 @@ export function ProDashboard() {
         {lang === "en" ? "Professional space" : "Espace professionnel"}
       </PageTitle>
       {data.profile && (
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Incoming requests" : "Demandes reçues"}</Link>
           <Link to="/messages" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Messages" : "Messages"}</Link>
           <Link to="/pro/revenus" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Earnings and commissions" : "Revenus et commissions"}</Link>
+          <Link to="/portefeuille" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Wallet and withdrawals" : "Portefeuille et retraits"}</Link>
+          <Link to="/pro/langues" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Language lessons" : "Cours de langue"}</Link>
           <Link to="/entreprise" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Company space" : "Espace entreprise"}</Link>
         </div>
       )}

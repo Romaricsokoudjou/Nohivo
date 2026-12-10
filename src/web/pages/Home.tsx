@@ -1,8 +1,9 @@
 import { Link } from "react-router";
 import {
-  ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, FileCheck, GraduationCap, House, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
+  ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, FileCheck, GraduationCap, House, Languages, Monitor, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
 } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
+import { MobilityPromo } from "../components/MobilityPromo";
 import { CategoryIcon } from "../components/Icon";
 import { useI18n } from "../lib/i18n";
 import { useCatalog } from "../lib/ref";
@@ -32,10 +33,16 @@ export function HomePage() {
   const categories = useCatalog() ?? [];
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
 
-  const popular = categories
-    .filter((c) => c.trades.length)
-    .slice(0, 8)
-    .map((c) => ({ cat: c, trade: c.trades[0] }));
+  type Tile = { key: string; to: string; name: string; group: string; img: string };
+  const tradeTiles: Tile[] = categories
+    .filter((c) => c.trades.length && c.slug !== "formation-langues")
+    .map((c) => ({
+      key: c.trades[0].id, group: c.name, name: c.trades[0].name, img: categoryPhoto(c.slug, 600, 640),
+      to: `/recherche?trade=${c.trades[0].slug}&label=${encodeURIComponent(c.trades[0].name)}`,
+    }));
+  // Language lessons are among the most requested services.
+  const lessonTile: Tile = { key: "langues", to: "/langues", name: l("Cours de langue", "Language lessons"), group: l("Formation et langues", "Training and languages"), img: categoryPhoto("formation-langues", 600, 640) };
+  const popular = tradeTiles.length ? [tradeTiles[0], lessonTile, ...tradeTiles.slice(1)].slice(0, 8) : [];
   const chips = popular.slice(0, 3);
 
   const steps = [
@@ -113,14 +120,14 @@ export function HomePage() {
             {chips.length > 0 && (
               <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
                 <span className="mr-1 text-brand-200">{l("Populaire :", "Popular:")}</span>
-                {chips.map(({ cat, trade }) => (
+                {chips.map((tile) => (
                   <Link
-                    key={trade.id}
-                    to={`/recherche?trade=${trade.slug}&label=${encodeURIComponent(trade.name)}`}
+                    key={tile.key}
+                    to={tile.to}
                     className="rounded-full border border-white/25 px-3.5 py-1 text-white/90 transition hover:border-gold-300 hover:bg-white/10 hover:text-white"
-                    title={cat.name}
+                    title={tile.group}
                   >
-                    {trade.name}
+                    {tile.name}
                   </Link>
                 ))}
               </div>
@@ -183,6 +190,9 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* NOHIVO FLASH and NOHIVO GO */}
+      <MobilityPromo />
+
       {/* Popular services */}
       {popular.length > 0 && (
         <section className="bg-ivory">
@@ -190,17 +200,17 @@ export function HomePage() {
             <p className="eyebrow">{l("Les plus demandés", "Most requested")}</p>
             <h2 className="mt-2 font-display font-bold text-3xl sm:text-4xl">{l("Services populaires", "Popular services")}</h2>
             <div className="mt-10 grid grid-cols-2 gap-4 md:grid-cols-4">
-              {popular.map(({ cat, trade }, i) => (
+              {popular.map((tile, i) => (
                 <Link
-                  key={trade.id}
-                  to={`/recherche?trade=${trade.slug}&label=${encodeURIComponent(trade.name)}`}
+                  key={tile.key}
+                  to={tile.to}
                   className={`group relative flex h-64 flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white transition duration-300 hover:-translate-y-1 hover:shadow-xl ${tones[i % tones.length]}`}
                 >
-                  <img src={categoryPhoto(cat.slug, 600, 640)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                  <img src={tile.img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
                   <span className="absolute inset-0 bg-gradient-to-b from-brand-950/70 via-brand-950/20 to-brand-950/85" aria-hidden="true" />
-                  <span className="relative text-xs font-semibold uppercase tracking-wider text-gold-200">{cat.name}</span>
+                  <span className="relative text-xs font-semibold uppercase tracking-wider text-gold-200">{tile.group}</span>
                   <span className="relative">
-                    <span className="block text-xl font-bold leading-snug">{trade.name}</span>
+                    <span className="block text-xl font-bold leading-snug">{tile.name}</span>
                     <span className="mt-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/30 backdrop-blur transition group-hover:bg-gold-400 group-hover:text-brand-950">
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </span>
@@ -325,6 +335,41 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Language lessons */}
+      <section className="mx-auto max-w-7xl px-4 pt-20">
+        <div className="grid gap-10 rounded-3xl border border-gold-200 bg-gold-50 p-8 sm:p-12 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+          <div>
+            <p className="inline-flex items-center gap-2 text-sm font-semibold text-gold-700"><Languages className="h-4 w-4" aria-hidden="true" />{l("Nouveau : cours de langue", "New: language lessons")}</p>
+            <h2 className="mt-3 font-display font-bold text-3xl leading-tight text-ink sm:text-4xl">
+              {l("Apprenez une langue avec un professeur natif ou certifié", "Learn a language with a native or certified teacher")}
+            </h2>
+            <p className="mt-4 max-w-lg text-slate-700">
+              {l(
+                "Anglais, français, chinois, arabe, espagnol, allemand, portugais et bien d'autres. Chaque professeur est vérifié, fixe son tarif à l'heure et enseigne en ligne ou en personne.",
+                "English, French, Chinese, Arabic, Spanish, German, Portuguese and many more. Each teacher is checked, sets an hourly rate and teaches online or in person.",
+              )}
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to="/langues" className="btn-primary px-6 py-3">{l("Trouver un professeur", "Find a teacher")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+              <Link to={user ? "/pro/langues" : "/inscription?type=pro"} className="btn-outline px-6 py-3">{l("Enseigner une langue", "Teach a language")}</Link>
+            </div>
+          </div>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {[
+              { icon: BadgeCheck, t: l("Natif ou niveau certifié affiché", "Native or certified level shown") },
+              { icon: ClipboardList, t: l("Questionnaire et documents vérifiés", "Questionnaire and documents checked") },
+              { icon: Monitor, t: l("En ligne depuis n'importe quel pays", "Online from any country") },
+              { icon: GraduationCap, t: l("Facturé à l'heure, au tarif du professeur", "Billed by the hour, at the teacher's rate") },
+            ].map((f) => (
+              <li key={f.t} className="rounded-2xl border border-gold-200 bg-white p-5">
+                <f.icon className="h-5 w-5 text-gold-600" aria-hidden="true" />
+                <p className="mt-3 text-sm font-medium text-ink">{f.t}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
       {/* Companies */}
       <section className="mx-auto max-w-7xl px-4 pb-20 pt-20">
         <div className="relative overflow-hidden rounded-3xl bg-[#0b1f19] text-white">
@@ -341,7 +386,7 @@ export function HomePage() {
                   "For service companies, workshops and agencies: showcase your services and receive client requests.",
                 )}
               </p>
-              <Link to={user ? "/entreprise" : "/inscription?type=pro"} className="btn mt-8 bg-white px-6 py-3 text-brand-900 hover:bg-gold-100">
+              <Link to={user ? "/entreprise" : "/devenir-pro"} className="keep-light btn mt-8 bg-white px-6 py-3 text-brand-900 hover:bg-gold-100">
                 {l("Découvrir l'espace entreprise", "Explore the company space")}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
@@ -373,7 +418,7 @@ export function HomePage() {
             <h2 className="font-display font-bold text-3xl">{t("home.proCta.t")}</h2>
             <p className="mt-3 max-w-xl text-slate-600">{t("home.proCta.d")}</p>
           </div>
-          <Link to={user ? "/pro" : "/inscription?type=pro"} className="btn-primary px-7 py-3.5 text-base">
+          <Link to={user?.roles.includes("pro") ? "/pro" : "/devenir-pro"} className="btn-primary px-7 py-3.5 text-base">
             {t("nav.becomePro")}
             <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>

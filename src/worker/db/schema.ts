@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   char,
+  check,
   customType,
   date,
   index,
@@ -59,7 +60,7 @@ export const documentKind = pgEnum("document_kind", [
   "other",
 ]);
 export const documentStatus = pgEnum("document_status", ["pending", "approved", "rejected"]);
-export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop"]);
+export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop", "online"]);
 export const priceUnit = pgEnum("price_unit", ["fixed", "hourly", "from", "on_quote"]);
 export const requestStatus = pgEnum("request_status", [
   "open",
@@ -84,6 +85,18 @@ export const reportStatus = pgEnum("report_status", ["open", "reviewed", "dismis
 export const commissionStatus = pgEnum("commission_status", ["due", "paid", "waived"]);
 export const paymentStatus = pgEnum("payment_status", ["pending", "succeeded", "failed", "refunded"]);
 export const notificationChannel = pgEnum("notification_channel", ["in_app", "email", "sms", "whatsapp", "push"]);
+export const walletTxKind = pgEnum("wallet_tx_kind", [
+  "topup",
+  "booking_payment",
+  "booking_refund",
+  "booking_earning",
+  "commission",
+  "withdrawal",
+  "withdrawal_reversal",
+  "adjustment",
+]);
+export const topupStatus = pgEnum("topup_status", ["pending", "succeeded", "failed", "cancelled"]);
+export const withdrawalStatus = pgEnum("withdrawal_status", ["pending", "paid", "rejected", "cancelled"]);
 export const companyMemberRole = pgEnum("company_member_role", ["owner", "manager", "technician"]);
 
 /* ------------------------------------------------------------------ */
@@ -132,6 +145,11 @@ export const countries = pgTable("countries", {
   /** Local rules shown to users: terms, legal notices, regulated trades. */
   legalNotes: text("legal_notes"),
   paymentMethods: jsonb("payment_methods").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  /** NOHIVO accounts that receive wallet top-ups sent by Mobile Money or bank transfer. */
+  collectionAccounts: jsonb("collection_accounts")
+    .$type<{ method: string; number: string; holder: string }[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
 });
 
 export const regions = pgTable(
@@ -282,6 +300,44 @@ export const auditLogs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("audit_logs_entity_idx").on(t.entityType, t.entityId), index("audit_logs_created_idx").on(t.createdAt)],
+);
+
+export const adminTaskStatus = pgEnum("admin_task_status", ["todo", "in_progress", "done", "cancelled"]);
+export const adminTaskPriority = pgEnum("admin_task_priority", ["low", "normal", "high", "urgent"]);
+
+/** Work handed by an administrator to another administrative account. */
+export const adminTasks = pgTable(
+  "admin_tasks",
+  {
+    id: id(),
+    title: varchar("title", { length: 160 }).notNull(),
+    description: text("description"),
+    /** verification, dispute, report, finance, catalog, support, other */
+    category: varchar("category", { length: 30 }).notNull().default("other"),
+    priority: adminTaskPriority("priority").notNull().default("normal"),
+    status: adminTaskStatus("status").notNull().default("todo"),
+    assigneeId: uuid("assignee_id").notNull().references(() => users.id),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    /** Optional in-app link to the item concerned, e.g. /admin/verifications/... */
+    link: varchar("link", { length: 255 }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("admin_tasks_assignee_idx").on(t.assigneeId, t.status), index("admin_tasks_status_idx").on(t.status, t.dueAt)],
+);
+
+export const adminTaskNotes = pgTable(
+  "admin_task_notes",
+  {
+    id: id(),
+    taskId: uuid("task_id").notNull().references(() => adminTasks.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("admin_task_notes_task_idx").on(t.taskId, t.createdAt)],
 );
 
 /* ------------------------------------------------------------------ */
@@ -555,6 +611,10 @@ export const bookings = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
+    /** Amount the client paid from the wallet, held by NOHIVO until the job is confirmed. */
+    paidMinor: bigint("paid_minor", { mode: "number" }),
+    /** unpaid, held (paid and kept by NOHIVO), released (sent to the pro) or refunded (back to the client). */
+    paymentState: varchar("payment_state", { length: 20 }).notNull().default("unpaid"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -640,11 +700,41 @@ export const messages = pgTable(
     conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
     senderId: uuid("sender_id").notNull().references(() => users.id),
     body: text("body"),
+    /** text, image, file, audio (voice message) or call (call summary). */
+    kind: varchar("kind", { length: 12 }).notNull().default("text"),
     attachmentKey: text("attachment_key"),
+    attachmentName: varchar("attachment_name", { length: 200 }),
+    attachmentType: varchar("attachment_type", { length: 100 }),
+    attachmentSize: integer("attachment_size"),
+    durationSec: integer("duration_sec"),
+    callId: uuid("call_id"),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);
+
+/** In-app audio and video calls (WebRTC). Signalling goes through the SignalHub Durable Object. */
+export const calls = pgTable(
+  "calls",
+  {
+    id: id(),
+    conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    callerId: uuid("caller_id").notNull().references(() => users.id),
+    calleeId: uuid("callee_id").notNull().references(() => users.id),
+    video: boolean("video").notNull().default(false),
+    /** ringing, active, ended, missed, declined, cancelled */
+    status: varchar("status", { length: 12 }).notNull().default("ringing"),
+    offer: text("offer"),
+    answer: text("answer"),
+    createdAt: createdAt(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("calls_callee_status_idx").on(t.calleeId, t.status, t.createdAt),
+    index("calls_conversation_idx").on(t.conversationId, t.createdAt),
+  ],
 );
 
 export const notifications = pgTable(
@@ -763,6 +853,99 @@ export const boosts = pgTable("boosts", {
   createdAt: createdAt(),
 });
 
+/* ------------------------------------------------------------------ */
+/* Wallets                                                             */
+/* ------------------------------------------------------------------ */
+
+/** One balance per user and currency. Every change goes through wallet_transactions. */
+export const wallets = pgTable(
+  "wallets",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    balanceMinor: bigint("balance_minor", { mode: "number" }).notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("wallets_user_currency_uq").on(t.userId, t.currencyCode),
+    check("wallets_balance_positive", sql`${t.balanceMinor} >= 0`),
+  ],
+);
+
+/** Ledger: signed amounts, with the balance right after each movement. */
+export const walletTransactions = pgTable(
+  "wallet_transactions",
+  {
+    id: id(),
+    walletId: uuid("wallet_id").notNull().references(() => wallets.id),
+    kind: walletTxKind("kind").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    balanceAfterMinor: bigint("balance_after_minor", { mode: "number" }).notNull(),
+    bookingId: uuid("booking_id").references(() => bookings.id),
+    topupId: uuid("topup_id"),
+    withdrawalId: uuid("withdrawal_id"),
+    actorId: uuid("actor_id").references(() => users.id),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("wallet_transactions_wallet_idx").on(t.walletId, t.createdAt)],
+);
+
+export const walletTopups = pgTable(
+  "wallet_topups",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    walletId: uuid("wallet_id").notNull().references(() => wallets.id),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    /** manual (transfer checked by the finance team) or notchpay (online payment). */
+    provider: varchar("provider", { length: 40 }).notNull(),
+    method: varchar("method", { length: 40 }).notNull(),
+    payerPhone: varchar("payer_phone", { length: 32 }),
+    /** Mobile Money transaction id given by the client, or the payment provider's reference. */
+    providerRef: varchar("provider_ref", { length: 120 }),
+    status: topupStatus("status").notNull().default("pending"),
+    note: text("note"),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("wallet_topups_status_idx").on(t.status, t.createdAt),
+    index("wallet_topups_user_idx").on(t.userId, t.createdAt),
+    uniqueIndex("wallet_topups_provider_ref_uq").on(t.provider, t.providerRef),
+  ],
+);
+
+export const withdrawals = pgTable(
+  "withdrawals",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    walletId: uuid("wallet_id").notNull().references(() => wallets.id),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    method: varchar("method", { length: 40 }).notNull(),
+    accountNumber: varchar("account_number", { length: 64 }).notNull(),
+    accountName: varchar("account_name", { length: 120 }).notNull(),
+    status: withdrawalStatus("status").notNull().default("pending"),
+    /** Transfer reference entered by the finance team once the money is sent. */
+    reference: varchar("reference", { length: 120 }),
+    note: text("note"),
+    processedBy: uuid("processed_by").references(() => users.id),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("withdrawals_status_idx").on(t.status, t.createdAt),
+    index("withdrawals_user_idx").on(t.userId, t.createdAt),
+  ],
+);
+
 export type GeoPoint = { lng: number; lat: number };
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
@@ -782,3 +965,215 @@ export const storedFiles = pgTable("stored_files", {
   data: bytea("data").notNull(),
   createdAt: createdAt(),
 });
+
+/* ------------------------------------------------------------------ */
+/* NOHIVO FLASH (delivery) and NOHIVO GO (transport)                   */
+/* ------------------------------------------------------------------ */
+
+export const mobilityService = pgEnum("mobility_service", ["flash", "go"]);
+export const vehicleType = pgEnum("vehicle_type", ["moto", "car", "tricycle", "van"]);
+export const rideStatus = pgEnum("ride_status", ["requested", "accepted", "in_progress", "completed", "cancelled"]);
+
+/** Delivery riders and drivers. Verified by the team before they can take any ride. */
+export const couriers = pgTable(
+  "couriers",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    vehicleType: vehicleType("vehicle_type").notNull(),
+    /** Make, model and colour, shown to the client. */
+    vehicleLabel: varchar("vehicle_label", { length: 120 }).notNull(),
+    plate: varchar("plate", { length: 20 }).notNull(),
+    offersFlash: boolean("offers_flash").notNull().default(true),
+    offersGo: boolean("offers_go").notNull().default(false),
+    verificationStatus: verificationStatus("verification_status").notNull().default("draft"),
+    rejectionReason: text("rejection_reason"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: uuid("verified_by").references(() => users.id),
+    available: boolean("available").notNull().default(false),
+    ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
+    ratingCount: integer("rating_count").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("couriers_city_idx").on(t.cityId, t.verificationStatus, t.available)],
+);
+
+export const courierDocuments = pgTable("courier_documents", {
+  id: id(),
+  courierId: uuid("courier_id").notNull().references(() => couriers.id, { onDelete: "cascade" }),
+  /** identity, driving_license, vehicle_registration, insurance, other */
+  kind: varchar("kind", { length: 40 }).notNull(),
+  objectKey: text("object_key").notNull(),
+  fileName: varchar("file_name", { length: 200 }).notNull(),
+  status: documentStatus("status").notNull().default("pending"),
+  reviewNote: text("review_note"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/**
+ * Price grid per country (and optionally per city), service and vehicle.
+ * Price = base + per km x distance, never below the minimum.
+ * The platform fee is a share of that price, in basis points.
+ */
+export const mobilityTariffs = pgTable(
+  "mobility_tariffs",
+  {
+    id: id(),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    /** Null means every city of the country. */
+    cityId: uuid("city_id").references(() => cities.id),
+    service: mobilityService("service").notNull(),
+    vehicleType: vehicleType("vehicle_type").notNull(),
+    baseMinor: bigint("base_minor", { mode: "number" }).notNull().default(0),
+    perKmMinor: bigint("per_km_minor", { mode: "number" }).notNull().default(0),
+    minMinor: bigint("min_minor", { mode: "number" }).notNull().default(0),
+    feeBp: integer("fee_bp").notNull().default(0),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mobility_tariffs_country_idx").on(t.countryCode, t.service)],
+);
+
+export const rides = pgTable(
+  "rides",
+  {
+    id: id(),
+    service: mobilityService("service").notNull(),
+    clientId: uuid("client_id").notNull().references(() => users.id),
+    courierId: uuid("courier_id").references(() => couriers.id),
+    cityId: uuid("city_id").notNull().references(() => cities.id),
+    vehicleType: vehicleType("vehicle_type").notNull(),
+    pickupAddress: varchar("pickup_address", { length: 255 }).notNull(),
+    pickupLat: numeric("pickup_lat", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    pickupLng: numeric("pickup_lng", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    dropoffAddress: varchar("dropoff_address", { length: 255 }).notNull(),
+    dropoffLat: numeric("dropoff_lat", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    dropoffLng: numeric("dropoff_lng", { precision: 9, scale: 6, mode: "number" }).notNull(),
+    distanceM: integer("distance_m").notNull(),
+    tariffId: uuid("tariff_id").references(() => mobilityTariffs.id),
+    priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
+    feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    /** Null means as soon as possible. */
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    passengers: smallint("passengers"),
+    packageDescription: varchar("package_description", { length: 255 }),
+    recipientName: varchar("recipient_name", { length: 120 }),
+    recipientPhone: varchar("recipient_phone", { length: 20 }),
+    /** Given by the recipient to the rider to prove the parcel was handed over. */
+    deliveryCode: varchar("delivery_code", { length: 6 }),
+    note: varchar("note", { length: 500 }),
+    status: rideStatus("status").notNull().default("requested"),
+    feeStatus: commissionStatus("fee_status"),
+    feePaidAt: timestamp("fee_paid_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledBy: uuid("cancelled_by").references(() => users.id),
+    cancelReason: varchar("cancel_reason", { length: 500 }),
+    rating: smallint("rating"),
+    ratingComment: varchar("rating_comment", { length: 1000 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("rides_client_idx").on(t.clientId, t.createdAt),
+    index("rides_courier_idx").on(t.courierId, t.status),
+    index("rides_open_idx").on(t.cityId, t.status, t.service),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Language lessons                                                    */
+/* ------------------------------------------------------------------ */
+
+/** Languages that can be taught (separate from the interface languages). */
+export const teachingLanguages = pgTable("teaching_languages", {
+  code: varchar("code", { length: 12 }).primaryKey(),
+  nameFr: varchar("name_fr", { length: 80 }).notNull(),
+  nameEn: varchar("name_en", { length: 80 }).notNull(),
+  sortOrder: integer("sort_order").notNull().default(100),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** Aptitude questionnaire, managed by administrators. audience: all, native or non_native. */
+export const teacherQuestions = pgTable("teacher_questions", {
+  id: id(),
+  audience: varchar("audience", { length: 12 }).notNull().default("all"),
+  kind: varchar("kind", { length: 12 }).notNull().default("long_text"),
+  promptFr: text("prompt_fr").notNull(),
+  promptEn: text("prompt_en").notNull(),
+  options: jsonb("options").$type<{ value: string; fr: string; en: string }[]>().notNull().default(sql`'[]'::jsonb`),
+  required: boolean("required").notNull().default(true),
+  /** The answer is shown on the teacher's public profile once approved. */
+  public: boolean("public").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(100),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** One language taught by one professional, reviewed by an administrator before it is shown. */
+export const teacherOffers = pgTable(
+  "teacher_offers",
+  {
+    id: id(),
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+    languageCode: varchar("language_code", { length: 12 }).notNull().references(() => teachingLanguages.code),
+    isNative: boolean("is_native").notNull(),
+    level: varchar("level", { length: 8 }).notNull(), // native, C2, C1, B2
+    hourlyRateMinor: bigint("hourly_rate_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    teachesOnline: boolean("teaches_online").notNull().default(true),
+    teachesAtStudent: boolean("teaches_at_student").notNull().default(false),
+    teachesAtTeacher: boolean("teaches_at_teacher").notNull().default(false),
+    levelsTaught: jsonb("levels_taught").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    description: text("description"),
+    answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+    status: verificationStatus("status").notNull().default("draft"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("teacher_offers_pro_language_uq").on(t.proId, t.languageCode), index("teacher_offers_language_idx").on(t.languageCode, t.status)],
+);
+
+export const teacherOfferDocuments = pgTable(
+  "teacher_offer_documents",
+  {
+    id: id(),
+    offerId: uuid("offer_id").notNull().references(() => teacherOffers.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 30 }).notNull(),
+    objectKey: text("object_key").notNull(),
+    fileName: varchar("file_name", { length: 200 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("teacher_offer_documents_offer_idx").on(t.offerId)],
+);
+
+/** Lesson details attached to a service request; billed by the hour. */
+export const lessonRequests = pgTable(
+  "lesson_requests",
+  {
+    requestId: uuid("request_id").primaryKey().references(() => serviceRequests.id, { onDelete: "cascade" }),
+    offerId: uuid("offer_id").notNull().references(() => teacherOffers.id),
+    languageCode: varchar("language_code", { length: 12 }).notNull().references(() => teachingLanguages.code),
+    format: varchar("format", { length: 12 }).notNull(), // online, at_student, at_teacher
+    hours: smallint("hours").notNull(),
+    hourlyRateMinor: bigint("hourly_rate_minor", { mode: "number" }).notNull(),
+    totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    learnerLevel: varchar("learner_level", { length: 20 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lesson_requests_offer_idx").on(t.offerId)],
+);

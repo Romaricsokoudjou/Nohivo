@@ -1,10 +1,12 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, CalendarCheck, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet } from "lucide-react";
+import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
   { to: "/admin", label: "Tableau de bord", icon: LayoutDashboard, perm: "stats.read", end: true },
+  { to: "/admin/taches", label: "Tâches", icon: ClipboardList, perm: null },
   { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
+  { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
   { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
   { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
   { to: "/admin/pays", label: "Pays et villes", icon: Globe, perm: "geo.manage" },
@@ -12,13 +14,17 @@ const items = [
   { to: "/admin/reclamations", label: "Réclamations", icon: ShieldAlert, perm: "disputes.manage" },
   { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
   { to: "/admin/commissions", label: "Grille de commissions", icon: Coins, perm: "finance.read" },
-  { to: "/admin/encaissements", label: "Encaissements", icon: Wallet, perm: "finance.read" },
+  { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: "pros.verify" },
+  { to: "/admin/courses", label: "Courses FLASH et GO", icon: RouteIcon, perm: "bookings.read" },
+  { to: "/admin/tarifs-courses", label: "Tarifs FLASH et GO", icon: Tags, perm: "finance.read" },
+  { to: "/admin/encaissements", label: "Encaissements", icon: Coins, perm: "finance.read" },
+  { to: "/admin/portefeuilles", label: "Portefeuilles et retraits", icon: Wallet, perm: "finance.read" },
   { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
 ];
 
 export function AdminLayout() {
   const { user } = useAuth();
-  const visible = items.filter((i) => user?.permissions.includes(i.perm));
+  const visible = items.filter((i) => i.perm === null || user?.permissions.includes(i.perm));
   return (
     <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 lg:grid-cols-[230px_1fr]">
       <aside className="card h-fit p-3">

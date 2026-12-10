@@ -68,6 +68,17 @@ stmt(`INSERT INTO commission_rules (country_code, category_id, flat_minor, curre
 SELECT 'CM', c.id, v.amount, 'XAF' FROM (VALUES\n${rows(Object.entries(ref.commissionGridCM).filter(([s]) => s !== "default"))}) v(slug, amount)
 JOIN categories c ON c.slug = v.slug
 WHERE NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = 'CM' AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL)`);
+// Cours de langue : 15 % du montant payé au professeur, dans chaque pays.
+stmt(`INSERT INTO commission_rules (country_code, category_id, percent_bp, currency_code)
+SELECT co.code, c.id, ${ref.lessonCommissionBp}, co.currency_code FROM countries co, categories c
+WHERE c.slug = 'formation-langues'
+  AND NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = co.code AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL)`);
+
+// NOHIVO FLASH et NOHIVO GO : grille de test au Cameroun.
+stmt(`INSERT INTO mobility_tariffs (country_code, service, vehicle_type, base_minor, per_km_minor, min_minor, fee_bp, currency_code)
+SELECT 'CM', v.service::mobility_service, v.vehicle::vehicle_type, v.base, v.km, v.min, v.fee, 'XAF' FROM (VALUES\n${rows(ref.mobilityTariffsCM)}) v(service, vehicle, base, km, min, fee)
+WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' AND t.city_id IS NULL
+  AND t.service = v.service::mobility_service AND t.vehicle_type = v.vehicle::vehicle_type)`);
 
 const target = fileURLToPath(new URL("../db/seed/seed.sql", import.meta.url));
 writeFileSync(target, "-- Fichier généré par scripts/build-seed.mjs. Ne pas modifier à la main.\n" + out.join("\n\n") + "\n");

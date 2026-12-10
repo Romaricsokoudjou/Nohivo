@@ -7,9 +7,12 @@ import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
+import { refundBooking, releaseBooking } from "../lib/wallet";
 import { createCommission } from "../lib/commissions";
 import { notify } from "../lib/notify";
 import { refreshRating } from "./jobs";
+import { mobilityAdminRoutes } from "./mobility";
+import { adminOverviewRoutes } from "./adminOverview";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -19,6 +22,9 @@ adminRoutes.use(async (c, next) => {
   if (!user.adminRole) throw new ApiError(403, "forbidden");
   await next();
 });
+
+// General dashboard and tasks delegated between administrative accounts.
+adminRoutes.route("/", adminOverviewRoutes);
 
 /* ---------------- Dashboard ---------------- */
 
@@ -557,6 +563,9 @@ adminRoutes.post("/disputes/:id", async (c) => {
     if (target === "confirmed" && d.previousStatus !== "confirmed") {
       await createCommission(c.var.db, d.bookingId);
     }
+    // Money paid from the wallet follows the decision: sent to the pro, or given back to the client.
+    if (target === "confirmed") await releaseBooking(c.var.db, d.bookingId, actor.id);
+    if (target === "cancelled") await refundBooking(c.var.db, d.bookingId, actor.id);
   }
   for (const userId of [d.clientId, d.proUserId]) {
     await notify(c.var.db, userId, "dispute." + input.status,
@@ -660,3 +669,7 @@ adminRoutes.post("/commissions/:id/settle", async (c) => {
   await audit(c, "commission." + input.action, "commission", cm.id, { method: input.method, reference: input.reference });
   return c.json({ ok: true });
 });
+
+/* ---------------- NOHIVO FLASH and NOHIVO GO ---------------- */
+
+adminRoutes.route("/mobility", mobilityAdminRoutes);

@@ -134,7 +134,8 @@ INSERT INTO categories (slug, icon, sort_order) VALUES
 ('maison-entretien','home',11),
 ('couture-artisanat','needle',12),
 ('electromenager-equipements','washer',13),
-('autres-services','grid',14)
+('formation-langues','languages',14),
+('autres-services','grid',15)
 ON CONFLICT (slug) DO UPDATE SET icon = EXCLUDED.icon;
 
 INSERT INTO category_translations (category_id, language, name)
@@ -165,6 +166,8 @@ SELECT c.id, v.lang, v.name FROM (VALUES
 ('couture-artisanat','en','Tailoring and crafts'),
 ('electromenager-equipements','fr','Électroménager et équipements'),
 ('electromenager-equipements','en','Home appliances and equipment'),
+('formation-langues','fr','Formation et langues'),
+('formation-langues','en','Training and languages'),
 ('autres-services','fr','Autres services professionnels'),
 ('autres-services','en','Other professional services')) v(slug, lang, name)
 JOIN categories c ON c.slug = v.slug
@@ -284,6 +287,7 @@ SELECT c.id, v.slug, v.ord, v.reg FROM (VALUES
 ('electromenager-equipements','reparateur-fours',4,false),
 ('electromenager-equipements','reparateur-climatiseurs-mobiles',5,false),
 ('electromenager-equipements','reparateur-petits-appareils',6,false),
+('formation-langues','cours-de-langue',1,false),
 ('autres-services','autre-service',1,false)) v(cat, slug, ord, reg)
 JOIN categories c ON c.slug = v.cat
 ON CONFLICT (slug) DO NOTHING;
@@ -514,6 +518,8 @@ SELECT t.id, v.lang, v.name, v.kw FROM (VALUES
 ('reparateur-climatiseurs-mobiles','en','Portable air conditioner repair',NULL),
 ('reparateur-petits-appareils','fr','Réparateur de petits appareils électriques','ventilateur fer à repasser mixeur'),
 ('reparateur-petits-appareils','en','Small appliance repair',NULL),
+('cours-de-langue','fr','Cours de langue','professeur langue anglais français espagnol allemand chinois arabe cours particulier'),
+('cours-de-langue','en','Language lessons',NULL),
 ('autre-service','fr','Autre service',NULL),
 ('autre-service','en','Other service',NULL)) v(slug, lang, name, kw)
 JOIN trades t ON t.slug = v.slug
@@ -532,7 +538,8 @@ INSERT INTO admin_permissions (key, description) VALUES
 ('moderation.manage','Gérer les avis et les signalements'),
 ('stats.read','Consulter les statistiques'),
 ('audit.read','Consulter le journal d''audit'),
-('admins.manage','Gérer les administrateurs et leurs rôles')
+('admins.manage','Gérer les administrateurs et leurs rôles'),
+('tasks.assign','Confier des tâches à d''autres comptes administrateurs et suivre celles de l''équipe')
 ON CONFLICT (key) DO UPDATE SET description = EXCLUDED.description;
 
 INSERT INTO admin_roles (key, name, description) VALUES
@@ -558,6 +565,7 @@ SELECT r.id, v.perm FROM (VALUES
 ('super_admin','stats.read'),
 ('super_admin','audit.read'),
 ('super_admin','admins.manage'),
+('super_admin','tasks.assign'),
 ('moderator','users.read'),
 ('moderator','pros.verify'),
 ('moderator','moderation.manage'),
@@ -599,3 +607,19 @@ SELECT 'CM', c.id, v.amount, 'XAF' FROM (VALUES
 ('electromenager-equipements',1500)) v(slug, amount)
 JOIN categories c ON c.slug = v.slug
 WHERE NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = 'CM' AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL);
+
+INSERT INTO commission_rules (country_code, category_id, percent_bp, currency_code)
+SELECT co.code, c.id, 1500, co.currency_code FROM countries co, categories c
+WHERE c.slug = 'formation-langues'
+  AND NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = co.code AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL);
+
+INSERT INTO mobility_tariffs (country_code, service, vehicle_type, base_minor, per_km_minor, min_minor, fee_bp, currency_code)
+SELECT 'CM', v.service::mobility_service, v.vehicle::vehicle_type, v.base, v.km, v.min, v.fee, 'XAF' FROM (VALUES
+('flash','moto',500,150,1000,1000),
+('flash','tricycle',1000,200,2000,1000),
+('flash','car',1500,250,2500,1000),
+('flash','van',5000,500,10000,1000),
+('go','moto',200,100,300,1000),
+('go','car',1000,250,1500,1000)) v(service, vehicle, base, km, min, fee)
+WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' AND t.city_id IS NULL
+  AND t.service = v.service::mobility_service AND t.vehicle_type = v.vehicle::vehicle_type);
