@@ -8,6 +8,7 @@ import { useI18n } from "../lib/i18n";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
+import { CallRingingCard } from "../components/CallRingingCard";
 
 interface Notification { id: string; title: string; body: string | null; createdAt: string; readAt: string | null }
 
@@ -97,6 +98,7 @@ export function AccountPage() {
       <PageTitle sub={user!.email ?? user!.phone}>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
         <EmailVerification />
+        <CallRingingCard />
         <div className="grid gap-3 sm:grid-cols-2">
           <Link to="/courses" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
             {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}

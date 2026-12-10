@@ -8,6 +8,7 @@ import { randomToken } from "../lib/crypto";
 import { notify } from "../lib/notify";
 import { getObject, putObject } from "../lib/storage";
 import { pushToUser } from "../realtime";
+import { sendPushToUser } from "../lib/webpush";
 import { isLessonPair, maskContacts } from "./lessons";
 
 /** Client and professional messaging. One conversation per client and professional pair. */
@@ -337,6 +338,39 @@ async function logCall(c: Ctx, call: CallRow, status: string, durationSec: numbe
   c.executionCtx.waitUntil(pushToUser(c.env, call.calleeId, { type: "message", conversationId: call.conversationId }));
 }
 
+/** Push notification to the callee's devices, so the call rings even when the app is closed. */
+async function pushCall(c: Ctx, call: { id: string; conversationId: string; calleeId: string; video: boolean },
+  kind: "call" | "call.missed" | "call.close", callerName: string) {
+  const rows = await c.var.db.execute(sql`SELECT language FROM users WHERE id = ${call.calleeId}`);
+  const en = (rows[0] as { language?: string } | undefined)?.language === "en";
+  const url = `/messages/${call.conversationId}?appel=${call.id}`;
+  const tag = `call-${call.id}`;
+  if (kind === "call") {
+    return sendPushToUser(c.env, c.var.db, call.calleeId, {
+      kind, tag, url, callId: call.id, video: call.video,
+      title: en ? `${call.video ? "Video call" : "Call"} from ${callerName}` : `${call.video ? "Appel vidéo" : "Appel"} de ${callerName}`,
+      body: en ? "NOHIVO: tap to answer" : "NOHIVO : touchez pour répondre",
+    }, { ttl: RING_SECONDS, urgency: "high" });
+  }
+  if (kind === "call.missed") {
+    return sendPushToUser(c.env, c.var.db, call.calleeId, {
+      kind, tag, url: `/messages/${call.conversationId}`, callId: call.id, video: call.video,
+      title: en ? `Missed ${call.video ? "video call" : "call"} from ${callerName}` : `${call.video ? "Appel vidéo manqué" : "Appel manqué"} de ${callerName}`,
+      body: en ? "Call back or leave a voice message." : "Rappelez ou laissez un message vocal.",
+    }, { ttl: 3600, urgency: "normal" });
+  }
+  // Answered or declined on another device: the ringing notification is removed (not sent to Apple, which must show every push).
+  return sendPushToUser(c.env, c.var.db, call.calleeId, { kind, tag, url, callId: call.id, title: "", body: "" },
+    { ttl: 30, urgency: "high", skipApple: true });
+}
+
+async function callerNameOf(c: Ctx, call: { conversationId: string; callerId: string }) {
+  const rows = await c.var.db.execute(sql`
+    SELECT CASE WHEN cv.client_id = ${call.callerId} THEN u.first_name || ' ' || u.last_name ELSE pp.display_name END AS name
+    FROM conversations cv JOIN pro_profiles pp ON pp.id = cv.pro_id JOIN users u ON u.id = cv.client_id WHERE cv.id = ${call.conversationId}`);
+  return (rows[0] as { name: string } | undefined)?.name ?? "NOHIVO";
+}
+
 messageRoutes.get("/calls/ice-servers", async (c) => {
   requireUser(c);
   return c.json({ iceServers: await iceServers(c.env) });
@@ -357,11 +391,14 @@ messageRoutes.post("/conversations/:id/calls", async (c) => {
     VALUES (${conv.id}, ${user.id}, ${otherId}, ${input.video}, ${input.offer}) RETURNING id, status, video, created_at AS "createdAt"`);
   const call = rows[0] as { id: string };
   const callerName = conv.clientId === user.id ? `${user.firstName} ${user.lastName}` : conv.proName;
-  const reached = await pushToUser(c.env, otherId, {
-    type: "call.ring",
-    call: { id: call.id, conversationId: conv.id, video: input.video, callerName },
-  });
-  return c.json({ call: rows[0], reached: reached > 0 }, 201);
+  const [reached, pushed] = await Promise.all([
+    pushToUser(c.env, otherId, {
+      type: "call.ring",
+      call: { id: call.id, conversationId: conv.id, video: input.video, callerName },
+    }),
+    pushCall(c, { id: call.id, conversationId: conv.id, calleeId: otherId, video: input.video }, "call", callerName),
+  ]);
+  return c.json({ call: rows[0], reached: reached > 0 || pushed > 0 }, 201);
 });
 
 messageRoutes.get("/calls/:id", async (c) => {
@@ -392,6 +429,7 @@ messageRoutes.post("/calls/:id/answer", async (c) => {
   await pushToUser(c.env, call.callerId, { type: "call.answer", callId: call.id, answer });
   // Other devices of the callee stop ringing.
   c.executionCtx.waitUntil(pushToUser(c.env, call.calleeId, { type: "call.taken", callId: call.id }));
+  await pushCall(c, call, "call.close", "");
   return c.json({ ok: true });
 });
 
@@ -425,5 +463,8 @@ messageRoutes.post("/calls/:id/end", async (c) => {
   await pushToUser(c.env, otherId, { type: "call.end", callId: call.id, status });
   c.executionCtx.waitUntil(pushToUser(c.env, user.id, { type: "call.end", callId: call.id, status }));
   await logCall(c, call, status, status === "ended" ? duration : null);
+  // The ringing notification on the callee's devices becomes "missed call", or goes away if declined.
+  if (status === "missed") await pushCall(c, call, "call.missed", await callerNameOf(c, call));
+  else if (status === "declined") await pushCall(c, call, "call.close", "");
   return c.json({ ok: true, status });
 });

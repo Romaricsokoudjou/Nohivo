@@ -19,6 +19,11 @@ export interface Env {
   /** Optional: Cloudflare Realtime TURN key, so calls also connect behind strict mobile networks. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /** Optional: fixed VAPID key pair for Web Push. Without them a pair is generated once and kept in the database. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** Optional: contact given to push services (mailto: or https: URL). */
+  VAPID_SUBJECT?: string;
 }
 
 export interface SessionUser {
