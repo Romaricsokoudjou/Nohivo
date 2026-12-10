@@ -132,7 +132,7 @@ export function RideDetailPage() {
             <p className="text-sm text-slate-600">{l("Prix", "Price")}</p>
             <p className="font-display text-3xl font-bold text-brand-800">{formatMoney(ride.priceMinor, ride.currencyCode, lang)}</p>
             <p className="mt-1 text-xs text-slate-500">{isClient ? (flash ? l("À payer au livreur.", "Paid to the rider.") : l("À payer au chauffeur.", "Paid to the driver.")) : l("À encaisser auprès du client.", "To collect from the client.")}</p>
-            {!isClient && ride.feeMinor != null && (
+            {!isClient && ride.feeMinor != null && ride.feeMinor > 0 && (
               <p className="mt-2 text-xs text-slate-600">{l("Part NOHIVO", "NOHIVO share")} : {formatMoney(ride.feeMinor, ride.currencyCode, lang)}</p>
             )}
           </section>

@@ -94,6 +94,7 @@ export const walletTxKind = pgEnum("wallet_tx_kind", [
   "withdrawal",
   "withdrawal_reversal",
   "adjustment",
+  "subscription",
 ]);
 export const topupStatus = pgEnum("topup_status", ["pending", "succeeded", "failed", "cancelled"]);
 export const withdrawalStatus = pgEnum("withdrawal_status", ["pending", "paid", "rejected", "cancelled"]);
@@ -173,6 +174,8 @@ export const cities = pgTable(
     location: geoPoint("location").notNull(),
     timezone: varchar("timezone", { length: 64 }).notNull(),
     active: boolean("active").notNull().default(true),
+    /** Open for orders (requests, deliveries, rides) when its country is launched too. */
+    launched: boolean("launched").notNull().default(false),
   },
   (t) => [
     uniqueIndex("cities_country_slug_uq").on(t.countryCode, t.slug),
@@ -1060,6 +1063,44 @@ export const mobilityTariffs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("mobility_tariffs_country_idx").on(t.countryCode, t.service)],
+);
+
+export const partnerPlan = pgEnum("partner_plan", ["driver_car", "driver_moto", "delivery"]);
+
+/** Price of the 30-day partner subscription, per country and plan. No row means the plan is free there. */
+export const partnerPlanPrices = pgTable(
+  "partner_plan_prices",
+  {
+    id: id(),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    plan: partnerPlan("plan").notNull(),
+    priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    durationDays: smallint("duration_days").notNull().default(30),
+    updatedBy: uuid("updated_by").references(() => users.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("partner_plan_prices_country_plan_unique").on(t.countryCode, t.plan)],
+);
+
+/** One paid subscription period of a rider or driver. */
+export const courierSubscriptions = pgTable(
+  "courier_subscriptions",
+  {
+    id: id(),
+    courierId: uuid("courier_id").notNull().references(() => couriers.id, { onDelete: "cascade" }),
+    plan: partnerPlan("plan").notNull(),
+    priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** wallet or cash. */
+    method: varchar("method", { length: 20 }).notNull(),
+    recordedBy: uuid("recorded_by").references(() => users.id),
+    note: varchar("note", { length: 255 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("courier_subscriptions_courier_idx").on(t.courierId, t.endsAt), index("courier_subscriptions_created_idx").on(t.createdAt)],
 );
 
 export const rides = pgTable(

@@ -57,8 +57,9 @@ SELECT code, name_fr, name_en, prefix, cur, lang, tz, active, launched, methods:
 ON CONFLICT (code) DO UPDATE SET name_fr = EXCLUDED.name_fr, name_en = EXCLUDED.name_en, phone_prefix = EXCLUDED.phone_prefix,
   currency_code = EXCLUDED.currency_code, default_language = EXCLUDED.default_language, timezone = EXCLUDED.timezone;
 
-INSERT INTO cities (country_code, name, slug, location, timezone, active)
-SELECT cc, name, slug, ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography, tz, active FROM (VALUES
+INSERT INTO cities (country_code, name, slug, location, timezone, active, launched)
+SELECT cc, name, slug, ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography, tz, active,
+       EXISTS (SELECT 1 FROM countries co WHERE co.code = cc AND co.launched) FROM (VALUES
 ('CM','Douala','douala',4.0511,9.7679,'Africa/Douala',true),
 ('CM','Yaoundé','yaounde',3.848,11.5021,'Africa/Douala',true),
 ('CM','Bafoussam','bafoussam',5.4778,10.4176,'Africa/Douala',true),
@@ -615,11 +616,18 @@ WHERE c.slug = 'formation-langues'
 
 INSERT INTO mobility_tariffs (country_code, service, vehicle_type, base_minor, per_km_minor, min_minor, fee_bp, currency_code)
 SELECT 'CM', v.service::mobility_service, v.vehicle::vehicle_type, v.base, v.km, v.min, v.fee, 'XAF' FROM (VALUES
-('flash','moto',500,150,1000,1000),
-('flash','tricycle',1000,200,2000,1000),
-('flash','car',1500,250,2500,1000),
-('flash','van',5000,500,10000,1000),
-('go','moto',200,100,300,1000),
-('go','car',1000,250,1500,1000)) v(service, vehicle, base, km, min, fee)
+('flash','moto',500,150,1000,0),
+('flash','tricycle',1000,200,2000,0),
+('flash','car',1500,250,2500,0),
+('flash','van',5000,500,10000,0),
+('go','moto',200,100,300,0),
+('go','car',1000,250,1500,0)) v(service, vehicle, base, km, min, fee)
 WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' AND t.city_id IS NULL
   AND t.service = v.service::mobility_service AND t.vehicle_type = v.vehicle::vehicle_type);
+
+INSERT INTO partner_plan_prices (country_code, plan, price_minor, currency_code)
+SELECT 'CM', v.plan::partner_plan, v.price, 'XAF' FROM (VALUES
+('driver_car',10000),
+('driver_moto',5000),
+('delivery',2500)) v(plan, price)
+WHERE NOT EXISTS (SELECT 1 FROM partner_plan_prices p WHERE p.country_code = 'CM');

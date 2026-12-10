@@ -30,8 +30,10 @@ referenceRoutes.get("/countries/:code/cities", async (c) => {
   const code = c.req.param("code").toUpperCase();
   if (!/^[A-Z]{2}$/.test(code)) throw new ApiError(400, "invalid_country");
   const rows = await c.var.db.execute(sql`
-    SELECT id, name, slug, timezone, ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng
-    FROM cities WHERE country_code = ${code} AND active ORDER BY name`);
+    SELECT ci.id, ci.name, ci.slug, ci.timezone, ST_Y(ci.location::geometry) AS lat, ST_X(ci.location::geometry) AS lng,
+           (ci.launched AND co.launched) AS launched
+    FROM cities ci JOIN countries co ON co.code = ci.country_code
+    WHERE ci.country_code = ${code} AND ci.active ORDER BY ci.launched DESC, ci.name`);
   c.header("Cache-Control", "public, max-age=300");
   return c.json({ cities: rows });
 });

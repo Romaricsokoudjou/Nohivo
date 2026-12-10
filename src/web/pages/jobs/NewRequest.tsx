@@ -123,7 +123,7 @@ export function NewRequestPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={l("Ville", "City")}>
             <select className="input" value={form.cityId} onChange={(e) => set("cityId", e.target.value)} required>
-              {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {cities.map((c) => <option key={c.id} value={c.id}>{c.name}{c.launched === false ? (lang === "en" ? " (coming soon)" : " (bientôt)") : ""}</option>)}
             </select>
           </Field>
           {form.location === "at_home" && (

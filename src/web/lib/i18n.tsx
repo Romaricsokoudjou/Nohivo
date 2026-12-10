@@ -222,6 +222,10 @@ const en: Dict = {
 const errorsFr: Record<string, string> = {
   service_not_available: "Ce service n'est pas encore proposé avec ce véhicule dans cette ville.",
   outside_service_area: "Le départ ou l'arrivée est trop loin de la ville choisie.",
+  city_not_launched: "NOHIVO n'est pas encore lancé dans cette ville. Nous y arrivons bientôt.",
+  subscription_required: "Votre abonnement de 30 jours n'est pas actif. Réglez-le pour passer en ligne et recevoir des courses.",
+  subscription_already_paid: "Votre abonnement est déjà réglé pour la prochaine période.",
+  subscription_not_required: "Aucun abonnement n'est demandé pour votre activité dans ce pays.",
   trip_too_short: "Le départ et l'arrivée sont trop proches.",
   package_description_required: "Décrivez ce qu'il faut livrer.",
   recipient_required: "Indiquez le nom et le téléphone du destinataire.",
@@ -345,6 +349,10 @@ const errorsFr: Record<string, string> = {
 const errorsEn: Record<string, string> = {
   service_not_available: "This service is not offered with this vehicle in this city yet.",
   outside_service_area: "The pickup or destination is too far from the selected city.",
+  city_not_launched: "NOHIVO has not launched in this city yet. We are coming soon.",
+  subscription_required: "Your 30-day subscription is not active. Pay it to go online and receive rides.",
+  subscription_already_paid: "Your subscription is already paid for the next period.",
+  subscription_not_required: "No subscription is required for your activity in this country.",
   trip_too_short: "The pickup and destination are too close.",
   package_description_required: "Describe what should be delivered.",
   recipient_required: "Enter the recipient's name and phone.",

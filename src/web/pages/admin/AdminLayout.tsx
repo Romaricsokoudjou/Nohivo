@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages } from "lucide-react";
+import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
@@ -9,7 +9,7 @@ const items = [
   { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
   { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
   { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
-  { to: "/admin/pays", label: "Pays et villes", icon: Globe, perm: "geo.manage" },
+  { to: "/admin/pays", label: "Pays, villes et lancement", icon: Globe, perm: "geo.manage" },
   { to: "/admin/interventions", label: "Interventions", icon: CalendarCheck, perm: "bookings.read" },
   { to: "/admin/reclamations", label: "Réclamations", icon: ShieldAlert, perm: "disputes.manage" },
   { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
@@ -17,6 +17,7 @@ const items = [
   { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: "pros.verify" },
   { to: "/admin/courses", label: "Courses FLASH et GO", icon: RouteIcon, perm: "bookings.read" },
   { to: "/admin/tarifs-courses", label: "Tarifs FLASH et GO", icon: Tags, perm: "finance.read" },
+  { to: "/admin/abonnements-partenaires", label: "Abonnements chauffeurs et livreurs", icon: CalendarClock, perm: "finance.read" },
   { to: "/admin/encaissements", label: "Encaissements", icon: Coins, perm: "finance.read" },
   { to: "/admin/portefeuilles", label: "Portefeuilles et retraits", icon: Wallet, perm: "finance.read" },
   { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },

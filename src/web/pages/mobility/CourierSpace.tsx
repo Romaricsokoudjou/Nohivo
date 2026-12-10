@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, CircleDot, FileUp, MapPin, Navigation, Power, Star } from "lucide-react";
+import { BadgeCheck, CalendarClock, CircleDot, FileUp, MapPin, Navigation, Power, Star } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -15,6 +15,20 @@ interface Courier {
   rejectionReason: string | null; ratingAvg: number; ratingCount: number; activeRideId: string | null;
   documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
   stats: { completed: number; earnedMinor: number; feesDueMinor: number; feesPaidMinor: number; currencyCode: string };
+  subscription: Subscription;
+}
+
+type Plan = "driver_car" | "driver_moto" | "delivery";
+
+interface Subscription {
+  plan: Plan; required: boolean; priceMinor: number | null; currencyCode: string | null; durationDays: number;
+  active: boolean; paidUntil: string | null; walletBalanceMinor: number;
+  history: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string }[];
+}
+
+function planLabel(plan: Plan, lang: string) {
+  const l = L(lang);
+  return { driver_car: l("Chauffeur de voiture", "Car driver"), driver_moto: l("Chauffeur de moto", "Motorbike driver"), delivery: l("Livreur", "Delivery rider") }[plan];
 }
 
 interface Offer {
@@ -144,6 +158,8 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
   const [rides, setRides] = useState<Ride[] | null>(null);
   const [kind, setKind] = useState<string>("identity");
   const approved = courier.verificationStatus === "approved";
+  const sub = courier.subscription;
+  const canWork = !sub.required || sub.active;
   const money = (v: number) => formatMoney(v, courier.stats.currencyCode ?? "XAF", lang);
 
   const loadOffers = useCallback(() => {
@@ -192,7 +208,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
         <div className="flex gap-2">
           <button className="btn-outline" onClick={onEdit}>{l("Modifier", "Edit")}</button>
           {approved && (
-            <button className={courier.available ? "btn-gold" : "btn-primary"} disabled={action.busy}
+            <button className={courier.available ? "btn-gold" : "btn-primary"} disabled={action.busy || (!courier.available && !canWork)}
               onClick={() => act(() => api.post("/mobility/courier/availability", { available: !courier.available }))}>
               <Power className="h-4 w-4" aria-hidden="true" />{courier.available ? l("En ligne · passer hors ligne", "Online · go offline") : l("Passer en ligne", "Go online")}
             </button>
@@ -202,6 +218,9 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
 
       {statusBox}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+
+      {sub.required && <SubscriptionCard sub={sub} approved={approved} busy={action.busy}
+        onPay={() => act(() => api.post("/mobility/courier/subscription"), l("Abonnement payé. Vous pouvez passer en ligne.", "Subscription paid. You can go online."))} />}
 
       {courier.activeRideId && (
         <Link to={`/courses/${courier.activeRideId}`} className="card flex items-center gap-3 border-brand-300 bg-brand-50 p-5 font-semibold text-brand-800">
@@ -229,7 +248,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
                 <p className="mt-1 text-xs text-slate-500">
                   {o.scheduledAt ? `${l("Prévue le", "Scheduled")} ${formatDateTime(o.scheduledAt, lang)}` : l("Dès que possible", "As soon as possible")}
                   {o.packageDescription ? ` · ${o.packageDescription}` : ""}{o.passengers ? ` · ${o.passengers} ${l("passager(s)", "passenger(s)")}` : ""}
-                  {` · ${l("part NOHIVO", "NOHIVO share")} ${formatMoney(o.feeMinor, o.currencyCode, lang)}`}
+                  {o.feeMinor > 0 && ` · ${l("part NOHIVO", "NOHIVO share")} ${formatMoney(o.feeMinor, o.currencyCode, lang)}`}
                 </p>
                 {o.note && <p className="mt-1 text-xs text-slate-600">{o.note}</p>}
                 <button className="btn-primary mt-3" disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${o.id}/accept`), l("Course acceptée.", "Ride accepted.")).then(loadOffers)}>
@@ -276,8 +295,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
           <h2 className="font-display text-lg font-bold">{l("Revenus", "Earnings")}</h2>
           <p className="text-sm text-slate-600">{l("Courses terminées", "Completed rides")} : <b>{courier.stats.completed}</b></p>
           <p className="text-sm text-slate-600">{l("Montant encaissé auprès des clients", "Collected from clients")} : <b>{money(courier.stats.earnedMinor)}</b></p>
-          <p className="text-sm text-slate-600">{l("Part NOHIVO à régler", "NOHIVO share due")} : <b className="text-gold-700">{money(courier.stats.feesDueMinor)}</b></p>
-          <p className="text-sm text-slate-600">{l("Part NOHIVO déjà réglée", "NOHIVO share paid")} : <b>{money(courier.stats.feesPaidMinor)}</b></p>
+          {courier.stats.feesDueMinor > 0 && <p className="text-sm text-slate-600">{l("Part NOHIVO à régler (anciennes courses)", "NOHIVO share due (earlier rides)")} : <b className="text-gold-700">{money(courier.stats.feesDueMinor)}</b></p>}
         </section>
       </div>
 
@@ -300,5 +318,63 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
         )}
       </section>
     </div>
+  );
+}
+
+function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; approved: boolean; busy: boolean; onPay: () => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const currency = sub.currencyCode ?? "XAF";
+  const price = formatMoney(sub.priceMinor ?? 0, currency, lang);
+  const until = sub.paidUntil ? new Date(sub.paidUntil) : null;
+  const daysLeft = until ? Math.ceil((until.getTime() - Date.now()) / 86_400_000) : 0;
+  // Renewal opens during the last 3 days of a period, or at any time once it has run out.
+  const canPay = approved && (!sub.active || daysLeft <= 3);
+  const enough = sub.walletBalanceMinor >= (sub.priceMinor ?? 0);
+  return (
+    <section className={`card space-y-3 p-5 ${sub.active ? "" : "border-gold-300"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+          <CalendarClock className="h-5 w-5 text-brand-700" aria-hidden="true" />{l("Abonnement", "Subscription")} · {planLabel(sub.plan, lang)}
+        </h2>
+        <span className={`badge ${sub.active ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200" : "bg-amber-50 text-amber-800"}`}>
+          {sub.active ? l("Actif", "Active") : l("Non actif", "Not active")}
+        </span>
+      </div>
+      <p className="text-sm text-slate-700">
+        <b>{price}</b> {l(`pour ${sub.durationDays} jours`, `for ${sub.durationDays} days`)}.{" "}
+        {l("Aucune part n'est prélevée sur vos courses : vous gardez tout ce que le client vous paie.", "Nothing is taken from your rides: you keep everything the client pays you.")}
+      </p>
+      {sub.active && until && <p className="text-sm text-slate-600">{l("Valable jusqu'au", "Valid until")} <b>{formatDateTime(until.toISOString(), lang)}</b></p>}
+      {!sub.active && (
+        <p className="text-sm text-slate-600">
+          {approved
+            ? l("Réglez votre abonnement pour passer en ligne et recevoir des courses.", "Pay your subscription to go online and receive rides.")
+            : l("Vous pourrez régler votre abonnement dès que votre dossier sera vérifié.", "You can pay your subscription once your file is verified.")}
+        </p>
+      )}
+      {canPay && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+          <button className="btn-primary" disabled={busy || !enough} onClick={onPay}>
+            {sub.active ? l(`Renouveler · ${price}`, `Renew · ${price}`) : l(`Payer ${price} avec mon portefeuille`, `Pay ${price} from my wallet`)}
+          </button>
+          <span className="text-sm text-slate-600">
+            {l("Solde du portefeuille", "Wallet balance")} : <b>{formatMoney(sub.walletBalanceMinor, currency, lang)}</b>
+            {!enough && <> · <Link to="/portefeuille" className="text-brand-700 underline">{l("Recharger", "Top up")}</Link></>}
+          </span>
+          <p className="w-full text-xs text-slate-500">{l("Vous pouvez aussi régler en espèces auprès de l'équipe NOHIVO, qui l'enregistre pour vous.", "You can also pay in cash to the NOHIVO team, who will record it for you.")}</p>
+        </div>
+      )}
+      {sub.history.length > 0 && (
+        <ul className="divide-y divide-slate-100 border-t border-slate-100 text-xs text-slate-600">
+          {sub.history.map((h) => (
+            <li key={h.id} className="flex flex-wrap justify-between gap-2 py-2">
+              <span>{formatDateTime(h.startsAt, lang)} → {formatDateTime(h.endsAt, lang)}</span>
+              <span>{formatMoney(h.priceMinor, h.currencyCode, lang)} · {h.method === "cash" ? l("espèces", "cash") : l("portefeuille", "wallet")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

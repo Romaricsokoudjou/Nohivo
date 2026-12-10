@@ -176,10 +176,18 @@ export const initialRatesFromEUR = {
 // NOHIVO FLASH (livraison) et NOHIVO GO (transport) : grille de test au Cameroun, en FCFA.
 // [service, vehicule, prise en charge, prix par km, minimum, part plateforme en points de base]
 export const mobilityTariffsCM = [
-  ["flash", "moto", 500, 150, 1000, 1000],
-  ["flash", "tricycle", 1000, 200, 2000, 1000],
-  ["flash", "car", 1500, 250, 2500, 1000],
-  ["flash", "van", 5000, 500, 10000, 1000],
-  ["go", "moto", 200, 100, 300, 1000],
-  ["go", "car", 1000, 250, 1500, 1000],
+  ["flash", "moto", 500, 150, 1000, 0],
+  ["flash", "tricycle", 1000, 200, 2000, 0],
+  ["flash", "car", 1500, 250, 2500, 0],
+  ["flash", "van", 5000, 500, 10000, 0],
+  ["go", "moto", 200, 100, 300, 0],
+  ["go", "car", 1000, 250, 1500, 0],
+];
+
+// Abonnements de 30 jours des partenaires FLASH et GO au Cameroun, en FCFA : [formule, prix].
+// Ils remplacent la part prélevée sur chaque course (part à 0 dans la grille ci-dessus).
+export const partnerPlanPricesCM = [
+  ["driver_car", 10000],
+  ["driver_moto", 5000],
+  ["delivery", 2500],
 ];

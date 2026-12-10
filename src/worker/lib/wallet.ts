@@ -23,7 +23,8 @@ export type TxKind =
   | "commission"
   | "withdrawal"
   | "withdrawal_reversal"
-  | "adjustment";
+  | "adjustment"
+  | "subscription";
 
 export async function walletId(db: Executor, userId: string, currency: string) {
   const rows = await db.execute(sql`INSERT INTO wallets (user_id, currency_code) VALUES (${userId}, ${currency})
