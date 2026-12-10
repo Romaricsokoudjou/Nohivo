@@ -200,7 +200,7 @@ interface CommissionRow {
   id: string; amountMinor: number; currency: string; status: string; paidAt: string | null; createdAt: string;
   proName: string; proSlug: string; title: string; priceMinor: number | null; method: string | null; reference: string | null;
 }
-const methods: Record<string, string> = { mtn_momo: "MTN Mobile Money", orange_money: "Orange Money", cash: "Espèces", bank_transfer: "Virement", card: "Carte", other: "Autre" };
+const methods: Record<string, string> = { mtn_momo: "MTN Mobile Money", orange_money: "Orange Money", cash: "Espèces", bank_transfer: "Virement", card: "Carte", other: "Autre", wallet: "Portefeuille NOHIVO" };
 
 function SettleForm({ row, onDone }: { row: CommissionRow; onDone: () => void }) {
   const { msg, busy, run } = useAction();

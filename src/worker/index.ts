@@ -16,6 +16,7 @@ import { jobsRoutes } from "./routes/jobs";
 import { messageRoutes } from "./routes/messages";
 import { companyRoutes } from "./routes/company";
 import { mobilityRoutes } from "./routes/mobility";
+import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/wallet";
 
 const api = new Hono<AppEnv>();
 
@@ -52,9 +53,12 @@ api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
 api.route("/me/pro", myProRoutes);
 api.route("/me/company", companyRoutes);
+api.route("/me/wallet", walletRoutes);
 api.route("/me", meRoutes);
+api.route("/admin/wallet", walletAdminRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
+api.route("/webhooks", walletWebhookRoutes);
 api.route("/", jobsRoutes);
 api.route("/", messageRoutes);
 

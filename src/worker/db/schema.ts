@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   char,
+  check,
   customType,
   date,
   index,
@@ -84,6 +85,18 @@ export const reportStatus = pgEnum("report_status", ["open", "reviewed", "dismis
 export const commissionStatus = pgEnum("commission_status", ["due", "paid", "waived"]);
 export const paymentStatus = pgEnum("payment_status", ["pending", "succeeded", "failed", "refunded"]);
 export const notificationChannel = pgEnum("notification_channel", ["in_app", "email", "sms", "whatsapp", "push"]);
+export const walletTxKind = pgEnum("wallet_tx_kind", [
+  "topup",
+  "booking_payment",
+  "booking_refund",
+  "booking_earning",
+  "commission",
+  "withdrawal",
+  "withdrawal_reversal",
+  "adjustment",
+]);
+export const topupStatus = pgEnum("topup_status", ["pending", "succeeded", "failed", "cancelled"]);
+export const withdrawalStatus = pgEnum("withdrawal_status", ["pending", "paid", "rejected", "cancelled"]);
 export const companyMemberRole = pgEnum("company_member_role", ["owner", "manager", "technician"]);
 
 /* ------------------------------------------------------------------ */
@@ -132,6 +145,11 @@ export const countries = pgTable("countries", {
   /** Local rules shown to users: terms, legal notices, regulated trades. */
   legalNotes: text("legal_notes"),
   paymentMethods: jsonb("payment_methods").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  /** NOHIVO accounts that receive wallet top-ups sent by Mobile Money or bank transfer. */
+  collectionAccounts: jsonb("collection_accounts")
+    .$type<{ method: string; number: string; holder: string }[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
 });
 
 export const regions = pgTable(
@@ -593,6 +611,10 @@ export const bookings = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
+    /** Amount the client paid from the wallet, held by NOHIVO until the job is confirmed. */
+    paidMinor: bigint("paid_minor", { mode: "number" }),
+    /** unpaid, held (paid and kept by NOHIVO), released (sent to the pro) or refunded (back to the client). */
+    paymentState: varchar("payment_state", { length: 20 }).notNull().default("unpaid"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -800,6 +822,99 @@ export const boosts = pgTable("boosts", {
   paymentId: uuid("payment_id").references(() => payments.id),
   createdAt: createdAt(),
 });
+
+/* ------------------------------------------------------------------ */
+/* Wallets                                                             */
+/* ------------------------------------------------------------------ */
+
+/** One balance per user and currency. Every change goes through wallet_transactions. */
+export const wallets = pgTable(
+  "wallets",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    balanceMinor: bigint("balance_minor", { mode: "number" }).notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("wallets_user_currency_uq").on(t.userId, t.currencyCode),
+    check("wallets_balance_positive", sql`${t.balanceMinor} >= 0`),
+  ],
+);
+
+/** Ledger: signed amounts, with the balance right after each movement. */
+export const walletTransactions = pgTable(
+  "wallet_transactions",
+  {
+    id: id(),
+    walletId: uuid("wallet_id").notNull().references(() => wallets.id),
+    kind: walletTxKind("kind").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    balanceAfterMinor: bigint("balance_after_minor", { mode: "number" }).notNull(),
+    bookingId: uuid("booking_id").references(() => bookings.id),
+    topupId: uuid("topup_id"),
+    withdrawalId: uuid("withdrawal_id"),
+    actorId: uuid("actor_id").references(() => users.id),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("wallet_transactions_wallet_idx").on(t.walletId, t.createdAt)],
+);
+
+export const walletTopups = pgTable(
+  "wallet_topups",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    walletId: uuid("wallet_id").notNull().references(() => wallets.id),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    /** manual (transfer checked by the finance team) or notchpay (online payment). */
+    provider: varchar("provider", { length: 40 }).notNull(),
+    method: varchar("method", { length: 40 }).notNull(),
+    payerPhone: varchar("payer_phone", { length: 32 }),
+    /** Mobile Money transaction id given by the client, or the payment provider's reference. */
+    providerRef: varchar("provider_ref", { length: 120 }),
+    status: topupStatus("status").notNull().default("pending"),
+    note: text("note"),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("wallet_topups_status_idx").on(t.status, t.createdAt),
+    index("wallet_topups_user_idx").on(t.userId, t.createdAt),
+    uniqueIndex("wallet_topups_provider_ref_uq").on(t.provider, t.providerRef),
+  ],
+);
+
+export const withdrawals = pgTable(
+  "withdrawals",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    walletId: uuid("wallet_id").notNull().references(() => wallets.id),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    method: varchar("method", { length: 40 }).notNull(),
+    accountNumber: varchar("account_number", { length: 64 }).notNull(),
+    accountName: varchar("account_name", { length: 120 }).notNull(),
+    status: withdrawalStatus("status").notNull().default("pending"),
+    /** Transfer reference entered by the finance team once the money is sent. */
+    reference: varchar("reference", { length: 120 }),
+    note: text("note"),
+    processedBy: uuid("processed_by").references(() => users.id),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("withdrawals_status_idx").on(t.status, t.createdAt),
+    index("withdrawals_user_idx").on(t.userId, t.createdAt),
+  ],
+);
 
 export type GeoPoint = { lng: number; lat: number };
 

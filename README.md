@@ -98,6 +98,17 @@ npm run db:generate   # génère la migration et corrige le type PostGIS
 npm run db:migrate
 ```
 
+## Portefeuille
+
+Chaque utilisateur a un portefeuille dans la devise de son pays (FCFA au Cameroun, euro en France...). Tous les mouvements sont inscrits dans `wallet_transactions` avec le solde qui en résulte ; un solde ne peut jamais devenir négatif.
+
+- **Recharge par transfert** : le client envoie l'argent sur un compte NOHIVO (Mobile Money ou banque) configuré par pays dans *Administration > Portefeuilles et retraits > Comptes de réception*, puis déclare la référence. La finance vérifie et crédite. Une même référence ne peut être déclarée qu'une fois.
+- **Recharge en ligne (facultatif)** : avec le secret `NOTCHPAY_PUBLIC_KEY` sur le Worker, le client paie sur la page Notch Pay (Mobile Money, carte). Le statut est toujours relu auprès de Notch Pay avant de créditer. Webhook à déclarer chez Notch Pay : `https://<domaine>/api/v1/webhooks/notchpay`. `NOTCHPAY_CURRENCIES` (par défaut `XAF`) limite les devises concernées.
+- **Paiement d'une intervention** : le client paie le prix convenu avec son solde. NOHIVO conserve le montant, puis le verse au professionnel quand le client confirme la fin de l'intervention, commission déduite automatiquement. Annulation : remboursement automatique. Réclamation : l'argent suit la décision de l'administrateur.
+- **Retrait** : un professionnel demande à tout moment le retrait de tout ou partie de son solde. Le montant est mis de côté aussitôt ; l'administrateur envoie l'argent puis valide avec la référence, ou refuse (le montant est recrédité).
+
+Tests : `PSQL_URL=$DATABASE_URL node tests/wallet.mjs http://localhost:8787`.
+
 ## Application iPhone et Android
 
 NOHIVO s'installe comme une application sur iPhone (et Android) directement depuis le site, sans passer par l'App Store :

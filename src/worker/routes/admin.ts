@@ -7,6 +7,7 @@ import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
+import { refundBooking, releaseBooking } from "../lib/wallet";
 import { createCommission } from "../lib/commissions";
 import { notify } from "../lib/notify";
 import { refreshRating } from "./jobs";
@@ -562,6 +563,9 @@ adminRoutes.post("/disputes/:id", async (c) => {
     if (target === "confirmed" && d.previousStatus !== "confirmed") {
       await createCommission(c.var.db, d.bookingId);
     }
+    // Money paid from the wallet follows the decision: sent to the pro, or given back to the client.
+    if (target === "confirmed") await releaseBooking(c.var.db, d.bookingId, actor.id);
+    if (target === "cancelled") await refundBooking(c.var.db, d.bookingId, actor.id);
   }
   for (const userId of [d.clientId, d.proUserId]) {
     await notify(c.var.db, userId, "dispute." + input.status,
