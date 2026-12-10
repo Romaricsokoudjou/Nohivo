@@ -25,6 +25,10 @@ import { RequestDetailPage } from "./pages/jobs/RequestDetail";
 import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
+import { LanguagesPage } from "./pages/lessons/Languages";
+import { BookLessonPage } from "./pages/lessons/BookLesson";
+import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
+import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/admin/AdminLessons";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -47,6 +51,9 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="recherche" element={<SearchPage />} />
         <Route path="p/:slug" element={<ProProfilePage />} />
+        <Route path="langues" element={<LanguagesPage />} />
+        <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
+        <Route path="pro/langues" element={<RequireAuth><TeacherSpacePage /></RequireAuth>} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
@@ -63,6 +70,9 @@ export function App() {
           <Route path="verifications" element={<AdminVerifications />} />
           <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
           <Route path="catalogue" element={<AdminCatalog />} />
+          <Route path="langues" element={<AdminLessons />} />
+          <Route path="langues/parametres" element={<AdminLessonSettings />} />
+          <Route path="langues/:offerId" element={<AdminLessonDetail />} />
           <Route path="utilisateurs" element={<AdminUsers />} />
           <Route path="pays" element={<AdminCountries />} />
           <Route path="commissions" element={<AdminCommissions />} />

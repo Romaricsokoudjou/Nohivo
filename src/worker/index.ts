@@ -15,6 +15,7 @@ import { meRoutes } from "./routes/me";
 import { jobsRoutes } from "./routes/jobs";
 import { messageRoutes } from "./routes/messages";
 import { companyRoutes } from "./routes/company";
+import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lessons";
 
 const api = new Hono<AppEnv>();
 
@@ -51,6 +52,9 @@ api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
 api.route("/me/pro", myProRoutes);
 api.route("/me/company", companyRoutes);
+api.route("/me/lessons", myLessonRoutes);
+api.route("/lessons", lessonRoutes);
+api.route("/admin/lessons", adminLessonRoutes);
 api.route("/me", meRoutes);
 api.route("/admin", adminRoutes);
 api.route("/", jobsRoutes);

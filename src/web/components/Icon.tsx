@@ -1,5 +1,5 @@
 import {
-  Building2, Car, Droplet, House, Laptop, LayoutGrid, Scissors, Shield, Shirt, Smartphone, Snowflake, Spool, WashingMachine, Wrench, Zap,
+  Building2, Car, Droplet, House, Languages, Laptop, LayoutGrid, Scissors, Shield, Shirt, Smartphone, Snowflake, Spool, WashingMachine, Wrench, Zap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -18,6 +18,7 @@ const categoryIcons: Record<string, LucideIcon> = {
   needle: Spool,
   washer: WashingMachine,
   grid: LayoutGrid,
+  languages: Languages,
   tools: Wrench,
 };
 

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import {
-  ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, FileCheck, GraduationCap, House, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
+  ArrowRight, BadgeCheck, Building2, CalendarCheck, ChartColumn, ClipboardList, FileCheck, GraduationCap, House, Languages, Monitor, IdCard, MessagesSquare, ShieldCheck, Star, Users, Wrench,
 } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
 import { CategoryIcon } from "../components/Icon";
@@ -322,6 +322,41 @@ export function HomePage() {
               )}
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* Language lessons */}
+      <section className="mx-auto max-w-7xl px-4 pt-20">
+        <div className="grid gap-10 rounded-3xl border border-gold-200 bg-gold-50 p-8 sm:p-12 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+          <div>
+            <p className="inline-flex items-center gap-2 text-sm font-semibold text-gold-700"><Languages className="h-4 w-4" aria-hidden="true" />{l("Nouveau : cours de langue", "New: language lessons")}</p>
+            <h2 className="mt-3 font-display font-bold text-3xl leading-tight text-ink sm:text-4xl">
+              {l("Apprenez une langue avec un professeur natif ou certifié", "Learn a language with a native or certified teacher")}
+            </h2>
+            <p className="mt-4 max-w-lg text-slate-700">
+              {l(
+                "Anglais, français, espagnol, chinois, allemand, mais aussi douala, ewondo, lingala ou swahili. Chaque professeur est vérifié, fixe son tarif à l'heure et enseigne en ligne ou en personne.",
+                "English, French, Spanish, Chinese, German, and also Duala, Ewondo, Lingala or Swahili. Each teacher is checked, sets an hourly rate and teaches online or in person.",
+              )}
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to="/langues" className="btn-primary px-6 py-3">{l("Trouver un professeur", "Find a teacher")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+              <Link to={user ? "/pro/langues" : "/inscription?type=pro"} className="btn-outline px-6 py-3">{l("Enseigner une langue", "Teach a language")}</Link>
+            </div>
+          </div>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {[
+              { icon: BadgeCheck, t: l("Natif ou niveau certifié affiché", "Native or certified level shown") },
+              { icon: ClipboardList, t: l("Questionnaire et documents vérifiés", "Questionnaire and documents checked") },
+              { icon: Monitor, t: l("En ligne depuis n'importe quel pays", "Online from any country") },
+              { icon: GraduationCap, t: l("Facturé à l'heure, au tarif du professeur", "Billed by the hour, at the teacher's rate") },
+            ].map((f) => (
+              <li key={f.t} className="rounded-2xl border border-gold-200 bg-white p-5">
+                <f.icon className="h-5 w-5 text-gold-600" aria-hidden="true" />
+                <p className="mt-3 text-sm font-medium text-ink">{f.t}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 

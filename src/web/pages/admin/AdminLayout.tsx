@@ -1,10 +1,11 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, CalendarCheck, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet } from "lucide-react";
+import { BadgeCheck, CalendarCheck, Coins, Flag, Globe, Languages, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
   { to: "/admin", label: "Tableau de bord", icon: LayoutDashboard, perm: "stats.read", end: true },
   { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
+  { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
   { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
   { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
   { to: "/admin/pays", label: "Pays et villes", icon: Globe, perm: "geo.manage" },

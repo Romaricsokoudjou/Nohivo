@@ -23,6 +23,7 @@ db/migrations/     Migrations SQL
 db/seed/           Données de référence (pays, villes, devises, métiers, rôles, commissions)
 scripts/           Migration, données de référence, création d'administrateur
 tests/e2e.mjs      Tests de bout en bout de l'API
+tests/lessons.mjs  Parcours des cours de langue (professeur, validation, réservation à l'heure)
 ```
 
 ## Développement local
@@ -57,6 +58,7 @@ Tests de bout en bout (API lancée) :
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/e2e.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/lessons.mjs http://localhost:8787
 ```
 
 ## Compte administrateur
@@ -107,3 +109,12 @@ NOHIVO s'installe comme une application sur iPhone (et Android) directement depu
 L'application s'ouvre alors en plein écran avec son icône, une barre d'onglets en bas, la prise en compte de l'encoche et un écran hors ligne. Fichiers concernés : `public/manifest.webmanifest`, `public/sw.js` (cache des fichiers de l'application, jamais de l'API), `public/offline.html`, `public/icons/`, `src/web/components/MobileTabBar.tsx` et `src/web/components/InstallHint.tsx`.
 
 Une publication sur l'App Store pourra se faire plus tard en enveloppant ce même site (Capacitor), avec un compte Apple Developer et un Mac équipé de Xcode. L'API accepte déjà les sessions par jeton Bearer pour les applications natives.
+
+## Cours de langue
+
+- Tout professionnel, quel que soit son pays, ajoute une ou plusieurs langues depuis `/pro/langues` : langue maternelle ou non (niveau C2, C1 ou B2), tarif à l'heure libre, formats (en ligne, chez l'élève, chez le professeur).
+- Questionnaire d'aptitude administrable (`/admin/langues/parametres`) : questions pour tous, pour les natifs ou pour les non natifs ; certaines réponses sont affichées aux clients.
+- Documents exigés : pièce d'identité (celle du profil suffit), CV, et pour un non natif un certificat ou diplôme de langue.
+- Une langue n'est visible des clients qu'après validation par l'administration (`/admin/langues`), avec le badge Natif ou Niveau.
+- Le client choisit son professeur sur `/langues`, le format et le nombre d'heures : total = heures x tarif. La demande suit ensuite le parcours habituel (acceptation, cours terminés, confirmation, avis, commission).
+- Migration `0006_cours_de_langue.sql`.

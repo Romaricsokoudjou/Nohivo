@@ -134,7 +134,8 @@ INSERT INTO categories (slug, icon, sort_order) VALUES
 ('maison-entretien','home',11),
 ('couture-artisanat','needle',12),
 ('electromenager-equipements','washer',13),
-('autres-services','grid',14)
+('formation-langues','languages',14),
+('autres-services','grid',15)
 ON CONFLICT (slug) DO UPDATE SET icon = EXCLUDED.icon;
 
 INSERT INTO category_translations (category_id, language, name)
@@ -165,6 +166,8 @@ SELECT c.id, v.lang, v.name FROM (VALUES
 ('couture-artisanat','en','Tailoring and crafts'),
 ('electromenager-equipements','fr','Électroménager et équipements'),
 ('electromenager-equipements','en','Home appliances and equipment'),
+('formation-langues','fr','Formation et langues'),
+('formation-langues','en','Training and languages'),
 ('autres-services','fr','Autres services professionnels'),
 ('autres-services','en','Other professional services')) v(slug, lang, name)
 JOIN categories c ON c.slug = v.slug
@@ -284,6 +287,7 @@ SELECT c.id, v.slug, v.ord, v.reg FROM (VALUES
 ('electromenager-equipements','reparateur-fours',4,false),
 ('electromenager-equipements','reparateur-climatiseurs-mobiles',5,false),
 ('electromenager-equipements','reparateur-petits-appareils',6,false),
+('formation-langues','cours-de-langue',1,false),
 ('autres-services','autre-service',1,false)) v(cat, slug, ord, reg)
 JOIN categories c ON c.slug = v.cat
 ON CONFLICT (slug) DO NOTHING;
@@ -514,6 +518,8 @@ SELECT t.id, v.lang, v.name, v.kw FROM (VALUES
 ('reparateur-climatiseurs-mobiles','en','Portable air conditioner repair',NULL),
 ('reparateur-petits-appareils','fr','Réparateur de petits appareils électriques','ventilateur fer à repasser mixeur'),
 ('reparateur-petits-appareils','en','Small appliance repair',NULL),
+('cours-de-langue','fr','Cours de langue','professeur langue anglais français espagnol allemand chinois arabe cours particulier'),
+('cours-de-langue','en','Language lessons',NULL),
 ('autre-service','fr','Autre service',NULL),
 ('autre-service','en','Other service',NULL)) v(slug, lang, name, kw)
 JOIN trades t ON t.slug = v.slug

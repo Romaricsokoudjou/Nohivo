@@ -7,6 +7,7 @@ import { api, fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { L, useAction } from "../lib/jobs";
+import { ProLessons } from "./lessons/Languages";
 
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
@@ -83,6 +84,8 @@ export function ProProfilePage() {
               ))}
             </div>
           </section>
+
+          <ProLessons slug={pro.slug} isOwner={pro.isOwner} />
 
           {pro.prices.length > 0 && (
             <section className="card p-6">

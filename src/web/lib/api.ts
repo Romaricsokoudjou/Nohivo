@@ -1,5 +1,5 @@
 export class ApiRequestError extends Error {
-  constructor(public status: number, public code: string, public issues?: { path: string; message: string }[]) {
+  constructor(public status: number, public code: string, public issues?: { path: string; message: string }[], public data?: Record<string, unknown>) {
     super(code);
   }
 }
@@ -13,7 +13,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const res = await fetch(`/api/v1${path}`, init);
   const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
-  if (!res.ok) throw new ApiRequestError(res.status, data?.error ?? "request_failed", data?.issues);
+  if (!res.ok) throw new ApiRequestError(res.status, data?.error ?? "request_failed", data?.issues, data ?? undefined);
   return data as T;
 }
 
