@@ -1,0 +1,62 @@
+import { L } from "./jobs";
+
+export type Service = "flash" | "go";
+export type Vehicle = "moto" | "car" | "tricycle" | "van";
+export type RideStatus = "requested" | "accepted" | "in_progress" | "completed" | "cancelled";
+export type Point = { lat: number; lng: number };
+
+export interface Tariff {
+  id: string; cityId: string | null; service: Service; vehicleType: Vehicle;
+  baseMinor: number; perKmMinor: number; minMinor: number; currencyCode: string;
+}
+
+export interface Ride {
+  id: string; service: Service; status: RideStatus; vehicleType: Vehicle; cityId: string; cityName: string;
+  pickupAddress: string; pickupLat: number; pickupLng: number; dropoffAddress: string; dropoffLat: number; dropoffLng: number;
+  distanceM: number; priceMinor: number; currencyCode: string; scheduledAt: string | null; passengers: number | null;
+  packageDescription: string | null; recipientName: string | null; recipientPhone: string | null; note: string | null;
+  acceptedAt: string | null; startedAt: string | null; completedAt: string | null; cancelledAt: string | null; cancelReason: string | null;
+  rating: number | null; ratingComment: string | null; createdAt: string;
+  feeMinor?: number; feeStatus?: "due" | "paid" | "waived" | null;
+}
+
+export interface RideDetail extends Ride {
+  role: "client" | "courier";
+  deliveryCode?: string | null;
+  courier?: { firstName: string; lastName: string; phone: string | null; vehicleType: Vehicle; vehicleLabel: string; plate: string; ratingAvg: number; ratingCount: number; verified: boolean } | null;
+  client?: { firstName: string; lastName: string; phone: string | null } | null;
+}
+
+export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO FLASH" : "NOHIVO GO");
+
+export function vehicleLabel(v: Vehicle, lang: string) {
+  const l = L(lang);
+  return { moto: l("Moto", "Motorbike"), car: l("Voiture", "Car"), tricycle: l("Tricycle", "Tricycle"), van: l("Camionnette", "Van") }[v];
+}
+
+export function rideStatusLabel(s: RideStatus, service: Service, lang: string) {
+  const l = L(lang);
+  const flash = service === "flash";
+  return {
+    requested: flash ? l("Recherche d'un livreur", "Looking for a rider") : l("Recherche d'un chauffeur", "Looking for a driver"),
+    accepted: flash ? l("Livreur en route vers le colis", "Rider on the way to pick up") : l("Chauffeur en route", "Driver on the way"),
+    in_progress: flash ? l("Colis en cours de livraison", "Parcel on its way") : l("Course en cours", "Ride in progress"),
+    completed: flash ? l("Livré", "Delivered") : l("Terminée", "Completed"),
+    cancelled: l("Annulée", "Cancelled"),
+  }[s];
+}
+
+export function rideStatusColor(s: RideStatus) {
+  if (s === "completed") return "bg-brand-50 text-brand-700";
+  if (s === "cancelled") return "bg-slate-100 text-slate-600";
+  if (s === "requested") return "bg-amber-50 text-amber-800";
+  return "bg-gold-100 text-gold-700";
+}
+
+export const formatKm = (m: number, lang: string) =>
+  `${new Intl.NumberFormat(lang === "en" ? "en-US" : "fr-FR", { maximumFractionDigits: 1 }).format(m / 1000)} km`;
+
+/** Directions from the phone's current position, in its map application. */
+export const directionsUrl = (to: Point) => `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`;
+
+export const isActive = (s: RideStatus) => s === "requested" || s === "accepted" || s === "in_progress";

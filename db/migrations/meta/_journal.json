@@ -15,6 +15,13 @@
       "when": 1796774805807,
       "tag": "0001_stored_files",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796801968616,
+      "tag": "0002_flash_go",
+      "breakpoints": true
     }
   ]
 }

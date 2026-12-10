@@ -599,3 +599,14 @@ SELECT 'CM', c.id, v.amount, 'XAF' FROM (VALUES
 ('electromenager-equipements',1500)) v(slug, amount)
 JOIN categories c ON c.slug = v.slug
 WHERE NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = 'CM' AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL);
+
+INSERT INTO mobility_tariffs (country_code, service, vehicle_type, base_minor, per_km_minor, min_minor, fee_bp, currency_code)
+SELECT 'CM', v.service::mobility_service, v.vehicle::vehicle_type, v.base, v.km, v.min, v.fee, 'XAF' FROM (VALUES
+('flash','moto',500,150,1000,1000),
+('flash','tricycle',1000,200,2000,1000),
+('flash','car',1500,250,2500,1000),
+('flash','van',5000,500,10000,1000),
+('go','moto',200,100,300,1000),
+('go','car',1000,250,1500,1000)) v(service, vehicle, base, km, min, fee)
+WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' AND t.city_id IS NULL
+  AND t.service = v.service::mobility_service AND t.vehicle_type = v.vehicle::vehicle_type);

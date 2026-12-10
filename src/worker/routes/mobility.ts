@@ -1,0 +1,720 @@
+import { Hono, type Context } from "hono";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import type { AppEnv } from "../env";
+import type { Database } from "../db/client";
+import { ApiError, parseBody, parseQuery } from "../lib/http";
+import { requirePermission, requireUser } from "../lib/session";
+import { notify } from "../lib/notify";
+import { getObject, putObject } from "../lib/storage";
+import { randomToken } from "../lib/crypto";
+import { audit } from "../lib/audit";
+
+/**
+ * NOHIVO FLASH (parcel delivery) and NOHIVO GO (passenger transport).
+ *
+ * Flow: the client orders a ride with a pickup and a drop-off point. The price is computed
+ * by the server from the country's tariff grid. Verified riders and drivers who are online
+ * in that city see the order and the first to accept gets it. The ride then moves
+ * accepted -> in_progress -> completed. For deliveries the rider must enter the code that
+ * the recipient holds, which proves the parcel was handed over. The platform fee is then
+ * recorded as due by the rider or driver, and the client can rate the ride.
+ */
+export const mobilityRoutes = new Hono<AppEnv>();
+export const mobilityAdminRoutes = new Hono<AppEnv>();
+
+type Ctx = Context<AppEnv>;
+
+const SERVICES = ["flash", "go"] as const;
+const VEHICLES = ["moto", "car", "tricycle", "van"] as const;
+const DOC_KINDS = ["identity", "driving_license", "vehicle_registration", "insurance", "other"] as const;
+/** Documents that must be approved before a rider or driver can be verified. */
+const REQUIRED_DOCS = ["identity", "driving_license"] as const;
+/** Pickup and drop-off must be within this distance of the city centre. */
+const MAX_CITY_RADIUS_M = 80_000;
+/** Straight-line distance is multiplied by this factor to approximate the road distance. */
+const ROAD_FACTOR = 1.3;
+
+const point = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+
+/** Great-circle distance in metres. */
+export function haversineM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const R = 6_371_000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+interface Tariff {
+  id: string;
+  baseMinor: number;
+  perKmMinor: number;
+  minMinor: number;
+  feeBp: number;
+  currencyCode: string;
+}
+
+/** Price and platform fee for a distance, from a tariff. */
+export function priceFor(t: Tariff, distanceM: number) {
+  const raw = Number(t.baseMinor) + Math.round((Number(t.perKmMinor) * distanceM) / 1000);
+  let price = Math.max(raw, Number(t.minMinor));
+  // Cash-friendly amounts: round FCFA up to the next 50, other currencies to the unit.
+  const step = ["XAF", "XOF"].includes(t.currencyCode) ? 50 : 1;
+  price = Math.ceil(price / step) * step;
+  const fee = Math.floor((price * Number(t.feeBp)) / 10000);
+  return { priceMinor: price, feeMinor: fee };
+}
+
+async function findTariff(db: Database, cityId: string, service: string, vehicle: string) {
+  const rows = await db.execute(sql`
+    SELECT t.id, t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
+           t.fee_bp AS "feeBp", t.currency_code AS "currencyCode"
+    FROM cities ci
+    JOIN mobility_tariffs t ON t.country_code = ci.country_code AND (t.city_id = ci.id OR t.city_id IS NULL)
+    WHERE ci.id = ${cityId} AND ci.active AND t.active AND t.service = ${service}::mobility_service AND t.vehicle_type = ${vehicle}::vehicle_type
+    ORDER BY (t.city_id IS NOT NULL) DESC, t.created_at DESC
+    LIMIT 1`);
+  return rows[0] as unknown as Tariff | undefined;
+}
+
+const tripSchema = z.object({
+  service: z.enum(SERVICES),
+  cityId: z.string().uuid(),
+  vehicleType: z.enum(VEHICLES),
+  pickup: point,
+  dropoff: point,
+});
+
+/** Checks the trip, then returns its distance, tariff and price. */
+async function quoteTrip(db: Database, input: z.infer<typeof tripSchema>) {
+  const tariff = await findTariff(db, input.cityId, input.service, input.vehicleType);
+  if (!tariff) throw new ApiError(422, "service_not_available");
+  const [centre] = (await db.execute(sql`
+    SELECT ST_Y(location::geometry)::float8 AS lat, ST_X(location::geometry)::float8 AS lng FROM cities WHERE id = ${input.cityId}`)) as unknown as {
+    lat: number;
+    lng: number;
+  }[];
+  if (haversineM(centre, input.pickup) > MAX_CITY_RADIUS_M || haversineM(centre, input.dropoff) > MAX_CITY_RADIUS_M) {
+    throw new ApiError(422, "outside_service_area");
+  }
+  const straight = haversineM(input.pickup, input.dropoff);
+  if (straight < 100) throw new ApiError(422, "trip_too_short");
+  const distanceM = Math.round(straight * ROAD_FACTOR);
+  return { tariff, distanceM, ...priceFor(tariff, distanceM) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Public                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Services and vehicles offered in a country, with their prices. */
+mobilityRoutes.get("/tariffs", async (c) => {
+  const { country } = parseQuery(c, z.object({ country: z.string().length(2).toUpperCase() }));
+  const rows = await c.var.db.execute(sql`
+    SELECT id, city_id AS "cityId", service, vehicle_type AS "vehicleType", base_minor::float8 AS "baseMinor",
+           per_km_minor::float8 AS "perKmMinor", min_minor::float8 AS "minMinor", currency_code AS "currencyCode"
+    FROM mobility_tariffs WHERE country_code = ${country} AND active
+    ORDER BY service, base_minor`);
+  return c.json({ tariffs: rows });
+});
+
+mobilityRoutes.post("/estimate", async (c) => {
+  const input = await parseBody(c, tripSchema);
+  const q = await quoteTrip(c.var.db, input);
+  return c.json({ distanceM: q.distanceM, priceMinor: q.priceMinor, currencyCode: q.tariff.currencyCode });
+});
+
+/* ------------------------------------------------------------------ */
+/* Client: orders                                                      */
+/* ------------------------------------------------------------------ */
+
+const phone = z.string().trim().regex(/^\+?[0-9 ]{6,20}$/);
+
+const createRideSchema = tripSchema.extend({
+  pickupAddress: z.string().trim().min(3).max(255),
+  dropoffAddress: z.string().trim().min(3).max(255),
+  scheduledAt: z.string().datetime({ offset: true }).optional(),
+  passengers: z.number().int().min(1).max(6).optional(),
+  packageDescription: z.string().trim().min(2).max(255).optional(),
+  recipientName: z.string().trim().min(2).max(120).optional(),
+  recipientPhone: phone.optional(),
+  note: z.string().trim().max(500).optional(),
+});
+
+const rideLink = (id: string) => `/courses/${id}`;
+const serviceName = (s: string) => (s === "flash" ? "NOHIVO FLASH" : "NOHIVO GO");
+
+mobilityRoutes.post("/rides", async (c) => {
+  const user = requireUser(c);
+  const input = await parseBody(c, createRideSchema);
+  const db = c.var.db;
+  if (input.service === "flash") {
+    if (!input.packageDescription) throw new ApiError(422, "package_description_required");
+    if (!input.recipientName || !input.recipientPhone) throw new ApiError(422, "recipient_required");
+  } else if (input.vehicleType === "moto" && (input.passengers ?? 1) > 1) {
+    throw new ApiError(422, "too_many_passengers");
+  }
+  let scheduledAt: Date | null = null;
+  if (input.scheduledAt) {
+    scheduledAt = new Date(input.scheduledAt);
+    const ahead = scheduledAt.getTime() - Date.now();
+    if (ahead < -5 * 60_000 || ahead > 7 * 86_400_000) throw new ApiError(422, "schedule_invalid");
+    if (ahead < 15 * 60_000) scheduledAt = null;
+  }
+  const open = await db.execute(sql`SELECT count(*)::int AS n FROM rides
+    WHERE client_id = ${user.id} AND status IN ('requested', 'accepted', 'in_progress')`);
+  if (Number((open[0] as { n: number }).n) >= 5) throw new ApiError(429, "too_many_open_rides");
+
+  const q = await quoteTrip(db, input);
+  const code = input.service === "flash" ? String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)) : null;
+  const rows = await db.execute(sql`
+    INSERT INTO rides (service, client_id, city_id, vehicle_type, pickup_address, pickup_lat, pickup_lng,
+                       dropoff_address, dropoff_lat, dropoff_lng, distance_m, tariff_id, price_minor, fee_minor, currency_code,
+                       scheduled_at, passengers, package_description, recipient_name, recipient_phone, delivery_code, note)
+    VALUES (${input.service}, ${user.id}, ${input.cityId}, ${input.vehicleType}, ${input.pickupAddress}, ${input.pickup.lat}, ${input.pickup.lng},
+            ${input.dropoffAddress}, ${input.dropoff.lat}, ${input.dropoff.lng}, ${q.distanceM}, ${q.tariff.id}, ${q.priceMinor}, ${q.feeMinor},
+            ${q.tariff.currencyCode}, ${scheduledAt}, ${input.service === "go" ? (input.passengers ?? 1) : null},
+            ${input.service === "flash" ? input.packageDescription! : null}, ${input.service === "flash" ? input.recipientName! : null},
+            ${input.service === "flash" ? input.recipientPhone! : null}, ${code}, ${input.note ?? null})
+    RETURNING id`);
+  const id = (rows[0] as { id: string }).id;
+  await db.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
+
+  // Tell the verified riders or drivers who are online in the city.
+  const couriers = await db.execute(sql`
+    SELECT user_id AS "userId" FROM couriers
+    WHERE city_id = ${input.cityId} AND verification_status = 'approved' AND available AND vehicle_type = ${input.vehicleType}
+      AND ${input.service === "flash" ? sql`offers_flash` : sql`offers_go`}
+    LIMIT 50`);
+  for (const r of couriers as unknown as { userId: string }[]) {
+    if (r.userId === user.id) continue;
+    await notify(
+      db,
+      r.userId,
+      "ride.offer",
+      input.service === "flash" ? { fr: "Nouvelle livraison disponible", en: "New delivery available" } : { fr: "Nouvelle course disponible", en: "New ride available" },
+      { fr: `${input.pickupAddress} > ${input.dropoffAddress}`, en: `${input.pickupAddress} > ${input.dropoffAddress}` },
+      "/partenaire",
+    );
+  }
+  return c.json({ ride: { id } }, 201);
+});
+
+const RIDE_COLUMNS = sql`
+  r.id, r.service, r.status, r.vehicle_type AS "vehicleType", r.city_id AS "cityId", ci.name AS "cityName",
+  r.pickup_address AS "pickupAddress", r.pickup_lat::float8 AS "pickupLat", r.pickup_lng::float8 AS "pickupLng",
+  r.dropoff_address AS "dropoffAddress", r.dropoff_lat::float8 AS "dropoffLat", r.dropoff_lng::float8 AS "dropoffLng",
+  r.distance_m AS "distanceM", r.price_minor::float8 AS "priceMinor", r.currency_code AS "currencyCode",
+  r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription",
+  r.recipient_name AS "recipientName", r.recipient_phone AS "recipientPhone", r.note,
+  r.accepted_at AS "acceptedAt", r.started_at AS "startedAt", r.completed_at AS "completedAt",
+  r.cancelled_at AS "cancelledAt", r.cancel_reason AS "cancelReason", r.rating, r.rating_comment AS "ratingComment",
+  r.created_at AS "createdAt"`;
+
+mobilityRoutes.get("/rides", async (c) => {
+  const user = requireUser(c);
+  const rows = await c.var.db.execute(sql`
+    SELECT ${RIDE_COLUMNS} FROM rides r JOIN cities ci ON ci.id = r.city_id
+    WHERE r.client_id = ${user.id} ORDER BY r.created_at DESC LIMIT 100`);
+  return c.json({ rides: rows });
+});
+
+interface RideAccess {
+  ride: Record<string, unknown> & { id: string; service: string; status: string; clientId: string; courierId: string | null; courierUserId: string | null };
+  role: "client" | "courier";
+}
+
+async function loadRide(c: Ctx, id: string): Promise<RideAccess> {
+  const user = requireUser(c);
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "ride_not_found");
+  const [ride] = (await c.var.db.execute(sql`
+    SELECT ${RIDE_COLUMNS}, r.client_id AS "clientId", r.courier_id AS "courierId", co.user_id AS "courierUserId",
+           r.delivery_code AS "deliveryCode", r.fee_minor::float8 AS "feeMinor", r.fee_status AS "feeStatus"
+    FROM rides r JOIN cities ci ON ci.id = r.city_id LEFT JOIN couriers co ON co.id = r.courier_id
+    WHERE r.id = ${id}`)) as unknown as RideAccess["ride"][];
+  if (!ride) throw new ApiError(404, "ride_not_found");
+  if (ride.clientId === user.id) return { ride, role: "client" };
+  if (ride.courierUserId === user.id) return { ride, role: "courier" };
+  throw new ApiError(404, "ride_not_found");
+}
+
+/** Contact details are shared only once a rider or driver has taken the ride. */
+async function rideView(db: Database, { ride, role }: RideAccess) {
+  const out: Record<string, unknown> = { ...ride, role };
+  delete out.courierUserId;
+  if (role === "client") {
+    delete out.feeMinor;
+    delete out.feeStatus;
+  }
+  // The rider only learns the code from the recipient at the door.
+  if (role === "courier") delete out.deliveryCode;
+  if (ride.courierId && ride.status !== "requested") {
+    const [courier] = await db.execute(sql`
+      SELECT co.id, u.first_name AS "firstName", u.last_name AS "lastName", u.phone, co.vehicle_type AS "vehicleType",
+             co.vehicle_label AS "vehicleLabel", co.plate, co.rating_avg::float8 AS "ratingAvg", co.rating_count AS "ratingCount",
+             co.verification_status = 'approved' AS verified
+      FROM couriers co JOIN users u ON u.id = co.user_id WHERE co.id = ${ride.courierId}`);
+    out.courier = courier ?? null;
+  }
+  if (role === "courier") {
+    const [client] = await db.execute(sql`SELECT first_name AS "firstName", last_name AS "lastName", phone FROM users WHERE id = ${ride.clientId}`);
+    out.client = client ?? null;
+  }
+  return out;
+}
+
+mobilityRoutes.get("/rides/:id", async (c) => {
+  const access = await loadRide(c, c.req.param("id"));
+  return c.json({ ride: await rideView(c.var.db, access) });
+});
+
+mobilityRoutes.post("/rides/:id/cancel", async (c) => {
+  const user = requireUser(c);
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().max(500).optional() }));
+  const db = c.var.db;
+  if (role === "courier") {
+    // A rider or driver who cannot go hands the ride back to the others.
+    const rows = await db.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, updated_at = now()
+      WHERE id = ${ride.id} AND status = 'accepted' RETURNING id`);
+    if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+    await notify(db, ride.clientId, "ride.released",
+      { fr: `${serviceName(ride.service)} : recherche d'un autre partenaire`, en: `${serviceName(ride.service)}: looking for another partner` },
+      null, rideLink(ride.id));
+    return c.json({ ok: true });
+  }
+  const rows = await db.execute(sql`UPDATE rides SET status = 'cancelled', cancelled_at = now(), cancelled_by = ${user.id},
+      cancel_reason = ${reason ?? null}, updated_at = now()
+    WHERE id = ${ride.id} AND status IN ('requested', 'accepted') RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+  if (ride.courierUserId) {
+    await notify(db, ride.courierUserId, "ride.cancelled", { fr: "Course annulée par le client", en: "Ride cancelled by the client" }, null, "/partenaire");
+  }
+  return c.json({ ok: true });
+});
+
+mobilityRoutes.post("/rides/:id/rate", async (c) => {
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "client") throw new ApiError(403, "forbidden");
+  const input = await parseBody(c, z.object({ rating: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() }));
+  const rows = await c.var.db.execute(sql`UPDATE rides SET rating = ${input.rating}, rating_comment = ${input.comment ?? null}, updated_at = now()
+    WHERE id = ${ride.id} AND status = 'completed' AND rating IS NULL RETURNING courier_id AS "courierId"`);
+  const row = rows[0] as { courierId: string } | undefined;
+  if (!row) throw new ApiError(409, "ride_not_ratable");
+  await c.var.db.execute(sql`UPDATE couriers co SET
+      rating_avg = s.avg, rating_count = s.n, updated_at = now()
+    FROM (SELECT coalesce(avg(rating), 0)::numeric(3,2) AS avg, count(rating)::int AS n FROM rides WHERE courier_id = ${row.courierId}) s
+    WHERE co.id = ${row.courierId}`);
+  return c.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Riders and drivers                                                  */
+/* ------------------------------------------------------------------ */
+
+interface CourierRow {
+  id: string;
+  userId: string;
+  cityId: string;
+  vehicleType: string;
+  vehicleLabel: string;
+  plate: string;
+  offersFlash: boolean;
+  offersGo: boolean;
+  verificationStatus: "draft" | "pending" | "approved" | "rejected";
+  available: boolean;
+}
+
+async function ownCourier(c: Ctx): Promise<CourierRow | null> {
+  const user = requireUser(c);
+  const [row] = await c.var.db.execute(sql`
+    SELECT id, user_id AS "userId", city_id AS "cityId", vehicle_type AS "vehicleType", vehicle_label AS "vehicleLabel", plate,
+           offers_flash AS "offersFlash", offers_go AS "offersGo", verification_status AS "verificationStatus", available
+    FROM couriers WHERE user_id = ${user.id}`);
+  return (row as unknown as CourierRow) ?? null;
+}
+
+async function requireCourier(c: Ctx, approved = false) {
+  const courier = await ownCourier(c);
+  if (!courier) throw new ApiError(404, "courier_not_found");
+  if (approved && courier.verificationStatus !== "approved") throw new ApiError(403, "courier_not_verified");
+  return courier;
+}
+
+mobilityRoutes.get("/courier", async (c) => {
+  requireUser(c);
+  const db = c.var.db;
+  const courier = await ownCourier(c);
+  if (!courier) return c.json({ courier: null });
+  const [[details], documents, [stats], [active]] = await Promise.all([
+    db.execute(sql`SELECT co.rejection_reason AS "rejectionReason", co.rating_avg::float8 AS "ratingAvg", co.rating_count AS "ratingCount",
+                          ci.name AS "cityName", ci.country_code AS "countryCode"
+                   FROM couriers co JOIN cities ci ON ci.id = co.city_id WHERE co.id = ${courier.id}`),
+    db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt"
+                   FROM courier_documents WHERE courier_id = ${courier.id} ORDER BY created_at DESC`),
+    db.execute(sql`SELECT count(*) FILTER (WHERE status = 'completed')::int AS completed,
+                          coalesce(sum(price_minor) FILTER (WHERE status = 'completed'), 0)::float8 AS "earnedMinor",
+                          coalesce(sum(fee_minor) FILTER (WHERE fee_status = 'due'), 0)::float8 AS "feesDueMinor",
+                          coalesce(sum(fee_minor) FILTER (WHERE fee_status = 'paid'), 0)::float8 AS "feesPaidMinor",
+                          (SELECT co.currency_code FROM cities ci JOIN countries co ON co.code = ci.country_code WHERE ci.id = ${courier.cityId}) AS "currencyCode"
+                   FROM rides WHERE courier_id = ${courier.id}`),
+    db.execute(sql`SELECT id FROM rides WHERE courier_id = ${courier.id} AND status IN ('accepted', 'in_progress') ORDER BY accepted_at LIMIT 1`),
+  ]);
+  return c.json({ courier: { ...courier, ...details, documents, stats, activeRideId: (active as { id: string } | undefined)?.id ?? null } });
+});
+
+const courierSchema = z
+  .object({
+    cityId: z.string().uuid(),
+    vehicleType: z.enum(VEHICLES),
+    vehicleLabel: z.string().trim().min(2).max(120),
+    plate: z.string().trim().min(2).max(20).toUpperCase(),
+    offersFlash: z.boolean(),
+    offersGo: z.boolean(),
+  })
+  .refine((v) => v.offersFlash || v.offersGo, { message: "choose_a_service", path: ["offersFlash"] })
+  .refine((v) => !v.offersGo || v.vehicleType === "moto" || v.vehicleType === "car", { message: "go_needs_moto_or_car", path: ["offersGo"] });
+
+/** Creates or updates the rider or driver profile. A new vehicle must be checked again. */
+mobilityRoutes.put("/courier", async (c) => {
+  const user = requireUser(c);
+  const input = await parseBody(c, courierSchema);
+  const db = c.var.db;
+  const city = await db.execute(sql`SELECT 1 FROM cities WHERE id = ${input.cityId} AND active`);
+  if (!city.length) throw new ApiError(422, "city_invalid");
+  const existing = await ownCourier(c);
+  if (!existing) {
+    await db.execute(sql`INSERT INTO couriers (user_id, city_id, vehicle_type, vehicle_label, plate, offers_flash, offers_go)
+      VALUES (${user.id}, ${input.cityId}, ${input.vehicleType}, ${input.vehicleLabel}, ${input.plate}, ${input.offersFlash}, ${input.offersGo})`);
+  } else {
+    const vehicleChanged = existing.vehicleType !== input.vehicleType || existing.plate !== input.plate;
+    const recheck = vehicleChanged && (existing.verificationStatus === "approved" || existing.verificationStatus === "pending");
+    await db.execute(sql`UPDATE couriers SET city_id = ${input.cityId}, vehicle_type = ${input.vehicleType}, vehicle_label = ${input.vehicleLabel},
+        plate = ${input.plate}, offers_flash = ${input.offersFlash}, offers_go = ${input.offersGo},
+        verification_status = ${recheck ? sql`'draft'` : sql`verification_status`},
+        available = ${recheck ? sql`false` : sql`available`},
+        verified_at = ${recheck ? sql`NULL` : sql`verified_at`},
+        updated_at = now()
+      WHERE id = ${existing.id}`);
+  }
+  return c.json({ ok: true });
+});
+
+const DOC_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
+
+mobilityRoutes.post("/courier/documents", async (c) => {
+  const courier = await requireCourier(c);
+  const form = await c.req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!file || typeof file === "string") throw new ApiError(422, "file_required");
+  const ext = DOC_TYPES[file.type];
+  if (!ext) throw new ApiError(422, "file_type_not_allowed");
+  if (file.size > 10 * 1024 * 1024) throw new ApiError(422, "file_too_large");
+  const kind = z.enum(DOC_KINDS).safeParse(form!.get("kind"));
+  if (!kind.success) throw new ApiError(422, "document_kind_invalid");
+  const count = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM courier_documents WHERE courier_id = ${courier.id}`);
+  if (Number((count[0] as { n: number }).n) >= 20) throw new ApiError(422, "too_many_documents");
+  const key = `private/couriers/${courier.id}/${randomToken(16)}.${ext}`;
+  await putObject(c.env, c.var.db, key, file);
+  const [doc] = await c.var.db.execute(sql`INSERT INTO courier_documents (courier_id, kind, object_key, file_name)
+    VALUES (${courier.id}, ${kind.data}, ${key}, ${file.name.slice(0, 200) || "document"}) RETURNING id, kind, status`);
+  return c.json({ document: doc }, 201);
+});
+
+/** Sends the file to the team for checking. */
+mobilityRoutes.post("/courier/submit", async (c) => {
+  const courier = await requireCourier(c);
+  if (courier.verificationStatus === "approved" || courier.verificationStatus === "pending") throw new ApiError(409, "already_submitted");
+  const kinds = (await c.var.db.execute(sql`SELECT DISTINCT kind FROM courier_documents WHERE courier_id = ${courier.id} AND status <> 'rejected'`)) as unknown as {
+    kind: string;
+  }[];
+  const have = new Set(kinds.map((k) => k.kind));
+  if (!REQUIRED_DOCS.every((k) => have.has(k))) throw new ApiError(422, "courier_documents_missing");
+  await c.var.db.execute(sql`UPDATE couriers SET verification_status = 'pending', rejection_reason = NULL, updated_at = now() WHERE id = ${courier.id}`);
+  return c.json({ ok: true });
+});
+
+mobilityRoutes.post("/courier/availability", async (c) => {
+  const courier = await requireCourier(c, true);
+  const { available } = await parseBody(c, z.object({ available: z.boolean() }));
+  await c.var.db.execute(sql`UPDATE couriers SET available = ${available}, updated_at = now() WHERE id = ${courier.id}`);
+  return c.json({ ok: true });
+});
+
+/** Orders waiting for a rider or driver, in the partner's city, for their vehicle and services. */
+mobilityRoutes.get("/courier/offers", async (c) => {
+  const courier = await requireCourier(c, true);
+  const services = [courier.offersFlash ? "flash" : null, courier.offersGo ? "go" : null].filter(Boolean) as string[];
+  const rows = await c.var.db.execute(sql`
+    SELECT r.id, r.service, r.vehicle_type AS "vehicleType", r.pickup_address AS "pickupAddress", r.dropoff_address AS "dropoffAddress",
+           r.pickup_lat::float8 AS "pickupLat", r.pickup_lng::float8 AS "pickupLng", r.dropoff_lat::float8 AS "dropoffLat", r.dropoff_lng::float8 AS "dropoffLng",
+           r.distance_m AS "distanceM", r.price_minor::float8 AS "priceMinor", r.fee_minor::float8 AS "feeMinor", r.currency_code AS "currencyCode",
+           r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription", r.note, r.created_at AS "createdAt"
+    FROM rides r
+    WHERE r.status = 'requested' AND r.city_id = ${courier.cityId} AND r.vehicle_type = ${courier.vehicleType}::vehicle_type
+      AND r.service::text IN (${sql.join(services.map((s) => sql`${s}`), sql`, `)})
+      AND r.client_id <> ${courier.userId}
+      AND (r.scheduled_at IS NULL OR r.scheduled_at < now() + interval '1 day')
+      AND r.created_at > now() - interval '2 days'
+    ORDER BY coalesce(r.scheduled_at, r.created_at) ASC LIMIT 50`);
+  return c.json({ offers: rows });
+});
+
+mobilityRoutes.get("/courier/rides", async (c) => {
+  const courier = await requireCourier(c);
+  const rows = await c.var.db.execute(sql`
+    SELECT ${RIDE_COLUMNS}, r.fee_minor::float8 AS "feeMinor", r.fee_status AS "feeStatus"
+    FROM rides r JOIN cities ci ON ci.id = r.city_id
+    WHERE r.courier_id = ${courier.id} ORDER BY r.created_at DESC LIMIT 100`);
+  return c.json({ rides: rows });
+});
+
+mobilityRoutes.post("/rides/:id/accept", async (c) => {
+  const courier = await requireCourier(c, true);
+  if (!courier.available) throw new ApiError(409, "courier_offline");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "ride_not_found");
+  const db = c.var.db;
+  const busy = await db.execute(sql`SELECT 1 FROM rides WHERE courier_id = ${courier.id} AND status IN ('accepted', 'in_progress') LIMIT 1`);
+  if (busy.length) throw new ApiError(409, "courier_busy");
+  // Atomic: only the first partner to accept gets the ride.
+  const rows = await db.execute(sql`UPDATE rides SET status = 'accepted', courier_id = ${courier.id}, accepted_at = now(), updated_at = now()
+    WHERE id = ${id} AND status = 'requested' AND city_id = ${courier.cityId} AND vehicle_type = ${courier.vehicleType}::vehicle_type
+      AND client_id <> ${courier.userId}
+      AND ((service = 'flash' AND ${courier.offersFlash}) OR (service = 'go' AND ${courier.offersGo}))
+    RETURNING id, client_id AS "clientId", service`);
+  const ride = rows[0] as { id: string; clientId: string; service: string } | undefined;
+  if (!ride) throw new ApiError(409, "ride_already_taken");
+  await notify(db, ride.clientId, "ride.accepted",
+    ride.service === "flash" ? { fr: "Un livreur a accepté votre livraison", en: "A rider accepted your delivery" } : { fr: "Un chauffeur a accepté votre course", en: "A driver accepted your ride" },
+    null, rideLink(ride.id));
+  return c.json({ ok: true });
+});
+
+mobilityRoutes.post("/rides/:id/start", async (c) => {
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "courier") throw new ApiError(403, "forbidden");
+  const rows = await c.var.db.execute(sql`UPDATE rides SET status = 'in_progress', started_at = now(), updated_at = now()
+    WHERE id = ${ride.id} AND status = 'accepted' RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+  await notify(c.var.db, ride.clientId, "ride.started",
+    ride.service === "flash" ? { fr: "Votre colis est en route", en: "Your parcel is on its way" } : { fr: "Votre course a commencé", en: "Your ride has started" },
+    null, rideLink(ride.id));
+  return c.json({ ok: true });
+});
+
+mobilityRoutes.post("/rides/:id/complete", async (c) => {
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "courier") throw new ApiError(403, "forbidden");
+  const { code } = await parseBody(c, z.object({ code: z.string().trim().max(6).optional() }));
+  if (ride.service === "flash" && ride.deliveryCode && code !== ride.deliveryCode) throw new ApiError(422, "delivery_code_invalid");
+  const rows = await c.var.db.execute(sql`UPDATE rides SET status = 'completed', completed_at = now(),
+      fee_status = CASE WHEN fee_minor > 0 THEN 'due'::commission_status ELSE 'waived'::commission_status END, updated_at = now()
+    WHERE id = ${ride.id} AND status = 'in_progress' RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+  await notify(c.var.db, ride.clientId, "ride.completed",
+    ride.service === "flash" ? { fr: "Colis livré", en: "Parcel delivered" } : { fr: "Course terminée", en: "Ride completed" },
+    { fr: "Vous pouvez noter votre partenaire.", en: "You can now rate your partner." }, rideLink(ride.id));
+  return c.json({ ok: true });
+});
+
+/* ------------------------------------------------------------------ */
+/* Administration (mounted under /admin/mobility)                      */
+/* ------------------------------------------------------------------ */
+
+mobilityAdminRoutes.get("/couriers", async (c) => {
+  requirePermission(c, "pros.verify");
+  const { status } = parseQuery(c, z.object({ status: z.enum(["pending", "approved", "rejected", "draft"]).default("pending") }));
+  const rows = await c.var.db.execute(sql`
+    SELECT co.id, co.vehicle_type AS "vehicleType", co.vehicle_label AS "vehicleLabel", co.plate, co.offers_flash AS "offersFlash",
+           co.offers_go AS "offersGo", co.verification_status AS status, co.available, co.updated_at AS "updatedAt",
+           ci.name AS city, u.first_name || ' ' || u.last_name AS name, u.email, u.phone,
+           co.rating_avg::float8 AS "ratingAvg", co.rating_count AS "ratingCount",
+           (SELECT count(*) FROM courier_documents d WHERE d.courier_id = co.id)::int AS documents
+    FROM couriers co JOIN users u ON u.id = co.user_id JOIN cities ci ON ci.id = co.city_id
+    WHERE co.verification_status = ${status}
+    ORDER BY co.updated_at ASC LIMIT 200`);
+  return c.json({ couriers: rows });
+});
+
+mobilityAdminRoutes.get("/couriers/:id", async (c) => {
+  requirePermission(c, "pros.verify");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
+  const [courier] = await c.var.db.execute(sql`
+    SELECT co.id, co.vehicle_type AS "vehicleType", co.vehicle_label AS "vehicleLabel", co.plate, co.offers_flash AS "offersFlash",
+           co.offers_go AS "offersGo", co.verification_status AS status, co.rejection_reason AS "rejectionReason",
+           ci.name AS city, u.first_name || ' ' || u.last_name AS name, u.email, u.phone
+    FROM couriers co JOIN users u ON u.id = co.user_id JOIN cities ci ON ci.id = co.city_id WHERE co.id = ${id}`);
+  if (!courier) throw new ApiError(404, "courier_not_found");
+  const documents = await c.var.db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt"
+    FROM courier_documents WHERE courier_id = ${id} ORDER BY created_at DESC`);
+  return c.json({ courier, documents });
+});
+
+mobilityAdminRoutes.get("/documents/:id/file", async (c) => {
+  requirePermission(c, "pros.verify");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "document_not_found");
+  const [doc] = (await c.var.db.execute(sql`SELECT id, object_key AS "objectKey", file_name AS "fileName" FROM courier_documents WHERE id = ${id}`)) as unknown as {
+    id: string;
+    objectKey: string;
+    fileName: string;
+  }[];
+  if (!doc) throw new ApiError(404, "document_not_found");
+  const object = await getObject(c.env, c.var.db, doc.objectKey);
+  if (!object) throw new ApiError(404, "file_missing");
+  await audit(c, "courier_document.viewed", "courier_document", doc.id);
+  return new Response(object.body, {
+    headers: {
+      "Content-Type": object.contentType,
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename="${doc.fileName.replace(/"/g, "")}"`,
+    },
+  });
+});
+
+mobilityAdminRoutes.post("/documents/:id/review", async (c) => {
+  const actor = requirePermission(c, "pros.verify");
+  const { status, note } = await parseBody(c, z.object({ status: z.enum(["approved", "rejected"]), note: z.string().trim().max(500).optional() }));
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "document_not_found");
+  const rows = await c.var.db.execute(sql`UPDATE courier_documents SET status = ${status}, review_note = ${note ?? null},
+      reviewed_by = ${actor.id}, reviewed_at = now() WHERE id = ${id} RETURNING id`);
+  if (!rows.length) throw new ApiError(404, "document_not_found");
+  await audit(c, "courier_document." + status, "courier_document", id, { note });
+  return c.json({ ok: true });
+});
+
+/** Approves or rejects a file. Rejecting an approved partner withdraws the verification. */
+mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
+  const actor = requirePermission(c, "pros.verify");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
+  const { decision, reason } = await parseBody(c, z.object({ decision: z.enum(["approved", "rejected"]), reason: z.string().trim().max(1000).optional() }));
+  const db = c.var.db;
+  if (decision === "rejected" && !reason) throw new ApiError(422, "reason_required");
+  if (decision === "approved") {
+    const kinds = (await db.execute(sql`SELECT DISTINCT kind FROM courier_documents WHERE courier_id = ${id} AND status = 'approved'`)) as unknown as { kind: string }[];
+    const have = new Set(kinds.map((k) => k.kind));
+    if (!REQUIRED_DOCS.every((k) => have.has(k))) throw new ApiError(422, "courier_documents_not_approved");
+  }
+  const rows = await db.execute(sql`UPDATE couriers SET verification_status = ${decision},
+      verified_at = ${decision === "approved" ? sql`now()` : sql`NULL`}, verified_by = ${decision === "approved" ? actor.id : null},
+      rejection_reason = ${decision === "rejected" ? reason! : null}, available = ${decision === "approved" ? sql`available` : sql`false`},
+      updated_at = now()
+    WHERE id = ${id} AND verification_status IN ${decision === "approved" ? sql`('pending')` : sql`('pending', 'approved')`}
+    RETURNING user_id AS "userId"`);
+  const row = rows[0] as { userId: string } | undefined;
+  if (!row) throw new ApiError(409, "not_pending");
+  await audit(c, "courier." + decision, "courier", id, { reason });
+  await notify(db, row.userId, "courier." + decision,
+    decision === "approved"
+      ? { fr: "Votre compte livreur / chauffeur est vérifié", en: "Your rider / driver account is verified" }
+      : { fr: "Votre dossier livreur / chauffeur a été refusé", en: "Your rider / driver application was declined" },
+    decision === "rejected" ? { fr: reason!, en: reason! } : { fr: "Passez en ligne pour recevoir des courses.", en: "Go online to receive rides." },
+    "/partenaire");
+  return c.json({ ok: true });
+});
+
+mobilityAdminRoutes.get("/tariffs", async (c) => {
+  requirePermission(c, "finance.read");
+  const { country } = parseQuery(c, z.object({ country: z.string().length(2).toUpperCase() }));
+  const rows = await c.var.db.execute(sql`
+    SELECT t.id, t.city_id AS "cityId", ci.name AS "cityName", t.service, t.vehicle_type AS "vehicleType",
+           t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
+           t.fee_bp AS "feeBp", t.currency_code AS "currencyCode", t.active
+    FROM mobility_tariffs t LEFT JOIN cities ci ON ci.id = t.city_id
+    WHERE t.country_code = ${country} ORDER BY t.service, t.vehicle_type, ci.name NULLS FIRST`);
+  return c.json({ tariffs: rows });
+});
+
+const money = z.number().int().min(0).max(1_000_000_000);
+
+mobilityAdminRoutes.post("/tariffs", async (c) => {
+  requirePermission(c, "finance.manage");
+  const input = await parseBody(c, z.object({
+    countryCode: z.string().length(2).toUpperCase(),
+    cityId: z.string().uuid().nullable().optional(),
+    service: z.enum(SERVICES),
+    vehicleType: z.enum(VEHICLES),
+    baseMinor: money,
+    perKmMinor: money,
+    minMinor: money,
+    feeBp: z.number().int().min(0).max(5000),
+  }));
+  const db = c.var.db;
+  const [country] = (await db.execute(sql`SELECT currency_code AS "currencyCode" FROM countries WHERE code = ${input.countryCode}`)) as unknown as { currencyCode: string }[];
+  if (!country) throw new ApiError(422, "country_unavailable");
+  if (input.cityId) {
+    const ok = await db.execute(sql`SELECT 1 FROM cities WHERE id = ${input.cityId} AND country_code = ${input.countryCode}`);
+    if (!ok.length) throw new ApiError(422, "city_invalid");
+  }
+  // One active price per place, service and vehicle: the new one replaces the old one.
+  await db.execute(sql`UPDATE mobility_tariffs SET active = false WHERE country_code = ${input.countryCode}
+    AND city_id IS NOT DISTINCT FROM ${input.cityId ?? null}::uuid AND service = ${input.service}::mobility_service
+    AND vehicle_type = ${input.vehicleType}::vehicle_type AND active`);
+  const [row] = await db.execute(sql`INSERT INTO mobility_tariffs (country_code, city_id, service, vehicle_type, base_minor, per_km_minor, min_minor, fee_bp, currency_code)
+    VALUES (${input.countryCode}, ${input.cityId ?? null}, ${input.service}, ${input.vehicleType}, ${input.baseMinor}, ${input.perKmMinor},
+            ${input.minMinor}, ${input.feeBp}, ${country.currencyCode}) RETURNING id`);
+  await audit(c, "mobility_tariff.created", "mobility_tariff", (row as { id: string }).id, input);
+  return c.json({ tariff: row }, 201);
+});
+
+mobilityAdminRoutes.patch("/tariffs/:id", async (c) => {
+  requirePermission(c, "finance.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "tariff_not_found");
+  const input = await parseBody(c, z.object({ active: z.boolean() }));
+  const rows = await c.var.db.execute(sql`UPDATE mobility_tariffs SET active = ${input.active} WHERE id = ${id} RETURNING id`);
+  if (!rows.length) throw new ApiError(404, "tariff_not_found");
+  await audit(c, "mobility_tariff.updated", "mobility_tariff", id, input);
+  return c.json({ ok: true });
+});
+
+mobilityAdminRoutes.get("/rides", async (c) => {
+  requirePermission(c, "bookings.read");
+  const { status, service } = parseQuery(c, z.object({
+    status: z.enum(["requested", "accepted", "in_progress", "completed", "cancelled", "fee_due"]).optional(),
+    service: z.enum(SERVICES).optional(),
+  }));
+  const db = c.var.db;
+  const where = sql.join([
+    sql`true`,
+    status === "fee_due" ? sql`r.fee_status = 'due'` : status ? sql`r.status = ${status}::ride_status` : sql`true`,
+    service ? sql`r.service = ${service}::mobility_service` : sql`true`,
+  ], sql` AND `);
+  const [rows, totals] = await Promise.all([
+    db.execute(sql`
+      SELECT ${RIDE_COLUMNS}, r.fee_minor::float8 AS "feeMinor", r.fee_status AS "feeStatus",
+             cu.first_name || ' ' || cu.last_name AS "clientName",
+             cou.first_name || ' ' || cou.last_name AS "courierName", co.plate
+      FROM rides r JOIN cities ci ON ci.id = r.city_id JOIN users cu ON cu.id = r.client_id
+      LEFT JOIN couriers co ON co.id = r.courier_id LEFT JOIN users cou ON cou.id = co.user_id
+      WHERE ${where} ORDER BY r.created_at DESC LIMIT 200`),
+    db.execute(sql`
+      SELECT r.currency_code AS "currencyCode",
+             count(*) FILTER (WHERE r.status = 'completed')::int AS completed,
+             coalesce(sum(r.price_minor) FILTER (WHERE r.status = 'completed'), 0)::float8 AS "volumeMinor",
+             coalesce(sum(r.fee_minor) FILTER (WHERE r.fee_status = 'due'), 0)::float8 AS "feesDueMinor",
+             coalesce(sum(r.fee_minor) FILTER (WHERE r.fee_status = 'paid'), 0)::float8 AS "feesPaidMinor"
+      FROM rides r GROUP BY r.currency_code`),
+  ]);
+  return c.json({ rides: rows, totals });
+});
+
+/** Records that the platform fee of a ride was paid by the partner, or waives it. */
+mobilityAdminRoutes.post("/rides/:id/fee", async (c) => {
+  requirePermission(c, "finance.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "ride_not_found");
+  const { status } = await parseBody(c, z.object({ status: z.enum(["paid", "waived"]) }));
+  const rows = await c.var.db.execute(sql`UPDATE rides SET fee_status = ${status}::commission_status,
+      fee_paid_at = ${status === "paid" ? sql`now()` : sql`NULL`}, updated_at = now()
+    WHERE id = ${id} AND fee_status = 'due' RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "fee_not_due");
+  await audit(c, "ride_fee." + status, "ride", id);
+  return c.json({ ok: true });
+});

@@ -1,0 +1,289 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, PageTitle, Spinner } from "../../components/ui";
+import { api, formatMoney } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { formatDateTime, useAction } from "../../lib/jobs";
+import { useCities, useCountries } from "../../lib/ref";
+import { rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+
+const docLabels: Record<string, string> = {
+  identity: "Pièce d'identité",
+  driving_license: "Permis de conduire",
+  vehicle_registration: "Carte grise",
+  insurance: "Assurance",
+  other: "Autre",
+};
+
+interface CourierRow {
+  id: string; name: string; email: string | null; phone: string | null; city: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
+  offersFlash: boolean; offersGo: boolean; status: string; available: boolean; documents: number; ratingAvg: number; ratingCount: number; updatedAt: string;
+}
+
+interface CourierDetail {
+  courier: CourierRow & { rejectionReason: string | null };
+  documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null; createdAt: string }[];
+}
+
+/* ---------------- Riders and drivers ---------------- */
+
+export function AdminCouriers() {
+  const [status, setStatus] = useState("pending");
+  const [rows, setRows] = useState<CourierRow[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(() => {
+    setRows(null);
+    api.get<{ couriers: CourierRow[] }>(`/admin/mobility/couriers?status=${status}`).then((r) => setRows(r.couriers));
+  }, [status]);
+  useEffect(load, [load]);
+
+  return (
+    <>
+      <PageTitle sub="Livreurs NOHIVO FLASH et chauffeurs NOHIVO GO. Aucun partenaire ne reçoit de course avant la validation de sa pièce d'identité et de son permis.">Livreurs et chauffeurs</PageTitle>
+      <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
+        {[["pending", "À vérifier"], ["approved", "Vérifiés"], ["rejected", "Refusés"], ["draft", "Dossiers incomplets"]].map(([k, label]) => (
+          <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>{label}</button>
+        ))}
+      </div>
+      {!rows ? <Spinner /> : rows.length === 0 ? <div className="card p-6 text-slate-500">Aucun dossier.</div> : (
+        <ul className="space-y-3">
+          {rows.map((c) => (
+            <li key={c.id} className="card p-4">
+              <button className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={() => setOpen(open === c.id ? null : c.id)}>
+                <span>
+                  <b>{c.name}</b> · {c.city} · {vehicleLabel(c.vehicleType, "fr")} {c.vehicleLabel} · <b>{c.plate}</b>
+                  <span className="block text-xs text-slate-500">
+                    {[c.offersFlash && "FLASH", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.documents} document(s) · {c.phone ?? c.email}
+                    {c.ratingCount > 0 && ` · ${c.ratingAvg.toFixed(1)}/5 (${c.ratingCount})`}{c.status === "approved" && (c.available ? " · en ligne" : " · hors ligne")}
+                  </span>
+                </span>
+                <span className="text-sm text-brand-700 underline">{open === c.id ? "Fermer" : "Examiner"}</span>
+              </button>
+              {open === c.id && <CourierReview id={c.id} onDone={load} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
+  const [data, setData] = useState<CourierDetail | null>(null);
+  const [reason, setReason] = useState("");
+  const action = useAction();
+  const load = useCallback(() => { api.get<CourierDetail>(`/admin/mobility/couriers/${id}`).then(setData); }, [id]);
+  useEffect(load, [load]);
+  if (!data) return <Spinner />;
+  const { courier, documents } = data;
+  const act = (fn: () => Promise<unknown>, ok: string, done = false) => action.run(fn, ok).then((r) => { if (r) { load(); if (done) onDone(); } });
+
+  return (
+    <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+      {courier.rejectionReason && <Alert kind="info">Motif du dernier refus : {courier.rejectionReason}</Alert>}
+      <table className="w-full text-sm">
+        <tbody>
+          {documents.length === 0 && <tr><td className="text-slate-500">Aucun document.</td></tr>}
+          {documents.map((d) => (
+            <tr key={d.id} className="border-t border-slate-100">
+              <td className="py-2">{docLabels[d.kind] ?? d.kind}</td>
+              <td className="py-2"><a className="text-brand-700 underline" href={`/api/v1/admin/mobility/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer">{d.fileName}</a></td>
+              <td className="py-2">{d.status === "approved" ? "Validé" : d.status === "rejected" ? "Refusé" : "En attente"}</td>
+              <td className="space-x-2 whitespace-nowrap py-2 text-right">
+                <button className="text-brand-700 underline" onClick={() => act(() => api.post(`/admin/mobility/documents/${d.id}/review`, { status: "approved" }), "Document validé.")}>Valider</button>
+                <button className="text-red-700 underline" onClick={() => { const note = window.prompt("Motif du refus du document"); if (note) act(() => api.post(`/admin/mobility/documents/${d.id}/review`, { status: "rejected", note }), "Document refusé."); }}>Refuser</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      <div className="flex flex-wrap items-center gap-2">
+        {courier.status === "pending" && (
+          <button className="btn-primary" disabled={action.busy} onClick={() => act(() => api.post(`/admin/mobility/couriers/${id}/decision`, { decision: "approved" }), "Partenaire vérifié.", true)}>Vérifier le partenaire</button>
+        )}
+        {(courier.status === "pending" || courier.status === "approved") && (
+          <>
+            <input className="input w-72" placeholder="Motif (obligatoire pour refuser)" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <button className="btn-danger" disabled={action.busy || !reason.trim()} onClick={() => act(() => api.post(`/admin/mobility/couriers/${id}/decision`, { decision: "rejected", reason }), courier.status === "approved" ? "Vérification retirée." : "Dossier refusé.", true)}>
+              {courier.status === "approved" ? "Retirer la vérification" : "Refuser"}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Price grid ---------------- */
+
+interface TariffRow {
+  id: string; cityId: string | null; cityName: string | null; service: Service; vehicleType: Vehicle;
+  baseMinor: number; perKmMinor: number; minMinor: number; feeBp: number; currencyCode: string; active: boolean;
+}
+
+export function AdminMobilityTariffs() {
+  const { user } = useAuth();
+  const countries = useCountries();
+  const [country, setCountry] = useState("CM");
+  const cities = useCities(country);
+  const [rows, setRows] = useState<TariffRow[] | null>(null);
+  const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", fee: "10" });
+  const action = useAction();
+  const canEdit = user?.permissions.includes("finance.manage");
+  const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
+  const factor = ["XAF", "XOF", "GNF", "RWF"].includes(currency) ? 1 : 100;
+
+  const load = useCallback(() => { setRows(null); api.get<{ tariffs: TariffRow[] }>(`/admin/mobility/tariffs?country=${country}`).then((r) => setRows(r.tariffs)); }, [country]);
+  useEffect(load, [load]);
+  const act = (fn: () => Promise<unknown>, ok: string) => action.run(fn, ok).then((r) => { if (r) load(); return r; });
+
+  return (
+    <>
+      <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du minimum. Un tarif propre à une ville remplace le tarif national.">Tarifs FLASH et GO</PageTitle>
+      <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
+        {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+      </select>
+      {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
+      {!rows ? <Spinner /> : (
+        <div className="card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
+              <tr><th className="px-3 py-2">Service</th><th className="px-3 py-2">Véhicule</th><th className="px-3 py-2">Zone</th><th className="px-3 py-2">Prise en charge</th><th className="px-3 py-2">Par km</th><th className="px-3 py-2">Minimum</th><th className="px-3 py-2">Part NOHIVO</th><th className="px-3 py-2">Statut</th>{canEdit && <th />}</tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-slate-500">Aucun tarif : le service n'est pas proposé dans ce pays.</td></tr>}
+              {rows.map((t) => (
+                <tr key={t.id} className={`border-t border-slate-100 ${t.active ? "" : "text-slate-400"}`}>
+                  <td className="px-3 py-2 font-medium">{serviceName(t.service)}</td>
+                  <td className="px-3 py-2">{vehicleLabel(t.vehicleType, "fr")}</td>
+                  <td className="px-3 py-2">{t.cityName ?? "Tout le pays"}</td>
+                  <td className="px-3 py-2">{formatMoney(t.baseMinor, t.currencyCode, "fr")}</td>
+                  <td className="px-3 py-2">{formatMoney(t.perKmMinor, t.currencyCode, "fr")}</td>
+                  <td className="px-3 py-2">{formatMoney(t.minMinor, t.currencyCode, "fr")}</td>
+                  <td className="px-3 py-2">{(t.feeBp / 100).toFixed(1)} %</td>
+                  <td className="px-3 py-2">{t.active ? "Actif" : "Inactif"}</td>
+                  {canEdit && <td className="px-3 py-2 text-right"><button className="text-brand-700 underline" onClick={() => act(() => api.patch(`/admin/mobility/tariffs/${t.id}`, { active: !t.active }), "Tarif mis à jour.")}>{t.active ? "Désactiver" : "Activer"}</button></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {canEdit && (
+        <form className="card mt-6 grid gap-2 p-4 md:grid-cols-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const ok = await act(() => api.post("/admin/mobility/tariffs", {
+              countryCode: country, cityId: form.cityId || null, service: form.service, vehicleType: form.vehicleType,
+              baseMinor: Math.round(Number(form.base || 0) * factor), perKmMinor: Math.round(Number(form.perKm || 0) * factor),
+              minMinor: Math.round(Number(form.min || 0) * factor), feeBp: Math.round(Number(form.fee || 0) * 100),
+            }), "Tarif enregistré. Il remplace l'ancien tarif de la même zone.");
+            if (ok) setForm({ ...form, base: "", perKm: "", min: "" });
+          }}>
+          <h2 className="font-display text-lg font-bold text-ink md:col-span-4">Nouveau tarif ({currency})</h2>
+          <select className="input" value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value as Service })}>
+            <option value="flash">NOHIVO FLASH</option><option value="go">NOHIVO GO</option>
+          </select>
+          <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
+            {(["moto", "car", "tricycle", "van"] as const).map((v) => <option key={v} value={v}>{vehicleLabel(v, "fr")}</option>)}
+          </select>
+          <select className="input md:col-span-2" value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })}>
+            <option value="">Tout le pays</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <input className="input" type="number" min={0} step="any" required placeholder="Prise en charge" value={form.base} onChange={(e) => setForm({ ...form, base: e.target.value })} />
+          <input className="input" type="number" min={0} step="any" required placeholder="Prix par km" value={form.perKm} onChange={(e) => setForm({ ...form, perKm: e.target.value })} />
+          <input className="input" type="number" min={0} step="any" required placeholder="Minimum" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} />
+          <input className="input" type="number" min={0} max={50} step="0.1" required placeholder="Part NOHIVO (%)" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />
+          <button className="btn-primary md:col-span-4">Enregistrer le tarif</button>
+        </form>
+      )}
+    </>
+  );
+}
+
+/* ---------------- Rides ---------------- */
+
+interface AdminRide extends Ride { clientName: string; courierName: string | null; plate: string | null }
+interface Totals { currencyCode: string; completed: number; volumeMinor: number; feesDueMinor: number; feesPaidMinor: number }
+
+export function AdminRides() {
+  const { user } = useAuth();
+  const [status, setStatus] = useState("");
+  const [service, setService] = useState("");
+  const [data, setData] = useState<{ rides: AdminRide[]; totals: Totals[] } | null>(null);
+  const action = useAction();
+  const canManage = user?.permissions.includes("finance.manage");
+  const load = useCallback(() => {
+    setData(null);
+    const q = new URLSearchParams();
+    if (status) q.set("status", status);
+    if (service) q.set("service", service);
+    api.get<{ rides: AdminRide[]; totals: Totals[] }>(`/admin/mobility/rides?${q}`).then(setData);
+  }, [status, service]);
+  useEffect(load, [load]);
+
+  return (
+    <>
+      <PageTitle sub="Suivi des livraisons et des trajets, et encaissement de la part NOHIVO due par les partenaires.">Courses FLASH et GO</PageTitle>
+      {data && data.totals.length > 0 && (
+        <div className="mb-4 grid gap-3 sm:grid-cols-4">
+          {data.totals.map((t) => (
+            <div key={t.currencyCode} className="contents">
+              <div className="card p-4"><p className="text-xs text-slate-500">Courses terminées</p><p className="text-xl font-bold">{t.completed}</p></div>
+              <div className="card p-4"><p className="text-xs text-slate-500">Volume</p><p className="text-xl font-bold">{formatMoney(t.volumeMinor, t.currencyCode, "fr")}</p></div>
+              <div className="card p-4"><p className="text-xs text-slate-500">Part NOHIVO due</p><p className="text-xl font-bold text-gold-700">{formatMoney(t.feesDueMinor, t.currencyCode, "fr")}</p></div>
+              <div className="card p-4"><p className="text-xs text-slate-500">Part NOHIVO encaissée</p><p className="text-xl font-bold text-brand-700">{formatMoney(t.feesPaidMinor, t.currencyCode, "fr")}</p></div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mb-4 flex flex-wrap gap-2">
+        <select className="input w-56" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">Tous les statuts</option>
+          <option value="requested">En attente d'un partenaire</option>
+          <option value="accepted">Acceptées</option>
+          <option value="in_progress">En cours</option>
+          <option value="completed">Terminées</option>
+          <option value="cancelled">Annulées</option>
+          <option value="fee_due">Part NOHIVO à encaisser</option>
+        </select>
+        <select className="input w-48" value={service} onChange={(e) => setService(e.target.value)}>
+          <option value="">FLASH et GO</option><option value="flash">NOHIVO FLASH</option><option value="go">NOHIVO GO</option>
+        </select>
+      </div>
+      {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
+      {!data ? <Spinner /> : (
+        <div className="card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
+              <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Service</th><th className="px-3 py-2">Trajet</th><th className="px-3 py-2">Client</th><th className="px-3 py-2">Partenaire</th><th className="px-3 py-2">Prix</th><th className="px-3 py-2">Statut</th><th className="px-3 py-2">Part NOHIVO</th></tr>
+            </thead>
+            <tbody>
+              {data.rides.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-slate-500">Aucune course.</td></tr>}
+              {data.rides.map((r) => (
+                <tr key={r.id} className="border-t border-slate-100 align-top">
+                  <td className="whitespace-nowrap px-3 py-2">{formatDateTime(r.createdAt, "fr")}</td>
+                  <td className="px-3 py-2">{r.service === "flash" ? "FLASH" : "GO"} · {vehicleLabel(r.vehicleType, "fr")}</td>
+                  <td className="px-3 py-2">{r.cityName} : {r.pickupAddress} → {r.dropoffAddress}</td>
+                  <td className="px-3 py-2">{r.clientName}</td>
+                  <td className="px-3 py-2">{r.courierName ? `${r.courierName} (${r.plate})` : "-"}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}</td>
+                  <td className="px-3 py-2"><span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, "fr")}</span></td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {r.feeStatus ? <>{formatMoney(r.feeMinor ?? 0, r.currencyCode, "fr")} · {r.feeStatus === "due" ? "due" : r.feeStatus === "paid" ? "encaissée" : "offerte"}</> : "-"}
+                    {canManage && r.feeStatus === "due" && (
+                      <span className="mt-1 block space-x-2">
+                        <button className="text-brand-700 underline" onClick={() => action.run(() => api.post(`/admin/mobility/rides/${r.id}/fee`, { status: "paid" }), "Part NOHIVO encaissée.").then((ok) => ok && load())}>Encaissée</button>
+                        <button className="text-slate-600 underline" onClick={() => action.run(() => api.post(`/admin/mobility/rides/${r.id}/fee`, { status: "waived" }), "Part NOHIVO offerte.").then((ok) => ok && load())}>Offrir</button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
