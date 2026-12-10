@@ -345,7 +345,7 @@ export function HomePage() {
                   "For service companies, workshops and agencies: showcase your services and receive client requests.",
                 )}
               </p>
-              <Link to={user ? "/entreprise" : "/inscription?type=pro"} className="btn mt-8 bg-white px-6 py-3 text-brand-900 hover:bg-gold-100">
+              <Link to={user ? "/entreprise" : "/devenir-pro"} className="btn mt-8 bg-white px-6 py-3 text-brand-900 hover:bg-gold-100">
                 {l("Découvrir l'espace entreprise", "Explore the company space")}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
@@ -377,7 +377,7 @@ export function HomePage() {
             <h2 className="font-display font-bold text-3xl">{t("home.proCta.t")}</h2>
             <p className="mt-3 max-w-xl text-slate-600">{t("home.proCta.d")}</p>
           </div>
-          <Link to={user ? "/pro" : "/inscription?type=pro"} className="btn-primary px-7 py-3.5 text-base">
+          <Link to={user?.roles.includes("pro") ? "/pro" : "/devenir-pro"} className="btn-primary px-7 py-3.5 text-base">
             {t("nav.becomePro")}
             <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>

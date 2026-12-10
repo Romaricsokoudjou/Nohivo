@@ -5,6 +5,8 @@ import { Spinner } from "./components/ui";
 import { useAuth } from "./lib/auth";
 import { useI18n } from "./lib/i18n";
 import { HomePage } from "./pages/Home";
+import { BecomeProPage } from "./pages/info/BecomePro";
+import { AppDownloadPage } from "./pages/info/AppDownload";
 import { SearchPage } from "./pages/Search";
 import { ProProfilePage } from "./pages/ProProfile";
 import { LoginPage, RegisterPage } from "./pages/Auth";
@@ -54,6 +56,8 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route path="recherche" element={<SearchPage />} />
+        <Route path="devenir-pro" element={<BecomeProPage />} />
+        <Route path="application" element={<AppDownloadPage />} />
         <Route path="p/:slug" element={<ProProfilePage />} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="inscription" element={<RegisterPage />} />

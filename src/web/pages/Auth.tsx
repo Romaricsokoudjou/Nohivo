@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { isMobileApp } from "../lib/platform";
+import { ProSignupOnWeb } from "../components/ProSignupOnWeb";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { LogoMark } from "../components/Logo";
 import { Alert, Field, PasswordInput } from "../components/ui";
@@ -90,9 +92,11 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const countries = useCountries();
+  // In the mobile apps only client accounts (individuals and companies) can be created.
+  const inApp = isMobileApp();
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", phone: "", password: "",
-    countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" ? "pro" : "client",
+    countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : "client",
   });
   const cities = useCities(form.countryCode);
   const [error, setError] = useState("");
@@ -137,6 +141,11 @@ export function RegisterPage() {
     <AuthShell title={t("auth.registerTitle")}>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert>{error}</Alert>}
+        {inApp ? (
+          <p className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
+            {lang === "en" ? "Client account, for individuals and companies looking for professionals." : "Compte client, pour les particuliers et les entreprises qui recherchent des professionnels."}
+          </p>
+        ) : (
         <fieldset>
           <legend className="label">{t("auth.type")}</legend>
           <div className="grid grid-cols-2 gap-2">
@@ -148,6 +157,7 @@ export function RegisterPage() {
             ))}
           </div>
         </fieldset>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("auth.firstName")}><input className="input" required autoComplete="given-name" value={form.firstName} onChange={set("firstName")} /></Field>
           <Field label={t("auth.lastName")}><input className="input" required autoComplete="family-name" value={form.lastName} onChange={set("lastName")} /></Field>
@@ -176,6 +186,7 @@ export function RegisterPage() {
         </Field>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitRegister")}</button>
         <p className="text-center text-xs text-slate-500">{t("auth.free")}</p>
+        {inApp && <ProSignupOnWeb compact />}
         <p className="text-center text-sm text-slate-600">
           {t("auth.haveAccount")} <Link to="/connexion" className="font-semibold text-brand-700">{t("nav.login")}</Link>
         </p>

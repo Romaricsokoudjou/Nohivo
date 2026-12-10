@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isMobileApp } from "../../lib/platform";
+import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { Link } from "react-router";
 import { BadgeCheck, Eye, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
@@ -426,6 +428,14 @@ export function ProDashboard() {
   useEffect(() => { load(); }, [load]);
 
   if (!data) return <Spinner />;
+  // New professional profiles are created on the website, not in the mobile apps.
+  if (!data.profile && isMobileApp()) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-10">
+        <ProSignupOnWeb />
+      </div>
+    );
+  }
   const currency = countries.find((c) => c.code === data.profile?.countryCode)?.currencyCode ?? "XAF";
 
   return (
