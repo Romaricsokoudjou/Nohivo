@@ -19,3 +19,22 @@ export function isMobileApp(): boolean {
   if (/NohivoApp/.test(navigator.userAgent)) return true;
   return window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
+
+/** Address of the guided professional sign-up on the website. */
+export const PRO_SIGNUP_PATH = "/devenir-pro/inscription";
+
+/**
+ * Opens a page of the website outside the app: in the system browser on Android,
+ * in Safari from the iPhone app. Returns false when nothing could be opened.
+ */
+export async function openOnWebsite(path: string): Promise<boolean> {
+  const url = WEBSITE_URL + path;
+  try {
+    const { Browser } = await import("@capacitor/browser");
+    await Browser.open({ url });
+    return true;
+  } catch {
+    // Older Android builds have no browser plugin: fall back to a new window.
+    return !!window.open(url, "_blank", "noopener");
+  }
+}

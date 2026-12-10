@@ -8,6 +8,7 @@ import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
+import { proFileStatus } from "../lib/proFile";
 
 export const proRoutes = new Hono<AppEnv>();
 export const myProRoutes = new Hono<AppEnv>();
@@ -372,13 +373,23 @@ myProRoutes.post("/submit-verification", async (c) => {
   if (profile.verificationStatus === "pending" || profile.verificationStatus === "approved") {
     throw new ApiError(409, "already_" + profile.verificationStatus);
   }
-  const docs = await c.var.db.execute(sql`SELECT 1 FROM pro_documents WHERE pro_id = ${profile.id} AND kind = 'identity' AND status <> 'rejected' LIMIT 1`);
-  if (!docs.length) throw new ApiError(422, "identity_document_required");
+  // The file is only sent once every required element is there; the badge needs an administrator's approval on top.
+  const file = await proFileStatus(c.var.db, profile.id);
+  if (!file.complete) return c.json({ error: "pro_file_incomplete", missing: file.missing }, 422);
   await c.var.db
     .update(schema.proProfiles)
     .set({ verificationStatus: "pending", rejectionReason: null, updatedAt: new Date() })
     .where(eq(schema.proProfiles.id, profile.id));
   return c.json({ ok: true, status: "pending" });
+});
+
+/** Checklist of the professional file: what is done and what is still missing for verification. */
+myProRoutes.get("/checklist", async (c) => {
+  const { user, profile } = await getOwnProfile(c);
+  if (!profile) return c.json({ profile: null, items: [], complete: false, missing: [] });
+  const file = await proFileStatus(c.var.db, profile.id);
+  const [u] = await c.var.db.select({ avatarKey: schema.users.avatarKey }).from(schema.users).where(eq(schema.users.id, user.id));
+  return c.json({ status: profile.verificationStatus, published: profile.published, avatarKey: u?.avatarKey ?? null, ...file });
 });
 
 /* ---------------- Files: portfolio photos and verification documents ---------------- */
@@ -408,6 +419,18 @@ myProRoutes.post("/photos", async (c) => {
   const caption = String(form.get("caption") ?? "").slice(0, 200) || null;
   const [photo] = await c.var.db.insert(schema.proPhotos).values({ proId: profile.id, objectKey: key, caption }).returning();
   return c.json({ photo: { id: photo.id, objectKey: photo.objectKey, caption: photo.caption } }, 201);
+});
+
+/** Profile photo shown on the professional's cards and page. */
+myProRoutes.post("/avatar", async (c) => {
+  const { user } = await requireOwnProfile(c);
+  const { file, ext } = await readUpload(c, IMAGE_TYPES, MAX_IMAGE);
+  const key = `public/avatars/${user.id}/${randomToken(12)}.${ext}`;
+  await putObject(c.env, c.var.db, key, file);
+  const [previous] = await c.var.db.select({ avatarKey: schema.users.avatarKey }).from(schema.users).where(eq(schema.users.id, user.id));
+  await c.var.db.update(schema.users).set({ avatarKey: key, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+  if (previous?.avatarKey) await deleteObject(c.env, c.var.db, previous.avatarKey).catch(() => undefined);
+  return c.json({ avatarKey: key }, 201);
 });
 
 myProRoutes.delete("/photos/:id", async (c) => {

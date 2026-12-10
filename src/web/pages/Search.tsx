@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { BadgeCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
 import { ProCard } from "../components/ProCard";
 import { Alert, Spinner } from "../components/ui";
@@ -75,6 +75,16 @@ export function SearchPage() {
 
         <section>
           {label && <h1 className="mb-1 font-display font-bold text-3xl text-ink">{label}</h1>}
+          {!label && verified && <h1 className="mb-1 font-display font-bold text-3xl text-ink">{lang === "en" ? "Verified professionals" : "Professionnels vérifiés"}</h1>}
+          <button
+            type="button"
+            onClick={() => update({ verified: verified ? null : "1" })}
+            aria-pressed={verified}
+            className={`mb-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ring-1 transition ${verified ? "bg-emerald-600 text-white ring-emerald-700" : "bg-white text-emerald-700 ring-emerald-300 hover:bg-emerald-50"}`}
+          >
+            <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+            {t("search.verifiedOnly")}
+          </button>
           {error && <Alert>{error}</Alert>}
           {!data && !error && <Spinner />}
           {data && (

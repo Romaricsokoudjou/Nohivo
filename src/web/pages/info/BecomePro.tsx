@@ -2,15 +2,13 @@ import { Link } from "react-router";
 import { ArrowRight, BadgeCheck, Bell, Building2, CalendarCheck, MessagesSquare, Star, Wallet } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
-import { isMobileApp } from "../../lib/platform";
-import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
+import { PRO_SIGNUP_PATH } from "../../lib/platform";
 
 /** Presents NOHIVO to professionals. Sign-up itself happens on the website. */
 export function BecomeProPage() {
   const { lang } = useI18n();
   const { user } = useAuth();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const inApp = isMobileApp();
   const isPro = !!user?.roles.includes("pro");
 
   const benefits = [
@@ -24,10 +22,10 @@ export function BecomeProPage() {
   ];
 
   const steps = [
-    l("Créez votre compte professionnel sur le site web.", "Create your professional account on the website."),
-    l("Complétez votre profil : métiers, zones, horaires et tarifs.", "Complete your profile: trades, areas, hours and prices."),
-    l("Envoyez vos documents pour la vérification.", "Send your documents for verification."),
-    l("Publiez votre profil et recevez vos premières demandes.", "Publish your profile and receive your first requests."),
+    l("Répondez aux questions, une à la fois : activité, métiers, lieu, horaires.", "Answer the questions one at a time: business, trades, area, hours."),
+    l("Ajoutez votre photo de profil et des photos de vos réalisations.", "Add your profile photo and photos of your work."),
+    l("Envoyez vos documents. Sans eux, vous êtes inscrit mais pas vérifié.", "Send your documents. Without them you are registered but not verified."),
+    l("Dossier validé par notre équipe : le badge vert apparaît sur votre profil.", "File approved by our team: the green badge appears on your profile."),
   ];
 
   const cta = isPro ? (
@@ -35,9 +33,10 @@ export function BecomeProPage() {
       {l("Ouvrir mon espace pro", "Open my pro space")}
       <ArrowRight className="h-5 w-5" aria-hidden="true" />
     </Link>
-  ) : inApp ? null : (
-    <Link to={user ? "/pro" : "/inscription?type=pro"} className="btn-gold px-6 py-3 text-base">
-      {l("Créer mon compte professionnel", "Create my professional account")}
+  ) : (
+    // In the apps this page opens the guided sign-up on the website.
+    <Link to={PRO_SIGNUP_PATH} className="btn-gold px-6 py-3 text-base">
+      {l("Devenir professionnel", "Become a professional")}
       <ArrowRight className="h-5 w-5" aria-hidden="true" />
     </Link>
   );
@@ -56,12 +55,11 @@ export function BecomeProPage() {
               "Craftspeople, technicians, freelancers and service companies: NOHIVO connects you with clients looking for exactly what you do.",
             )}
           </p>
-          {cta && <div className="mt-8">{cta}</div>}
+          <div className="mt-8">{cta}</div>
         </div>
       </section>
 
       <section className="mx-auto max-w-5xl px-4 py-14">
-        {inApp && !isPro && <div className="mb-10"><ProSignupOnWeb /></div>}
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {benefits.map((b) => (
             <li key={b.t} className="card p-5">
@@ -81,7 +79,7 @@ export function BecomeProPage() {
             </li>
           ))}
         </ol>
-        {cta && <div className="mt-10">{cta}</div>}
+        <div className="mt-10">{cta}</div>
       </section>
     </>
   );
