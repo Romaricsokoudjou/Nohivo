@@ -1,42 +1,40 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowDownLeft, ArrowUpRight, Clock, CreditCard, Landmark, Smartphone, Wallet as WalletIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Clock, CreditCard, Landmark, Smartphone } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../components/ui";
 import { api, formatMoney, toMinor } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { formatDateTime, L, useAction } from "../lib/jobs";
+import { ShareCode } from "../lib/referral";
 
 interface WalletData {
   currency: string;
-  wallets: { id: string; currency: string; balanceMinor: number; pendingWithdrawalMinor: number }[];
+  wallets: {
+    id: string; currency: string; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number;
+    toppedUpMinor: number; bonusEarnedMinor: number; commissionEarnedMinor: number;
+  }[];
   transactions: { id: string; kind: string; amountMinor: number; balanceAfterMinor: number; currency: string; note: string | null; createdAt: string; requestId: string | null; title: string | null }[];
   topups: { id: string; amountMinor: number; currency: string; provider: string; method: string; reference: string | null; status: string; note: string | null; createdAt: string }[];
-  withdrawals: { id: string; amountMinor: number; currency: string; method: string; accountNumber: string; accountName: string; status: string; reference: string | null; note: string | null; createdAt: string }[];
+  withdrawals: { id: string; amountMinor: number; feeMinor: number; netMinor: number | null; source: string; currency: string; method: string; accountNumber: string; accountName: string; status: string; reference: string | null; note: string | null; createdAt: string }[];
   dueCommissions: { currency: string; amountMinor: number; count: number }[];
+  pendingRewards: { currency: string; bonusMinor: number; commissionMinor: number }[];
   canWithdraw: boolean;
+  isPartner: boolean;
   online: boolean;
   collectionAccounts: { method: string; number: string; holder: string }[];
+  withdrawMethods: string[];
+  withdrawalFee: { bp: number; fixedMinor: number };
+  commissionThresholds: Record<string, number>;
+  referral: { code: string; userRateBp: number; driverRateBp: number; bonusRateBp: number; referees: number };
 }
 
 export function methodLabel(method: string, lang: string) {
-  const fr: Record<string, string> = { mtn_momo: "MTN Mobile Money", orange_money: "Orange Money", wave: "Wave", bank_transfer: "Virement bancaire", online: "Paiement en ligne", wallet: "Portefeuille" };
+  const fr: Record<string, string> = {
+    mtn_momo: "MTN Mobile Money", orange_money: "Orange Money", wave: "Wave", moov_money: "Moov Money", airtel_money: "Airtel Money", mpesa: "M-Pesa",
+    paypal: "PayPal", bank_transfer: "Virement bancaire", online: "Paiement en ligne", wallet: "Portefeuille",
+  };
   const en: Record<string, string> = { ...fr, bank_transfer: "Bank transfer", online: "Online payment", wallet: "Wallet" };
   return (lang === "en" ? en : fr)[method] ?? method;
-}
-
-function kindLabel(kind: string, lang: string) {
-  const l = L(lang);
-  const map: Record<string, string> = {
-    topup: l("Recharge", "Top-up"),
-    booking_payment: l("Paiement d'une intervention", "Job payment"),
-    booking_refund: l("Remboursement", "Refund"),
-    booking_earning: l("Paiement reçu", "Payment received"),
-    commission: l("Commission NOHIVO", "NOHIVO commission"),
-    withdrawal: l("Retrait", "Withdrawal"),
-    withdrawal_reversal: l("Retrait annulé, recrédité", "Withdrawal reversed"),
-    adjustment: l("Ajustement", "Adjustment"),
-  };
-  return map[kind] ?? kind;
 }
 
 export function moneyStatus(status: string, lang: string) {
@@ -48,6 +46,9 @@ export function moneyStatus(status: string, lang: string) {
     failed: [l("Refusée", "Rejected"), "bg-red-50 text-red-700"],
     rejected: [l("Refusé", "Rejected"), "bg-red-50 text-red-700"],
     cancelled: [l("Annulé", "Cancelled"), "bg-slate-100 text-slate-600"],
+    completed: [l("Effectuée", "Completed"), "bg-brand-50 text-brand-700"],
+    review: [l("En vérification", "Under review"), "bg-amber-50 text-amber-800"],
+    reversed: [l("Repris", "Taken back"), "bg-slate-100 text-slate-600"],
   };
   const [text, cls] = map[status] ?? [status, "bg-slate-100 text-slate-600"];
   return <span className={`badge ${cls}`}>{text}</span>;
@@ -93,31 +94,31 @@ export function WalletPage() {
       </PageTitle>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {data.wallets.map((w) => (
-          <div key={w.id} className="card bg-brand-900 p-6 text-white">
-            <p className="flex items-center gap-2 text-sm text-gold-100"><WalletIcon className="h-4 w-4" aria-hidden="true" />{l("Solde disponible", "Available balance")}</p>
-            <p className="mt-2 font-display text-3xl font-bold">{formatMoney(w.balanceMinor, w.currency, lang)}</p>
-            {w.pendingWithdrawalMinor > 0 && (
-              <p className="mt-2 text-xs text-gold-100">{l("Retrait en cours : ", "Withdrawal in progress: ")}{formatMoney(w.pendingWithdrawalMinor, w.currency, lang)}</p>
-            )}
-          </div>
-        ))}
-        {data.dueCommissions.map((d) => (
-          <div key={d.currency} className="card border-gold-300 p-6">
-            <p className="text-sm text-slate-500">{l("Commissions à régler", "Commissions due")}</p>
-            <p className="mt-2 text-2xl font-bold text-gold-700">{formatMoney(d.amountMinor, d.currency, lang)}</p>
-            <button className="btn-outline mt-3" disabled={action.busy}
-              onClick={() => act(() => api.post("/me/wallet/pay-commissions", { currency: d.currency }), l("Commissions réglées avec votre solde.", "Commissions paid with your balance."))}>
-              {l("Régler avec mon solde", "Pay with my balance")}
-            </button>
-          </div>
-        ))}
+      {data.wallets.map((w) => <Balances key={w.id} data={data} w={w} />)}
+
+      {data.dueCommissions.length > 0 && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {data.dueCommissions.map((d) => (
+            <div key={d.currency} className="card border-gold-300 p-6">
+              <p className="text-sm text-slate-500">{l("Commissions NOHIVO à régler", "NOHIVO commissions due")}</p>
+              <p className="mt-2 text-2xl font-bold text-gold-700">{formatMoney(d.amountMinor, d.currency, lang)}</p>
+              <button className="btn-outline mt-3" disabled={action.busy}
+                onClick={() => act(() => api.post("/me/wallet/pay-commissions", { currency: d.currency }), l("Commissions réglées avec votre solde.", "Commissions paid with your balance."))}>
+                {l("Régler avec mon solde", "Pay with my balance")}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <ReferralCard data={data} />
+        <CommissionWithdraw data={data} busy={action.busy} act={act} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <TopupForm data={data} busy={action.busy} act={act} />
-        {data.canWithdraw && <WithdrawForm data={data} busy={action.busy} act={act} />}
+        {data.canWithdraw && <WithdrawForm data={data} busy={action.busy} act={act} source="earnings" />}
       </div>
 
       {(data.topups.some((t) => t.status === "pending") || data.withdrawals.some((w) => w.status === "pending")) && (
@@ -148,62 +149,19 @@ export function WalletPage() {
         </section>
       )}
 
-      <section className="mt-6">
-        <h2 className="mb-3 font-display text-xl font-bold text-ink">{l("Historique", "History")}</h2>
-        {data.transactions.length === 0 ? (
-          <p className="card p-6 text-sm text-slate-600">{l("Aucun mouvement pour le moment.", "No movements yet.")}</p>
-        ) : (
-          <ul className="card divide-y divide-slate-100">
-            {data.transactions.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-3 p-4 text-sm">
-                <span className="flex items-center gap-3">
-                  <span className={`flex h-9 w-9 items-center justify-center rounded-full ${t.amountMinor > 0 ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-600"}`}>
-                    {t.amountMinor > 0 ? <ArrowDownLeft className="h-4 w-4" aria-hidden="true" /> : <ArrowUpRight className="h-4 w-4" aria-hidden="true" />}
-                  </span>
-                  <span>
-                    <span className="font-semibold text-ink">{kindLabel(t.kind, lang)}</span>
-                    {t.requestId && <> · <Link className="text-brand-700 underline" to={`/demandes/${t.requestId}`}>{t.title}</Link></>}
-                    <span className="block text-xs text-slate-500">{formatDateTime(t.createdAt, lang)}{t.note ? ` · ${t.note}` : ""}</span>
-                  </span>
-                </span>
-                <span className="text-right">
-                  <strong className={t.amountMinor > 0 ? "text-brand-700" : "text-ink"}>{t.amountMinor > 0 ? "+" : ""}{formatMoney(t.amountMinor, t.currency, lang)}</strong>
-                  <span className="block text-xs text-slate-500">{l("Solde : ", "Balance: ")}{formatMoney(t.balanceAfterMinor, t.currency, lang)}</span>
-                </span>
+      <History reloadKey={data} />
+
+      {data.topups.some((t) => t.status === "failed" || t.status === "cancelled") && (
+        <section className="mt-6">
+          <h3 className="mb-2 font-semibold text-ink">{l("Recharges non abouties", "Top-ups not completed")}</h3>
+          <ul className="card divide-y divide-slate-100 text-sm">
+            {data.topups.filter((t) => t.status === "failed" || t.status === "cancelled").map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-2 p-3">
+                <span>{formatMoney(t.amountMinor, t.currency, lang)} · {methodLabel(t.method, lang)}{t.note && <span className="block text-xs text-slate-500">{t.note}</span>}</span>
+                {moneyStatus(t.status, lang)}
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      {(data.topups.some((t) => t.status !== "pending") || data.withdrawals.some((w) => w.status !== "pending")) && (
-        <section className="mt-6 grid gap-6 lg:grid-cols-2">
-          {data.topups.some((t) => t.status !== "pending") && <div>
-            <h3 className="mb-2 font-semibold text-ink">{l("Recharges", "Top-ups")}</h3>
-            <ul className="card divide-y divide-slate-100 text-sm">
-              {data.topups.filter((t) => t.status !== "pending").map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-2 p-3">
-                  <span>{formatMoney(t.amountMinor, t.currency, lang)} · {methodLabel(t.method, lang)}{t.note && <span className="block text-xs text-slate-500">{t.note}</span>}</span>
-                  {moneyStatus(t.status, lang)}
-                </li>
-              ))}
-            </ul>
-          </div>}
-          {data.withdrawals.some((w) => w.status !== "pending") && (
-            <div>
-              <h3 className="mb-2 font-semibold text-ink">{l("Retraits", "Withdrawals")}</h3>
-              <ul className="card divide-y divide-slate-100 text-sm">
-                {data.withdrawals.filter((w) => w.status !== "pending").map((w) => (
-                  <li key={w.id} className="flex items-center justify-between gap-2 p-3">
-                    <span>{formatMoney(w.amountMinor, w.currency, lang)} · {methodLabel(w.method, lang)}
-                      <span className="block text-xs text-slate-500">{w.reference ? l("Référence : ", "Reference: ") + w.reference : w.note}</span>
-                    </span>
-                    {moneyStatus(w.status, lang)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </section>
       )}
     </div>
@@ -292,49 +250,290 @@ function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: 
   );
 }
 
-function WithdrawForm({ data, busy, act }: { data: WalletData; busy: boolean; act: Act }) {
+type WalletRow = WalletData["wallets"][number];
+
+/** The five amounts a wallet keeps apart: top-ups, bonuses, commissions, pending, and what can be withdrawn. */
+function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
   const { lang } = useI18n();
   const l = L(lang);
-  const wallet = data.wallets.find((w) => w.balanceMinor > 0) ?? data.wallets[0];
-  const [method, setMethod] = useState("mtn_momo");
+  const money = (v: number) => formatMoney(v, w.currency, lang);
+  const pending = data.pendingRewards.find((p) => p.currency === w.currency);
+  const pendingTotal = (pending?.bonusMinor ?? 0) + (pending?.commissionMinor ?? 0);
+  const threshold = data.commissionThresholds[w.currency] ?? 0;
+  const commissionOut = w.commissionMinor >= threshold ? w.commissionMinor : 0;
+  const withdrawable = commissionOut + (data.canWithdraw ? w.balanceMinor : 0);
+  const tile = (label: string, value: string, hint: string, strong = false) => (
+    <div className={`rounded-2xl p-3 sm:p-4 ${strong ? "col-span-2 bg-brand-900 text-white lg:col-span-1" : "border border-slate-200 bg-white"}`}>
+      <p className={`text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{label}</p>
+      <p className={`mt-1 font-display font-bold ${strong ? "text-2xl" : "text-lg text-ink sm:text-2xl"}`}>{value}</p>
+      <p className={`mt-1 text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{hint}</p>
+    </div>
+  );
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {tile(data.canWithdraw ? l("Solde : recharges et gains", "Balance: top-ups and earnings") : l("Solde des recharges", "Top-up balance"), money(w.balanceMinor),
+        w.pendingWithdrawalMinor > 0 ? l("Retrait en cours : ", "Withdrawal in progress: ") + money(w.pendingWithdrawalMinor) : l("Pour payer courses, livraisons et interventions", "To pay rides, deliveries and jobs"), true)}
+      {tile(l("Bonus", "Bonuses"), money(w.bonusMinor), l("5 % de vos courses et livraisons. Utilisables pour payer, non retirables.", "5 % of your rides and deliveries. Spendable, not withdrawable."))}
+      {tile(l("Commissions de parrainage", "Referral commissions"), money(w.commissionMinor), l("Gagné au total : ", "Earned in total: ") + money(w.commissionEarnedMinor))}
+      {tile(l("En attente de validation", "Pending validation"), money(pendingTotal), l("Bonus et commissions crédités 48 h après la commande", "Bonuses and commissions credited 48 h after the order"))}
+      {tile(l("Disponible pour retrait", "Available to withdraw"), money(withdrawable),
+        w.commissionMinor < threshold ? l("Commissions retirables dès ", "Commissions withdrawable from ") + money(threshold) : l("Commissions et gains", "Commissions and earnings"))}
+    </div>
+  );
+}
+
+/** The user's own referral programme: code, link, referees and rates. */
+function ReferralCard({ data }: { data: WalletData }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const r = data.referral;
+  return (
+    <section className="card space-y-4 p-6">
+      <div>
+        <h2 className="font-display text-lg font-bold text-ink">{l("Parrainez vos proches", "Refer your friends")}</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          {l(`Partagez votre code : vous recevez ${r.userRateBp / 100} % de chaque course, livraison ou expédition que vos filleuls paient avec leur portefeuille. Eux reçoivent ${r.bonusRateBp / 100} % de bonus sur leurs courses et livraisons.`,
+            `Share your code: you get ${r.userRateBp / 100} % of every ride, delivery or shipment your referees pay with their wallet. They get a ${r.bonusRateBp / 100} % bonus on their rides and deliveries.`)}
+        </p>
+      </div>
+      <ShareCode code={r.code} message={l("Rejoins NOHIVO avec mon code de parrainage.", "Join NOHIVO with my referral code.")} />
+      <p className="text-sm text-slate-600">{l("Filleuls inscrits : ", "Referees signed up: ")}<b className="text-ink">{r.referees}</b></p>
+      {data.isPartner && (
+        <p className="text-xs text-slate-500">{l(`Chauffeur ou livreur : vos chauffeurs parrainés (${r.driverRateBp / 100} %) se trouvent dans `, `Driver or rider: your referred drivers (${r.driverRateBp / 100} %) are in `)}
+          <Link to="/partenaire#parrainage" className="text-brand-700 underline">{l("votre espace partenaire", "your partner space")}</Link>.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Withdrawal of referral commissions, from 30 US dollars or the local equivalent. */
+function CommissionWithdraw({ data, busy, act }: { data: WalletData; busy: boolean; act: Act }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const w = data.wallets.find((x) => x.commissionMinor > 0) ?? data.wallets[0];
+  if (!w) return null;
+  const threshold = data.commissionThresholds[w.currency] ?? 0;
+  if (w.commissionMinor < threshold) {
+    const pct = threshold ? Math.min(100, Math.round((w.commissionMinor / threshold) * 100)) : 0;
+    return (
+      <section className="card space-y-3 p-6">
+        <h2 className="font-display text-lg font-bold text-ink">{l("Retirer mes commissions", "Withdraw my commissions")}</h2>
+        <p className="text-sm text-slate-600">
+          {l("Le retrait des commissions est possible dès ", "Commissions can be withdrawn from ")}<b>{formatMoney(threshold, w.currency, lang)}</b>
+          {l(" (30 $ ou l'équivalent dans votre monnaie).", " (30 US dollars or the local equivalent).")}
+        </p>
+        <div className="h-3 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-gold-500" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="text-xs text-slate-500">{formatMoney(w.commissionMinor, w.currency, lang)} / {formatMoney(threshold, w.currency, lang)}</p>
+      </section>
+    );
+  }
+  return <WithdrawForm data={data} busy={busy} act={act} source="commission" />;
+}
+
+function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boolean; act: Act; source: "earnings" | "commission" }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const commission = source === "commission";
+  const wallet = data.wallets.find((w) => (commission ? w.commissionMinor : w.balanceMinor) > 0) ?? data.wallets[0];
+  const [method, setMethod] = useState(data.withdrawMethods[0] ?? "bank_transfer");
   const [amount, setAmount] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
   if (!wallet) return null;
+  const available = commission ? wallet.commissionMinor : wallet.balanceMinor;
+  const threshold = commission ? data.commissionThresholds[wallet.currency] ?? 0 : 0;
   const units = ["XAF", "XOF", "GNF", "RWF"].includes(wallet.currency) ? 1 : 100;
+  const amountMinor = amount ? toMinor(Number(amount), wallet.currency) : 0;
+  const fee = amountMinor > 0 ? Math.floor((amountMinor * data.withdrawalFee.bp) / 10000) + data.withdrawalFee.fixedMinor : 0;
+  const net = amountMinor - fee;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = await act(() => api.post("/me/wallet/withdrawals", { amountMinor: toMinor(Number(amount), wallet.currency), currency: wallet.currency, method, accountNumber, accountName }),
+    const ok = await act(() => api.post("/me/wallet/withdrawals", { source, amountMinor, currency: wallet.currency, method, accountNumber, accountName }),
       l("Demande de retrait envoyée. Le montant est réservé et vous sera envoyé par l'équipe NOHIVO.", "Withdrawal request sent. The amount is set aside and will be sent to you by the NOHIVO team."));
     if (ok) setAmount("");
   };
 
   return (
     <form className="card space-y-4 p-6" onSubmit={submit}>
-      <h2 className="font-display text-lg font-bold text-ink">{l("Retirer mes gains", "Withdraw my earnings")}</h2>
-      <p className="text-sm text-slate-600">{l("Retirez tout ou partie de votre solde à tout moment. Chaque retrait est vérifié puis envoyé par l'équipe NOHIVO.", "Withdraw all or part of your balance at any time. Each withdrawal is checked then sent by the NOHIVO team.")}</p>
+      <h2 className="font-display text-lg font-bold text-ink">{commission ? l("Retirer mes commissions", "Withdraw my commissions") : l("Retirer mes gains", "Withdraw my earnings")}</h2>
+      <p className="text-sm text-slate-600">{commission
+        ? l("Vos commissions de parrainage ont atteint le seuil de retrait. Chaque retrait est vérifié puis envoyé par l'équipe NOHIVO.", "Your referral commissions have reached the withdrawal threshold. Each withdrawal is checked then sent by the NOHIVO team.")
+        : l("Retirez tout ou partie de vos gains à tout moment. Chaque retrait est vérifié puis envoyé par l'équipe NOHIVO.", "Withdraw all or part of your earnings at any time. Each withdrawal is checked then sent by the NOHIVO team.")}</p>
       <Field label={l("Recevoir par", "Receive by")}>
         <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
-          {["mtn_momo", "orange_money", "wave", "bank_transfer"].map((m) => <option key={m} value={m}>{methodLabel(m, lang)}</option>)}
+          {data.withdrawMethods.map((m) => <option key={m} value={m}>{methodLabel(m, lang)}</option>)}
         </select>
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={method === "bank_transfer" ? l("IBAN ou numéro de compte", "IBAN or account number") : l("Numéro de téléphone", "Phone number")}>
+        <Field label={method === "bank_transfer" ? l("IBAN ou numéro de compte", "IBAN or account number") : method === "paypal" ? l("Adresse PayPal", "PayPal address") : l("Numéro de téléphone", "Phone number")}>
           <input className="input" required minLength={6} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} />
         </Field>
         <Field label={l("Nom du titulaire", "Account holder")}>
           <input className="input" required minLength={2} value={accountName} onChange={(e) => setAccountName(e.target.value)} />
         </Field>
       </div>
-      <Field label={`${l("Montant", "Amount")} · ${wallet.currency === "XAF" ? "FCFA" : wallet.currency}`}
-        hint={l("Disponible : ", "Available: ") + formatMoney(wallet.balanceMinor, wallet.currency, lang)}>
+      <Field label={`${l("Montant demandé", "Amount requested")} · ${wallet.currency === "XAF" ? "FCFA" : wallet.currency}`}
+        hint={l("Disponible : ", "Available: ") + formatMoney(available, wallet.currency, lang) + (commission ? l(" · minimum ", " · minimum ") + formatMoney(threshold, wallet.currency, lang) : "")}>
         <div className="flex gap-2">
-          <input className="input" type="number" min="1" step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <button type="button" className="btn-outline shrink-0" onClick={() => setAmount(String(wallet.balanceMinor / units))}>{l("Tout", "All")}</button>
+          <input className="input" type="number" min={commission ? threshold / units : 1} step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <button type="button" className="btn-outline shrink-0" onClick={() => setAmount(String(available / units))}>{l("Tout", "All")}</button>
         </div>
       </Field>
-      <button className="btn-primary w-full" disabled={busy || wallet.balanceMinor <= 0}>{l("Demander le retrait", "Request withdrawal")}</button>
+      {amountMinor > 0 && (
+        <dl className="grid grid-cols-3 gap-2 rounded-xl bg-ivory p-3 text-sm">
+          <div><dt className="text-xs text-slate-500">{l("Demandé", "Requested")}</dt><dd className="font-semibold">{formatMoney(amountMinor, wallet.currency, lang)}</dd></div>
+          <div><dt className="text-xs text-slate-500">{l("Frais", "Fee")}</dt><dd className="font-semibold">{formatMoney(fee, wallet.currency, lang)}</dd></div>
+          <div><dt className="text-xs text-slate-500">{l("Net à recevoir", "Net received")}</dt><dd className="font-semibold text-brand-700">{formatMoney(Math.max(0, net), wallet.currency, lang)}</dd></div>
+        </dl>
+      )}
+      <button className="btn-primary w-full" disabled={busy || available <= 0}>{l("Demander le retrait", "Request withdrawal")}</button>
     </form>
+  );
+}
+
+interface HistoryEntry {
+  id: string; createdAt: string; category: string; kind: string; bucket: string; amountMinor: number; currency: string; status: string;
+  balanceBeforeMinor: number | null; balanceAfterMinor: number | null; counterparty: string | null; note: string | null;
+  originType: string | null; originId: string | null; rideService: string | null; pickupAddress: string | null; dropoffAddress: string | null;
+  rateBp: number | null; baseMinor: number | null; method: string | null; accountNumber: string | null; feeMinor: number | null; netMinor: number | null;
+  jobTitle: string | null;
+}
+
+export function categoryLabel(category: string, lang: string) {
+  const l = L(lang);
+  const map: Record<string, string> = {
+    topup: l("Recharge du portefeuille", "Wallet top-up"),
+    ride_bonus: l("Bonus de 5 % sur une course", "5 % bonus on a ride"),
+    delivery_bonus: l("Bonus de 5 % sur une livraison", "5 % bonus on a delivery"),
+    ride_payment: l("Paiement d'une course", "Ride payment"),
+    delivery_payment: l("Paiement d'une livraison", "Delivery payment"),
+    expedition_payment: l("Paiement d'une expédition", "Shipment payment"),
+    driver_referral: l("Commission parrainage chauffeur (5 %)", "Driver referral commission (5 %)"),
+    user_referral: l("Commission parrainage utilisateur (3 %)", "User referral commission (3 %)"),
+    withdrawal_request: l("Demande de retrait", "Withdrawal request"),
+    withdrawal_paid: l("Retrait effectué", "Withdrawal sent"),
+    refund: l("Remboursement", "Refund"),
+    adjustment: l("Ajustement financier", "Financial adjustment"),
+    job_payment: l("Paiement d'une intervention", "Job payment"),
+    earning: l("Paiement reçu", "Payment received"),
+    subscription: l("Abonnement livreur ou chauffeur", "Rider or driver subscription"),
+    nohivo_commission: l("Commission NOHIVO", "NOHIVO commission"),
+  };
+  return map[category] ?? category;
+}
+
+function bucketLabel(bucket: string, lang: string) {
+  const l = L(lang);
+  return ({ main: l("Solde", "Balance"), bonus: l("Bonus", "Bonuses"), commission: l("Commissions", "Commissions") } as Record<string, string>)[bucket] ?? bucket;
+}
+
+/** Full, filterable financial history. */
+function History({ reloadKey }: { reloadKey: unknown }) {
+  const { lang, errorText } = useI18n();
+  const l = L(lang);
+  const [filters, setFilters] = useState({ from: "", to: "", category: "", status: "" });
+  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = new URLSearchParams(Object.entries({ ...filters, page: String(page) }).filter(([, v]) => v));
+    api.get<{ entries: HistoryEntry[]; hasMore: boolean }>(`/me/wallet/history?${q}`)
+      .then((r) => { setEntries((prev) => (page === 1 ? r.entries : [...(prev ?? []), ...r.entries])); setHasMore(r.hasMore); setError(""); })
+      .catch((e) => setError(errorText(e.code)));
+  }, [filters, page, reloadKey, errorText]);
+
+  const set = (k: keyof typeof filters) => (e: { target: { value: string } }) => { setPage(1); setFilters({ ...filters, [k]: e.target.value }); };
+  const categories = ["topup", "ride_bonus", "delivery_bonus", "ride_payment", "delivery_payment", "expedition_payment", "driver_referral", "user_referral",
+    "withdrawal_request", "withdrawal_paid", "refund", "adjustment", "job_payment", "earning", "subscription", "nohivo_commission"];
+  const origin = (e: HistoryEntry) => {
+    if (e.originType === "ride" && e.pickupAddress) return `${e.rideService === "flash" ? "NOHIVO FLASH" : "NOHIVO GO"} · ${e.pickupAddress} → ${e.dropoffAddress}`;
+    if (e.originType === "subscription") return l("Abonnement du filleul", "Referee's subscription");
+    if (e.originType === "job") return e.jobTitle ?? l("Intervention", "Job");
+    if (e.originType === "topup") return methodLabel(e.method ?? "", lang);
+    if (e.originType === "withdrawal") return `${methodLabel(e.method ?? "", lang)}${e.accountNumber ? " · " + e.accountNumber : ""}`;
+    return null;
+  };
+
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 font-display text-xl font-bold text-ink">{l("Historique financier", "Financial history")}</h2>
+      <div className="card mb-3 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label={l("Du", "From")}><input className="input" type="date" value={filters.from} onChange={set("from")} /></Field>
+        <Field label={l("Au", "To")}><input className="input" type="date" value={filters.to} onChange={set("to")} /></Field>
+        <Field label={l("Type d'opération", "Operation type")}>
+          <select className="input" value={filters.category} onChange={set("category")}>
+            <option value="">{l("Toutes", "All")}</option>
+            {categories.map((c) => <option key={c} value={c}>{categoryLabel(c, lang)}</option>)}
+          </select>
+        </Field>
+        <Field label={l("Statut", "Status")}>
+          <select className="input" value={filters.status} onChange={set("status")}>
+            <option value="">{l("Tous", "All")}</option>
+            <option value="completed">{l("Effectuée", "Completed")}</option>
+            <option value="pending">{l("En attente", "Pending")}</option>
+            <option value="review">{l("En vérification", "Under review")}</option>
+            <option value="paid">{l("Retrait envoyé", "Withdrawal sent")}</option>
+            <option value="rejected">{l("Refusé", "Rejected")}</option>
+            <option value="cancelled">{l("Annulé", "Cancelled")}</option>
+          </select>
+        </Field>
+      </div>
+      {error && <Alert>{error}</Alert>}
+      {!entries ? <Spinner /> : entries.length === 0 ? (
+        <p className="card p-6 text-sm text-slate-600">{l("Aucune opération pour ces critères.", "No operation for these filters.")}</p>
+      ) : (
+        <ul className="card divide-y divide-slate-100">
+          {entries.map((e) => {
+            const credit = e.amountMinor > 0 && !e.category.startsWith("withdrawal");
+            const shown = open === e.id;
+            return (
+              <li key={e.id} className="p-4 text-sm">
+                <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen(shown ? null : e.id)} aria-expanded={shown}>
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${credit ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-600"}`}>
+                      {credit ? <ArrowDownLeft className="h-4 w-4" aria-hidden="true" /> : <ArrowUpRight className="h-4 w-4" aria-hidden="true" />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-ink">{categoryLabel(e.category, lang)}</span>
+                      <span className="block truncate text-xs text-slate-500">{formatDateTime(e.createdAt, lang)}{origin(e) ? ` · ${origin(e)}` : ""}</span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <strong className={credit ? "text-brand-700" : "text-ink"}>{e.amountMinor > 0 ? "+" : ""}{formatMoney(e.amountMinor, e.currency, lang)}</strong>
+                    <span className="mt-1 block">{moneyStatus(e.status, lang)}</span>
+                  </span>
+                </button>
+                {shown && (
+                  <dl className="mt-3 grid gap-x-4 gap-y-2 rounded-xl bg-ivory p-3 text-xs sm:grid-cols-2">
+                    <div><dt className="text-slate-500">{l("Identifiant de transaction", "Transaction ID")}</dt><dd className="select-all break-all font-mono">{e.id}</dd></div>
+                    <div><dt className="text-slate-500">{l("Date et heure", "Date and time")}</dt><dd>{new Date(e.createdAt).toLocaleString(lang === "en" ? "en-GB" : "fr-FR", { dateStyle: "full", timeStyle: "medium" })}</dd></div>
+                    <div><dt className="text-slate-500">{l("Montant et devise", "Amount and currency")}</dt><dd>{formatMoney(e.amountMinor, e.currency, lang)} ({e.currency}) · {bucketLabel(e.bucket, lang)}</dd></div>
+                    <div><dt className="text-slate-500">{e.amountMinor > 0 ? l("Expéditeur", "From") : l("Bénéficiaire", "To")}</dt><dd>{e.counterparty ?? "NOHIVO"}</dd></div>
+                    {(e.rateBp != null || origin(e)) && (
+                      <div className="sm:col-span-2"><dt className="text-slate-500">{l("Origine", "Origin")}</dt>
+                        <dd>{origin(e)}{e.rateBp != null && e.baseMinor != null ? ` · ${e.rateBp / 100} % de ${formatMoney(e.baseMinor, e.currency, lang)}` : ""}</dd></div>
+                    )}
+                    {e.feeMinor != null && e.feeMinor > 0 && (
+                      <div><dt className="text-slate-500">{l("Frais et net", "Fee and net")}</dt><dd>{formatMoney(e.feeMinor, e.currency, lang)} · {formatMoney(e.netMinor, e.currency, lang)}</dd></div>
+                    )}
+                    <div><dt className="text-slate-500">{l("Solde avant / après", "Balance before / after")}</dt>
+                      <dd>{e.balanceBeforeMinor == null ? l("Pas encore crédité", "Not credited yet") : `${formatMoney(e.balanceBeforeMinor, e.currency, lang)} → ${formatMoney(e.balanceAfterMinor, e.currency, lang)}`}</dd></div>
+                    {e.note && <div className="sm:col-span-2"><dt className="text-slate-500">{l("Note", "Note")}</dt><dd>{e.note}</dd></div>}
+                  </dl>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {hasMore && <button type="button" className="btn-outline mt-3 w-full" onClick={() => setPage(page + 1)}>{l("Voir plus", "Show more")}</button>}
+    </section>
   );
 }

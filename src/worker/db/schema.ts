@@ -94,6 +94,7 @@ export const walletTxKind = pgEnum("wallet_tx_kind", [
   "withdrawal",
   "withdrawal_reversal",
   "adjustment",
+  "subscription",
 ]);
 export const topupStatus = pgEnum("topup_status", ["pending", "succeeded", "failed", "cancelled"]);
 export const withdrawalStatus = pgEnum("withdrawal_status", ["pending", "paid", "rejected", "cancelled"]);
@@ -173,6 +174,8 @@ export const cities = pgTable(
     location: geoPoint("location").notNull(),
     timezone: varchar("timezone", { length: 64 }).notNull(),
     active: boolean("active").notNull().default(true),
+    /** Open for orders (requests, deliveries, rides) when its country is launched too. */
+    launched: boolean("launched").notNull().default(false),
   },
   (t) => [
     uniqueIndex("cities_country_slug_uq").on(t.countryCode, t.slug),
@@ -201,6 +204,7 @@ export const users = pgTable(
     phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
     status: userStatus("status").notNull().default("active"),
     adminRoleId: uuid("admin_role_id").references(() => adminRoles.id),
+    referralCode: varchar("referral_code", { length: 12 }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1062,6 +1066,44 @@ export const mobilityTariffs = pgTable(
   (t) => [index("mobility_tariffs_country_idx").on(t.countryCode, t.service)],
 );
 
+export const partnerPlan = pgEnum("partner_plan", ["driver_car", "driver_moto", "delivery"]);
+
+/** Price of the 30-day partner subscription, per country and plan. No row means the plan is free there. */
+export const partnerPlanPrices = pgTable(
+  "partner_plan_prices",
+  {
+    id: id(),
+    countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
+    plan: partnerPlan("plan").notNull(),
+    priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    durationDays: smallint("duration_days").notNull().default(30),
+    updatedBy: uuid("updated_by").references(() => users.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("partner_plan_prices_country_plan_unique").on(t.countryCode, t.plan)],
+);
+
+/** One paid subscription period of a rider or driver. */
+export const courierSubscriptions = pgTable(
+  "courier_subscriptions",
+  {
+    id: id(),
+    courierId: uuid("courier_id").notNull().references(() => couriers.id, { onDelete: "cascade" }),
+    plan: partnerPlan("plan").notNull(),
+    priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** wallet or cash. */
+    method: varchar("method", { length: 20 }).notNull(),
+    recordedBy: uuid("recorded_by").references(() => users.id),
+    note: varchar("note", { length: 255 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("courier_subscriptions_courier_idx").on(t.courierId, t.endsAt), index("courier_subscriptions_created_idx").on(t.createdAt)],
+);
+
 export const rides = pgTable(
   "rides",
   {
@@ -1199,4 +1241,53 @@ export const lessonRequests = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("lesson_requests_offer_idx").on(t.offerId)],
+);
+
+/** Sponsor and referee, per programme (driver 5 %, user 3 %). One level only. Migration 0010. */
+export const referrals = pgTable(
+  "referrals",
+  {
+    id: id(),
+    program: varchar("program", { length: 10 }).notNull(),
+    referrerId: uuid("referrer_id").notNull().references(() => users.id),
+    refereeId: uuid("referee_id").notNull().references(() => users.id),
+    code: varchar("code", { length: 12 }).notNull(),
+    signupIp: varchar("signup_ip", { length: 64 }),
+    flags: text("flags").array().notNull().default(sql`'{}'::text[]`),
+    status: varchar("status", { length: 10 }).notNull().default("active"),
+    blockedReason: varchar("blocked_reason", { length: 255 }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("referrals_program_referee_unique").on(t.program, t.refereeId), index("referrals_referrer_idx").on(t.referrerId, t.program, t.createdAt)],
+);
+
+/** Order bonuses and referral commissions, one per kind and source payment. Migration 0010. */
+export const referralRewards = pgTable(
+  "referral_rewards",
+  {
+    id: id(),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    beneficiaryId: uuid("beneficiary_id").notNull().references(() => users.id),
+    referralId: uuid("referral_id").references(() => referrals.id),
+    sourceType: varchar("source_type", { length: 20 }).notNull(),
+    sourceId: uuid("source_id").notNull(),
+    sourceUserId: uuid("source_user_id").notNull().references(() => users.id),
+    baseMinor: bigint("base_minor", { mode: "number" }).notNull(),
+    rateBp: integer("rate_bp").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    status: varchar("status", { length: 12 }).notNull().default("pending"),
+    flags: text("flags").array().notNull().default(sql`'{}'::text[]`),
+    availableAt: timestamp("available_at", { withTimezone: true }).notNull(),
+    creditedAt: timestamp("credited_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: varchar("cancel_reason", { length: 255 }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("referral_rewards_once").on(t.kind, t.sourceType, t.sourceId),
+    index("referral_rewards_beneficiary_idx").on(t.beneficiaryId, t.createdAt),
+    index("referral_rewards_due_idx").on(t.status, t.availableAt),
+  ],
 );

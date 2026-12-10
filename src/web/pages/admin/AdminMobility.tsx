@@ -17,11 +17,26 @@ const docLabels: Record<string, string> = {
 interface CourierRow {
   id: string; name: string; email: string | null; phone: string | null; city: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
   offersFlash: boolean; offersGo: boolean; status: string; available: boolean; documents: number; ratingAvg: number; ratingCount: number; updatedAt: string;
+  subscribedUntil: string | null; canWork: boolean;
+}
+
+type Plan = "driver_car" | "driver_moto" | "delivery";
+const PLANS: { plan: Plan; label: string }[] = [
+  { plan: "driver_car", label: "Chauffeur de voiture" },
+  { plan: "driver_moto", label: "Chauffeur de moto" },
+  { plan: "delivery", label: "Livreur" },
+];
+const planLabel = (p: Plan) => PLANS.find((x) => x.plan === p)?.label ?? p;
+
+interface SubscriptionInfo {
+  plan: Plan; required: boolean; priceMinor: number | null; currencyCode: string | null; durationDays: number; active: boolean; paidUntil: string | null;
 }
 
 interface CourierDetail {
   courier: CourierRow & { rejectionReason: string | null };
   documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null; createdAt: string }[];
+  subscription: SubscriptionInfo;
+  subscriptions: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string; note: string | null; recordedBy: string | null }[];
 }
 
 /* ---------------- Riders and drivers ---------------- */
@@ -54,6 +69,9 @@ export function AdminCouriers() {
                   <span className="block text-xs text-slate-500">
                     {[c.offersFlash && "FLASH", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.documents} document(s) · {c.phone ?? c.email}
                     {c.ratingCount > 0 && ` · ${c.ratingAvg.toFixed(1)}/5 (${c.ratingCount})`}{c.status === "approved" && (c.available ? " · en ligne" : " · hors ligne")}
+                    {c.status === "approved" && (c.subscribedUntil && new Date(c.subscribedUntil) > new Date()
+                      ? ` · abonné jusqu'au ${formatDateTime(c.subscribedUntil, "fr")}`
+                      : c.canWork ? " · sans abonnement requis" : " · abonnement à régler")}
                   </span>
                 </span>
                 <span className="text-sm text-brand-700 underline">{open === c.id ? "Fermer" : "Examiner"}</span>
@@ -74,7 +92,7 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
   const load = useCallback(() => { api.get<CourierDetail>(`/admin/mobility/couriers/${id}`).then(setData); }, [id]);
   useEffect(load, [load]);
   if (!data) return <Spinner />;
-  const { courier, documents } = data;
+  const { courier, documents, subscription: sub, subscriptions } = data;
   const act = (fn: () => Promise<unknown>, ok: string, done = false) => action.run(fn, ok).then((r) => { if (r) { load(); if (done) onDone(); } });
 
   return (
@@ -96,6 +114,7 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
           ))}
         </tbody>
       </table>
+      {courier.status === "approved" && <CourierSubscription id={id} sub={sub} history={subscriptions} act={act} busy={action.busy} />}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
       <div className="flex flex-wrap items-center gap-2">
         {courier.status === "pending" && (
@@ -114,6 +133,157 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
+function CourierSubscription({ id, sub, history, act, busy }: {
+  id: string; sub: SubscriptionInfo; history: CourierDetail["subscriptions"]; busy: boolean;
+  act: (fn: () => Promise<unknown>, ok: string) => Promise<void>;
+}) {
+  const { user } = useAuth();
+  const [note, setNote] = useState("");
+  const canRecord = user?.permissions.includes("finance.manage");
+  const price = sub.priceMinor != null && sub.currencyCode ? formatMoney(sub.priceMinor, sub.currencyCode, "fr") : null;
+  return (
+    <div className="rounded-xl border border-slate-200 p-4 text-sm">
+      <p className="font-semibold">Abonnement · {planLabel(sub.plan)}{price && ` · ${price} pour ${sub.durationDays} jours`}</p>
+      <p className="mt-1 text-slate-600">
+        {!sub.required ? "Aucun prix n'est fixé pour ce type de partenaire dans ce pays : il travaille sans abonnement."
+          : sub.active && sub.paidUntil ? `Actif jusqu'au ${formatDateTime(sub.paidUntil, "fr")}.`
+          : "Non actif : le partenaire ne peut pas passer en ligne."}
+      </p>
+      {sub.required && canRecord && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input className="input w-72" placeholder="Note (reçu, lieu du paiement...)" maxLength={255} value={note} onChange={(e) => setNote(e.target.value)} />
+          <button className="btn-primary" disabled={busy}
+            onClick={() => { if (window.confirm(`Enregistrer un paiement en espèces de ${price} ?`)) act(() => api.post(`/admin/mobility/couriers/${id}/subscription`, { note: note.trim() || undefined }), "Paiement enregistré, abonnement prolongé."); }}>
+            Enregistrer un paiement en espèces
+          </button>
+        </div>
+      )}
+      {history.length > 0 && (
+        <ul className="mt-3 divide-y divide-slate-100 text-xs text-slate-600">
+          {history.map((h) => (
+            <li key={h.id} className="flex flex-wrap justify-between gap-2 py-1.5">
+              <span>{formatDateTime(h.startsAt, "fr")} → {formatDateTime(h.endsAt, "fr")} · {planLabel(h.plan)}</span>
+              <span>{formatMoney(h.priceMinor, h.currencyCode, "fr")} · {h.method === "cash" ? `espèces${h.recordedBy ? ` (${h.recordedBy})` : ""}` : "portefeuille"}{h.note ? ` · ${h.note}` : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Partner subscriptions ---------------- */
+
+interface SubscriptionsData {
+  prices: { plan: Plan; priceMinor: number; currencyCode: string; durationDays: number; updatedAt: string }[];
+  recent: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string; createdAt: string; name: string; plate: string; city: string }[];
+  totals: { currencyCode: string; last30Minor: number; totalMinor: number; activePartners: number }[];
+}
+
+export function AdminPartnerSubscriptions() {
+  const { user } = useAuth();
+  const countries = useCountries();
+  const [country, setCountry] = useState("CM");
+  const [data, setData] = useState<SubscriptionsData | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const action = useAction();
+  const canEdit = user?.permissions.includes("finance.manage");
+  const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
+  const factor = ["XAF", "XOF", "GNF", "RWF"].includes(currency) ? 1 : 100;
+
+  const load = useCallback(() => {
+    setData(null);
+    api.get<SubscriptionsData>(`/admin/mobility/subscriptions?country=${country}`).then((r) => {
+      setData(r);
+      setDraft(Object.fromEntries(PLANS.map(({ plan }) => {
+        const p = r.prices.find((x) => x.plan === plan);
+        return [plan, p ? String(p.priceMinor / factor) : ""];
+      })));
+    });
+  }, [country, factor]);
+  useEffect(load, [load]);
+
+  const save = (plan: Plan) => {
+    const v = draft[plan]?.trim();
+    const priceMinor = v ? Math.round(Number(v) * factor) : null;
+    if (priceMinor != null && (!Number.isFinite(priceMinor) || priceMinor < 0)) return;
+    action.run(() => api.put("/admin/mobility/subscriptions/prices", { countryCode: country, plan, priceMinor }), "Prix enregistré.").then((ok) => { if (ok) load(); });
+  };
+
+  return (
+    <>
+      <PageTitle sub="Les chauffeurs et livreurs paient un abonnement de 30 jours au lieu d'une part sur chaque course. Sans abonnement actif, ils ne peuvent pas passer en ligne. Un prix vide signifie que l'activité est gratuite dans ce pays.">
+        Abonnements chauffeurs et livreurs
+      </PageTitle>
+      <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
+        {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+      </select>
+      {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
+      {!data ? <Spinner /> : (
+        <div className="space-y-6">
+          <div className="card overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr><th className="px-3 py-2">Partenaire</th><th className="px-3 py-2">Prix pour 30 jours ({currency})</th>{canEdit && <th />}</tr>
+              </thead>
+              <tbody>
+                {PLANS.map(({ plan, label }) => (
+                  <tr key={plan} className="border-t border-slate-100">
+                    <td className="px-3 py-2 font-medium">{label}
+                      <span className="block text-xs font-normal text-slate-500">
+                        {plan === "driver_car" ? "NOHIVO GO en voiture (couvre aussi les livraisons)" : plan === "driver_moto" ? "NOHIVO GO à moto (couvre aussi les livraisons)" : "NOHIVO FLASH uniquement"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      {canEdit
+                        ? <input className="input w-40" type="number" min={0} step="any" placeholder="Gratuit" value={draft[plan] ?? ""} onChange={(e) => setDraft({ ...draft, [plan]: e.target.value })} />
+                        : (() => { const p = data.prices.find((x) => x.plan === plan); return p ? formatMoney(p.priceMinor, p.currencyCode, "fr") : "Gratuit"; })()}
+                    </td>
+                    {canEdit && <td className="px-3 py-2 text-right"><button className="btn-outline" disabled={action.busy} onClick={() => save(plan)}>Enregistrer</button></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            {data.totals.length === 0 && <div className="card p-4 text-sm text-slate-500 sm:col-span-3">Aucun abonnement payé dans ce pays pour le moment.</div>}
+            {data.totals.map((t) => (
+              <div key={t.currencyCode} className="contents">
+                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Partenaires abonnés</p><p className="mt-1 font-display text-2xl font-bold">{t.activePartners}</p></div>
+                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Encaissé sur 30 jours</p><p className="mt-1 font-display text-2xl font-bold">{formatMoney(t.last30Minor, t.currencyCode, "fr")}</p></div>
+                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Encaissé au total</p><p className="mt-1 font-display text-2xl font-bold">{formatMoney(t.totalMinor, t.currencyCode, "fr")}</p></div>
+              </div>
+            ))}
+          </div>
+
+          {data.recent.length > 0 && (
+            <div className="card overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
+                  <tr><th className="px-3 py-2">Payé le</th><th className="px-3 py-2">Partenaire</th><th className="px-3 py-2">Formule</th><th className="px-3 py-2">Période</th><th className="px-3 py-2">Montant</th><th className="px-3 py-2">Moyen</th></tr>
+                </thead>
+                <tbody>
+                  {data.recent.map((r) => (
+                    <tr key={r.id} className="border-t border-slate-100">
+                      <td className="px-3 py-2">{formatDateTime(r.createdAt, "fr")}</td>
+                      <td className="px-3 py-2">{r.name} · {r.plate} · {r.city}</td>
+                      <td className="px-3 py-2">{planLabel(r.plan)}</td>
+                      <td className="px-3 py-2">{formatDateTime(r.startsAt, "fr")} → {formatDateTime(r.endsAt, "fr")}</td>
+                      <td className="px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}</td>
+                      <td className="px-3 py-2">{r.method === "cash" ? "Espèces" : "Portefeuille"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 /* ---------------- Price grid ---------------- */
 
 interface TariffRow {
@@ -127,7 +297,7 @@ export function AdminMobilityTariffs() {
   const [country, setCountry] = useState("CM");
   const cities = useCities(country);
   const [rows, setRows] = useState<TariffRow[] | null>(null);
-  const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", fee: "10" });
+  const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", fee: "0" });
   const action = useAction();
   const canEdit = user?.permissions.includes("finance.manage");
   const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
@@ -267,7 +437,15 @@ export function AdminRides() {
                   <td className="px-3 py-2">{r.cityName} : {r.pickupAddress} → {r.dropoffAddress}</td>
                   <td className="px-3 py-2">{r.clientName}</td>
                   <td className="px-3 py-2">{r.courierName ? `${r.courierName} (${r.plate})` : "-"}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}
+                    <span className="block text-xs text-slate-500">{r.paymentMethod === "wallet" ? `Portefeuille${r.paymentState === "refunded" ? " · remboursé" : r.paymentState === "held" ? " · conservé" : ""}` : "Espèces"}</span>
+                    {canManage && r.paymentMethod === "wallet" && (r.paymentState === "held" || r.paymentState === "paid") && (
+                      <button className="text-xs text-red-700 underline" onClick={() => {
+                        const reason = window.prompt("Motif du remboursement (le bonus et la commission de la commande seront annulés ou repris)");
+                        if (reason) action.run(() => api.post(`/admin/mobility/rides/${r.id}/refund`, { reason }), "Commande remboursée sur le portefeuille du client.").then((ok) => ok && load());
+                      }}>Rembourser</button>
+                    )}
+                  </td>
                   <td className="px-3 py-2"><span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, "fr")}</span></td>
                   <td className="whitespace-nowrap px-3 py-2">
                     {r.feeStatus ? <>{formatMoney(r.feeMinor ?? 0, r.currencyCode, "fr")} · {r.feeStatus === "due" ? "due" : r.feeStatus === "paid" ? "encaissée" : "offerte"}</> : "-"}

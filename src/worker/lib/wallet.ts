@@ -23,7 +23,25 @@ export type TxKind =
   | "commission"
   | "withdrawal"
   | "withdrawal_reversal"
-  | "adjustment";
+  | "adjustment"
+  | "subscription"
+  | "ride_payment"
+  | "delivery_payment"
+  | "expedition_payment"
+  | "ride_refund"
+  | "ride_earning"
+  | "ride_bonus"
+  | "delivery_bonus"
+  | "driver_referral"
+  | "user_referral"
+  | "reward_reversal";
+
+/**
+ * Compartments of a wallet. "main" holds top-ups and earnings, "bonus" the 5 % order bonuses
+ * (spendable on orders, never withdrawable) and "commission" the referral commissions (withdrawable).
+ */
+export type Bucket = "main" | "bonus" | "commission";
+const BUCKET_COLUMN: Record<Bucket, string> = { main: "balance_minor", bonus: "bonus_minor", commission: "commission_minor" };
 
 export async function walletId(db: Executor, userId: string, currency: string) {
   const rows = await db.execute(sql`INSERT INTO wallets (user_id, currency_code) VALUES (${userId}, ${currency})
@@ -38,6 +56,10 @@ interface MoveRefs {
   withdrawalId?: string | null;
   actorId?: string | null;
   note?: string | null;
+  rideId?: string | null;
+  rewardId?: string | null;
+  counterpartyId?: string | null;
+  bucket?: Bucket;
 }
 
 /**
@@ -46,15 +68,20 @@ interface MoveRefs {
  */
 export async function move(db: Executor, wallet: string, amountMinor: number, kind: TxKind, refs: MoveRefs = {}) {
   if (!Number.isSafeInteger(amountMinor) || amountMinor === 0) throw new ApiError(422, "invalid_amount");
-  const rows = await db.execute(sql`UPDATE wallets SET balance_minor = balance_minor + ${amountMinor}, updated_at = now()
-    WHERE id = ${wallet} AND balance_minor + ${amountMinor} >= 0
-    RETURNING balance_minor::float8 AS balance`);
+  const bucket = refs.bucket ?? "main";
+  const col = sql.raw(BUCKET_COLUMN[bucket]);
+  const rows = await db.execute(sql`UPDATE wallets SET ${col} = ${col} + ${amountMinor}, updated_at = now()
+    WHERE id = ${wallet} AND ${col} + ${amountMinor} >= 0
+    RETURNING ${col}::float8 AS balance`);
   const row = rows[0] as { balance: number } | undefined;
   if (!row) throw new ApiError(409, "insufficient_funds");
-  await db.execute(sql`INSERT INTO wallet_transactions (wallet_id, kind, amount_minor, balance_after_minor, booking_id, topup_id, withdrawal_id, actor_id, note, created_at)
-    VALUES (${wallet}, ${kind}, ${amountMinor}, ${row.balance}, ${refs.bookingId ?? null}, ${refs.topupId ?? null},
-            ${refs.withdrawalId ?? null}, ${refs.actorId ?? null}, ${refs.note ?? null}, clock_timestamp())`);
-  return Number(row.balance);
+  const after = Number(row.balance);
+  await db.execute(sql`INSERT INTO wallet_transactions (wallet_id, kind, bucket, amount_minor, balance_before_minor, balance_after_minor,
+      booking_id, topup_id, withdrawal_id, ride_id, reward_id, counterparty_id, actor_id, note, created_at)
+    VALUES (${wallet}, ${kind}, ${bucket}, ${amountMinor}, ${after - amountMinor}, ${after}, ${refs.bookingId ?? null}, ${refs.topupId ?? null},
+            ${refs.withdrawalId ?? null}, ${refs.rideId ?? null}, ${refs.rewardId ?? null}, ${refs.counterpartyId ?? null},
+            ${refs.actorId ?? null}, ${refs.note ?? null}, clock_timestamp())`);
+  return after;
 }
 
 /**

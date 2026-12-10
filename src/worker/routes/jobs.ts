@@ -11,6 +11,7 @@ import { getObject, putObject } from "../lib/storage";
 import { createCommission } from "../lib/commissions";
 import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
 import { lessonForRequest } from "./lessons";
+import { requireLaunchedCity } from "../lib/launch";
 
 /**
  * Service requests, quotes, bookings, reviews, disputes and reports.
@@ -111,8 +112,7 @@ jobsRoutes.post("/requests", async (c) => {
   if (input.location === "at_home" && !input.address) throw new ApiError(422, "address_required");
   const offered = await db.execute(sql`SELECT 1 FROM pro_trades WHERE pro_id = ${pro.id} AND trade_id = ${input.tradeId}`);
   if (!offered.length) throw new ApiError(422, "trade_not_offered");
-  const city = await db.execute(sql`SELECT 1 FROM cities WHERE id = ${input.cityId} AND active`);
-  if (!city.length) throw new ApiError(422, "city_invalid");
+  await requireLaunchedCity(db, input.cityId);
 
   // Light anti-spam: at most 10 open requests per client per day.
   const recent = await db.execute(sql`SELECT count(*)::int AS n FROM service_requests

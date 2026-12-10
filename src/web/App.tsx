@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
@@ -31,6 +31,8 @@ import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
 import { WalletPage } from "./pages/Wallet";
 import { AdminWallet } from "./pages/admin/AdminWallet";
+import { AdminReferrals } from "./pages/admin/AdminReferrals";
+import { captureReferral } from "./lib/referral";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
@@ -38,11 +40,14 @@ const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ d
 const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
 const CourierSpacePage = lazy(() => import("./pages/mobility/CourierSpace").then((m) => ({ default: m.CourierSpacePage })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
-import { AdminCouriers, AdminMobilityTariffs, AdminRides } from "./pages/admin/AdminMobility";
+import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
 import { LanguagesPage } from "./pages/lessons/Languages";
 import { BookLessonPage } from "./pages/lessons/BookLesson";
 import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
 import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/admin/AdminLessons";
+import { MyOrdersPage, ProductPage, ShopPage } from "./pages/shop/Shop";
+import { SellerSpacePage } from "./pages/shop/SellerSpace";
+import { AdminShop, AdminShopBrands, AdminShopDetail } from "./pages/admin/AdminShop";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -67,6 +72,9 @@ function NotFound() {
 }
 
 export function App() {
+  const location = useLocation();
+  // A referral link (?parrain=CODE) can land on any page: its code is kept until the sign-up.
+  useEffect(() => captureReferral(location.search), [location.search]);
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -79,6 +87,10 @@ export function App() {
         <Route path="langues" element={<LanguagesPage />} />
         <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
         <Route path="pro/langues" element={<RequireAuth><TeacherSpacePage /></RequireAuth>} />
+        <Route path="boutique" element={<ShopPage />} />
+        <Route path="boutique/commandes" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
+        <Route path="boutique/:id" element={<ProductPage />} />
+        <Route path="pro/boutique" element={<RequireAuth><SellerSpacePage /></RequireAuth>} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
@@ -104,6 +116,9 @@ export function App() {
           <Route path="langues" element={<AdminLessons />} />
           <Route path="langues/parametres" element={<AdminLessonSettings />} />
           <Route path="langues/:offerId" element={<AdminLessonDetail />} />
+          <Route path="boutique" element={<AdminShop />} />
+          <Route path="boutique/marques" element={<AdminShopBrands />} />
+          <Route path="boutique/:productId" element={<AdminShopDetail />} />
           <Route path="utilisateurs" element={<AdminUsers />} />
           <Route path="pays" element={<AdminCountries />} />
           <Route path="commissions" element={<AdminCommissions />} />
@@ -114,10 +129,12 @@ export function App() {
           <Route path="encaissements" element={<AdminPayments />} />
           <Route path="livreurs" element={<AdminCouriers />} />
           <Route path="tarifs-courses" element={<AdminMobilityTariffs />} />
+          <Route path="abonnements-partenaires" element={<AdminPartnerSubscriptions />} />
           <Route path="courses" element={<AdminRides />} />
           <Route path="taches" element={<AdminTasks />} />
           <Route path="taches/:id" element={<AdminTaskDetail />} />
           <Route path="portefeuilles" element={<AdminWallet />} />
+          <Route path="parrainage" element={<AdminReferrals />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

@@ -36,6 +36,18 @@ export function OrderRidePage({ service }: { service: Service }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [pay, setPay] = useState<"wallet" | "cash">("cash");
+  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number } | null>(null);
+
+  // Wallet balance (top-ups and bonuses) to offer paying with it, which earns the 5 % bonus.
+  useEffect(() => {
+    if (!user) return;
+    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number }[] }>("/me/wallet")
+      .then((r) => setWallet(r.wallets[0] ?? null)).catch(() => setWallet(null));
+  }, [user]);
+  const spendable = wallet && estimate && wallet.currency === estimate.currencyCode ? wallet.balanceMinor + wallet.bonusMinor : null;
+  const walletEnough = spendable != null && estimate != null && spendable >= estimate.priceMinor;
+  useEffect(() => { setPay(walletEnough ? "wallet" : "cash"); }, [walletEnough]);
 
   useEffect(() => {
     api.get<{ tariffs: Tariff[] }>(`/mobility/tariffs?country=${country}`).then((r) => setTariffs(r.tariffs.filter((t) => t.service === service))).catch(() => setTariffs([]));
@@ -43,7 +55,8 @@ export function OrderRidePage({ service }: { service: Service }) {
 
   useEffect(() => {
     if (!cities.length || cityId) return;
-    setCityId(cities.find((c) => c.id === user?.cityId)?.id ?? cities.find((c) => c.slug === "douala")?.id ?? cities[0].id);
+    const open = cities.filter((c) => c.launched !== false);
+    setCityId(open.find((c) => c.id === user?.cityId)?.id ?? open.find((c) => c.slug === "douala")?.id ?? (open[0] ?? cities[0]).id);
   }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const city = cities.find((c) => c.id === cityId);
@@ -110,6 +123,7 @@ export function OrderRidePage({ service }: { service: Service }) {
         pickupAddress: form.pickupAddress, dropoffAddress: form.dropoffAddress,
         scheduledAt: later ? localInputToIso(when) : undefined,
         note: form.note || undefined,
+        paymentMethod: pay,
         ...(flash
           ? { packageDescription: form.packageDescription, recipientName: form.recipientName, recipientPhone: form.recipientPhone }
           : { passengers: Number(form.passengers) }),
@@ -191,9 +205,10 @@ export function OrderRidePage({ service }: { service: Service }) {
             <div className="card space-y-4 p-5">
               <Field label={l("Ville", "City")}>
                 <select className="input" value={cityId} onChange={(e) => { setCityId(e.target.value); setPickup(null); setDropoff(null); setTarget("pickup"); }}>
-                  {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {cities.map((c) => <option key={c.id} value={c.id}>{c.name}{c.launched === false ? ` (${l("bientôt", "coming soon")})` : ""}</option>)}
                 </select>
               </Field>
+              {city?.launched === false && <Alert kind="info">{l("NOHIVO n'est pas encore lancé dans cette ville. Nous y arrivons bientôt.", "NOHIVO has not launched in this city yet. We are coming soon.")}</Alert>}
 
               <div>
                 <span className="label">{l("Véhicule", "Vehicle")}</span>
@@ -260,7 +275,9 @@ export function OrderRidePage({ service }: { service: Service }) {
                       <p className="text-sm text-slate-600">{l("Prix", "Price")} · {formatKm(estimate.distanceM, lang)}</p>
                       <p className="font-display text-3xl font-bold text-brand-800">{formatMoney(estimate.priceMinor, estimate.currencyCode, lang)}</p>
                     </div>
-                    <p className="max-w-[12rem] text-right text-xs text-slate-500">{flash ? l("À payer au livreur", "Paid to the rider") : l("À payer au chauffeur", "Paid to the driver")}</p>
+                    <p className="max-w-[12rem] text-right text-xs text-slate-500">
+                      {pay === "wallet" ? l("Payé avec votre portefeuille", "Paid from your wallet") : flash ? l("À payer au livreur", "Paid to the rider") : l("À payer au chauffeur", "Paid to the driver")}
+                    </p>
                   </div>
                 ) : estimateError ? (
                   <p className="text-sm text-red-700">{estimateError}</p>
@@ -269,6 +286,24 @@ export function OrderRidePage({ service }: { service: Service }) {
                 )}
               </div>
 
+              {user && estimate && (
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium text-ink">{l("Paiement", "Payment")}</legend>
+                  <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
+                    <button type="button" role="radio" aria-checked={pay === "wallet"} disabled={!walletEnough} onClick={() => setPay("wallet")}
+                      className={`rounded-xl border p-3 text-left text-sm disabled:opacity-50 ${pay === "wallet" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
+                      <span className="block font-semibold text-ink">{l("Portefeuille", "Wallet")}</span>
+                      <span className="block text-xs text-brand-700">{l("5 % de bonus offerts", "5 % bonus")}{estimate && ` · +${formatMoney(Math.floor(Math.max(0, estimate.priceMinor - Math.min(wallet?.bonusMinor ?? 0, estimate.priceMinor)) * 0.05), estimate.currencyCode, lang)}`}</span>
+                      <span className="block text-xs text-slate-500">{spendable != null ? l("Disponible : ", "Available: ") + formatMoney(spendable, estimate.currencyCode, lang) : l("Rechargez pour l'utiliser", "Top up to use it")}</span>
+                    </button>
+                    <button type="button" role="radio" aria-checked={pay === "cash"} onClick={() => setPay("cash")}
+                      className={`rounded-xl border p-3 text-left text-sm ${pay === "cash" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
+                      <span className="block font-semibold text-ink">{l("Espèces", "Cash")}</span>
+                      <span className="block text-xs text-slate-500">{flash ? l("Au livreur, sans bonus", "To the rider, no bonus") : l("Au chauffeur, sans bonus", "To the driver, no bonus")}</span>
+                    </button>
+                  </div>
+                </fieldset>
+              )}
               {error && <Alert>{error}</Alert>}
               <button className="btn-primary w-full py-3 text-base" disabled={busy || (!!user && !estimate)}>
                 {!user ? l("Se connecter pour commander", "Log in to order") : busy ? l("Envoi…", "Sending…") : flash ? l("Commander la livraison", "Order delivery") : l("Commander la course", "Order ride")}
