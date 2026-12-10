@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Globe, LogOut, Menu, X } from "lucide-react";
+import { LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
 import { isMobileApp } from "../lib/platform";
-import { ThemeMenu, ThemeSwitcher } from "./ThemeSwitcher";
+import { ThemeSwitcher } from "./ThemeSwitcher";
+import { LanguageMenu } from "./LanguageMenu";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
@@ -14,8 +15,8 @@ import { useCalls } from "../lib/calls";
 import { realtime } from "../lib/realtime";
 
 export function Layout() {
-  const { t, lang, setLang } = useI18n();
-  const { user, logout, setUser } = useAuth();
+  const { t, lang } = useI18n();
+  const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,14 +45,6 @@ export function Layout() {
     document.addEventListener("visibilitychange", onVisible);
     return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [user, location.pathname, notifyIncoming]);
-
-  const changeLang = async (l: "fr" | "en") => {
-    setLang(l);
-    if (user) {
-      const r = await api.patch<{ user: typeof user }>("/me", { language: l }).catch(() => null);
-      if (r?.user) setUser(r.user);
-    }
-  };
 
   const links = (
     <>
@@ -84,7 +77,8 @@ export function Layout() {
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
           <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links}</nav>
           <div className="hidden items-center gap-3 md:flex">
-            <ThemeMenu />
+            <LanguageMenu />
+            <ThemeSwitcher compact />
             {user ? (
               <>
                 <Link to="/compte" className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-brand-700">
@@ -111,7 +105,10 @@ export function Layout() {
         {open && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
             <nav className="flex flex-col gap-3 text-sm font-medium">{links}</nav>
-            <ThemeSwitcher full className="mt-4" />
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <ThemeSwitcher full />
+              <LanguageMenu full />
+            </div>
             <div className="mt-4 flex gap-2">
               {user ? (
                 <>
@@ -195,19 +192,7 @@ export function Layout() {
             <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <ThemeSwitcher />
-            <div className="flex items-center gap-2">
-              <Globe className="h-4 w-4 text-brand-700" aria-hidden="true" />
-              <span className="sr-only">{t("footer.lang")}</span>
-              {(["fr", "en"] as const).map((code) => (
-                <button
-                  key={code}
-                  onClick={() => changeLang(code)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${lang === code ? "bg-brand-800 text-gold-200" : "text-slate-600 hover:bg-white hover:text-brand-700"}`}
-                >
-                  {code === "fr" ? "Français" : "English"}
-                </button>
-              ))}
-            </div>
+            <LanguageMenu up />
             </div>
           </div>
         </div>
