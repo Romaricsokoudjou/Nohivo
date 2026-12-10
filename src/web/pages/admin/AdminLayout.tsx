@@ -12,7 +12,8 @@ const items = [
   { to: "/admin/reclamations", label: "Réclamations", icon: ShieldAlert, perm: "disputes.manage" },
   { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
   { to: "/admin/commissions", label: "Grille de commissions", icon: Coins, perm: "finance.read" },
-  { to: "/admin/encaissements", label: "Encaissements", icon: Wallet, perm: "finance.read" },
+  { to: "/admin/encaissements", label: "Encaissements", icon: Coins, perm: "finance.read" },
+  { to: "/admin/portefeuilles", label: "Portefeuilles et retraits", icon: Wallet, perm: "finance.read" },
   { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
 ];
 

@@ -25,6 +25,8 @@ import { RequestDetailPage } from "./pages/jobs/RequestDetail";
 import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
+import { WalletPage } from "./pages/Wallet";
+import { AdminWallet } from "./pages/admin/AdminWallet";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -56,6 +58,7 @@ export function App() {
         <Route path="p/:slug/demande" element={<RequireAuth><NewRequestPage /></RequireAuth>} />
         <Route path="demandes" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
         <Route path="demandes/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
+        <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
         <Route path="messages" element={<RequireAuth><ConversationsPage /></RequireAuth>} />
         <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
         <Route path="admin" element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
@@ -71,6 +74,7 @@ export function App() {
           <Route path="reclamations" element={<AdminDisputes />} />
           <Route path="signalements" element={<AdminReports />} />
           <Route path="encaissements" element={<AdminPayments />} />
+          <Route path="portefeuilles" element={<AdminWallet />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

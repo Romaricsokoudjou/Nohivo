@@ -10,6 +10,10 @@ export interface Env {
   /** Optional: e-mails are sent through Resend when this key is set. */
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
+  /** Optional: online wallet top-ups through Notch Pay when this key is set. */
+  NOTCHPAY_PUBLIC_KEY?: string;
+  /** Currencies accepted by Notch Pay, comma separated (default XAF). */
+  NOTCHPAY_CURRENCIES?: string;
 }
 
 export interface SessionUser {

@@ -9,6 +9,7 @@ import { randomToken } from "../lib/crypto";
 import { notify } from "../lib/notify";
 import { getObject, putObject } from "../lib/storage";
 import { createCommission } from "../lib/commissions";
+import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
 
 /**
  * Service requests, quotes, bookings, reviews, disputes and reports.
@@ -190,7 +191,7 @@ jobsRoutes.get("/requests/:id", async (c) => {
     db.execute(sql`SELECT id, amount_minor::float8 AS "amountMinor", currency_code AS currency, message, valid_until AS "validUntil",
       status, created_at AS "createdAt" FROM quotes WHERE request_id = ${req.id} ORDER BY created_at DESC`),
     db.execute(sql`SELECT id, status, scheduled_at AS "scheduledAt", price_minor::float8 AS "priceMinor", currency_code AS currency,
-      assigned_member_id AS "assignedMemberId",
+      paid_minor::float8 AS "paidMinor", payment_state AS "paymentState", assigned_member_id AS "assignedMemberId",
       location, address, completed_at AS "completedAt", confirmed_at AS "confirmedAt", cancel_reason AS "cancelReason",
       created_at AS "createdAt" FROM bookings WHERE request_id = ${req.id}`),
   ]);
@@ -416,12 +417,14 @@ interface BookingRow {
   requestId: string;
   status: string;
   priceMinor: number | null;
+  paymentState: string;
 }
 
 async function loadBooking(c: Ctx) {
   const id = c.req.param("id") ?? "";
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "booking_not_found");
-  const rows = await c.var.db.execute(sql`SELECT id, request_id AS "requestId", status, price_minor::float8 AS "priceMinor" FROM bookings WHERE id = ${id}`);
+  const rows = await c.var.db.execute(sql`SELECT id, request_id AS "requestId", status, price_minor::float8 AS "priceMinor",
+    payment_state AS "paymentState" FROM bookings WHERE id = ${id}`);
   const booking = rows[0] as unknown as BookingRow | undefined;
   if (!booking?.requestId) throw new ApiError(404, "booking_not_found");
   const { req, role } = await loadRequest(c, booking.requestId);
@@ -454,6 +457,8 @@ jobsRoutes.post("/bookings/:id/complete", async (c) => {
   const input = await parseBody(c, z.object({ priceMinor: z.number().int().positive().max(1e12).optional() }));
   const price = input.priceMinor ?? booking.priceMinor;
   if (!price) throw new ApiError(422, "price_required");
+  // Once the client has paid from the wallet, the agreed price can no longer change.
+  if (booking.paymentState === "held" && price !== Number(booking.priceMinor)) throw new ApiError(409, "price_locked_paid");
   await transition(c, booking, ["accepted", "in_progress"], "completed", sql`, completed_at = now(), price_minor = ${price}`);
   await notify(c.var.db, req.clientId, "booking.completed",
     { fr: "Intervention terminée : merci de confirmer", en: "Job finished: please confirm" },
@@ -467,6 +472,7 @@ jobsRoutes.post("/bookings/:id/confirm", async (c) => {
   await transition(c, booking, ["completed"], "confirmed", sql`, confirmed_at = now()`);
   await c.var.db.execute(sql`UPDATE pro_profiles SET completed_jobs = completed_jobs + 1, updated_at = now() WHERE id = ${req.proId}`);
   await createCommission(c.var.db, booking.id);
+  await releaseBooking(c.var.db, booking.id, requireUser(c).id);
   await notify(c.var.db, req.proUserId, "booking.confirmed", { fr: "Intervention confirmée par le client", en: "Job confirmed by the client" },
     { fr: req.title, en: req.title }, link(req.id));
   return c.json({ ok: true });
@@ -477,10 +483,23 @@ jobsRoutes.post("/bookings/:id/cancel", async (c) => {
   const { reason } = await parseBody(c, z.object({ reason: z.string().trim().min(3).max(500) }));
   await transition(c, booking, ["pending", "accepted"], "cancelled", sql`, cancel_reason = ${reason}`, reason);
   await c.var.db.execute(sql`UPDATE service_requests SET status = 'cancelled', updated_at = now() WHERE id = ${req.id}`);
+  await refundBooking(c.var.db, booking.id, requireUser(c).id);
   const other = role === "client" ? req.proUserId : req.clientId;
   await notify(c.var.db, other, "booking.cancelled", { fr: "Rendez-vous annulé", en: "Appointment cancelled" },
     { fr: reason, en: reason }, link(req.id));
   return c.json({ ok: true });
+});
+
+/** The client pays the agreed price with the wallet balance. NOHIVO keeps it until the job is confirmed. */
+jobsRoutes.post("/bookings/:id/pay", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "client");
+  if (!booking.priceMinor) throw new ApiError(409, "price_required");
+  const paid = await payBooking(c.var.db, booking.id, req.clientId);
+  await notify(c.var.db, req.proUserId, "booking.paid", { fr: "Intervention payée par le client", en: "Job paid by the client" },
+    { fr: "Le paiement est conservé par NOHIVO et vous sera versé dès que le client confirmera la fin de l'intervention.",
+      en: "NOHIVO holds the payment and sends it to you as soon as the client confirms the job is finished." }, link(req.id));
+  return c.json({ ok: true, paidMinor: paid.paidMinor });
 });
 
 jobsRoutes.post("/bookings/:id/reschedule", async (c) => {
