@@ -204,6 +204,7 @@ export const users = pgTable(
     phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
     status: userStatus("status").notNull().default("active"),
     adminRoleId: uuid("admin_role_id").references(() => adminRoles.id),
+    referralCode: varchar("referral_code", { length: 12 }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1240,4 +1241,53 @@ export const lessonRequests = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("lesson_requests_offer_idx").on(t.offerId)],
+);
+
+/** Sponsor and referee, per programme (driver 5 %, user 3 %). One level only. Migration 0010. */
+export const referrals = pgTable(
+  "referrals",
+  {
+    id: id(),
+    program: varchar("program", { length: 10 }).notNull(),
+    referrerId: uuid("referrer_id").notNull().references(() => users.id),
+    refereeId: uuid("referee_id").notNull().references(() => users.id),
+    code: varchar("code", { length: 12 }).notNull(),
+    signupIp: varchar("signup_ip", { length: 64 }),
+    flags: text("flags").array().notNull().default(sql`'{}'::text[]`),
+    status: varchar("status", { length: 10 }).notNull().default("active"),
+    blockedReason: varchar("blocked_reason", { length: 255 }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("referrals_program_referee_unique").on(t.program, t.refereeId), index("referrals_referrer_idx").on(t.referrerId, t.program, t.createdAt)],
+);
+
+/** Order bonuses and referral commissions, one per kind and source payment. Migration 0010. */
+export const referralRewards = pgTable(
+  "referral_rewards",
+  {
+    id: id(),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    beneficiaryId: uuid("beneficiary_id").notNull().references(() => users.id),
+    referralId: uuid("referral_id").references(() => referrals.id),
+    sourceType: varchar("source_type", { length: 20 }).notNull(),
+    sourceId: uuid("source_id").notNull(),
+    sourceUserId: uuid("source_user_id").notNull().references(() => users.id),
+    baseMinor: bigint("base_minor", { mode: "number" }).notNull(),
+    rateBp: integer("rate_bp").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    status: varchar("status", { length: 12 }).notNull().default("pending"),
+    flags: text("flags").array().notNull().default(sql`'{}'::text[]`),
+    availableAt: timestamp("available_at", { withTimezone: true }).notNull(),
+    creditedAt: timestamp("credited_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: varchar("cancel_reason", { length: 255 }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("referral_rewards_once").on(t.kind, t.sourceType, t.sourceId),
+    index("referral_rewards_beneficiary_idx").on(t.beneficiaryId, t.createdAt),
+    index("referral_rewards_due_idx").on(t.status, t.availableAt),
+  ],
 );

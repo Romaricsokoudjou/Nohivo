@@ -17,6 +17,7 @@ export interface Ride {
   packageDescription: string | null; recipientName: string | null; recipientPhone: string | null; note: string | null;
   acceptedAt: string | null; startedAt: string | null; completedAt: string | null; cancelledAt: string | null; cancelReason: string | null;
   rating: number | null; ratingComment: string | null; createdAt: string;
+  paymentMethod?: "cash" | "wallet"; paymentState?: "unpaid" | "held" | "paid" | "refunded"; paidMinor?: number; bonusUsedMinor?: number;
   feeMinor?: number; feeStatus?: "due" | "paid" | "waived" | null;
 }
 

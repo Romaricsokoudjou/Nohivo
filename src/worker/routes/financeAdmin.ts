@@ -1,0 +1,259 @@
+import { Hono } from "hono";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import type { AppEnv } from "../env";
+import { ApiError, parseBody, parseQuery } from "../lib/http";
+import { requirePermission } from "../lib/session";
+import { audit } from "../lib/audit";
+import { notify } from "../lib/notify";
+import { move, walletId } from "../lib/wallet";
+import { RATES_BP, releaseReward } from "../lib/referrals";
+
+/**
+ * Administration of referrals, bonuses and the financial ledger (mounted under /admin/finance).
+ * Every change made here is written to the audit log; ledger lines themselves can never be changed or deleted
+ * (database trigger), so a correction is always a new "adjustment" line.
+ */
+export const financeAdminRoutes = new Hono<AppEnv>();
+
+const uuid = z.string().uuid();
+
+financeAdminRoutes.get("/overview", async (c) => {
+  requirePermission(c, "finance.read");
+  const db = c.var.db;
+  const [rewards, referrals, ledger, alerts] = await Promise.all([
+    db.execute(sql`SELECT currency_code AS currency, kind, status, count(*)::int AS count, sum(amount_minor)::float8 AS "amountMinor"
+      FROM referral_rewards GROUP BY currency_code, kind, status ORDER BY currency_code, kind, status`),
+    db.execute(sql`SELECT program, count(*)::int AS total, count(*) FILTER (WHERE status = 'blocked')::int AS blocked,
+        count(*) FILTER (WHERE cardinality(flags) > 0)::int AS flagged, count(DISTINCT referrer_id)::int AS sponsors
+      FROM referrals GROUP BY program`),
+    db.execute(sql`SELECT w.currency_code AS currency, t.kind::text AS kind, count(*)::int AS count, sum(t.amount_minor)::float8 AS "amountMinor"
+      FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id
+      WHERE t.created_at > now() - interval '30 days' GROUP BY w.currency_code, t.kind ORDER BY w.currency_code, t.kind`),
+    db.execute(sql`SELECT
+        (SELECT count(*) FROM referral_rewards WHERE status = 'review')::int AS "rewardsToReview",
+        (SELECT count(*) FROM referrals WHERE cardinality(flags) > 0 AND status = 'active')::int AS "flaggedReferrals",
+        (SELECT count(*) FROM withdrawals WHERE status = 'pending')::int AS "pendingWithdrawals"`),
+  ]);
+  return c.json({ rates: RATES_BP, rewards, referrals, ledger, alerts: alerts[0] });
+});
+
+/* ---------------- Referrals ---------------- */
+
+financeAdminRoutes.get("/referrals", async (c) => {
+  requirePermission(c, "finance.read");
+  const q = parseQuery(c, z.object({
+    program: z.enum(["driver", "user"]).optional(),
+    q: z.string().trim().max(100).optional(),
+    flagged: z.enum(["1"]).optional(),
+  }));
+  const term = q.q ? `%${q.q}%` : null;
+  const rows = await c.var.db.execute(sql`
+    SELECT r.id, r.program, r.code, r.status, r.flags, r.blocked_reason AS "blockedReason", r.created_at AS "createdAt", r.signup_ip AS "signupIp",
+           sp.id AS "referrerId", sp.first_name || ' ' || sp.last_name AS "referrerName", sp.referral_code AS "referrerCode", sp.status AS "referrerStatus",
+           re.id AS "refereeId", re.first_name || ' ' || re.last_name AS "refereeName", re.referral_code AS "refereeCode", re.status AS "refereeStatus",
+           co.verification_status AS "refereeVerification",
+           coalesce((SELECT sum(amount_minor) FROM referral_rewards x WHERE x.referral_id = r.id AND x.status = 'available'), 0)::float8 AS "paidMinor",
+           coalesce((SELECT sum(amount_minor) FROM referral_rewards x WHERE x.referral_id = r.id AND x.status IN ('pending', 'review')), 0)::float8 AS "pendingMinor",
+           (SELECT currency_code FROM referral_rewards x WHERE x.referral_id = r.id LIMIT 1) AS currency
+    FROM referrals r JOIN users sp ON sp.id = r.referrer_id JOIN users re ON re.id = r.referee_id
+    LEFT JOIN couriers co ON co.user_id = re.id
+    WHERE true
+      ${q.program ? sql`AND r.program = ${q.program}` : sql``}
+      ${q.flagged ? sql`AND cardinality(r.flags) > 0` : sql``}
+      ${term ? sql`AND (r.code ILIKE ${term} OR re.referral_code ILIKE ${term} OR (sp.first_name || ' ' || sp.last_name) ILIKE ${term}
+                        OR (re.first_name || ' ' || re.last_name) ILIKE ${term} OR sp.email ILIKE ${term} OR re.email ILIKE ${term})` : sql``}
+    ORDER BY r.created_at DESC LIMIT 300`);
+  return c.json({ referrals: rows });
+});
+
+/** Blocks a referral link (no more commissions from it) or restores it. Rewards already waiting are cancelled. */
+financeAdminRoutes.post("/referrals/:id", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const id = c.req.param("id");
+  if (!uuid.safeParse(id).success) throw new ApiError(404, "referral_not_found");
+  const input = await parseBody(c, z.object({ action: z.enum(["block", "unblock"]), reason: z.string().trim().min(3).max(255) }));
+  await c.var.db.transaction(async (tx) => {
+    const rows = await tx.execute(sql`UPDATE referrals SET status = ${input.action === "block" ? "blocked" : "active"},
+        blocked_reason = ${input.action === "block" ? input.reason : null}
+      WHERE id = ${id} RETURNING id`);
+    if (!rows.length) throw new ApiError(404, "referral_not_found");
+    if (input.action === "block") {
+      await tx.execute(sql`UPDATE referral_rewards SET status = 'cancelled', cancelled_at = now(), cancel_reason = ${input.reason}, reviewed_by = ${actor.id}
+        WHERE referral_id = ${id} AND status IN ('pending', 'review')`);
+    }
+  });
+  await audit(c, "referral." + input.action, "referral", id, { reason: input.reason });
+  return c.json({ ok: true });
+});
+
+/* ---------------- Bonuses and commissions ---------------- */
+
+financeAdminRoutes.get("/rewards", async (c) => {
+  requirePermission(c, "finance.read");
+  const q = parseQuery(c, z.object({
+    status: z.enum(["pending", "review", "available", "cancelled", "reversed"]).optional(),
+    kind: z.enum(["ride_bonus", "delivery_bonus", "driver_referral", "user_referral"]).optional(),
+  }));
+  const rows = await c.var.db.execute(sql`
+    SELECT rr.id, rr.kind, rr.status, rr.flags, rr.amount_minor::float8 AS "amountMinor", rr.base_minor::float8 AS "baseMinor", rr.rate_bp AS "rateBp",
+           rr.currency_code AS currency, rr.source_type AS "sourceType", rr.source_id AS "sourceId", rr.available_at AS "availableAt",
+           rr.credited_at AS "creditedAt", rr.cancel_reason AS "cancelReason", rr.created_at AS "createdAt",
+           b.id AS "beneficiaryId", b.first_name || ' ' || b.last_name AS "beneficiaryName", b.status AS "beneficiaryStatus",
+           s.first_name || ' ' || s.last_name AS "sourceUserName"
+    FROM referral_rewards rr JOIN users b ON b.id = rr.beneficiary_id JOIN users s ON s.id = rr.source_user_id
+    WHERE true ${q.status ? sql`AND rr.status = ${q.status}` : sql``} ${q.kind ? sql`AND rr.kind = ${q.kind}` : sql``}
+    ORDER BY (rr.status = 'review') DESC, rr.created_at DESC LIMIT 300`);
+  return c.json({ rewards: rows });
+});
+
+/** Approves a reward held for review (credited now if its waiting time is over) or cancels it. */
+financeAdminRoutes.post("/rewards/:id", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const id = c.req.param("id");
+  if (!uuid.safeParse(id).success) throw new ApiError(404, "reward_not_found");
+  const input = await parseBody(c, z.object({ action: z.enum(["approve", "cancel"]), reason: z.string().trim().min(3).max(255) }));
+  const credited = await c.var.db.transaction(async (tx) => {
+    if (input.action === "approve") {
+      const rows = await tx.execute(sql`UPDATE referral_rewards SET status = 'pending', reviewed_by = ${actor.id}
+        WHERE id = ${id} AND status = 'review' RETURNING id`);
+      if (!rows.length) throw new ApiError(409, "reward_not_in_review");
+      return releaseReward(tx, id, actor.id);
+    }
+    const rows = await tx.execute(sql`UPDATE referral_rewards SET status = 'cancelled', cancelled_at = now(), cancel_reason = ${input.reason}, reviewed_by = ${actor.id}
+      WHERE id = ${id} AND status IN ('pending', 'review') RETURNING id`);
+    if (!rows.length) throw new ApiError(409, "reward_not_cancellable");
+    return null;
+  });
+  await audit(c, "reward." + input.action, "referral_reward", id, { reason: input.reason, credited: Boolean(credited) });
+  if (credited) {
+    await notify(c.var.db, credited.beneficiaryId, "wallet.reward", { fr: "Montant crédité sur votre portefeuille", en: "Amount credited to your wallet" }, null, "/portefeuille");
+  }
+  return c.json({ ok: true, credited: Boolean(credited) });
+});
+
+/* ---------------- Ledger ---------------- */
+
+const ledgerQuery = z.object({
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  kind: z.string().trim().max(30).optional(),
+  q: z.string().trim().max(100).optional(),
+});
+
+function ledgerSql(q: z.infer<typeof ledgerQuery>, limit: number) {
+  const term = q.q ? `%${q.q}%` : null;
+  return sql`
+    SELECT t.id, t.created_at AS "createdAt", t.kind::text AS kind, t.bucket, t.amount_minor::float8 AS "amountMinor", w.currency_code AS currency,
+           t.balance_before_minor::float8 AS "balanceBeforeMinor", t.balance_after_minor::float8 AS "balanceAfterMinor",
+           u.id AS "userId", u.first_name || ' ' || u.last_name AS "userName", u.email, u.phone,
+           cp.first_name || ' ' || cp.last_name AS counterparty,
+           coalesce(t.ride_id, t.booking_id, t.topup_id, t.withdrawal_id, t.reward_id) AS "originId",
+           CASE WHEN t.reward_id IS NOT NULL THEN 'reward' WHEN t.ride_id IS NOT NULL THEN 'ride' WHEN t.booking_id IS NOT NULL THEN 'job'
+                WHEN t.topup_id IS NOT NULL THEN 'topup' WHEN t.withdrawal_id IS NOT NULL THEN 'withdrawal' END AS "originType",
+           CASE WHEN t.kind = 'withdrawal' THEN wd.status::text ELSE 'completed' END AS status,
+           a.first_name || ' ' || a.last_name AS actor, t.note
+    FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id JOIN users u ON u.id = w.user_id
+    LEFT JOIN users cp ON cp.id = t.counterparty_id LEFT JOIN users a ON a.id = t.actor_id
+    LEFT JOIN withdrawals wd ON wd.id = t.withdrawal_id
+    WHERE true
+      ${q.from ? sql`AND t.created_at >= ${q.from}::date` : sql``}
+      ${q.to ? sql`AND t.created_at < (${q.to}::date + 1)` : sql``}
+      ${q.kind ? sql`AND t.kind::text = ${q.kind}` : sql``}
+      ${term ? sql`AND ((u.first_name || ' ' || u.last_name) ILIKE ${term} OR u.email ILIKE ${term} OR u.phone ILIKE ${term} OR t.id::text ILIKE ${term})` : sql``}
+    ORDER BY t.created_at DESC LIMIT ${limit}`;
+}
+
+financeAdminRoutes.get("/ledger", async (c) => {
+  requirePermission(c, "finance.read");
+  const q = parseQuery(c, ledgerQuery);
+  return c.json({ entries: await c.var.db.execute(ledgerSql(q, 300)) });
+});
+
+/** Financial report as a CSV file (opens in Excel), with the same filters as the ledger. */
+financeAdminRoutes.get("/ledger.csv", async (c) => {
+  requirePermission(c, "finance.read");
+  const q = parseQuery(c, ledgerQuery);
+  const rows = (await c.var.db.execute(ledgerSql(q, 50_000))) as unknown as Record<string, unknown>[];
+  const cols = ["id", "createdAt", "kind", "bucket", "amountMinor", "currency", "balanceBeforeMinor", "balanceAfterMinor", "status",
+    "userId", "userName", "email", "phone", "counterparty", "originType", "originId", "actor", "note"];
+  const cell = (v: unknown) => {
+    const s = v instanceof Date ? v.toISOString() : v == null ? "" : String(v);
+    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = "﻿" + [cols.join(";"), ...rows.map((r) => cols.map((k) => cell(r[k])).join(";"))].join("\n");
+  await audit(c, "finance.report_exported", "wallet_transactions", null, { ...q, rows: rows.length });
+  return c.body(csv, 200, {
+    "Content-Type": "text/csv; charset=utf-8",
+    "Content-Disposition": `attachment; filename="nohivo-journal-${new Date().toISOString().slice(0, 10)}.csv"`,
+  });
+});
+
+/** Correction of a balance: always a new ledger line, never a change to an existing one. */
+financeAdminRoutes.post("/adjustments", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const input = await parseBody(c, z.object({
+    userId: uuid,
+    currency: z.string().length(3).toUpperCase(),
+    bucket: z.enum(["main", "bonus", "commission"]),
+    amountMinor: z.number().int().refine((v) => v !== 0).refine((v) => Math.abs(v) <= 1e12),
+    note: z.string().trim().min(3).max(255),
+  }));
+  const db = c.var.db;
+  const user = await db.execute(sql`SELECT 1 FROM users WHERE id = ${input.userId}`);
+  if (!user.length) throw new ApiError(404, "user_not_found");
+  const balance = await db.transaction(async (tx) => {
+    const wallet = await walletId(tx, input.userId, input.currency);
+    return move(tx, wallet, input.amountMinor, "adjustment", { bucket: input.bucket, actorId: actor.id, note: input.note });
+  });
+  await audit(c, "wallet.adjustment", "user", input.userId, input);
+  return c.json({ ok: true, balanceMinor: balance });
+});
+
+/* ---------------- Fraud signals ---------------- */
+
+/**
+ * Accounts to look at: links flagged at sign-up, rewards held for review, sponsors who recruited many accounts
+ * in one day, and sponsors whose referees share one network address.
+ */
+financeAdminRoutes.get("/alerts", async (c) => {
+  requirePermission(c, "finance.read");
+  const db = c.var.db;
+  const [bursts, sharedIp, selfRides] = await Promise.all([
+    db.execute(sql`SELECT r.referrer_id AS "userId", u.first_name || ' ' || u.last_name AS name, u.status, r.program,
+        date_trunc('day', r.created_at) AS day, count(*)::int AS count
+      FROM referrals r JOIN users u ON u.id = r.referrer_id
+      WHERE r.created_at > now() - interval '60 days'
+      GROUP BY r.referrer_id, u.first_name, u.last_name, u.status, r.program, date_trunc('day', r.created_at)
+      HAVING count(*) >= 5 ORDER BY day DESC LIMIT 100`),
+    db.execute(sql`SELECT r.referrer_id AS "userId", u.first_name || ' ' || u.last_name AS name, u.status, r.signup_ip AS ip, count(*)::int AS count
+      FROM referrals r JOIN users u ON u.id = r.referrer_id
+      WHERE r.signup_ip IS NOT NULL
+      GROUP BY r.referrer_id, u.first_name, u.last_name, u.status, r.signup_ip HAVING count(*) >= 3 ORDER BY count DESC LIMIT 100`),
+    db.execute(sql`SELECT rr.beneficiary_id AS "userId", u.first_name || ' ' || u.last_name AS name, u.status, count(*)::int AS count
+      FROM referral_rewards rr JOIN users u ON u.id = rr.beneficiary_id
+      WHERE 'referrer_is_partner' = ANY (rr.flags) GROUP BY rr.beneficiary_id, u.first_name, u.last_name, u.status ORDER BY count DESC LIMIT 100`),
+  ]);
+  return c.json({ bursts, sharedIp, selfRides });
+});
+
+/* ---------------- Withdrawal fees per country ---------------- */
+
+financeAdminRoutes.get("/withdrawal-fees", async (c) => {
+  requirePermission(c, "finance.read");
+  const rows = await c.var.db.execute(sql`SELECT code, name_fr AS "nameFr", currency_code AS currency, launched,
+      withdrawal_fee_bp AS "feeBp", withdrawal_fee_fixed_minor::float8 AS "feeFixedMinor", payment_methods AS "paymentMethods"
+    FROM countries WHERE active ORDER BY launched DESC, name_fr`);
+  return c.json({ countries: rows });
+});
+
+financeAdminRoutes.put("/withdrawal-fees/:code", async (c) => {
+  requirePermission(c, "finance.manage");
+  const code = c.req.param("code").toUpperCase();
+  const input = await parseBody(c, z.object({ feeBp: z.number().int().min(0).max(2000), feeFixedMinor: z.number().int().min(0).max(1e9) }));
+  const rows = await c.var.db.execute(sql`UPDATE countries SET withdrawal_fee_bp = ${input.feeBp}, withdrawal_fee_fixed_minor = ${input.feeFixedMinor}
+    WHERE code = ${code} RETURNING code`);
+  if (!rows.length) throw new ApiError(404, "country_not_found");
+  await audit(c, "finance.withdrawal_fee_updated", "country", code, input);
+  return c.json({ ok: true });
+});

@@ -7,6 +7,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities } from "../../lib/ref";
+import { clearReferral, ShareCode, storedReferral } from "../../lib/referral";
 import { formatKm, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 interface Courier {
@@ -94,6 +95,9 @@ function CourierForm({ courier, countryCode, onSaved, onCancel }: { courier: Cou
     offersFlash: courier?.offersFlash ?? true,
     offersGo: courier?.offersGo ?? false,
   });
+  // Sign-up through a sponsor's link: the sponsor's driver code is mandatory.
+  const viaReferral = !courier && !!storedReferral();
+  const [referralCode, setReferralCode] = useState(courier ? "" : storedReferral());
   useEffect(() => {
     if (!form.cityId && cities.length) setForm((f) => ({ ...f, cityId: cities.find((c) => c.slug === "douala")?.id ?? cities[0].id }));
   }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -101,8 +105,14 @@ function CourierForm({ courier, countryCode, onSaved, onCancel }: { courier: Cou
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = await action.run(() => api.put("/mobility/courier", { ...form, offersGo: goAllowed && form.offersGo }));
-    if (ok) onSaved();
+    const ok = await action.run(() => api.put("/mobility/courier", {
+      ...form, offersGo: goAllowed && form.offersGo,
+      ...(courier ? {} : { referralCode: referralCode.trim() || undefined, viaReferral }),
+    }));
+    if (ok) {
+      if (!courier) clearReferral();
+      onSaved();
+    }
   };
 
   return (
@@ -141,6 +151,12 @@ function CourierForm({ courier, countryCode, onSaved, onCancel }: { courier: Cou
           <input type="checkbox" disabled={!goAllowed} checked={goAllowed && form.offersGo} onChange={(e) => setForm({ ...form, offersGo: e.target.checked })} /> NOHIVO GO · {l("transport de passagers (moto ou voiture)", "passenger transport (motorbike or car)")}
         </label>
       </fieldset>
+      {!courier && (
+        <Field label={viaReferral ? l("Code de parrainage du chauffeur qui vous a recommandé", "Code of the driver who referred you") : l("Code de parrainage d'un chauffeur (facultatif)", "Referral code of a driver (optional)")}
+          hint={l("Le chauffeur qui vous a fait connaître NOHIVO touchera 5 % de vos abonnements.", "The driver who introduced you to NOHIVO earns 5 % of your subscriptions.")}>
+          <input className="input uppercase" required={viaReferral} maxLength={20} value={referralCode} onChange={(e) => setReferralCode(e.target.value.toUpperCase())} placeholder="NV..." />
+        </Field>
+      )}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
       <div className="flex gap-2">
         <button className="btn-primary" disabled={action.busy || (!form.offersFlash && !(goAllowed && form.offersGo))}>{courier ? l("Enregistrer", "Save") : l("Créer mon compte partenaire", "Create my partner account")}</button>
@@ -299,6 +315,8 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
         </section>
       </div>
 
+      <DriverReferrals />
+
       <section className="card p-5">
         <h2 className="font-display text-lg font-bold">{l("Historique", "History")}</h2>
         {!rides ? <Spinner /> : rides.length === 0 ? <p className="mt-2 text-sm text-slate-600">{l("Aucune course.", "No rides.")}</p> : (
@@ -375,6 +393,94 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+interface Referee {
+  id: string; name: string; partnerCode: string | null; partnerId: string | null; joinedAt: string;
+  verification: "draft" | "pending" | "approved" | "rejected" | null; activity: "online" | "active" | "inactive" | "suspended";
+  earnedMinor: number; pendingMinor: number; currency: string | null;
+}
+
+/** "Mes chauffeurs parrainés": the partner's own direct referees only. */
+function DriverReferrals() {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [data, setData] = useState<{ code: string; rateBp: number; currency: string | null; referees: Referee[] } | null>(null);
+  useEffect(() => { api.get<typeof data>("/mobility/courier/referrals").then(setData).catch(() => setData(null)); }, []);
+  if (!data) return null;
+  const currency = data.currency ?? "XAF";
+  const total = data.referees.reduce((s, r) => s + r.earnedMinor, 0);
+  const verif: Record<string, [string, string]> = {
+    approved: [l("Vérifié", "Verified"), "bg-brand-50 text-brand-700"],
+    pending: [l("En vérification", "Being checked"), "bg-amber-50 text-amber-800"],
+    rejected: [l("Refusé", "Rejected"), "bg-red-50 text-red-700"],
+    draft: [l("Dossier incomplet", "Incomplete file"), "bg-slate-100 text-slate-600"],
+  };
+  const activity: Record<string, [string, string]> = {
+    online: [l("En ligne", "Online"), "bg-brand-50 text-brand-700"],
+    active: [l("Actif", "Active"), "bg-brand-50 text-brand-700"],
+    inactive: [l("Inactif", "Inactive"), "bg-slate-100 text-slate-600"],
+    suspended: [l("Suspendu", "Suspended"), "bg-red-50 text-red-700"],
+  };
+  const badge = ([text, cls]: [string, string]) => <span className={`badge ${cls}`}>{text}</span>;
+  return (
+    <section className="card p-5" id="parrainage">
+      <h2 className="font-display text-lg font-bold">{l("Mes chauffeurs parrainés", "My referred drivers")}</h2>
+      <div className="mt-3 grid gap-5 lg:grid-cols-[1fr_1.4fr]">
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            {l(`Recommandez NOHIVO à d'autres chauffeurs et livreurs : vous touchez ${data.rateBp / 100} % de chaque abonnement payé par vos filleuls directs.`,
+              `Recommend NOHIVO to other drivers and riders: you earn ${data.rateBp / 100} % of every subscription paid by your direct referees.`)}
+          </p>
+          <ShareCode code={data.code} path="/partenaire" message={l("Deviens chauffeur NOHIVO avec mon code de parrainage.", "Become a NOHIVO driver with my referral code.")} />
+        </div>
+        <div className="grid grid-cols-2 gap-3 self-start">
+          <div className="rounded-xl bg-ivory p-4">
+            <p className="text-xs text-slate-500">{l("Chauffeurs parrainés", "Referred drivers")}</p>
+            <p className="font-display text-3xl font-bold text-brand-800">{data.referees.length}</p>
+          </div>
+          <div className="rounded-xl bg-ivory p-4">
+            <p className="text-xs text-slate-500">{l("Commissions gagnées", "Commissions earned")}</p>
+            <p className="font-display text-2xl font-bold text-brand-800">{formatMoney(total, currency, lang)}</p>
+          </div>
+        </div>
+      </div>
+      {data.referees.length === 0 ? (
+        <p className="mt-4 text-sm text-slate-600">{l("Aucun filleul pour le moment.", "No referees yet.")}</p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2 pr-3">{l("Chauffeur", "Driver")}</th>
+                <th className="py-2 pr-3">{l("Identifiant", "ID")}</th>
+                <th className="py-2 pr-3">{l("Inscription", "Joined")}</th>
+                <th className="py-2 pr-3">{l("Vérification", "Verification")}</th>
+                <th className="py-2 pr-3">{l("Activité", "Activity")}</th>
+                <th className="py-2 text-right">{l("Commissions", "Commissions")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {data.referees.map((r) => (
+                <tr key={r.id}>
+                  <td className="py-2 pr-3 font-semibold text-ink">{r.name}</td>
+                  <td className="py-2 pr-3 font-mono text-xs">{r.partnerCode}</td>
+                  <td className="py-2 pr-3">{new Date(r.joinedAt).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR")}</td>
+                  <td className="py-2 pr-3">{badge(verif[r.verification ?? "draft"] ?? verif.draft)}</td>
+                  <td className="py-2 pr-3">{badge(activity[r.activity])}</td>
+                  <td className="py-2 text-right">
+                    <b>{formatMoney(r.earnedMinor, r.currency ?? currency, lang)}</b>
+                    {r.pendingMinor > 0 && <span className="block text-xs text-amber-700">{l("En attente : ", "Pending: ")}{formatMoney(r.pendingMinor, r.currency ?? currency, lang)}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-slate-500">{l("Seuls vos filleuls directs apparaissent ici. Les commissions sont versées dans votre portefeuille.", "Only your direct referees appear here. Commissions go to your wallet.")} <Link to="/portefeuille" className="text-brand-700 underline">{l("Voir mon portefeuille", "See my wallet")}</Link></p>
     </section>
   );
 }

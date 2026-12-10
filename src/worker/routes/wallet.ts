@@ -6,7 +6,8 @@ import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
-import { creditTopup, move, settleCommissionFromWallet, walletId } from "../lib/wallet";
+import { creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
+import { commissionThresholdMinor, ensureReferralCode, RATES_BP, releaseDueRewards, withdrawalFee } from "../lib/referrals";
 import { fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
 
 /**
@@ -22,7 +23,17 @@ export const walletAdminRoutes = new Hono<AppEnv>();
 export const walletWebhookRoutes = new Hono<AppEnv>();
 
 const MANUAL_METHODS = ["mtn_momo", "orange_money", "wave", "bank_transfer"] as const;
-const WITHDRAW_METHODS = ["mtn_momo", "orange_money", "wave", "bank_transfer"] as const;
+const WITHDRAW_METHODS = ["mtn_momo", "orange_money", "wave", "moov_money", "airtel_money", "mpesa", "bank_transfer", "paypal"] as const;
+
+/** Ways to receive money in a country: its Mobile Money operators, plus a bank transfer everywhere. */
+async function withdrawMethodsOf(db: AppEnv["Variables"]["db"], countryCode: string) {
+  const rows = await db.execute(sql`SELECT payment_methods AS m FROM countries WHERE code = ${countryCode}`);
+  const listed = ((rows[0] as { m: string[] | null } | undefined)?.m ?? []).filter((m) => (WITHDRAW_METHODS as readonly string[]).includes(m));
+  return [...new Set([...listed, "bank_transfer"])];
+}
+
+/** Withdrawals come from earnings (main balance, professionals and partners) or from referral commissions. */
+const SOURCE_BUCKET: Record<string, Bucket> = { earnings: "main", commission: "commission" };
 
 async function minorUnits(db: AppEnv["Variables"]["db"], currency: string) {
   const rows = await db.execute(sql`SELECT minor_units AS m FROM currencies WHERE code = ${currency}`);
@@ -42,25 +53,44 @@ walletRoutes.get("/", async (c) => {
   const db = c.var.db;
   const country = await countryOf(db, user.countryCode);
   await walletId(db, user.id, country.currency);
-  const [wallets, transactions, topups, withdrawals, dueCommissions] = await Promise.all([
-    db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor",
-        (SELECT coalesce(sum(w.amount_minor), 0)::float8 FROM withdrawals w WHERE w.wallet_id = wallets.id AND w.status = 'pending') AS "pendingWithdrawalMinor"
+  await releaseDueRewards(db, user.id);
+  const code = await ensureReferralCode(db, user.id);
+  const [wallets, transactions, topups, withdrawals, dueCommissions, rewards, referees, partner, methods] = await Promise.all([
+    db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor", bonus_minor::float8 AS "bonusMinor",
+        commission_minor::float8 AS "commissionMinor",
+        (SELECT coalesce(sum(w.amount_minor), 0)::float8 FROM withdrawals w WHERE w.wallet_id = wallets.id AND w.status = 'pending') AS "pendingWithdrawalMinor",
+        (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind = 'topup') AS "toppedUpMinor",
+        (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('ride_bonus', 'delivery_bonus')) AS "bonusEarnedMinor",
+        (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('driver_referral', 'user_referral')) AS "commissionEarnedMinor"
       FROM wallets WHERE user_id = ${user.id} ORDER BY (currency_code = ${country.currency}) DESC, currency_code`),
-    db.execute(sql`SELECT t.id, t.kind, t.amount_minor::float8 AS "amountMinor", t.balance_after_minor::float8 AS "balanceAfterMinor",
+    db.execute(sql`SELECT t.id, t.kind, t.bucket, t.amount_minor::float8 AS "amountMinor", t.balance_after_minor::float8 AS "balanceAfterMinor",
         w.currency_code AS currency, t.note, t.created_at AS "createdAt", r.id AS "requestId", r.title
       FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id
       LEFT JOIN bookings b ON b.id = t.booking_id LEFT JOIN service_requests r ON r.id = b.request_id
-      WHERE w.user_id = ${user.id} ORDER BY t.created_at DESC LIMIT 100`),
+      WHERE w.user_id = ${user.id} ORDER BY t.created_at DESC LIMIT 10`),
     db.execute(sql`SELECT id, amount_minor::float8 AS "amountMinor", currency_code AS currency, provider, method, provider_ref AS reference,
         status, note, created_at AS "createdAt"
       FROM wallet_topups WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 20`),
-    db.execute(sql`SELECT id, amount_minor::float8 AS "amountMinor", currency_code AS currency, method, account_number AS "accountNumber",
+    db.execute(sql`SELECT id, amount_minor::float8 AS "amountMinor", fee_minor::float8 AS "feeMinor", net_minor::float8 AS "netMinor", source,
+        currency_code AS currency, method, account_number AS "accountNumber",
         account_name AS "accountName", status, reference, note, created_at AS "createdAt", processed_at AS "processedAt"
       FROM withdrawals WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 20`),
     db.execute(sql`SELECT cm.currency_code AS currency, sum(cm.amount_minor)::float8 AS "amountMinor", count(*)::int AS count
       FROM commissions cm JOIN pro_profiles pp ON pp.id = cm.pro_id
       WHERE pp.user_id = ${user.id} AND cm.status = 'due' GROUP BY cm.currency_code`),
+    // Bonuses and commissions not yet credited: waiting time or review.
+    db.execute(sql`SELECT currency_code AS currency,
+        coalesce(sum(amount_minor) FILTER (WHERE kind IN ('ride_bonus', 'delivery_bonus')), 0)::float8 AS "bonusMinor",
+        coalesce(sum(amount_minor) FILTER (WHERE kind IN ('driver_referral', 'user_referral')), 0)::float8 AS "commissionMinor"
+      FROM referral_rewards WHERE beneficiary_id = ${user.id} AND status IN ('pending', 'review') GROUP BY currency_code`),
+    db.execute(sql`SELECT count(*)::int AS n FROM referrals WHERE program = 'user' AND referrer_id = ${user.id}`),
+    db.execute(sql`SELECT 1 FROM couriers WHERE user_id = ${user.id}`),
+    withdrawMethodsOf(db, user.countryCode),
   ]);
+  const thresholds: Record<string, number> = {};
+  for (const w of wallets as unknown as { currency: string }[]) thresholds[w.currency] = await commissionThresholdMinor(db, w.currency);
+  const fee = await withdrawalFee(db, user.countryCode, 0);
+  const isPartner = partner.length > 0;
   return c.json({
     currency: country.currency,
     wallets,
@@ -68,10 +98,128 @@ walletRoutes.get("/", async (c) => {
     topups,
     withdrawals,
     dueCommissions,
-    canWithdraw: user.roles.includes("pro"),
+    pendingRewards: rewards,
+    canWithdraw: user.roles.includes("pro") || isPartner,
+    isPartner,
     online: notchpayCurrencies(c.env).includes(country.currency),
     collectionAccounts: country.collectionAccounts,
+    withdrawMethods: methods,
+    withdrawalFee: { bp: fee.feeBp, fixedMinor: fee.feeFixedMinor },
+    commissionThresholds: thresholds,
+    referral: {
+      code,
+      userRateBp: RATES_BP.user_referral,
+      driverRateBp: RATES_BP.driver_referral,
+      bonusRateBp: RATES_BP.ride_bonus,
+      referees: Number((referees[0] as { n: number }).n),
+    },
   });
+});
+
+/** Fee and net amount of a withdrawal, before asking for it. */
+walletRoutes.get("/withdrawal-quote", async (c) => {
+  const user = requireUser(c);
+  const { amountMinor } = parseQuery(c, z.object({ amountMinor: z.coerce.number().int().positive().max(1e12) }));
+  return c.json(await withdrawalFee(c.var.db, user.countryCode, amountMinor));
+});
+
+const HISTORY_CATEGORIES = [
+  "topup", "ride_bonus", "delivery_bonus", "ride_payment", "delivery_payment", "expedition_payment",
+  "driver_referral", "user_referral", "withdrawal_request", "withdrawal_paid", "refund", "adjustment",
+  "job_payment", "earning", "subscription", "nohivo_commission",
+] as const;
+
+/** Ledger kind(s) behind each category of the history. */
+const CATEGORY_KINDS: Record<string, string[]> = {
+  topup: ["topup"],
+  ride_bonus: ["ride_bonus"],
+  delivery_bonus: ["delivery_bonus"],
+  ride_payment: ["ride_payment"],
+  delivery_payment: ["delivery_payment"],
+  expedition_payment: ["expedition_payment"],
+  driver_referral: ["driver_referral"],
+  user_referral: ["user_referral"],
+  withdrawal_request: ["withdrawal"],
+  withdrawal_paid: ["withdrawal"],
+  refund: ["booking_refund", "ride_refund", "withdrawal_reversal"],
+  adjustment: ["adjustment", "reward_reversal"],
+  job_payment: ["booking_payment"],
+  earning: ["booking_earning", "ride_earning"],
+  subscription: ["subscription"],
+  nohivo_commission: ["commission"],
+};
+
+const kindToCategory = sql`CASE t.kind::text
+    WHEN 'withdrawal' THEN CASE WHEN wd.status = 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_request' END
+    WHEN 'booking_refund' THEN 'refund' WHEN 'ride_refund' THEN 'refund' WHEN 'withdrawal_reversal' THEN 'refund'
+    WHEN 'reward_reversal' THEN 'adjustment'
+    WHEN 'booking_payment' THEN 'job_payment'
+    WHEN 'booking_earning' THEN 'earning' WHEN 'ride_earning' THEN 'earning'
+    WHEN 'commission' THEN 'nohivo_commission'
+    ELSE t.kind::text END`;
+
+/**
+ * Full financial history: every ledger line with its unique id, exact time, category, amount, currency,
+ * compartment, counterpart, origin, status and balances before and after; plus the bonuses and commissions
+ * still waiting (they have no balance yet). Filters: dates, category, status.
+ */
+walletRoutes.get("/history", async (c) => {
+  const user = requireUser(c);
+  const q = parseQuery(c, z.object({
+    from: z.string().date().optional(),
+    to: z.string().date().optional(),
+    category: z.enum(HISTORY_CATEGORIES).optional(),
+    status: z.enum(["completed", "pending", "review", "paid", "rejected", "cancelled", "reversed"]).optional(),
+    page: z.coerce.number().int().min(1).max(500).default(1),
+  }));
+  const db = c.var.db;
+  const kinds = q.category ? CATEGORY_KINDS[q.category] : null;
+  const rewardKinds = q.category && ["ride_bonus", "delivery_bonus", "driver_referral", "user_referral"].includes(q.category) ? [q.category] : null;
+  const from = q.from ? sql`${q.from}::date` : null;
+  const to = q.to ? sql`(${q.to}::date + 1)` : null;
+  const ledgerStatus = sql`(CASE WHEN t.kind = 'withdrawal' THEN CASE wd.status::text WHEN 'pending' THEN 'pending' ELSE wd.status::text END ELSE 'completed' END)`;
+  const rows = await db.execute(sql`
+    SELECT * FROM (
+      SELECT t.id::text AS id, t.created_at AS "createdAt", ${kindToCategory} AS category, t.kind::text AS kind, t.bucket,
+             t.amount_minor::float8 AS "amountMinor", w.currency_code AS currency, ${ledgerStatus} AS status,
+             t.balance_before_minor::float8 AS "balanceBeforeMinor", t.balance_after_minor::float8 AS "balanceAfterMinor",
+             cp.first_name || ' ' || cp.last_name AS counterparty, t.note,
+             coalesce(rr.source_type, CASE WHEN t.ride_id IS NOT NULL THEN 'ride' WHEN t.booking_id IS NOT NULL THEN 'job'
+                      WHEN t.topup_id IS NOT NULL THEN 'topup' WHEN t.withdrawal_id IS NOT NULL THEN 'withdrawal' END) AS "originType",
+             coalesce(rr.source_id, t.ride_id, t.booking_id, t.topup_id, t.withdrawal_id)::text AS "originId",
+             rd.service::text AS "rideService", rd.pickup_address AS "pickupAddress", rd.dropoff_address AS "dropoffAddress",
+             rr.rate_bp AS "rateBp", rr.base_minor::float8 AS "baseMinor",
+             coalesce(tp.method, wd.method) AS method, wd.account_number AS "accountNumber", wd.fee_minor::float8 AS "feeMinor", wd.net_minor::float8 AS "netMinor",
+             sr.title AS "jobTitle"
+      FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id
+      LEFT JOIN referral_rewards rr ON rr.id = t.reward_id
+      LEFT JOIN users cp ON cp.id = coalesce(t.counterparty_id, CASE WHEN rr.kind IN ('driver_referral', 'user_referral') THEN rr.source_user_id END)
+      LEFT JOIN rides rd ON rd.id = coalesce(t.ride_id, CASE WHEN rr.source_type = 'ride' THEN rr.source_id END)
+      LEFT JOIN wallet_topups tp ON tp.id = t.topup_id
+      LEFT JOIN withdrawals wd ON wd.id = t.withdrawal_id
+      LEFT JOIN bookings b ON b.id = t.booking_id LEFT JOIN service_requests sr ON sr.id = b.request_id
+      WHERE w.user_id = ${user.id}
+        ${kinds ? sql`AND t.kind::text IN (${sql.join(kinds.map((k) => sql`${k}`), sql`, `)})` : sql``}
+        ${q.category === "withdrawal_paid" ? sql`AND wd.status = 'paid'` : q.category === "withdrawal_request" ? sql`AND wd.status <> 'paid'` : sql``}
+        ${from ? sql`AND t.created_at >= ${from}` : sql``}
+        ${to ? sql`AND t.created_at < ${to}` : sql``}
+      UNION ALL
+      SELECT rr.id::text, rr.created_at, rr.kind, rr.kind, CASE WHEN rr.kind IN ('ride_bonus', 'delivery_bonus') THEN 'bonus' ELSE 'commission' END,
+             rr.amount_minor::float8, rr.currency_code, rr.status, NULL, NULL,
+             CASE WHEN rr.kind IN ('driver_referral', 'user_referral') THEN cp.first_name || ' ' || cp.last_name END, rr.cancel_reason,
+             rr.source_type, rr.source_id::text, rd.service::text, rd.pickup_address, rd.dropoff_address,
+             rr.rate_bp, rr.base_minor::float8, NULL, NULL, NULL, NULL, NULL
+      FROM referral_rewards rr JOIN users cp ON cp.id = rr.source_user_id
+      LEFT JOIN rides rd ON rr.source_type = 'ride' AND rd.id = rr.source_id
+      WHERE rr.beneficiary_id = ${user.id} AND rr.status IN ('pending', 'review', 'cancelled')
+        ${q.category ? (rewardKinds ? sql`AND rr.kind = ${rewardKinds[0]}` : sql`AND false`) : sql``}
+        ${from ? sql`AND rr.created_at >= ${from}` : sql``}
+        ${to ? sql`AND rr.created_at < ${to}` : sql``}
+    ) h
+    ${q.status ? sql`WHERE h.status = ${q.status}` : sql``}
+    ORDER BY h."createdAt" DESC
+    LIMIT 51 OFFSET ${(q.page - 1) * 50}`);
+  return c.json({ entries: rows.slice(0, 50), hasMore: rows.length > 50 });
 });
 
 walletRoutes.post("/topups", async (c) => {
@@ -176,8 +324,8 @@ walletWebhookRoutes.post("/notchpay", async (c) => {
 
 walletRoutes.post("/withdrawals", async (c) => {
   const user = requireUser(c);
-  if (!user.roles.includes("pro")) throw new ApiError(403, "withdrawal_pro_only");
   const input = await parseBody(c, z.object({
+    source: z.enum(["earnings", "commission"]).default("earnings"),
     amountMinor: z.number().int().positive().max(1e12),
     currency: z.string().length(3).toUpperCase(),
     method: z.enum(WITHDRAW_METHODS),
@@ -185,18 +333,29 @@ walletRoutes.post("/withdrawals", async (c) => {
     accountName: z.string().trim().min(2).max(120),
   }));
   const db = c.var.db;
+  if (!(await withdrawMethodsOf(db, user.countryCode)).includes(input.method)) throw new ApiError(422, "withdrawal_method_unavailable");
+  if (input.source === "earnings") {
+    const partner = await db.execute(sql`SELECT 1 FROM couriers WHERE user_id = ${user.id}`);
+    if (!user.roles.includes("pro") && !partner.length) throw new ApiError(403, "withdrawal_pro_only");
+  } else {
+    // Referral commissions: from 30 US dollars (or the local equivalent) only.
+    const threshold = await commissionThresholdMinor(db, input.currency);
+    if (input.amountMinor < threshold) throw new ApiError(422, "withdrawal_below_threshold");
+  }
+  const { feeMinor, netMinor } = await withdrawalFee(db, user.countryCode, input.amountMinor);
+  if (netMinor <= 0) throw new ApiError(422, "withdrawal_fee_too_high");
   const created = await db.transaction(async (tx) => {
     const ws = await tx.execute(sql`SELECT id FROM wallets WHERE user_id = ${user.id} AND currency_code = ${input.currency}`);
     const wallet = (ws[0] as { id: string } | undefined)?.id;
     if (!wallet) throw new ApiError(409, "insufficient_funds");
-    const rows = await tx.execute(sql`INSERT INTO withdrawals (user_id, wallet_id, amount_minor, currency_code, method, account_number, account_name)
-      VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${input.currency}, ${input.method}, ${input.accountNumber}, ${input.accountName})
+    const rows = await tx.execute(sql`INSERT INTO withdrawals (user_id, wallet_id, amount_minor, fee_minor, net_minor, source, currency_code, method, account_number, account_name)
+      VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${feeMinor}, ${netMinor}, ${input.source}, ${input.currency}, ${input.method}, ${input.accountNumber}, ${input.accountName})
       RETURNING id`);
     const withdrawalId = (rows[0] as { id: string }).id;
-    await move(tx, wallet, -input.amountMinor, "withdrawal", { withdrawalId, actorId: user.id });
+    await move(tx, wallet, -input.amountMinor, "withdrawal", { withdrawalId, actorId: user.id, bucket: SOURCE_BUCKET[input.source] });
     return withdrawalId;
   });
-  return c.json({ withdrawalId: created }, 201);
+  return c.json({ withdrawalId: created, feeMinor, netMinor }, 201);
 });
 
 walletRoutes.post("/withdrawals/:id/cancel", async (c) => {
@@ -206,10 +365,10 @@ walletRoutes.post("/withdrawals/:id/cancel", async (c) => {
   await c.var.db.transaction(async (tx) => {
     const rows = await tx.execute(sql`UPDATE withdrawals SET status = 'cancelled', processed_at = now()
       WHERE id = ${id} AND user_id = ${user.id} AND status = 'pending'
-      RETURNING wallet_id AS "walletId", amount_minor::float8 AS "amountMinor"`);
-    const w = rows[0] as { walletId: string; amountMinor: number } | undefined;
+      RETURNING wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source`);
+    const w = rows[0] as { walletId: string; amountMinor: number; source: string } | undefined;
     if (!w) throw new ApiError(409, "withdrawal_not_pending");
-    await move(tx, w.walletId, Number(w.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: user.id });
+    await move(tx, w.walletId, Number(w.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: user.id, bucket: SOURCE_BUCKET[w.source] ?? "main" });
   });
   return c.json({ ok: true });
 });
@@ -301,7 +460,8 @@ walletAdminRoutes.get("/withdrawals", async (c) => {
   requirePermission(c, "finance.read");
   const p = parseQuery(c, z.object({ status: z.enum(["pending", "paid", "rejected", "cancelled"]).default("pending") }));
   const rows = await c.var.db.execute(sql`
-    SELECT w.id, w.amount_minor::float8 AS "amountMinor", w.currency_code AS currency, w.method, w.account_number AS "accountNumber",
+    SELECT w.id, w.amount_minor::float8 AS "amountMinor", w.fee_minor::float8 AS "feeMinor", w.net_minor::float8 AS "netMinor", w.source,
+           w.currency_code AS currency, w.method, w.account_number AS "accountNumber",
            w.account_name AS "accountName", w.status, w.reference, w.note, w.created_at AS "createdAt", w.processed_at AS "processedAt",
            u.first_name || ' ' || u.last_name AS "userName", u.email, u.phone,
            pp.display_name AS "proName", pp.slug AS "proSlug", pp.verification_status AS "verification"
@@ -326,11 +486,11 @@ walletAdminRoutes.post("/withdrawals/:id", async (c) => {
     const rows = await tx.execute(sql`UPDATE withdrawals SET status = ${input.action}, reference = ${input.reference ?? null},
         note = ${input.note ?? null}, processed_by = ${actor.id}, processed_at = now()
       WHERE id = ${id} AND status = 'pending'
-      RETURNING user_id AS "userId", wallet_id AS "walletId", amount_minor::float8 AS "amountMinor"`);
-    const row = rows[0] as { userId: string; walletId: string; amountMinor: number } | undefined;
+      RETURNING user_id AS "userId", wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source`);
+    const row = rows[0] as { userId: string; walletId: string; amountMinor: number; source: string } | undefined;
     if (!row) throw new ApiError(409, "withdrawal_not_pending");
     if (input.action === "rejected") {
-      await move(tx, row.walletId, Number(row.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: actor.id, note: input.note });
+      await move(tx, row.walletId, Number(row.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: actor.id, note: input.note, bucket: SOURCE_BUCKET[row.source] ?? "main" });
     }
     return row;
   });

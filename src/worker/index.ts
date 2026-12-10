@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { financeAdminRoutes } from "./routes/financeAdmin";
+import { releaseDueRewards } from "./lib/referrals";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppEnv, Env } from "./env";
 import { createDbFromEnv } from "./db/client";
@@ -68,6 +70,7 @@ api.route("/admin/shop", adminShopRoutes);
 api.route("/me/push", pushRoutes);
 api.route("/me", meRoutes);
 api.route("/admin/wallet", walletAdminRoutes);
+api.route("/admin/finance", financeAdminRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
 api.route("/webhooks", walletWebhookRoutes);
@@ -136,11 +139,15 @@ app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event, env, ctx) {
+  async scheduled(event, env, ctx) {
     const { db, client } = createDbFromEnv(env);
+    const daily = event.cron === "0 5 * * *";
     ctx.waitUntil(
-      refreshExchangeRates(db)
+      (daily ? refreshExchangeRates(db) : Promise.resolve(0))
         .catch((e) => console.error("exchange rates refresh failed", e))
+        // Every hour: bonuses and commissions whose waiting time is over are credited, even if nobody opens their wallet.
+        .then(() => releaseDueRewards(db))
+        .catch((e) => console.error("rewards release failed", e))
         .finally(() => client.end()),
     );
   },

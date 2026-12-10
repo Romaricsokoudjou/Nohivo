@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
@@ -31,6 +31,8 @@ import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
 import { WalletPage } from "./pages/Wallet";
 import { AdminWallet } from "./pages/admin/AdminWallet";
+import { AdminReferrals } from "./pages/admin/AdminReferrals";
+import { captureReferral } from "./lib/referral";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
@@ -70,6 +72,9 @@ function NotFound() {
 }
 
 export function App() {
+  const location = useLocation();
+  // A referral link (?parrain=CODE) can land on any page: its code is kept until the sign-up.
+  useEffect(() => captureReferral(location.search), [location.search]);
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -129,6 +134,7 @@ export function App() {
           <Route path="taches" element={<AdminTasks />} />
           <Route path="taches/:id" element={<AdminTaskDetail />} />
           <Route path="portefeuilles" element={<AdminWallet />} />
+          <Route path="parrainage" element={<AdminReferrals />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

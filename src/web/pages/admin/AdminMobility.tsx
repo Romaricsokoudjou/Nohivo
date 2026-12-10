@@ -437,7 +437,15 @@ export function AdminRides() {
                   <td className="px-3 py-2">{r.cityName} : {r.pickupAddress} → {r.dropoffAddress}</td>
                   <td className="px-3 py-2">{r.clientName}</td>
                   <td className="px-3 py-2">{r.courierName ? `${r.courierName} (${r.plate})` : "-"}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}
+                    <span className="block text-xs text-slate-500">{r.paymentMethod === "wallet" ? `Portefeuille${r.paymentState === "refunded" ? " · remboursé" : r.paymentState === "held" ? " · conservé" : ""}` : "Espèces"}</span>
+                    {canManage && r.paymentMethod === "wallet" && (r.paymentState === "held" || r.paymentState === "paid") && (
+                      <button className="text-xs text-red-700 underline" onClick={() => {
+                        const reason = window.prompt("Motif du remboursement (le bonus et la commission de la commande seront annulés ou repris)");
+                        if (reason) action.run(() => api.post(`/admin/mobility/rides/${r.id}/refund`, { reason }), "Commande remboursée sur le portefeuille du client.").then((ok) => ok && load());
+                      }}>Rembourser</button>
+                    )}
+                  </td>
                   <td className="px-3 py-2"><span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, "fr")}</span></td>
                   <td className="whitespace-nowrap px-3 py-2">
                     {r.feeStatus ? <>{formatMoney(r.feeMinor ?? 0, r.currencyCode, "fr")} · {r.feeStatus === "due" ? "due" : r.feeStatus === "paid" ? "encaissée" : "offerte"}</> : "-"}

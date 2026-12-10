@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { isMobileApp } from "../lib/platform";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { storedReferral } from "../lib/referral";
 import { LogoMark } from "../components/Logo";
 import { Alert, Field, PasswordInput } from "../components/ui";
 import { api, ApiRequestError } from "../lib/api";
@@ -96,7 +97,10 @@ export function RegisterPage() {
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", phone: "", password: "",
     countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : "client",
+    referralCode: (params.get("parrain") ?? storedReferral()).toUpperCase(),
   });
+  // Arrived through a sponsor's link: the sponsor's code is required.
+  const viaReferral = params.has("parrain") || !!storedReferral();
   const cities = useCities(form.countryCode);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -126,6 +130,7 @@ export function RegisterPage() {
         cityId: form.cityId || undefined,
         language: lang,
         accountType: form.accountType,
+        referralCode: form.referralCode.trim() || undefined,
       });
       setUser(user);
       navigate(form.accountType === "pro" ? "/pro" : "/compte");
@@ -182,6 +187,11 @@ export function RegisterPage() {
         </Field>
         <Field label={t("auth.password")} hint={lang === "en" ? "8 characters minimum" : "8 caractères minimum"}>
           <PasswordInput minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
+        </Field>
+        <Field label={viaReferral ? (lang === "en" ? "Sponsor code" : "Code de parrainage") : (lang === "en" ? "Sponsor code (optional)" : "Code de parrainage (facultatif)")}
+          hint={lang === "en" ? "The code of the person who recommended NOHIVO to you." : "Le code de la personne qui vous a recommandé NOHIVO."}>
+          <input className="input uppercase" required={viaReferral} maxLength={20} autoComplete="off" value={form.referralCode}
+            onChange={(e) => setForm({ ...form, referralCode: e.target.value.toUpperCase() })} placeholder="NV..." />
         </Field>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitRegister")}</button>
         <p className="text-center text-xs text-slate-500">{t("auth.free")}</p>
