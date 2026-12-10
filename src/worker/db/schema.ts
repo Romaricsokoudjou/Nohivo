@@ -284,6 +284,44 @@ export const auditLogs = pgTable(
   (t) => [index("audit_logs_entity_idx").on(t.entityType, t.entityId), index("audit_logs_created_idx").on(t.createdAt)],
 );
 
+export const adminTaskStatus = pgEnum("admin_task_status", ["todo", "in_progress", "done", "cancelled"]);
+export const adminTaskPriority = pgEnum("admin_task_priority", ["low", "normal", "high", "urgent"]);
+
+/** Work handed by an administrator to another administrative account. */
+export const adminTasks = pgTable(
+  "admin_tasks",
+  {
+    id: id(),
+    title: varchar("title", { length: 160 }).notNull(),
+    description: text("description"),
+    /** verification, dispute, report, finance, catalog, support, other */
+    category: varchar("category", { length: 30 }).notNull().default("other"),
+    priority: adminTaskPriority("priority").notNull().default("normal"),
+    status: adminTaskStatus("status").notNull().default("todo"),
+    assigneeId: uuid("assignee_id").notNull().references(() => users.id),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    /** Optional in-app link to the item concerned, e.g. /admin/verifications/... */
+    link: varchar("link", { length: 255 }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("admin_tasks_assignee_idx").on(t.assigneeId, t.status), index("admin_tasks_status_idx").on(t.status, t.dueAt)],
+);
+
+export const adminTaskNotes = pgTable(
+  "admin_task_notes",
+  {
+    id: id(),
+    taskId: uuid("task_id").notNull().references(() => adminTasks.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("admin_task_notes_task_idx").on(t.taskId, t.createdAt)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Catalogue                                                           */
 /* ------------------------------------------------------------------ */
