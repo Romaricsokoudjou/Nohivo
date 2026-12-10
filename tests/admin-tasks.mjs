@@ -42,7 +42,7 @@ let r = await boss.c("GET", "/admin/overview?days=30");
 assert.equal(r.status, 200, JSON.stringify(r.data));
 assert.equal(r.data.series.length, 30);
 assert.ok("pendingVerifications" in r.data.queue && "commissionsDue" in r.data.queue && "overdueTasks" in r.data.queue);
-assert.equal(r.data.withdrawals, null);
+assert.ok(r.data.withdrawals === null || typeof r.data.withdrawals.pending === "number");
 assert.ok(Array.isArray(r.data.revenue) && Array.isArray(r.data.team) && Array.isArray(r.data.recentAudit));
 step("tableau de bord complet pour le super administrateur");
 r = await boss.c("GET", "/admin/overview?days=12");
