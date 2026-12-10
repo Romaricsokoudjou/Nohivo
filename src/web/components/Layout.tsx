@@ -165,7 +165,7 @@ export function Layout() {
                     </svg>
                   </a>
                   <a
-                    href="https://www.facebook.com/share/1CPZUhHYFV/?mibextid=wwXIfr"
+                    href="https://www.facebook.com/share/1MSqj6EPL3/?mibextid=wwXIfr"
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={l("NOHIVO sur Facebook", "NOHIVO on Facebook")}
