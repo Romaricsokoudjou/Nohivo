@@ -120,11 +120,20 @@ adminOverviewRoutes.get("/overview", async (c) => {
       ORDER BY open DESC, name`);
   }
 
+  // Withdrawals are validated in the wallet module; the slot stays empty until its table exists.
+  let withdrawals: { pending: number; link: string } | null = null;
+  if (can(user, "finance.read")) {
+    const [w] = await db.execute<{ present: boolean }>(sql`SELECT to_regclass('public.withdrawals') IS NOT NULL AS present`);
+    if (w?.present) {
+      const [n] = await db.execute<{ pending: number }>(sql`SELECT count(*)::int AS pending FROM withdrawals WHERE status = 'pending'`);
+      withdrawals = { pending: n.pending, link: "/admin/portefeuilles" };
+    }
+  }
+
   return c.json({
     days,
     queue,
-    // Withdrawals are validated by the wallet module; the slot stays empty until it is in service.
-    withdrawals: null,
+    withdrawals,
     kpis: k,
     series,
     countries,
