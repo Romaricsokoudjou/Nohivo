@@ -345,7 +345,7 @@ export function HomePage() {
                   "For service companies, workshops and agencies: showcase your services and receive client requests.",
                 )}
               </p>
-              <Link to={user ? "/entreprise" : "/devenir-pro"} className="btn mt-8 bg-white px-6 py-3 text-brand-900 hover:bg-gold-100">
+              <Link to={user ? "/entreprise" : "/devenir-pro"} className="keep-light btn mt-8 bg-white px-6 py-3 text-brand-900 hover:bg-gold-100">
                 {l("Découvrir l'espace entreprise", "Explore the company space")}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>

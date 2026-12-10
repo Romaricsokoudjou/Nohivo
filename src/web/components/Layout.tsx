@@ -5,6 +5,7 @@ import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
 import { isMobileApp } from "../lib/platform";
+import { ThemeMenu, ThemeSwitcher } from "./ThemeSwitcher";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
@@ -65,6 +66,7 @@ export function Layout() {
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
           <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links}</nav>
           <div className="hidden items-center gap-3 md:flex">
+            <ThemeMenu />
             {user ? (
               <>
                 <Link to="/compte" className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-brand-700">
@@ -91,6 +93,7 @@ export function Layout() {
         {open && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
             <nav className="flex flex-col gap-3 text-sm font-medium">{links}</nav>
+            <ThemeSwitcher full className="mt-4" />
             <div className="mt-4 flex gap-2">
               {user ? (
                 <>
@@ -155,6 +158,8 @@ export function Layout() {
           </div>
           <div className="mt-12 flex flex-col gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
             <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <ThemeSwitcher />
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-brand-700" aria-hidden="true" />
               <span className="sr-only">{t("footer.lang")}</span>
@@ -167,6 +172,7 @@ export function Layout() {
                   {code === "fr" ? "Français" : "English"}
                 </button>
               ))}
+            </div>
             </div>
           </div>
         </div>

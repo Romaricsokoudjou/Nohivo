@@ -5,6 +5,7 @@ import { Alert, Field, PageTitle } from "../components/ui";
 import { api, ApiRequestError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
+import { ThemeSwitcher } from "../components/ThemeSwitcher";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
 
@@ -125,6 +126,16 @@ export function AccountPage() {
           </div>
           <button className="btn-primary">{t("common.save")}</button>
         </form>
+
+        <section className="card p-6">
+          <h2 className="font-display font-bold text-lg text-ink">{lang === "en" ? "Appearance" : "Apparence"}</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {lang === "en"
+              ? "Follow your device setting, or always use the light or dark theme."
+              : "Suivre le réglage de votre appareil, ou toujours utiliser le thème clair ou sombre."}
+          </p>
+          <ThemeSwitcher full className="mt-4 max-w-md" />
+        </section>
 
         <section className="card p-6">
           <div className="flex items-center justify-between">
