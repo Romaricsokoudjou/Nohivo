@@ -357,9 +357,22 @@ adminRoutes.get("/countries", async (c) => {
   const rows = await c.var.db.execute(sql`
     SELECT c.code, c.name_fr AS "nameFr", c.name_en AS "nameEn", c.phone_prefix AS "phonePrefix", c.currency_code AS "currencyCode",
            c.timezone, c.active, c.launched, c.payment_methods AS "paymentMethods", c.legal_notes AS "legalNotes",
-           (SELECT count(*) FROM cities ci WHERE ci.country_code = c.code)::int AS cities
-    FROM countries c ORDER BY c.launched DESC, c.name_fr`);
+           (SELECT count(*) FROM cities ci WHERE ci.country_code = c.code)::int AS cities,
+           (SELECT count(*) FROM cities ci WHERE ci.country_code = c.code AND ci.active AND ci.launched)::int AS "launchedCities",
+           (SELECT count(*) FROM mobility_tariffs t WHERE t.country_code = c.code AND t.active)::int AS "mobilityTariffs",
+           (SELECT count(*) FROM partner_plan_prices p WHERE p.country_code = c.code)::int AS "partnerPrices"
+    FROM countries c ORDER BY c.launched DESC, c.active DESC, c.name_fr`);
   return c.json({ countries: rows });
+});
+
+/** Every city of a country, open or not, for the launch settings. */
+adminRoutes.get("/countries/:code/cities", async (c) => {
+  requirePermission(c, "geo.manage");
+  const code = c.req.param("code").toUpperCase();
+  const rows = await c.var.db.execute(sql`
+    SELECT ci.id, ci.name, ci.active, ci.launched, ST_Y(ci.location::geometry) AS lat, ST_X(ci.location::geometry) AS lng
+    FROM cities ci WHERE ci.country_code = ${code} ORDER BY ci.launched DESC, ci.name`);
+  return c.json({ cities: rows });
 });
 
 adminRoutes.patch("/countries/:code", async (c) => {
@@ -374,6 +387,9 @@ adminRoutes.patch("/countries/:code", async (c) => {
       paymentMethods: z.array(z.string().max(40)).max(20).optional(),
     }),
   );
+  // A launched country is necessarily visible, and a hidden country cannot stay launched.
+  if (input.launched === true) input.active = true;
+  if (input.active === false) input.launched = false;
   const [u] = await c.var.db.update(schema.countries).set(input).where(eq(schema.countries.code, code)).returning({ code: schema.countries.code });
   if (!u) throw new ApiError(404, "country_not_found");
   await audit(c, "country.updated", "country", code, input);
@@ -390,6 +406,7 @@ adminRoutes.post("/cities", async (c) => {
       lat: z.number().min(-90).max(90),
       lng: z.number().min(-180).max(180),
       timezone: z.string().max(64).optional(),
+      launched: z.boolean().optional(),
     }),
   );
   const [country] = await c.var.db.select().from(schema.countries).where(eq(schema.countries.code, input.countryCode));
@@ -402,6 +419,7 @@ adminRoutes.post("/cities", async (c) => {
       slug: slugify(input.name),
       location: { lat: input.lat, lng: input.lng },
       timezone: input.timezone ?? country.timezone,
+      launched: input.launched ?? false,
     })
     .onConflictDoNothing()
     .returning({ id: schema.cities.id });
@@ -412,7 +430,9 @@ adminRoutes.post("/cities", async (c) => {
 
 adminRoutes.patch("/cities/:id", async (c) => {
   requirePermission(c, "geo.manage");
-  const input = await parseBody(c, z.object({ active: z.boolean() }));
+  const input = await parseBody(c, z.object({ active: z.boolean().optional(), launched: z.boolean().optional() }).refine((v) => v.active !== undefined || v.launched !== undefined));
+  if (input.launched === true) input.active = true;
+  if (input.active === false) input.launched = false;
   const [u] = await c.var.db.update(schema.cities).set(input).where(eq(schema.cities.id, c.req.param("id"))).returning({ id: schema.cities.id });
   if (!u) throw new ApiError(404, "city_not_found");
   await audit(c, "city.updated", "city", u.id, input);

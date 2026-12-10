@@ -23,8 +23,9 @@ SELECT code, name_fr, name_en, prefix, cur, lang, tz, active, launched, methods:
 ON CONFLICT (code) DO UPDATE SET name_fr = EXCLUDED.name_fr, name_en = EXCLUDED.name_en, phone_prefix = EXCLUDED.phone_prefix,
   currency_code = EXCLUDED.currency_code, default_language = EXCLUDED.default_language, timezone = EXCLUDED.timezone`);
 
-stmt(`INSERT INTO cities (country_code, name, slug, location, timezone, active)
-SELECT cc, name, slug, ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography, tz, active FROM (VALUES\n${rows(ref.cities)}) v(cc, name, slug, lat, lng, tz, active)
+stmt(`INSERT INTO cities (country_code, name, slug, location, timezone, active, launched)
+SELECT cc, name, slug, ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography, tz, active,
+       EXISTS (SELECT 1 FROM countries co WHERE co.code = cc AND co.launched) FROM (VALUES\n${rows(ref.cities)}) v(cc, name, slug, lat, lng, tz, active)
 ON CONFLICT (country_code, slug) DO UPDATE SET name = EXCLUDED.name, location = EXCLUDED.location, timezone = EXCLUDED.timezone`);
 
 stmt(`INSERT INTO exchange_rates (base, quote, rate, source) VALUES\n${rows(Object.entries(ref.initialRatesFromEUR).map(([c, r]) => ["EUR", c, r, "parity"]))}
@@ -79,6 +80,11 @@ stmt(`INSERT INTO mobility_tariffs (country_code, service, vehicle_type, base_mi
 SELECT 'CM', v.service::mobility_service, v.vehicle::vehicle_type, v.base, v.km, v.min, v.fee, 'XAF' FROM (VALUES\n${rows(ref.mobilityTariffsCM)}) v(service, vehicle, base, km, min, fee)
 WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' AND t.city_id IS NULL
   AND t.service = v.service::mobility_service AND t.vehicle_type = v.vehicle::vehicle_type)`);
+
+// Abonnements des chauffeurs et livreurs au Cameroun, posés une seule fois (l'administration peut ensuite les changer).
+stmt(`INSERT INTO partner_plan_prices (country_code, plan, price_minor, currency_code)
+SELECT 'CM', v.plan::partner_plan, v.price, 'XAF' FROM (VALUES\n${rows(ref.partnerPlanPricesCM)}) v(plan, price)
+WHERE NOT EXISTS (SELECT 1 FROM partner_plan_prices p WHERE p.country_code = 'CM')`);
 
 const target = fileURLToPath(new URL("../db/seed/seed.sql", import.meta.url));
 writeFileSync(target, "-- Fichier généré par scripts/build-seed.mjs. Ne pas modifier à la main.\n" + out.join("\n\n") + "\n");

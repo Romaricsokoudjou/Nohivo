@@ -43,7 +43,8 @@ export function OrderRidePage({ service }: { service: Service }) {
 
   useEffect(() => {
     if (!cities.length || cityId) return;
-    setCityId(cities.find((c) => c.id === user?.cityId)?.id ?? cities.find((c) => c.slug === "douala")?.id ?? cities[0].id);
+    const open = cities.filter((c) => c.launched !== false);
+    setCityId(open.find((c) => c.id === user?.cityId)?.id ?? open.find((c) => c.slug === "douala")?.id ?? (open[0] ?? cities[0]).id);
   }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const city = cities.find((c) => c.id === cityId);
@@ -191,9 +192,10 @@ export function OrderRidePage({ service }: { service: Service }) {
             <div className="card space-y-4 p-5">
               <Field label={l("Ville", "City")}>
                 <select className="input" value={cityId} onChange={(e) => { setCityId(e.target.value); setPickup(null); setDropoff(null); setTarget("pickup"); }}>
-                  {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {cities.map((c) => <option key={c.id} value={c.id}>{c.name}{c.launched === false ? ` (${l("bientôt", "coming soon")})` : ""}</option>)}
                 </select>
               </Field>
+              {city?.launched === false && <Alert kind="info">{l("NOHIVO n'est pas encore lancé dans cette ville. Nous y arrivons bientôt.", "NOHIVO has not launched in this city yet. We are coming soon.")}</Alert>}
 
               <div>
                 <span className="label">{l("Véhicule", "Vehicle")}</span>

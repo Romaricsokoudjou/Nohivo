@@ -38,7 +38,7 @@ const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ d
 const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
 const CourierSpacePage = lazy(() => import("./pages/mobility/CourierSpace").then((m) => ({ default: m.CourierSpacePage })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
-import { AdminCouriers, AdminMobilityTariffs, AdminRides } from "./pages/admin/AdminMobility";
+import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
 import { LanguagesPage } from "./pages/lessons/Languages";
 import { BookLessonPage } from "./pages/lessons/BookLesson";
 import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
@@ -124,6 +124,7 @@ export function App() {
           <Route path="encaissements" element={<AdminPayments />} />
           <Route path="livreurs" element={<AdminCouriers />} />
           <Route path="tarifs-courses" element={<AdminMobilityTariffs />} />
+          <Route path="abonnements-partenaires" element={<AdminPartnerSubscriptions />} />
           <Route path="courses" element={<AdminRides />} />
           <Route path="taches" element={<AdminTasks />} />
           <Route path="taches/:id" element={<AdminTaskDetail />} />

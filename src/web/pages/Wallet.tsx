@@ -35,6 +35,7 @@ function kindLabel(kind: string, lang: string) {
     withdrawal: l("Retrait", "Withdrawal"),
     withdrawal_reversal: l("Retrait annulé, recrédité", "Withdrawal reversed"),
     adjustment: l("Ajustement", "Adjustment"),
+    subscription: l("Abonnement livreur ou chauffeur", "Rider or driver subscription"),
   };
   return map[kind] ?? kind;
 }

@@ -30,6 +30,8 @@ export interface City {
   slug: string;
   lat: number;
   lng: number;
+  /** Open for orders: the city and its country are both launched. */
+  launched?: boolean;
 }
 
 export interface Trade {
