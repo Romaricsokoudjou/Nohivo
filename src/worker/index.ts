@@ -16,6 +16,8 @@ import { jobsRoutes } from "./routes/jobs";
 import { messageRoutes } from "./routes/messages";
 import { companyRoutes } from "./routes/company";
 
+export { SignalHub } from "./realtime";
+
 const api = new Hono<AppEnv>();
 
 api.use(secureHeaders());
@@ -66,6 +68,29 @@ api.onError((err, c) => {
 api.notFound((c) => c.json({ error: "not_found" }, 404));
 
 const app = new Hono<AppEnv>();
+
+// Realtime WebSocket (one hub per user). Kept outside the API stack so the 101 response is passed through untouched.
+const realtime = new Hono<AppEnv>();
+realtime.use(async (c, next) => {
+  const { db, client } = createDbFromEnv(c.env);
+  c.set("db", db);
+  try {
+    await next();
+  } finally {
+    c.executionCtx.waitUntil(client.end());
+  }
+});
+realtime.use(sessionMiddleware);
+realtime.get("/", async (c): Promise<Response> => {
+  const user = c.var.user;
+  if (!user) return c.json({ error: "unauthenticated" }, 401);
+  if (c.req.header("upgrade") !== "websocket") return c.json({ error: "websocket_expected" }, 426);
+  const origin = c.req.header("origin");
+  if (origin && new URL(origin).host !== new URL(c.req.url).host) return c.json({ error: "forbidden_origin" }, 403);
+  if (!c.env.SIGNALS) return c.json({ error: "realtime_unavailable" }, 503);
+  return await c.env.SIGNALS.get(c.env.SIGNALS.idFromName(user.id)).fetch(c.req.raw);
+});
+app.route("/api/v1/realtime", realtime);
 app.route("/api/v1", api);
 
 // Public files (profile and portfolio photos). Private documents are never served here.

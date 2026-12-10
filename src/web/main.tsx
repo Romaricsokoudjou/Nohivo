@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router";
 import "./styles.css";
 import { I18nProvider } from "./lib/i18n";
 import { AuthProvider } from "./lib/auth";
+import { CallProvider } from "./lib/calls";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(
@@ -11,7 +12,9 @@ createRoot(document.getElementById("root")!).render(
     <I18nProvider>
       <AuthProvider>
         <BrowserRouter>
-          <App />
+          <CallProvider>
+            <App />
+          </CallProvider>
         </BrowserRouter>
       </AuthProvider>
     </I18nProvider>

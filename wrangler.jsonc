@@ -30,8 +30,21 @@
       "APP_ENV": "production",
       "APP_URL": "https://nohivo.tonymc522.workers.dev",
       "MAIL_FROM": "NOHIVO <no-reply@nohivo.com>"
+    },
+    "durable_objects": {
+      "bindings": [
+        { "name": "SIGNALS", "class_name": "SignalHub" }
+      ]
     }
   },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SIGNALS", "class_name": "SignalHub" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SignalHub"] }
+  ],
   "triggers": {
     "crons": [
       "0 5 * * *"

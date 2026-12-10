@@ -19,7 +19,7 @@ function client() {
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
     const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
-    return { status: res.status, data };
+    return { status: res.status, data, headers: res.headers };
   };
 }
 
@@ -310,6 +310,87 @@ assert.equal(r.data.unread, 0);
 r = await cli("GET", "/me/notifications");
 assert.equal(r.data.notifications.filter((n) => n.type === "message.new").length, 1);
 step("messagerie avec photo, accès limité aux participants");
+
+// Fichiers et messages vocaux
+fd = new FormData();
+fd.append("file", new Blob(["%PDF-1.4 devis"], { type: "application/pdf" }), "devis-salle-de-bain.pdf");
+r = await cli("POST", `/conversations/${convId}/messages`, fd, true);
+assert.equal(r.status, 201);
+assert.equal(r.data.message.kind, "file");
+assert.equal(r.data.message.attachmentName, "devis-salle-de-bain.pdf");
+const pdfId = r.data.message.id;
+r = await pro("GET", `/messages/${pdfId}/attachment`);
+assert.equal(r.status, 200);
+assert.match(r.headers.get("content-disposition"), /attachment/);
+fd = new FormData();
+fd.append("file", new Blob(["PK"], { type: "" }), "plans.docx");
+r = await cli("POST", `/conversations/${convId}/messages`, fd, true);
+assert.equal(r.status, 201, "type deduit de l'extension");
+assert.equal(r.data.message.attachmentType, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+fd = new FormData();
+fd.append("file", new Blob(["<script>alert(1)</script>"], { type: "text/html" }), "page.html");
+r = await cli("POST", `/conversations/${convId}/messages`, fd, true);
+assert.equal(r.status, 422, "HTML refuse");
+fd = new FormData();
+fd.append("file", new Blob([new Uint8Array(64)], { type: "audio/webm;codecs=opus" }), "message-vocal.webm");
+fd.append("duration", "7");
+r = await pro("POST", `/conversations/${convId}/messages`, fd, true);
+assert.equal(r.status, 201);
+assert.equal(r.data.message.kind, "audio");
+assert.equal(r.data.message.durationSec, 7);
+r = await cli("GET", `/messages/${r.data.message.id}/attachment`);
+assert.equal(r.status, 200);
+assert.equal(r.headers.get("content-type"), "audio/webm");
+r = await cli("GET", "/conversations");
+assert.equal(r.data.conversations[0].previewKind, "audio");
+step("fichiers (PDF, Word) et message vocal, HTML refuse");
+
+// Appels : sonnerie, reponse, fin, historique
+const offer = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n";
+r = await cli("GET", "/calls/ice-servers");
+assert.ok(r.data.iceServers.length >= 1);
+r = await cli("POST", `/conversations/${convId}/calls`, { video: true, offer });
+assert.equal(r.status, 201);
+const callId = r.data.call.id;
+r = await pro("GET", "/conversations/unread");
+assert.equal(r.data.call.id, callId, "appel entrant visible");
+assert.equal(r.data.call.video, true);
+r = await admin("GET", `/calls/${callId}`);
+assert.equal(r.status, 404, "appel prive");
+r = await cli("POST", `/calls/${callId}/answer`, { answer: offer });
+assert.equal(r.status, 403, "seul l'appele repond");
+r = await pro("GET", `/calls/${callId}`);
+assert.equal(r.data.call.offer, offer);
+r = await pro("POST", `/calls/${callId}/answer`, { answer: offer });
+assert.equal(r.status, 200);
+r = await cli("GET", `/calls/${callId}`);
+assert.equal(r.data.call.status, "active");
+assert.equal(r.data.call.answer, offer);
+r = await pro("POST", `/calls/${callId}/ice`, { candidates: [{ candidate: "candidate:1 1 udp 1 127.0.0.1 9 typ host", sdpMid: "0", sdpMLineIndex: 0 }] });
+assert.equal(r.status, 200);
+r = await cli("POST", `/calls/${callId}/end`);
+assert.equal(r.data.status, "ended");
+r = await pro("POST", `/calls/${callId}/end`);
+assert.equal(r.data.status, "ended", "fin idempotente");
+// Appel sans reponse : manque, notification a l'appele
+r = await cli("POST", `/conversations/${convId}/calls`, { video: false, offer });
+const missedId = r.data.call.id;
+r = await cli("POST", `/calls/${missedId}/end`);
+assert.equal(r.data.status, "missed");
+// Appel refuse
+r = await cli("POST", `/conversations/${convId}/calls`, { video: false, offer });
+r = await pro("POST", `/calls/${r.data.call.id}/end`);
+assert.equal(r.data.status, "declined");
+r = await pro("GET", `/conversations/${convId}`);
+const callMsgs = r.data.messages.filter((m) => m.kind === "call");
+assert.deepEqual(callMsgs.map((m) => m.callStatus), ["ended", "missed", "declined"]);
+assert.equal(callMsgs[0].callVideo, true);
+assert.ok(callMsgs[0].durationSec >= 0);
+r = await pro("GET", "/me/notifications");
+assert.ok(r.data.notifications.some((n) => n.type === "call.missed"));
+r = await pro("GET", "/conversations/unread");
+assert.equal(r.data.call, null);
+step("appels audio et video : sonnerie, reponse, manque, refus, historique");
 /* ---------------- Espace entreprise ---------------- */
 const yaounde = cities.data.cities.find((c) => c.slug === "yaounde");
 r = await pro("PUT", "/me/company", { name: `Paul Électricité SARL ${stamp}`, description: "Installations et dépannages", phone: "+237690000002" });
