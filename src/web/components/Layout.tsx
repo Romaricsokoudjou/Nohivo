@@ -46,7 +46,25 @@ export function Layout() {
     return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [user, location.pathname, notifyIncoming]);
 
-  const links = (inMenu = false) => (
+  // Professionals only see their professional space; everyone else sees the consumer side.
+  const isPro = !!user?.roles.includes("pro");
+  const links = (inMenu = false) => isPro ? (
+    <>
+      {!inMenu && <NavLink to="/pro" end className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
+      {!inMenu && <NavLink to="/demandes?vue=pro" end className={navCls} onClick={() => setOpen(false)}>{l("Demandes reçues", "Incoming requests")}</NavLink>}
+      {!inMenu && (
+        <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>
+          {l("Messages", "Messages")}
+          {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
+        </NavLink>
+      )}
+      <NavLink to="/pro/revenus" className={navCls} onClick={() => setOpen(false)}>{l("Revenus", "Earnings")}</NavLink>
+      <NavLink to="/portefeuille" className={navCls} onClick={() => setOpen(false)}>{l("Portefeuille", "Wallet")}</NavLink>
+      <NavLink to="/pro/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
+      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
+      {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
+    </>
+  ) : (
     <>
       {!inMenu && <NavLink to="/recherche" className={navCls} onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>}
       <NavLink to="/flash" className={navCls} onClick={() => setOpen(false)}>FLASH</NavLink>
@@ -161,6 +179,24 @@ export function Layout() {
                 </div>
               </div>
             </div>
+            {isPro ? (
+              <>
+            <div>
+              <h3 className="text-sm font-semibold text-ink">{l("Espace professionnel", "Professional space")}</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
+                <li><Link className="hover:text-brand-700" to="/pro">{t("nav.proSpace")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/demandes?vue=pro">{l("Demandes reçues", "Incoming requests")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/pro/revenus">{l("Revenus et commissions", "Earnings and fees")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/portefeuille">{l("Portefeuille et retraits", "Wallet and withdrawals")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/pro/langues">{l("Cours de langue", "Language lessons")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/entreprise">{l("Espace entreprise", "Company space")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/compte">{t("nav.account")}</Link></li>
+              </ul>
+            </div>
+              </>
+            ) : (
+              <>
             <div>
               <h3 className="text-sm font-semibold text-ink">{l("Catégories", "Categories")}</h3>
               <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
@@ -184,9 +220,11 @@ export function Layout() {
                 {!user && <li><Link className="hover:text-brand-700" to="/inscription">{t("nav.register")}</Link></li>}
               </ul>
             </div>
+              </>
+            )}
           </div>
           <div className="mt-12 flex flex-col gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
-            <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} <span className="text-slate-400">· <Link className="hover:text-brand-700" to="/devenir-pro">{l("Espace professionnels", "For professionals")}</Link></span> <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
+            <p>© {new Date().getFullYear()} NOHIVO. {t("footer.rights")} {!isMobileApp() && !user && <span className="text-slate-400">· <Link className="hover:text-brand-700" to="/devenir-pro">{l("Espace professionnels", "For professionals")}</Link></span>} <span className="text-slate-400">· {l("Photos", "Photos")} : <a className="hover:text-brand-700" href="https://unsplash.com" target="_blank" rel="noopener noreferrer">Unsplash</a></span></p>
           </div>
         </div>
       </footer>
