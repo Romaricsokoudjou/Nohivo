@@ -60,11 +60,11 @@ export function Layout() {
         </NavLink>
       )}
       {user && <NavLink to="/portefeuille" className={navCls} onClick={() => setOpen(false)}>{l("Portefeuille", "Wallet")}</NavLink>}
-      {user?.roles.includes("pro") && <NavLink to="/pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
+      {user?.roles.includes("pro") && !inMenu && <NavLink to="/pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
       {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
       {!isMobileApp() && <NavLink to="/application" className={navCls} onClick={() => setOpen(false)}>{l("Application", "App")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
-      {!user?.roles.includes("pro") && (
+      {!user?.roles.includes("pro") && !(inMenu && !user && !isMobileApp()) && (
         <NavLink to={PRO_SIGNUP_PATH} className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
       )}
     </>
@@ -116,10 +116,7 @@ export function Layout() {
                   <button className="btn-outline flex-1" onClick={async () => { await logout(); setOpen(false); navigate("/"); }}>{t("nav.logout")}</button>
                 </>
               ) : (
-                <>
-                  <Link to="/connexion" className="btn-outline flex-1" onClick={() => setOpen(false)}>{t("nav.login")}</Link>
-                  <Link to="/inscription" className="btn-primary flex-1" onClick={() => setOpen(false)}>{t("nav.register")}</Link>
-                </>
+                !isMobileApp() && <Link to="/inscription" className="btn-primary flex-1" onClick={() => setOpen(false)}>{t("nav.register")}</Link>
               )}
             </div>
           </div>
