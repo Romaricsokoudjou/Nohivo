@@ -335,8 +335,8 @@ export function HomePage() {
             </h2>
             <p className="mt-4 max-w-lg text-slate-700">
               {l(
-                "Anglais, français, espagnol, chinois, allemand, mais aussi douala, ewondo, lingala ou swahili. Chaque professeur est vérifié, fixe son tarif à l'heure et enseigne en ligne ou en personne.",
-                "English, French, Spanish, Chinese, German, and also Duala, Ewondo, Lingala or Swahili. Each teacher is checked, sets an hourly rate and teaches online or in person.",
+                "Anglais, français, chinois, arabe, espagnol, allemand, portugais et bien d'autres. Chaque professeur est vérifié, fixe son tarif à l'heure et enseigne en ligne ou en personne.",
+                "English, French, Chinese, Arabic, Spanish, German, Portuguese and many more. Each teacher is checked, sets an hourly rate and teaches online or in person.",
               )}
             </p>
             <div className="mt-8 flex flex-wrap gap-3">

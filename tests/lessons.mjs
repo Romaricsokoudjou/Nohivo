@@ -43,7 +43,8 @@ const yaounde = cities.data.cities.find((c) => c.slug === "yaounde");
 let r = await visitor("GET", "/lessons/languages?lang=fr");
 assert.equal(r.status, 200);
 assert.ok(r.data.languages.some((l) => l.code === "en"));
-assert.ok(r.data.languages.some((l) => l.code === "dua"));
+assert.ok(["fr", "zh", "ar", "es"].every((c) => r.data.languages.some((l) => l.code === c)));
+assert.ok(!r.data.languages.some((l) => l.code === "dua"));
 step(`${r.data.languages.length} langues proposées`);
 
 // Professeur natif d'anglais

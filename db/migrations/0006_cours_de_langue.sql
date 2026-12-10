@@ -80,7 +80,7 @@ CREATE TABLE "lesson_requests" (
 --> statement-breakpoint
 CREATE INDEX "lesson_requests_offer_idx" ON "lesson_requests" ("offer_id");--> statement-breakpoint
 
--- Langues proposées au lancement (modifiables dans l'administration).
+-- Grandes langues internationales proposées au lancement (d'autres peuvent être ajoutées dans l'administration).
 INSERT INTO "teaching_languages" ("code", "name_fr", "name_en", "sort_order") VALUES
 ('en', 'Anglais', 'English', 1),
 ('fr', 'Français', 'French', 2),
@@ -96,25 +96,6 @@ INSERT INTO "teaching_languages" ("code", "name_fr", "name_en", "sort_order") VA
 ('tr', 'Turc', 'Turkish', 12),
 ('nl', 'Néerlandais', 'Dutch', 13),
 ('hi', 'Hindi', 'Hindi', 14),
-('sw', 'Swahili', 'Swahili', 20),
-('ln', 'Lingala', 'Lingala', 21),
-('wo', 'Wolof', 'Wolof', 22),
-('yo', 'Yoruba', 'Yoruba', 23),
-('ha', 'Haoussa', 'Hausa', 24),
-('ig', 'Igbo', 'Igbo', 25),
-('ff', 'Peul (fulfulde)', 'Fula (Fulfulde)', 26),
-('ak', 'Akan (twi)', 'Akan (Twi)', 27),
-('am', 'Amharique', 'Amharic', 28),
-('zu', 'Zoulou', 'Zulu', 29),
-('kg', 'Kikongo', 'Kikongo', 30),
-('mg', 'Malgache', 'Malagasy', 31),
-('dua', 'Douala', 'Duala', 40),
-('ewo', 'Ewondo', 'Ewondo', 41),
-('bas', 'Bassa', 'Basaa', 42),
-('bum', 'Boulou', 'Bulu', 43),
-('bbj', 'Ghomala''', 'Ghomala''', 44),
-('ybb', 'Yemba', 'Yemba', 45),
-('wes', 'Pidgin camerounais', 'Cameroonian Pidgin', 46),
 ('pl', 'Polonais', 'Polish', 60),
 ('el', 'Grec', 'Greek', 61),
 ('sv', 'Suédois', 'Swedish', 62),
@@ -123,10 +104,7 @@ INSERT INTO "teaching_languages" ("code", "name_fr", "name_en", "sort_order") VA
 ('fa', 'Persan', 'Persian', 65),
 ('vi', 'Vietnamien', 'Vietnamese', 66),
 ('th', 'Thaï', 'Thai', 67),
-('id', 'Indonésien', 'Indonesian', 68),
-('la', 'Latin', 'Latin', 69),
-('fsl', 'Langue des signes française', 'French Sign Language', 80),
-('ase', 'Langue des signes américaine', 'American Sign Language', 81)
+('id', 'Indonésien', 'Indonesian', 68)
 ON CONFLICT ("code") DO NOTHING;--> statement-breakpoint
 
 -- Questionnaire d'aptitude. audience : all (tous), native (langue maternelle), non_native (langue apprise).
