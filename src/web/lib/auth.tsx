@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { forgetPushDevice } from "./push";
 import { api } from "./api";
 import type { User } from "./types";
 import { useI18n } from "./i18n";
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const logout = useCallback(async () => {
+    await forgetPushDevice();
     await api.post("/auth/logout");
     setUserState(null);
   }, []);

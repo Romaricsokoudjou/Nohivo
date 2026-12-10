@@ -95,6 +95,15 @@ Les appels passent en direct entre les deux téléphones (WebRTC). Le Durable Ob
 
 Sur certains réseaux mobiles, une connexion directe est impossible : il faut alors un relais TURN. Pour l'activer : tableau de bord Cloudflare > Realtime > TURN Server > Create, puis ajouter au Worker deux secrets `TURN_KEY_ID` et `TURN_KEY_API_TOKEN`. Les 1 000 premiers Go par mois sont gratuits. Sans ces secrets, les appels utilisent seulement STUN.
 
+### Sonnerie des appels application fermée (notifications push)
+
+Quand un utilisateur appelle, le téléphone du destinataire sonne et vibre même si NOHIVO est fermé ou l'écran verrouillé, grâce aux notifications push du web (Web Push, VAPID, chiffrement aes128gcm, sans service payant). Chaque utilisateur l'active une fois par appareil dans **Mon compte > Sonnerie des appels** (rappel dans l'espace pro), avec un bouton **Tester**.
+
+- Fonctionne avec Chrome, Edge et Firefox (Android et ordinateur) et avec le site ajouté à l'écran d'accueil de l'iPhone (iOS 16.4 ou plus récent).
+- Dans l'application Android (WebView Capacitor), les notifications push du web n'existent pas : l'appel y sonne quand l'application est ouverte. Une sonnerie application fermée dans l'APK demandera Firebase Cloud Messaging.
+- La paire de clés VAPID est créée automatiquement au premier usage et gardée dans la table `platform_keys`. Pour la fixer soi-même : secrets `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` (et `VAPID_SUBJECT`, par défaut `mailto:contact@nohivo.com`).
+- Les appareils sont dans `push_subscriptions` (migration `0007_notifications_push.sql`) ; ceux que le service push déclare expirés sont supprimés automatiquement.
+
 ### GitHub Actions (manuel)
 
 `.github/workflows/deploy.yml` (onglet Actions > Run workflow) crée si possible Hyperdrive et R2, applique les migrations et déploie. Secrets requis : `CLOUDFLARE_API_TOKEN` (modèle « Edit Cloudflare Workers ») et `DATABASE_URL`.

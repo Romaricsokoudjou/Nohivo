@@ -7,6 +7,7 @@ import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { useCatalog, useCities, useCountries } from "../../lib/ref";
+import { CallRingingCard } from "../../components/CallRingingCard";
 
 interface ProfileData {
   profile: null | {
@@ -443,6 +444,7 @@ export function ProDashboard() {
       <PageTitle sub={lang === "en" ? "Complete each section, then publish your profile." : "Complétez chaque rubrique, puis publiez votre profil."}>
         {lang === "en" ? "Professional space" : "Espace professionnel"}
       </PageTitle>
+      <CallRingingCard compact />
       {data.profile && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Incoming requests" : "Demandes reçues"}</Link>
