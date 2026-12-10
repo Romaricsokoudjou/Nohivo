@@ -4,7 +4,7 @@ import { LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
-import { isMobileApp } from "../lib/platform";
+import { isMobileApp, PRO_SIGNUP_PATH } from "../lib/platform";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
 import { useI18n } from "../lib/i18n";
@@ -65,7 +65,7 @@ export function Layout() {
       {!isMobileApp() && <NavLink to="/application" className={navCls} onClick={() => setOpen(false)}>{l("Application", "App")}</NavLink>}
       {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
       {!user?.roles.includes("pro") && (
-        <NavLink to="/devenir-pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
+        <NavLink to={PRO_SIGNUP_PATH} className={navCls} onClick={() => setOpen(false)}>{t("nav.becomePro")}</NavLink>
       )}
     </>
   );
@@ -179,7 +179,7 @@ export function Layout() {
             <div>
               <h3 className="text-sm font-semibold text-ink">{l("Professionnels", "Professionals")}</h3>
               <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
-                <li><Link className="hover:text-brand-700" to="/devenir-pro">{t("nav.becomePro")}</Link></li>
+                <li><Link className="hover:text-brand-700" to={PRO_SIGNUP_PATH}>{t("nav.becomePro")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/pro">{t("nav.proSpace")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/entreprise">{l("Espace entreprise", "Company space")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/partenaire">{l("Devenir livreur ou chauffeur", "Become a rider or driver")}</Link></li>

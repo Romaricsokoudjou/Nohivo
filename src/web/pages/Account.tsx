@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { BadgeCheck, Bell } from "lucide-react";
-import { Alert, Field, PageTitle } from "../components/ui";
+import { Alert, Field, PageTitle, VerifiedBadge } from "../components/ui";
+import { PRO_SIGNUP_PATH } from "../lib/platform";
+import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
 import { api, ApiRequestError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
@@ -63,6 +65,36 @@ function EmailVerification() {
   );
 }
 
+/** Verification state of the professional profile, with the green badge once approved. */
+function ProVerificationStatus() {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [c, setC] = useState<ProFileChecklist | null>(null);
+  useEffect(() => { api.get<ProFileChecklist>("/me/pro/checklist").then(setC).catch(() => setC(null)); }, []);
+  if (!c?.status) return null;
+  if (c.status === "approved") {
+    return (
+      <div className="card flex flex-wrap items-center gap-3 border-emerald-300 p-5">
+        <VerifiedBadge large />
+        <span className="text-sm text-slate-600">{l("Votre profil professionnel est vérifié par NOHIVO.", "Your professional profile is verified by NOHIVO.")}</span>
+      </div>
+    );
+  }
+  const text = c.status === "pending"
+    ? l("Dossier complet : vérification en cours par notre équipe.", "File complete: our team is reviewing it.")
+    : c.missing.length
+      ? l("Profil professionnel non vérifié : votre dossier est incomplet.", "Professional profile not verified: your file is incomplete.")
+      : l("Profil professionnel non vérifié : envoyez votre dossier depuis votre espace pro.", "Professional profile not verified: send your file from your pro space.");
+  return (
+    <div className="card flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
+      <span className="flex items-center gap-2 text-slate-700"><BadgeCheck className="h-5 w-5 text-slate-300" aria-hidden="true" />{text}</span>
+      {c.status !== "pending" && (
+        <Link to={c.missing.length ? `${PRO_SIGNUP_PATH}?etape=${ITEM_STEP[c.missing[0]]}` : "/pro"} className="btn-gold">{l("Compléter mon dossier", "Complete my file")}</Link>
+      )}
+    </div>
+  );
+}
+
 export function AccountPage() {
   const { t, lang, errorText } = useI18n();
   const { user, setUser } = useAuth();
@@ -99,6 +131,7 @@ export function AccountPage() {
       <div className="space-y-6">
         <EmailVerification />
         <CallRingingCard />
+        {user!.roles.includes("pro") && <ProVerificationStatus />}
         <div className="grid gap-3 sm:grid-cols-2">
           <Link to="/courses" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
             {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}

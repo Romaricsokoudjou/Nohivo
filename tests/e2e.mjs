@@ -61,7 +61,7 @@ assert.ok(r.data.user.emailVerifiedAt);
 step("e-mail vérifié");
 
 // Profil
-r = await pro("PUT", "/me/pro", { displayName: "Paul Électricité", kind: "artisan", headline: "Dépannage électrique 7j/7", bio: "10 ans d'expérience", yearsExperience: 10, cityId: douala.id, lat: 4.0483, lng: 9.7043, travelRadiusKm: 15, offersHomeService: true, offersWorkshopService: true, workshopAddress: "Akwa, rue Joss", publicPhone: "+237690000001" });
+r = await pro("PUT", "/me/pro", { displayName: "Paul Électricité", kind: "artisan", headline: "Dépannage électrique 7j/7", bio: "10 ans d'expérience en installation et dépannage électrique.", yearsExperience: 10, cityId: douala.id, lat: 4.0483, lng: 9.7043, travelRadiusKm: 15, offersHomeService: true, offersWorkshopService: true, workshopAddress: "Akwa, rue Joss", publicPhone: "+237690000001" });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 const slug = r.data.slug;
 r = await pro("PUT", "/me/pro/trades", { trades: [{ tradeId: electricien.id, isPrimary: true }] });
@@ -75,7 +75,13 @@ step("profil, métiers, tarifs, horaires");
 // Publication impossible sans être vérifié ? Non : publication libre, badge réservé aux dossiers validés.
 r = await pro("POST", "/me/pro/submit-verification");
 assert.equal(r.status, 422);
-assert.equal(r.data.error, "identity_document_required");
+assert.equal(r.data.error, "pro_file_incomplete");
+assert.deepEqual(r.data.missing, ["avatar", "identity"]);
+r = await pro("GET", "/me/pro/checklist");
+assert.equal(r.status, 200);
+assert.equal(r.data.complete, false);
+assert.equal(r.data.items.find((i) => i.key === "prices").done, true);
+step("dossier incomplet : photo de profil et pièce d'identité manquantes");
 const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 let fd = new FormData();
 fd.set("file", new Blob([png], { type: "image/png" }), "cni.png");
@@ -93,6 +99,15 @@ assert.equal(photo.status, 200);
 const privateTry = await fetch(`${BASE}/files/private/documents/x`);
 assert.equal(privateTry.status, 404);
 step("documents privés et photos publiques");
+
+fd = new FormData();
+fd.set("file", new Blob([png], { type: "image/png" }), "visage.png");
+r = await pro("POST", "/me/pro/avatar", fd, true);
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal((await fetch(`${BASE}/files/${r.data.avatarKey}`)).status, 200);
+r = await pro("GET", "/me/pro/checklist");
+assert.equal(r.data.complete, true, JSON.stringify(r.data));
+step("photo de profil : dossier complet");
 
 r = await pro("POST", "/me/pro/submit-verification");
 assert.equal(r.status, 200);

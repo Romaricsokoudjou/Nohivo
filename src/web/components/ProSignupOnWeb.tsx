@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check, Copy, Monitor } from "lucide-react";
+import { Check, Copy, ExternalLink, Monitor } from "lucide-react";
 import { useI18n } from "../lib/i18n";
-import { WEBSITE_URL } from "../lib/platform";
+import { openOnWebsite, PRO_SIGNUP_PATH, WEBSITE_URL } from "../lib/platform";
 
 /** Shown in the mobile apps: professionals create their account on the website. */
 export function ProSignupOnWeb({ compact = false }: { compact?: boolean }) {
@@ -34,6 +34,10 @@ export function ProSignupOnWeb({ compact = false }: { compact?: boolean }) {
               "Professionals and service companies sign up on the NOHIVO website, from a browser. Once registered, you can log in to the app.",
             )}
           </p>
+          <button type="button" className="btn-gold mt-3" onClick={() => openOnWebsite(PRO_SIGNUP_PATH)}>
+            {l("Ouvrir l'inscription sur le site", "Open sign-up on the website")}
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          </button>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="break-all rounded-lg bg-white px-3 py-2 text-sm font-semibold text-brand-800 ring-1 ring-slate-200">{address}</span>
             <button type="button" onClick={copy} className="btn-outline px-3 py-2">

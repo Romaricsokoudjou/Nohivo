@@ -21,11 +21,12 @@ export function Alert({ kind = "error", children }: { kind?: "error" | "success"
   return <div className={`rounded-xl border px-4 py-3 text-sm ${styles}`} role={kind === "error" ? "alert" : "status"}>{children}</div>;
 }
 
-export function VerifiedBadge() {
+/** Green badge shown only once an administrator has approved the professional's complete file. */
+export function VerifiedBadge({ large = false }: { large?: boolean }) {
   const { t } = useI18n();
   return (
-    <span className="badge bg-brand-50 text-brand-700 ring-1 ring-brand-200">
-      <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+    <span className={`inline-flex items-center gap-1 rounded-full bg-emerald-600 font-semibold text-white shadow-sm ring-1 ring-emerald-700/30 ${large ? "px-3 py-1 text-sm" : "px-2 py-0.5 text-xs"}`}>
+      <BadgeCheck className={large ? "h-4 w-4" : "h-3.5 w-3.5"} aria-hidden="true" />
       {t("pro.verified")}
     </span>
   );

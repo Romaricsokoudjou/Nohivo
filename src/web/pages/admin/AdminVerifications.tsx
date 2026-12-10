@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { FileText } from "lucide-react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
-import { api, ApiRequestError } from "../../lib/api";
+import { api, ApiRequestError, fileUrl } from "../../lib/api";
+import { itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { useI18n } from "../../lib/i18n";
 
 const kindLabel: Record<string, string> = { independent: "Indépendant", artisan: "Artisan", technician: "Technicien", company: "Entreprise" };
@@ -47,7 +48,8 @@ export function AdminVerifications() {
 }
 
 interface Detail {
-  pro: { id: string; slug: string; displayName: string; kind: string; status: string; headline: string | null; bio: string | null; city: string; email: string | null; phone: string | null; ownerName: string; rejectionReason: string | null };
+  pro: { id: string; slug: string; displayName: string; kind: string; status: string; headline: string | null; bio: string | null; city: string; email: string | null; phone: string | null; ownerName: string; rejectionReason: string | null; avatarKey: string | null };
+  file?: ProFileChecklist;
   documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
 }
 
@@ -67,7 +69,7 @@ export function AdminVerificationDetail() {
   };
 
   if (!data) return <Spinner />;
-  const { pro, documents } = data;
+  const { pro, documents, file } = data;
   return (
     <>
       <Link to="/admin/verifications" className="text-sm text-brand-700">Retour à la liste</Link>
@@ -76,6 +78,7 @@ export function AdminVerificationDetail() {
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="card space-y-2 p-6 text-sm">
           <h2 className="font-display font-bold text-lg text-ink">Informations</h2>
+          {pro.avatarKey && <img src={fileUrl(pro.avatarKey)!} alt="" className="h-24 w-24 rounded-full object-cover ring-2 ring-gold-400" />}
           <p><span className="text-slate-500">Titulaire : </span>{pro.ownerName}</p>
           <p><span className="text-slate-500">E-mail : </span>{pro.email ?? "-"}</p>
           <p><span className="text-slate-500">Téléphone : </span>{pro.phone ?? "-"}</p>
@@ -104,12 +107,26 @@ export function AdminVerificationDetail() {
           ))}
         </section>
       </div>
+      {file && (
+        <section className="card mt-6 space-y-3 p-6 text-sm">
+          <h2 className="font-display font-bold text-lg text-ink">Dossier {file.complete ? "complet" : "incomplet"}</h2>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {file.items.map((i) => (
+              <li key={i.key} className="flex items-center gap-2">
+                <span className={`h-2.5 w-2.5 rounded-full ${i.done ? "bg-emerald-600" : i.required ? "bg-red-500" : "bg-slate-300"}`} />
+                {itemLabel(i.key, "fr")}{!i.required && <span className="text-xs text-slate-400">(conseillé)</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-slate-500">Le badge vert ne peut être accordé que si le dossier est complet et que chaque document obligatoire a été validé.</p>
+        </section>
+      )}
       {pro.status === "pending" && (
         <section className="card mt-6 space-y-3 p-6">
           <h2 className="font-display font-bold text-lg text-ink">Décision</h2>
           <textarea className="input" placeholder="Motif (obligatoire en cas de refus, visible par le professionnel)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex gap-2">
-            <button className="btn-primary" onClick={() => act(() => api.post(`/admin/verifications/${pro.id}/decision`, { decision: "approved" }), "Professionnel vérifié.")}>Accorder le badge Vérifié</button>
+            <button className="btn-primary" disabled={file && !file.complete} onClick={() => act(() => api.post(`/admin/verifications/${pro.id}/decision`, { decision: "approved" }), "Professionnel vérifié.")}>Accorder le badge vert Vérifié</button>
             <button className="btn-danger" onClick={() => act(() => api.post(`/admin/verifications/${pro.id}/decision`, { decision: "rejected", reason }), "Dossier refusé.")}>Refuser le dossier</button>
           </div>
         </section>
