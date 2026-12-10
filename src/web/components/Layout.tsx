@@ -10,6 +10,8 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { useCatalog } from "../lib/ref";
+import { useCalls } from "../lib/calls";
+import { realtime } from "../lib/realtime";
 
 export function Layout() {
   const { t, lang, setLang } = useI18n();
@@ -23,10 +25,25 @@ export function Layout() {
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `relative py-1 transition hover:text-brand-700 ${isActive ? "text-brand-700 after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full after:bg-gold-500 max-md:after:hidden" : ""}`;
 
+  const { notifyIncoming } = useCalls();
   useEffect(() => {
     if (!user) return setUnread(0);
-    api.get<{ unread: number }>("/conversations/unread").then((r) => setUnread(r.unread)).catch(() => null);
-  }, [user, location.pathname]);
+    const refresh = () =>
+      api.get<{ unread: number; call: Parameters<typeof notifyIncoming>[0] }>("/conversations/unread")
+        .then((r) => { setUnread(r.unread); notifyIncoming(r.call); })
+        .catch(() => null);
+    refresh();
+    // Realtime pushes new messages instantly; the timer is the fallback (and catches calls if the socket is down).
+    const off = realtime.subscribe((e) => { if (e.type === "message") refresh(); });
+    let tick = 0;
+    const timer = setInterval(() => {
+      tick++;
+      if (document.visibilityState === "visible" && (!realtime.connected || tick % 3 === 0)) refresh();
+    }, 20_000);
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [user, location.pathname, notifyIncoming]);
 
   const changeLang = async (l: "fr" | "en") => {
     setLang(l);

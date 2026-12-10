@@ -14,6 +14,11 @@ export interface Env {
   NOTCHPAY_PUBLIC_KEY?: string;
   /** Currencies accepted by Notch Pay, comma separated (default XAF). */
   NOTCHPAY_CURRENCIES?: string;
+  /** Realtime hub (Durable Object): instant messages, incoming calls and call signalling. */
+  SIGNALS?: DurableObjectNamespace<import("./realtime").SignalHub>;
+  /** Optional: Cloudflare Realtime TURN key, so calls also connect behind strict mobile networks. */
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
 }
 
 export interface SessionUser {

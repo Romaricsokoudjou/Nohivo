@@ -87,6 +87,12 @@ Sans Hyperdrive, le Worker se connecte directement à Neon via `DATABASE_URL`. S
 "r2_buckets": [{ "binding": "FILES", "bucket_name": "nohivo-files" }]
 ```
 
+### Appels audio et vidéo
+
+Les appels passent en direct entre les deux téléphones (WebRTC). Le Durable Object `SignalHub` (déclaré dans `wrangler.jsonc`, créé automatiquement au déploiement) fait sonner l'appareil et transmet la mise en relation ; il sert aussi à afficher les nouveaux messages instantanément.
+
+Sur certains réseaux mobiles, une connexion directe est impossible : il faut alors un relais TURN. Pour l'activer : tableau de bord Cloudflare > Realtime > TURN Server > Create, puis ajouter au Worker deux secrets `TURN_KEY_ID` et `TURN_KEY_API_TOKEN`. Les 1 000 premiers Go par mois sont gratuits. Sans ces secrets, les appels utilisent seulement STUN.
+
 ### GitHub Actions (manuel)
 
 `.github/workflows/deploy.yml` (onglet Actions > Run workflow) crée si possible Hyperdrive et R2, applique les migrations et déploie. Secrets requis : `CLOUDFLARE_API_TOKEN` (modèle « Edit Cloudflare Workers ») et `DATABASE_URL`.

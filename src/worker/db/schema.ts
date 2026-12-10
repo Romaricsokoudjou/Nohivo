@@ -700,11 +700,41 @@ export const messages = pgTable(
     conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
     senderId: uuid("sender_id").notNull().references(() => users.id),
     body: text("body"),
+    /** text, image, file, audio (voice message) or call (call summary). */
+    kind: varchar("kind", { length: 12 }).notNull().default("text"),
     attachmentKey: text("attachment_key"),
+    attachmentName: varchar("attachment_name", { length: 200 }),
+    attachmentType: varchar("attachment_type", { length: 100 }),
+    attachmentSize: integer("attachment_size"),
+    durationSec: integer("duration_sec"),
+    callId: uuid("call_id"),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);
+
+/** In-app audio and video calls (WebRTC). Signalling goes through the SignalHub Durable Object. */
+export const calls = pgTable(
+  "calls",
+  {
+    id: id(),
+    conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    callerId: uuid("caller_id").notNull().references(() => users.id),
+    calleeId: uuid("callee_id").notNull().references(() => users.id),
+    video: boolean("video").notNull().default(false),
+    /** ringing, active, ended, missed, declined, cancelled */
+    status: varchar("status", { length: 12 }).notNull().default("ringing"),
+    offer: text("offer"),
+    answer: text("answer"),
+    createdAt: createdAt(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("calls_callee_status_idx").on(t.calleeId, t.status, t.createdAt),
+    index("calls_conversation_idx").on(t.conversationId, t.createdAt),
+  ],
 );
 
 export const notifications = pgTable(
