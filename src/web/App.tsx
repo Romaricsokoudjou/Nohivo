@@ -38,6 +38,10 @@ const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => (
 const CourierSpacePage = lazy(() => import("./pages/mobility/CourierSpace").then((m) => ({ default: m.CourierSpacePage })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
 import { AdminCouriers, AdminMobilityTariffs, AdminRides } from "./pages/admin/AdminMobility";
+import { LanguagesPage } from "./pages/lessons/Languages";
+import { BookLessonPage } from "./pages/lessons/BookLesson";
+import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
+import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/admin/AdminLessons";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -62,6 +66,9 @@ export function App() {
         <Route path="devenir-pro" element={<BecomeProPage />} />
         <Route path="application" element={<AppDownloadPage />} />
         <Route path="p/:slug" element={<ProProfilePage />} />
+        <Route path="langues" element={<LanguagesPage />} />
+        <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
+        <Route path="pro/langues" element={<RequireAuth><TeacherSpacePage /></RequireAuth>} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
@@ -84,6 +91,9 @@ export function App() {
           <Route path="verifications" element={<AdminVerifications />} />
           <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
           <Route path="catalogue" element={<AdminCatalog />} />
+          <Route path="langues" element={<AdminLessons />} />
+          <Route path="langues/parametres" element={<AdminLessonSettings />} />
+          <Route path="langues/:offerId" element={<AdminLessonDetail />} />
           <Route path="utilisateurs" element={<AdminUsers />} />
           <Route path="pays" element={<AdminCountries />} />
           <Route path="commissions" element={<AdminCommissions />} />

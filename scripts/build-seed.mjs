@@ -68,6 +68,11 @@ stmt(`INSERT INTO commission_rules (country_code, category_id, flat_minor, curre
 SELECT 'CM', c.id, v.amount, 'XAF' FROM (VALUES\n${rows(Object.entries(ref.commissionGridCM).filter(([s]) => s !== "default"))}) v(slug, amount)
 JOIN categories c ON c.slug = v.slug
 WHERE NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = 'CM' AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL)`);
+// Cours de langue : 15 % du montant payé au professeur, dans chaque pays.
+stmt(`INSERT INTO commission_rules (country_code, category_id, percent_bp, currency_code)
+SELECT co.code, c.id, ${ref.lessonCommissionBp}, co.currency_code FROM countries co, categories c
+WHERE c.slug = 'formation-langues'
+  AND NOT EXISTS (SELECT 1 FROM commission_rules r WHERE r.country_code = co.code AND r.category_id = c.id AND r.trade_id IS NULL AND r.location IS NULL)`);
 
 // NOHIVO FLASH et NOHIVO GO : grille de test au Cameroun.
 stmt(`INSERT INTO mobility_tariffs (country_code, service, vehicle_type, base_minor, per_km_minor, min_minor, fee_bp, currency_code)

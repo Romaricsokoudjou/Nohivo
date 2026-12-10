@@ -10,6 +10,7 @@ import { notify } from "../lib/notify";
 import { getObject, putObject } from "../lib/storage";
 import { createCommission } from "../lib/commissions";
 import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
+import { lessonForRequest } from "./lessons";
 
 /**
  * Service requests, quotes, bookings, reviews, disputes and reports.
@@ -36,7 +37,7 @@ interface RequestRow {
   cityId: string;
   countryCode: string;
   currencyCode: string;
-  location: "at_home" | "at_workshop";
+  location: "at_home" | "at_workshop" | "online";
   address: string | null;
   title: string;
   status: string;
@@ -225,10 +226,13 @@ jobsRoutes.get("/requests/:id", async (c) => {
           AND me.user_id = ${user.id} AND me.role IN ('owner', 'manager'))
         ORDER BY u.first_name`)
     : [];
+  const lesson = await lessonForRequest(db, req.id, lang);
   return c.json({
     role,
     currency: req.currencyCode,
-    request: detail,
+    // Language lessons happen in NOHIVO: no phone numbers are exchanged.
+    request: lesson ? { ...detail, proPhone: null, clientPhone: null } : detail,
+    lesson,
     photos,
     quotes,
     booking: booking ? { ...booking, history, review, dispute, commission } : null,
@@ -401,7 +405,9 @@ jobsRoutes.post("/requests/:id/accept", async (c) => {
   if (!["open", "quoted"].includes(req.status)) throw new ApiError(409, "request_not_open");
   const user = requireUser(c);
   await c.var.db.execute(sql`UPDATE quotes SET status = 'withdrawn' WHERE request_id = ${req.id} AND status = 'sent'`);
-  await createBooking(c.var.db, req, at, input.priceMinor ?? null, null, user.id);
+  // Language lessons are billed by the hour: without another agreed price, the lesson total applies.
+  const lesson = input.priceMinor ? null : await lessonForRequest(c.var.db, req.id, "fr");
+  await createBooking(c.var.db, req, at, input.priceMinor ?? (lesson ? Number(lesson.totalMinor) : null), null, user.id);
   await notify(c.var.db, req.clientId, "booking.accepted",
     { fr: `${req.proName} a accepté votre demande`, en: `${req.proName} accepted your request` },
     { fr: "Rendez-vous fixé : " + at.toISOString(), en: "Appointment set: " + at.toISOString() }, link(req.id));

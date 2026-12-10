@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, CalendarDays, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench, GraduationCap, Monitor } from "lucide-react";
 import { Alert, Field, Spinner, Stars } from "../../components/ui";
 import { api, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
+import { lessonLabel } from "../../lib/lessons";
 import { defaultLocalInput, formatDate, formatDateTime, L, localInputToIso, statusColor, statusLabel, useAction } from "../../lib/jobs";
 
 interface Detail {
@@ -12,11 +13,16 @@ interface Detail {
   conversationId: string | null;
   team: { id: string; name: string }[];
   request: {
-    id: string; title: string; description: string; status: string; location: "at_home" | "at_workshop"; address: string | null;
+    id: string; title: string; description: string; status: string; location: "at_home" | "at_workshop" | "online"; address: string | null;
     wantsQuote: boolean; preferredDate: string | null; preferredTime: string | null; createdAt: string; trade: string; city: string;
     proSlug: string; proName: string; proPhone: string | null; workshopAddress: string | null; clientName: string; clientPhone: string | null;
   };
   photos: { id: string }[];
+  lesson: null | {
+    language: string; format: "online" | "at_student" | "at_teacher"; hours: number; hourlyRateMinor: number; totalMinor: number;
+    currency: string; learnerLevel: string; isNative: boolean; level: string; onlineMode: "video" | "audio" | null;
+    motivations: string[]; availability: string[];
+  };
   quotes: { id: string; amountMinor: number; currency: string; message: string | null; validUntil: string | null; status: string; createdAt: string }[];
   booking: null | {
     id: string; status: string; scheduledAt: string; priceMinor: number | null; currency: string; cancelReason: string | null; assignedMemberId: string | null;
@@ -84,15 +90,42 @@ export function RequestDetailPage() {
             <p className="whitespace-pre-line text-sm text-slate-800">{r.description}</p>
             <ul className="space-y-1 text-sm text-slate-700">
               <li className="flex items-center gap-2">
-                {r.location === "at_home" ? <House className="h-4 w-4 text-gold-600" aria-hidden="true" /> : <Wrench className="h-4 w-4 text-gold-600" aria-hidden="true" />}
-                {r.location === "at_home" ? l("À domicile", "At the client's place") : l("À l'atelier", "At the workshop")}
+                {r.location === "online" ? <Monitor className="h-4 w-4 text-gold-600" aria-hidden="true" /> : r.location === "at_home" ? <House className="h-4 w-4 text-gold-600" aria-hidden="true" /> : <Wrench className="h-4 w-4 text-gold-600" aria-hidden="true" />}
+                {data.lesson ? lessonLabel(data.lesson.onlineMode ?? data.lesson.format, lang) : r.location === "at_home" ? l("À domicile", "At the client's place") : l("À l'atelier", "At the workshop")}
               </li>
-              <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-gold-600" aria-hidden="true" />
+              {r.location !== "online" && <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-gold-600" aria-hidden="true" />
                 {r.city}{r.location === "at_home" && r.address ? ` · ${r.address}` : ""}{r.location === "at_workshop" && r.workshopAddress ? ` · ${r.workshopAddress}` : ""}
-              </li>
+              </li>}
               {(r.preferredDate || r.preferredTime) && (
                 <li className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-gold-600" aria-hidden="true" />
                   {l("Souhaité : ", "Preferred: ")}{r.preferredDate ? formatDate(r.preferredDate, lang) : ""} {r.preferredTime ?? ""}
+                </li>
+              )}
+              {data.lesson && (
+                <li className="mt-2 rounded-xl bg-ivory p-3">
+                  <p className="flex items-center gap-2 font-medium text-ink"><GraduationCap className="h-4 w-4 text-gold-600" aria-hidden="true" />
+                    {l("Cours de", "Lessons:")} {data.lesson.language.toLowerCase()} · {data.lesson.isNative ? l("professeur natif", "native teacher") : `${l("niveau", "level")} ${data.lesson.level}`}
+                  </p>
+                  <p className="mt-1">{data.lesson.hours} h × {money(data.lesson.hourlyRateMinor, data.lesson.currency)} = <span className="font-semibold text-brand-700">{money(data.lesson.totalMinor, data.lesson.currency)}</span></p>
+                  <p className="text-xs text-slate-600">{l("Niveau de l'élève : ", "Learner level: ")}{lessonLabel(data.lesson.learnerLevel, lang)}</p>
+                  {data.lesson.motivations.length > 0 && (
+                    <p className="text-xs text-slate-600">{l("Motivations : ", "Goals: ")}{data.lesson.motivations.map((m) => lessonLabel(m, lang)).join(", ")}</p>
+                  )}
+                  {data.lesson.availability.length > 0 && (
+                    <p className="text-xs text-slate-600">{l("Disponibilités : ", "Availability: ")}{data.lesson.availability.map((m) => lessonLabel(m, lang)).join(", ")}</p>
+                  )}
+                  {data.lesson.format === "online" && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button type="button" className="btn-primary" onClick={openConversation} disabled={action.busy}>
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Ouvrir la salle de cours", "Open the classroom")}
+                      </button>
+                      <span className="text-xs text-slate-600">
+                        {data.lesson.onlineMode === "audio"
+                          ? l("Le cours se fait en appel audio depuis la messagerie NOHIVO, sans échange de numéro.", "The lesson is an audio call from NOHIVO messages, without exchanging numbers.")
+                          : l("Le cours se fait en appel vidéo depuis la messagerie NOHIVO, sans échange de numéro.", "The lesson is a video call from NOHIVO messages, without exchanging numbers.")}
+                      </span>
+                    </div>
+                  )}
                 </li>
               )}
               {r.wantsQuote && <li className="text-amber-800">{l("Le client souhaite un devis avant l'intervention.", "The client wants a quote before the job.")}</li>}
@@ -233,7 +266,8 @@ function ProResponse({ data, busy, act }: { data: Detail; busy: boolean; act: Ac
   const r = data.request;
   const [mode, setMode] = useState<"accept" | "quote" | "decline">(r.wantsQuote ? "quote" : "accept");
   const [at, setAt] = useState(defaultLocalInput(r.preferredDate));
-  const [price, setPrice] = useState("");
+  const [price, setPrice] = useState(() =>
+    data.lesson ? String(data.lesson.totalMinor / 10 ** (["XAF", "XOF", "GNF", "RWF"].includes(data.currency) ? 0 : 2)) : "");
   const [message, setMessage] = useState("");
   const [validUntil, setValidUntil] = useState("");
   const [reason, setReason] = useState("");

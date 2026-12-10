@@ -219,6 +219,15 @@ export const catalog = [
     ],
   },
   {
+    slug: "formation-langues",
+    icon: "languages",
+    fr: "Formation et langues",
+    en: "Training and languages",
+    trades: [
+      ["cours-de-langue", "Cours de langue", "Language lessons", "professeur langue anglais français espagnol allemand chinois arabe cours particulier"],
+    ],
+  },
+  {
     slug: "autres-services",
     icon: "grid",
     fr: "Autres services professionnels",

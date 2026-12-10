@@ -60,7 +60,7 @@ export const documentKind = pgEnum("document_kind", [
   "other",
 ]);
 export const documentStatus = pgEnum("document_status", ["pending", "approved", "rejected"]);
-export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop"]);
+export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop", "online"]);
 export const priceUnit = pgEnum("price_unit", ["fixed", "hourly", "from", "on_quote"]);
 export const requestStatus = pgEnum("request_status", [
   "open",
@@ -1087,4 +1087,93 @@ export const rides = pgTable(
     index("rides_courier_idx").on(t.courierId, t.status),
     index("rides_open_idx").on(t.cityId, t.status, t.service),
   ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Language lessons                                                    */
+/* ------------------------------------------------------------------ */
+
+/** Languages that can be taught (separate from the interface languages). */
+export const teachingLanguages = pgTable("teaching_languages", {
+  code: varchar("code", { length: 12 }).primaryKey(),
+  nameFr: varchar("name_fr", { length: 80 }).notNull(),
+  nameEn: varchar("name_en", { length: 80 }).notNull(),
+  sortOrder: integer("sort_order").notNull().default(100),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** Aptitude questionnaire, managed by administrators. audience: all, native or non_native. */
+export const teacherQuestions = pgTable("teacher_questions", {
+  id: id(),
+  audience: varchar("audience", { length: 12 }).notNull().default("all"),
+  kind: varchar("kind", { length: 12 }).notNull().default("long_text"),
+  promptFr: text("prompt_fr").notNull(),
+  promptEn: text("prompt_en").notNull(),
+  options: jsonb("options").$type<{ value: string; fr: string; en: string }[]>().notNull().default(sql`'[]'::jsonb`),
+  required: boolean("required").notNull().default(true),
+  /** The answer is shown on the teacher's public profile once approved. */
+  public: boolean("public").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(100),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** One language taught by one professional, reviewed by an administrator before it is shown. */
+export const teacherOffers = pgTable(
+  "teacher_offers",
+  {
+    id: id(),
+    proId: uuid("pro_id").notNull().references(() => proProfiles.id, { onDelete: "cascade" }),
+    languageCode: varchar("language_code", { length: 12 }).notNull().references(() => teachingLanguages.code),
+    isNative: boolean("is_native").notNull(),
+    level: varchar("level", { length: 8 }).notNull(), // native, C2, C1, B2
+    hourlyRateMinor: bigint("hourly_rate_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    teachesOnline: boolean("teaches_online").notNull().default(true),
+    teachesAtStudent: boolean("teaches_at_student").notNull().default(false),
+    teachesAtTeacher: boolean("teaches_at_teacher").notNull().default(false),
+    levelsTaught: jsonb("levels_taught").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    description: text("description"),
+    answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+    status: verificationStatus("status").notNull().default("draft"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("teacher_offers_pro_language_uq").on(t.proId, t.languageCode), index("teacher_offers_language_idx").on(t.languageCode, t.status)],
+);
+
+export const teacherOfferDocuments = pgTable(
+  "teacher_offer_documents",
+  {
+    id: id(),
+    offerId: uuid("offer_id").notNull().references(() => teacherOffers.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 30 }).notNull(),
+    objectKey: text("object_key").notNull(),
+    fileName: varchar("file_name", { length: 200 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("teacher_offer_documents_offer_idx").on(t.offerId)],
+);
+
+/** Lesson details attached to a service request; billed by the hour. */
+export const lessonRequests = pgTable(
+  "lesson_requests",
+  {
+    requestId: uuid("request_id").primaryKey().references(() => serviceRequests.id, { onDelete: "cascade" }),
+    offerId: uuid("offer_id").notNull().references(() => teacherOffers.id),
+    languageCode: varchar("language_code", { length: 12 }).notNull().references(() => teachingLanguages.code),
+    format: varchar("format", { length: 12 }).notNull(), // online, at_student, at_teacher
+    hours: smallint("hours").notNull(),
+    hourlyRateMinor: bigint("hourly_rate_minor", { mode: "number" }).notNull(),
+    totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    learnerLevel: varchar("learner_level", { length: 20 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lesson_requests_offer_idx").on(t.offerId)],
 );

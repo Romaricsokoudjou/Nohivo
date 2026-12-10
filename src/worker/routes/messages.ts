@@ -8,6 +8,7 @@ import { randomToken } from "../lib/crypto";
 import { notify } from "../lib/notify";
 import { getObject, putObject } from "../lib/storage";
 import { pushToUser } from "../realtime";
+import { isLessonPair, maskContacts } from "./lessons";
 
 /** Client and professional messaging. One conversation per client and professional pair. */
 export const messageRoutes = new Hono<AppEnv>();
@@ -193,6 +194,7 @@ messageRoutes.post("/conversations/:id/messages", async (c) => {
     body = (await parseBody(c, z.object({ body: z.string().trim().min(1).max(4000) }))).body;
   }
   if (!body && !attachment) throw new ApiError(422, "message_empty");
+  if (body && (await isLessonPair(c.var.db, conv.clientId, conv.proId))) body = maskContacts(body);
 
   const recent = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM messages WHERE sender_id = ${user.id} AND created_at > now() - interval '1 minute'`);
   if (Number((recent[0] as { n: number }).n) >= 20) throw new ApiError(429, "too_many_messages");
