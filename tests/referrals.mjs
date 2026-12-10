@@ -270,7 +270,7 @@ for (const x of e) {
   if (x.status === "completed") assert.equal(x.balanceAfterMinor - x.balanceBeforeMinor, x.amountMinor);
 }
 assert.ok(e.some((x) => x.category === "topup"));
-assert.ok(e.some((x) => x.category === "ride_bonus" && x.counterparty === "Fabrice Test" && x.rateBp === 500));
+assert.ok(e.some((x) => x.category === "ride_bonus" && x.counterparty === null && x.rateBp === 500));
 assert.ok(e.some((x) => x.category === "ride_payment" && x.bucket === "main"));
 assert.ok(e.some((x) => x.category === "delivery_payment" && x.bucket === "bonus"));
 assert.ok(e.some((x) => x.category === "refund"));

@@ -193,7 +193,7 @@ walletRoutes.get("/history", async (c) => {
              sr.title AS "jobTitle"
       FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id
       LEFT JOIN referral_rewards rr ON rr.id = t.reward_id
-      LEFT JOIN users cp ON cp.id = coalesce(t.counterparty_id, rr.source_user_id)
+      LEFT JOIN users cp ON cp.id = coalesce(t.counterparty_id, CASE WHEN rr.kind IN ('driver_referral', 'user_referral') THEN rr.source_user_id END)
       LEFT JOIN rides rd ON rd.id = coalesce(t.ride_id, CASE WHEN rr.source_type = 'ride' THEN rr.source_id END)
       LEFT JOIN wallet_topups tp ON tp.id = t.topup_id
       LEFT JOIN withdrawals wd ON wd.id = t.withdrawal_id
@@ -206,7 +206,7 @@ walletRoutes.get("/history", async (c) => {
       UNION ALL
       SELECT rr.id::text, rr.created_at, rr.kind, rr.kind, CASE WHEN rr.kind IN ('ride_bonus', 'delivery_bonus') THEN 'bonus' ELSE 'commission' END,
              rr.amount_minor::float8, rr.currency_code, rr.status, NULL, NULL,
-             cp.first_name || ' ' || cp.last_name, rr.cancel_reason,
+             CASE WHEN rr.kind IN ('driver_referral', 'user_referral') THEN cp.first_name || ' ' || cp.last_name END, rr.cancel_reason,
              rr.source_type, rr.source_id::text, rd.service::text, rd.pickup_address, rd.dropoff_address,
              rr.rate_bp, rr.base_minor::float8, NULL, NULL, NULL, NULL, NULL
       FROM referral_rewards rr JOIN users cp ON cp.id = rr.source_user_id

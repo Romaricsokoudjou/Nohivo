@@ -155,7 +155,8 @@ export async function releaseReward(tx: Executor, rewardId: string, actorId: str
     bucket: BUCKET_OF[r.kind],
     rewardId,
     rideId: r.sourceType === "ride" ? r.sourceId : null,
-    counterpartyId: r.sourceUserId,
+    // A bonus comes from NOHIVO; a commission from the referee's payment.
+    counterpartyId: BUCKET_OF[r.kind] === "bonus" ? null : r.sourceUserId,
     actorId,
   });
   return r;

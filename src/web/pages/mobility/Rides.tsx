@@ -131,7 +131,17 @@ export function RideDetailPage() {
           <section className="card p-5">
             <p className="text-sm text-slate-600">{l("Prix", "Price")}</p>
             <p className="font-display text-3xl font-bold text-brand-800">{formatMoney(ride.priceMinor, ride.currencyCode, lang)}</p>
-            <p className="mt-1 text-xs text-slate-500">{isClient ? (flash ? l("À payer au livreur.", "Paid to the rider.") : l("À payer au chauffeur.", "Paid to the driver.")) : l("À encaisser auprès du client.", "To collect from the client.")}</p>
+            {ride.paymentMethod === "wallet" ? (
+              <p className="mt-1 text-xs text-slate-500">
+                {ride.paymentState === "refunded" ? l("Payé avec le portefeuille, remboursé.", "Paid from the wallet, refunded.")
+                  : isClient ? (ride.paymentState === "paid"
+                    ? l("Payé avec votre portefeuille. Votre bonus de 5 % est crédité sous 48 h.", "Paid from your wallet. Your 5 % bonus is credited within 48 h.")
+                    : l("Payé avec votre portefeuille. NOHIVO le garde jusqu'à la fin de la course ; annulation remboursée.", "Paid from your wallet. NOHIVO holds it until the end; a cancellation is refunded."))
+                  : l("Déjà payé par le client : versé sur votre portefeuille à la fin. Rien à encaisser.", "Already paid by the client: credited to your wallet at the end. Nothing to collect.")}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">{isClient ? (flash ? l("À payer au livreur.", "Paid to the rider.") : l("À payer au chauffeur.", "Paid to the driver.")) : l("À encaisser auprès du client.", "To collect from the client.")}</p>
+            )}
             {!isClient && ride.feeMinor != null && ride.feeMinor > 0 && (
               <p className="mt-2 text-xs text-slate-600">{l("Part NOHIVO", "NOHIVO share")} : {formatMoney(ride.feeMinor, ride.currencyCode, lang)}</p>
             )}

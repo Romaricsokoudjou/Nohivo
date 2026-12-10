@@ -17,7 +17,7 @@ interface Topup {
   status: string; note: string | null; createdAt: string; userName: string; email: string | null; phone: string | null; country: string;
 }
 interface Withdrawal {
-  id: string; amountMinor: number; currency: string; method: string; accountNumber: string; accountName: string; status: string;
+  id: string; amountMinor: number; feeMinor: number; netMinor: number | null; source: string; currency: string; method: string; accountNumber: string; accountName: string; status: string;
   reference: string | null; note: string | null; createdAt: string; userName: string; email: string | null; phone: string | null;
   proName: string | null; proSlug: string | null; verification: string | null;
 }
@@ -92,7 +92,10 @@ function Withdrawals({ canManage, onChange }: { canManage: boolean; onChange: ()
             <li key={w.id} className="card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="text-sm">
-                  <p className="text-lg font-bold text-ink">{formatMoney(w.amountMinor, w.currency, "fr")}</p>
+                  <p className="text-lg font-bold text-ink">{formatMoney(w.amountMinor, w.currency, "fr")}
+                    <span className={`badge ml-2 align-middle ${w.source === "commission" ? "bg-gold-100 text-brand-900" : "bg-slate-100 text-slate-700"}`}>{w.source === "commission" ? "Commissions de parrainage" : "Gains"}</span>
+                  </p>
+                  <p className="text-slate-600">Frais : {formatMoney(w.feeMinor, w.currency, "fr")} · <strong>Net à envoyer : {formatMoney(w.netMinor ?? w.amountMinor, w.currency, "fr")}</strong></p>
                   <p>{methodLabel(w.method, "fr")} : <strong className="select-all">{w.accountNumber}</strong> · {w.accountName}</p>
                   <p className="text-slate-600">
                     {w.proSlug ? <Link className="text-brand-700 underline" to={`/p/${w.proSlug}`}>{w.proName}</Link> : w.userName}
