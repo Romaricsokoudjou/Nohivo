@@ -11,6 +11,7 @@ import { createCommission } from "../lib/commissions";
 import { notify } from "../lib/notify";
 import { refreshRating } from "./jobs";
 import { mobilityAdminRoutes } from "./mobility";
+import { adminOverviewRoutes } from "./adminOverview";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -20,6 +21,9 @@ adminRoutes.use(async (c, next) => {
   if (!user.adminRole) throw new ApiError(403, "forbidden");
   await next();
 });
+
+// General dashboard and tasks delegated between administrative accounts.
+adminRoutes.route("/", adminOverviewRoutes);
 
 /* ---------------- Dashboard ---------------- */
 

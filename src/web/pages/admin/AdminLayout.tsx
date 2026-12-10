@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet } from "lucide-react";
+import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
   { to: "/admin", label: "Tableau de bord", icon: LayoutDashboard, perm: "stats.read", end: true },
+  { to: "/admin/taches", label: "Tâches", icon: ClipboardList, perm: null },
   { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
   { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
   { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
@@ -21,7 +22,7 @@ const items = [
 
 export function AdminLayout() {
   const { user } = useAuth();
-  const visible = items.filter((i) => user?.permissions.includes(i.perm));
+  const visible = items.filter((i) => i.perm === null || user?.permissions.includes(i.perm));
   return (
     <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 lg:grid-cols-[230px_1fr]">
       <aside className="card h-fit p-3">

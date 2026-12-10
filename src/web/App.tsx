@@ -14,6 +14,7 @@ import { AccountPage } from "./pages/Account";
 import { ProDashboard } from "./pages/pro/ProDashboard";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { AdminHome } from "./pages/admin/AdminHome";
+import { AdminTasks, AdminTaskDetail } from "./pages/admin/AdminTasks";
 import { AdminVerifications, AdminVerificationDetail } from "./pages/admin/AdminVerifications";
 import { AdminCatalog } from "./pages/admin/AdminCatalog";
 import { AdminUsers } from "./pages/admin/AdminUsers";
@@ -91,6 +92,8 @@ export function App() {
           <Route path="livreurs" element={<AdminCouriers />} />
           <Route path="tarifs-courses" element={<AdminMobilityTariffs />} />
           <Route path="courses" element={<AdminRides />} />
+          <Route path="taches" element={<AdminTasks />} />
+          <Route path="taches/:id" element={<AdminTaskDetail />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

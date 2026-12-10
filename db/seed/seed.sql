@@ -532,7 +532,8 @@ INSERT INTO admin_permissions (key, description) VALUES
 ('moderation.manage','Gérer les avis et les signalements'),
 ('stats.read','Consulter les statistiques'),
 ('audit.read','Consulter le journal d''audit'),
-('admins.manage','Gérer les administrateurs et leurs rôles')
+('admins.manage','Gérer les administrateurs et leurs rôles'),
+('tasks.assign','Confier des tâches à d''autres comptes administrateurs et suivre celles de l''équipe')
 ON CONFLICT (key) DO UPDATE SET description = EXCLUDED.description;
 
 INSERT INTO admin_roles (key, name, description) VALUES
@@ -558,6 +559,7 @@ SELECT r.id, v.perm FROM (VALUES
 ('super_admin','stats.read'),
 ('super_admin','audit.read'),
 ('super_admin','admins.manage'),
+('super_admin','tasks.assign'),
 ('moderator','users.read'),
 ('moderator','pros.verify'),
 ('moderator','moderation.manage'),

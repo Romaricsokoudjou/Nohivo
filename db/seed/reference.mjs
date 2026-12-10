@@ -134,6 +134,7 @@ export const adminPermissions = [
   ["stats.read", "Consulter les statistiques"],
   ["audit.read", "Consulter le journal d'audit"],
   ["admins.manage", "Gérer les administrateurs et leurs rôles"],
+  ["tasks.assign", "Confier des tâches à d'autres comptes administrateurs et suivre celles de l'équipe"],
 ];
 
 export const adminRoles = [
