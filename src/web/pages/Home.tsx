@@ -198,7 +198,7 @@ export function HomePage() {
 
       <VerifiedPros />
 
-      {/* NOHIVO FLASH and NOHIVO GO */}
+      {/* NOHIVO LIVRAISON and NOHIVO GO */}
       <div className="max-md:hidden"><MobilityPromo /></div>
 
       {/* Popular services */}

@@ -109,7 +109,7 @@ function MemberIdCard({ user }: { user: User }) {
       </div>
       {active && (
         <p className="mt-3 text-sm text-slate-600">
-          {l("Partenaire actif : vous gagnez 3,5 % sur chaque course GO et livraison FLASH faite par les chauffeurs et livreurs que vous avez invités.", "Active partner: you earn 3.5% on every GO ride and FLASH delivery made by the drivers and couriers you invited.")}
+          {l("Partenaire actif : vous gagnez 3,5 % sur chaque course GO et livraison faite par les chauffeurs et livreurs que vous avez invités.", "Active partner: you earn 3.5% on every GO ride and delivery made by the drivers and couriers you invited.")}
         </p>
       )}
       {!active && open && (
@@ -117,7 +117,7 @@ function MemberIdCard({ user }: { user: User }) {
           <ol className="space-y-2 text-sm text-slate-700">
             <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300">1</span>{l("Faites votre première commande, par exemple une course NOHIVO GO.", "Place your first order, for example a NOHIVO GO ride.")}</li>
             <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300">2</span>{l("Votre identifiant devient actif : partagez-le avec vos amis.", "Your identifier becomes active: share it with your friends.")}</li>
-            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300">3</span>{l("Invitez des chauffeurs et des livreurs : gagnez 3,5 % sur chaque course GO et livraison FLASH qu'ils font.", "Invite drivers and couriers: earn 3.5% on every GO ride and FLASH delivery they make.")}</li>
+            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300">3</span>{l("Invitez des chauffeurs et des livreurs : gagnez 3,5 % sur chaque course GO et livraison qu'ils font.", "Invite drivers and couriers: earn 3.5% on every GO ride and delivery they make.")}</li>
           </ol>
           <Link to="/go" className="btn-primary mt-4 w-full sm:w-auto">{l("Commander une course GO", "Order a GO ride")}</Link>
         </div>
@@ -470,7 +470,7 @@ export function AccountPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Link to="/courses" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
             {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
-            <span className="block text-sm font-normal text-slate-600">NOHIVO FLASH · NOHIVO GO</span>
+            <span className="block text-sm font-normal text-slate-600">NOHIVO LIVRAISON · NOHIVO GO</span>
           </Link>
         </div>
 
