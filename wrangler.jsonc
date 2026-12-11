@@ -23,13 +23,13 @@
   "vars": {
     "APP_ENV": "production",
     "APP_URL": "https://nohivo.tonymc522.workers.dev",
-    "MAIL_FROM": "NOHIVO <no-reply@nohivo.com>"
+    "MAIL_FROM": "NOHIVO <no-reply@nohivo.space>"
   },
   "previews": {
     "vars": {
       "APP_ENV": "production",
       "APP_URL": "https://nohivo.tonymc522.workers.dev",
-      "MAIL_FROM": "NOHIVO <no-reply@nohivo.com>"
+      "MAIL_FROM": "NOHIVO <no-reply@nohivo.space>"
     },
     "durable_objects": {
       "bindings": [

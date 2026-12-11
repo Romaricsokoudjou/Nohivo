@@ -17,7 +17,7 @@ export async function sendMail(env: Env, mail: Mail): Promise<boolean> {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: env.MAIL_FROM ?? "NOHIVO <no-reply@nohivo.com>",
+      from: env.MAIL_FROM ?? "NOHIVO <no-reply@nohivo.space>",
       to: [mail.to],
       subject: mail.subject,
       text: mail.text,

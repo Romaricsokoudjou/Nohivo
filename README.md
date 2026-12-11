@@ -103,7 +103,7 @@ Quand un utilisateur appelle, le téléphone du destinataire sonne et vibre mêm
 
 - Fonctionne avec Chrome, Edge et Firefox (Android et ordinateur) et avec le site ajouté à l'écran d'accueil de l'iPhone (iOS 16.4 ou plus récent).
 - Dans l'application Android (WebView Capacitor), les notifications push du web n'existent pas : l'appel y sonne quand l'application est ouverte. Une sonnerie application fermée dans l'APK demandera Firebase Cloud Messaging.
-- La paire de clés VAPID est créée automatiquement au premier usage et gardée dans la table `platform_keys`. Pour la fixer soi-même : secrets `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` (et `VAPID_SUBJECT`, par défaut `mailto:contact@nohivo.com`).
+- La paire de clés VAPID est créée automatiquement au premier usage et gardée dans la table `platform_keys`. Pour la fixer soi-même : secrets `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` (et `VAPID_SUBJECT`, par défaut `mailto:contact@nohivo.space`).
 - Les appareils sont dans `push_subscriptions` (migration `0007_notifications_push.sql`) ; ceux que le service push déclare expirés sont supprimés automatiquement.
 
 ### GitHub Actions (manuel)
