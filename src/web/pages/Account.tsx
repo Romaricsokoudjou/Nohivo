@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, Bell, ChevronRight, HandCoins, Share2 } from "lucide-react";
+import { BadgeCheck, Bell, HandCoins, Share2 } from "lucide-react";
 import { BlueBadgeLabel, BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
@@ -118,25 +118,6 @@ function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
   );
 }
 
-/** Short reminders that lead to the right setting: account to verify, WhatsApp to add. */
-function SettingsReminders({ user }: { user: User }) {
-  const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const items: [string, string][] = [];
-  if (user.email && !user.emailVerifiedAt) items.push(["/parametres#email", l("Vérifier mon compte", "Verify my account")]);
-  if (!user.whatsapp) items.push(["/parametres#whatsapp", l("Ajouter mon WhatsApp", "Add my WhatsApp")]);
-  if (!items.length) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {items.map(([to, label]) => (
-        <Link key={to} to={to} className="inline-flex items-center gap-1 rounded-full border border-gold-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900">
-          {label}<ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
-      ))}
-    </div>
-  );
-}
-
 /** Details of the account, read only; changes are made in the settings. */
 function AccountDetails({ user }: { user: User }) {
   const { t, lang } = useI18n();
@@ -185,7 +166,6 @@ export function AccountPage() {
       <PageTitle sub={user!.email ?? user!.phone}>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
         <ProfileHeader user={user!} isPro={isPro} />
-        <SettingsReminders user={user!} />
         <AccountDetails user={user!} />
         <MemberIdCard user={user!} />
         {user!.roles.includes("pro") && <ProVerificationStatus />}
