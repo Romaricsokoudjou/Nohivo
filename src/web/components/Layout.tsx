@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Building2, Car, Info, ChartLine, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
+import { Bell, Building2, Car, Info, ChartLine, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -155,6 +155,10 @@ export function Layout() {
             <ThemeSwitcher compact />
             {user ? (
               <>
+                <Link to="/notifications" className="relative rounded-full p-2 text-slate-600 hover:bg-slate-100 hover:text-brand-700" aria-label="Notifications" title="Notifications">
+                  <Bell className="h-5 w-5" aria-hidden="true" />
+                  {notifUnread > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
+                </Link>
                 <Link to="/compte" className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-brand-700">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
                     {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
