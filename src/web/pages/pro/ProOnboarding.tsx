@@ -6,10 +6,8 @@ import {
 } from "lucide-react";
 import { Alert, Field, PasswordInput, Spinner } from "../../components/ui";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
-import { PhoneInput } from "../../components/PhoneInput";
 import { EmailCodeStep, normalizeMemberId, useIntermediary, type PendingCheck } from "../Auth";
 import { storedReferral } from "../../lib/referral";
-import { WHATSAPP_REQUIRED } from "../../lib/dialCodes";
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -158,7 +156,7 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
   const countries = useCountries();
   const [searchParams] = useSearchParams();
   const [form, setForm] = useState({
-    firstName: "", lastName: "", email: "", whatsapp: "", password: "", countryCode: "CM", cityId: "",
+    firstName: "", lastName: "", email: "", password: "", countryCode: "CM", cityId: "",
     intermediary: normalizeMemberId(searchParams.get("parrain") ?? storedReferral()),
   });
   const intermediary = useIntermediary(form.intermediary);
@@ -179,14 +177,13 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
     setError("");
     if (!form.firstName.trim() || !form.lastName.trim()) return setError(l("Indiquez votre prénom et votre nom.", "Enter your first and last name."));
     if (intermediary.state !== "found") return setError(l("Indiquez l'identifiant d'un membre NOHIVO actif comme intermédiaire.", "Enter the identifier of an active NOHIVO member as intermediary."));
-    if (WHATSAPP_REQUIRED && !form.whatsapp) return setError(l("Indiquez votre contact WhatsApp.", "Enter your WhatsApp contact."));
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return setError(l("Indiquez votre adresse e-mail : vous recevrez un code pour la confirmer.", "Enter your e-mail address: you will receive a code to confirm it."));
     if (form.password.length < 8) return setError(l("Le mot de passe doit contenir au moins 8 caractères.", "The password needs at least 8 characters."));
     setBusy(true);
     try {
       const r = await api.post<{ email: string; mailSent: boolean; devCode?: string }>("/auth/register", {
         firstName: form.firstName, lastName: form.lastName, email: form.email.trim(),
-        whatsapp: form.whatsapp || undefined, intermediary: normalizeMemberId(form.intermediary),
+        intermediary: normalizeMemberId(form.intermediary),
         password: form.password, countryCode: form.countryCode, cityId: form.cityId || undefined, language: lang, accountType: "pro",
       });
       setPending({ identifier: r.email, email: r.email, mailSent: r.mailSent, devCode: r.devCode });
@@ -242,12 +239,11 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
             {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
-        <Field label={WHATSAPP_REQUIRED ? l("Contact WhatsApp", "WhatsApp contact") : l("Contact WhatsApp (facultatif)", "WhatsApp contact (optional)")}>
-          <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
-        </Field>
-        <Field label={l("E-mail", "E-mail")}>
-          <input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
-        </Field>
+        <div className="sm:col-span-2">
+          <Field label={l("E-mail", "E-mail")}>
+            <input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
+          </Field>
+        </div>
         <div className="sm:col-span-2">
           <Field label={l("Mot de passe", "Password")}>
             <PasswordInput minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />

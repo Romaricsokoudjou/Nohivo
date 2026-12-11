@@ -11,8 +11,6 @@ import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
 import { photo, photoIds } from "../lib/photos";
-import { PhoneInput } from "../components/PhoneInput";
-import { WHATSAPP_REQUIRED } from "../lib/dialCodes";
 
 const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
 export const normalizeMemberId = (v: string) => v.toUpperCase().replace(/\s+/g, "");
@@ -305,7 +303,7 @@ export function RegisterPage() {
   // In the mobile apps only client accounts (individuals and companies) can be created.
   const inApp = isMobileApp();
   const [form, setForm] = useState({
-    firstName: "", lastName: "", email: "", whatsapp: "", password: "",
+    firstName: "", lastName: "", email: "", password: "",
     countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : "client",
     intermediary: normalizeMemberId(params.get("parrain") ?? storedReferral()),
   });
@@ -336,7 +334,6 @@ export function RegisterPage() {
         firstName: form.firstName,
         lastName: form.lastName,
         email: form.email.trim(),
-        whatsapp: form.whatsapp || undefined,
         password: form.password,
         countryCode: form.countryCode,
         cityId: form.cityId || undefined,
@@ -408,9 +405,6 @@ export function RegisterPage() {
         </div>
         <Field label={t("auth.email")}>
           <input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
-        </Field>
-        <Field label={t("auth.whatsapp")}>
-          <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
         </Field>
         <Field label={t("auth.password")}>
           <PasswordInput minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
