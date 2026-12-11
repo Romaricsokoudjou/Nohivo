@@ -11,7 +11,7 @@ import { randomToken } from "../lib/crypto";
 import { audit } from "../lib/audit";
 
 /**
- * NOHIVO CARE: recruitment, checking, training and placement of home staff.
+ * NOHIVO DOMICILE: recruitment, checking, training and placement of home staff.
  *
  * NOHIVO acts as an agency, not as a simple directory:
  * - a user applies (trades, city, experience, documents, references);
@@ -453,7 +453,7 @@ async function suspend(db: Db, candidateId: string, actorId: string | null, reas
     WHERE id = ${candidateId} AND status NOT IN ('suspended', 'rejected') RETURNING user_id AS "userId"`);
   const row = rows[0] as { userId: string } | undefined;
   if (row) {
-    await notify(db, row.userId, "care.suspended", { fr: "Votre profil NOHIVO CARE est suspendu", en: "Your NOHIVO CARE profile is suspended" },
+    await notify(db, row.userId, "care.suspended", { fr: "Votre profil NOHIVO DOMICILE est suspendu", en: "Your NOHIVO DOMICILE profile is suspended" },
       { fr: "Notre équipe va vous contacter.", en: "Our team will contact you." }, "/care/candidater");
   }
   return !!row;
@@ -588,9 +588,9 @@ careAdminRoutes.post("/candidates/:id/status", async (c) => {
   if (!row) throw new ApiError(409, "care_status_invalid");
   await audit(c, "care_candidate.status", "care_candidate", id, { status, note });
   const text = {
-    verifying: { fr: "Votre dossier NOHIVO CARE est en vérification", en: "Your NOHIVO CARE file is being checked" },
-    training: { fr: "Votre formation NOHIVO CARE commence", en: "Your NOHIVO CARE training is starting" },
-    awaiting_validation: { fr: "Votre dossier NOHIVO CARE attend la validation finale", en: "Your NOHIVO CARE file awaits final validation" },
+    verifying: { fr: "Votre dossier NOHIVO DOMICILE est en vérification", en: "Your NOHIVO DOMICILE file is being checked" },
+    training: { fr: "Votre formation NOHIVO DOMICILE commence", en: "Your NOHIVO DOMICILE training is starting" },
+    awaiting_validation: { fr: "Votre dossier NOHIVO DOMICILE attend la validation finale", en: "Your NOHIVO DOMICILE file awaits final validation" },
   }[status];
   await notify(db, row.userId, "care.status", text, null, "/care/candidater");
   return c.json({ ok: true });
@@ -656,7 +656,7 @@ careAdminRoutes.post("/candidates/:id/interviews", async (c) => {
   if (cand.status === "candidate" || cand.status === "rejected") throw new ApiError(409, "care_status_invalid");
   const [row] = await db.execute(sql`INSERT INTO care_interviews (candidate_id, scheduled_at, mode, place, interviewer_id)
     VALUES (${id}, ${input.scheduledAt}, ${input.mode}, ${input.place ?? null}, ${actor.id}) RETURNING id`);
-  await notify(db, cand.userId, "care.interview", { fr: "Entretien NOHIVO CARE programmé", en: "NOHIVO CARE interview scheduled" },
+  await notify(db, cand.userId, "care.interview", { fr: "Entretien NOHIVO DOMICILE programmé", en: "NOHIVO DOMICILE interview scheduled" },
     { fr: "Consultez la date et le lieu dans votre dossier.", en: "See the date and place in your file." }, "/care/candidater");
   await audit(c, "care_interview.scheduled", "care_candidate", id, input);
   return c.json({ interview: row }, 201);
@@ -733,7 +733,7 @@ careAdminRoutes.post("/candidates/:id/validate", async (c) => {
         suspended_at = NULL, suspended_by = NULL, updated_at = now() WHERE id = ${id}`);
   });
   await audit(c, "care_candidate.validated", "care_candidate", id);
-  await notify(db, cand.userId, "care.validated", { fr: "Vous êtes validé NOHIVO CARE", en: "You are a validated NOHIVO CARE professional" },
+  await notify(db, cand.userId, "care.validated", { fr: "Vous êtes validé NOHIVO DOMICILE", en: "You are a validated NOHIVO DOMICILE professional" },
     { fr: "Votre profil est maintenant visible des clients.", en: "Your profile is now visible to clients." }, "/care/candidater");
   return c.json({ ok: true });
 });
@@ -746,7 +746,7 @@ careAdminRoutes.post("/candidates/:id/reject", async (c) => {
   const row = rows[0] as { userId: string } | undefined;
   if (!row) throw new ApiError(409, "care_status_invalid");
   await audit(c, "care_candidate.rejected", "care_candidate", id, { reason });
-  await notify(c.var.db, row.userId, "care.rejected", { fr: "Votre candidature NOHIVO CARE n'a pas été retenue", en: "Your NOHIVO CARE application was not accepted" },
+  await notify(c.var.db, row.userId, "care.rejected", { fr: "Votre candidature NOHIVO DOMICILE n'a pas été retenue", en: "Your NOHIVO DOMICILE application was not accepted" },
     { fr: reason, en: reason }, "/care/candidater");
   return c.json({ ok: true });
 });
@@ -873,7 +873,7 @@ careAdminRoutes.post("/requests/:id/placements", async (c) => {
     VALUES (${id}, ${input.candidateId}, ${input.startsOn ?? null}, ${input.terms ?? null}, ${actor.id}) RETURNING id`);
   await db.execute(sql`UPDATE care_requests SET status = 'proposed', updated_at = now() WHERE id = ${id}`);
   await audit(c, "care_placement.proposed", "care_request", id, { candidateId: input.candidateId });
-  await notify(db, req.clientId, "care.proposed", { fr: "NOHIVO CARE vous propose un professionnel", en: "NOHIVO CARE has a professional for you" },
+  await notify(db, req.clientId, "care.proposed", { fr: "NOHIVO DOMICILE vous propose un professionnel", en: "NOHIVO DOMICILE has a professional for you" },
     { fr: "Consultez la proposition et répondez.", en: "See the proposal and reply." }, "/care/demandes");
   return c.json({ placement: row }, 201);
 });
