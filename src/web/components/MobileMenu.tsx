@@ -1,0 +1,120 @@
+import { useEffect } from "react";
+import { Link, NavLink } from "react-router";
+import { ChevronRight, LogOut, UserRound, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Logo } from "./Logo";
+import { ThemeSwitcher } from "./ThemeSwitcher";
+import { LanguageMenu } from "./LanguageMenu";
+import { useI18n } from "../lib/i18n";
+
+export type MenuItem = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number };
+
+/**
+ * Phone menu: a panel that slides in from the left over a dimmed page.
+ * Closes with the X, a tap on the dimmed page, Escape or the back button (handled by the caller).
+ * Links replace the history entry the menu added, so "back" after a link returns to the page under the menu.
+ */
+export function MobileMenu({
+  open,
+  items,
+  onClose,
+  onLeave,
+  signedIn,
+  showRegister,
+  onLogout,
+}: {
+  open: boolean;
+  items: MenuItem[];
+  onClose: () => void;
+  onLeave: () => void;
+  signedIn: boolean;
+  showRegister: boolean;
+  onLogout: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+
+  // Keep the page from scrolling behind the panel, and close on Escape.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", onKey); };
+  }, [open, onClose]);
+
+  const row = ({ isActive }: { isActive: boolean }) =>
+    `flex items-center gap-3.5 rounded-xl px-3 py-3 text-[15px] font-medium transition active:scale-[0.99] ${
+      isActive ? "bg-slate-100 text-brand-700" : "text-ink hover:bg-slate-50"
+    }`;
+
+  return (
+    <div
+      className={`fixed inset-0 z-50 transition-[visibility] md:hidden ${open ? "visible delay-0" : "invisible delay-300"}`}
+      aria-hidden={!open}
+    >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={l("Fermer le menu", "Close menu")}
+        onClick={onClose}
+        className={`absolute inset-0 bg-black/50 transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`}
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu"
+        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[340px] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+        style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
+          <Link to="/" replace aria-label="NOHIVO" onClick={onLeave}><Logo /></Link>
+          <button type="button" onClick={onClose} aria-label={l("Fermer le menu", "Close menu")} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto overscroll-contain px-2 py-3">
+          {items.map(({ to, label, icon: Icon, end, badge }) => (
+            <NavLink key={to} to={to} end={end} replace className={row} onClick={onLeave}>
+              <Icon className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+              <span className="flex-1 truncate">{label}</span>
+              {!!badge && badge > 0 && (
+                <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{badge > 99 ? "99+" : badge}</span>
+              )}
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            </NavLink>
+          ))}
+
+          <div className="mx-1 mt-3 border-t border-slate-200 pt-3">
+            {signedIn ? (
+              <>
+                <NavLink to="/compte" replace className={row} onClick={onLeave}>
+                  <UserRound className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+                  <span className="flex-1">{t("nav.account")}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                </NavLink>
+                <button type="button" className={`${row({ isActive: false })} w-full text-left`} onClick={onLogout}>
+                  <LogOut className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+                  <span className="flex-1">{t("nav.logout")}</span>
+                </button>
+              </>
+            ) : (
+              showRegister && (
+                <Link to="/inscription" replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>{t("nav.register")}</Link>
+              )
+            )}
+          </div>
+        </nav>
+
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-slate-200 p-3">
+          <ThemeSwitcher full />
+          <LanguageMenu full up />
+        </div>
+      </aside>
+    </div>
+  );
+}
