@@ -55,6 +55,8 @@ await register(admin, "Admin");
 sqlRun(`UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = 'admin.p${stamp}@exemple.cm'`);
 r = await admin("POST", "/auth/login", { identifier: `admin.p${stamp}@exemple.cm`, password: "motdepasse1" });
 assert.equal(r.status, 200);
+// Taux fixé pour le test : 1 EUR = 1,08 USD ; l'abonnement voiture de 25 USD coûte alors 15 200 F.
+assert.equal((await admin("PUT", "/admin/finance/exchange-rates/USD", { rate: 1.08 })).status, 200);
 
 // ---------- Codes et parrainage utilisateur ----------
 await register(sponsor, "Sandrine");
@@ -120,11 +122,11 @@ r = await admin("POST", `/admin/mobility/couriers/${courierId("dorine")}/subscri
 assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await d1("GET", "/me/wallet");
 let w1 = r.data.wallets[0];
-assert.equal(w1.commissionMinor, 500); // 5 % de 10 000 F
+assert.equal(w1.commissionMinor, 760); // 5 % de 15 200 F
 assert.equal(w1.balanceMinor, 0);
 r = await d2("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].commissionMinor, 500); // d2 touche 5 % sur d3, son filleul direct
-step("abonnement du filleul : 500 F (5 %) au parrain direct, rien au parrain du parrain");
+assert.equal(r.data.wallets[0].commissionMinor, 760); // d2 touche 5 % sur d3, son filleul direct
+step("abonnement du filleul : 760 F (5 %) au parrain direct, rien au parrain du parrain");
 
 r = await d1("GET", "/mobility/courier/referrals");
 assert.equal(r.data.referees.length, 1);
@@ -132,7 +134,7 @@ const ref = r.data.referees[0];
 assert.equal(ref.name, "Diane Test");
 assert.equal(ref.partnerCode, d2Code);
 assert.equal(ref.verification, "approved");
-assert.equal(ref.earnedMinor, 500);
+assert.equal(ref.earnedMinor, 760);
 assert.ok(!r.data.referees.some((x) => x.name === "Dorine Test"));
 step("« Mes chauffeurs parrainés » : filleul direct seul, avec statut et commissions");
 
@@ -320,12 +322,12 @@ assert.equal(r.data.netMinor, threshold - Math.floor(threshold / 100));
 const wid = r.data.withdrawalId;
 r = await d1("GET", "/me/wallet");
 w1 = r.data.wallets[0];
-assert.equal(w1.commissionMinor, 500);
+assert.equal(w1.commissionMinor, 760);
 assert.equal(w1.balanceMinor, d1Earnings); // les gains de course ne bougent pas
 r = await admin("POST", `/admin/wallet/withdrawals/${wid}`, { action: "rejected", note: "Numéro incorrect" });
 assert.equal(r.status, 200);
 r = await d1("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].commissionMinor, 500 + threshold);
+assert.equal(r.data.wallets[0].commissionMinor, 760 + threshold);
 r = await friend("POST", "/me/wallet/withdrawals", { source: "earnings", amountMinor: 1000, currency: "XAF", method: "mtn_momo", accountNumber: "670000000", accountName: "Fabrice" });
 assert.equal(r.data.error, "withdrawal_pro_only");
 await admin("PUT", "/admin/finance/withdrawal-fees/CM", { feeBp: 0, feeFixedMinor: 0 });

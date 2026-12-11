@@ -10,7 +10,7 @@ import { getObject, putObject } from "../lib/storage";
 import { randomToken } from "../lib/crypto";
 import { audit } from "../lib/audit";
 import { requireLaunchedCity } from "../lib/launch";
-import { addSubscription, canWork, coveredSql, PLANS, subscriptionState } from "../lib/subscriptions";
+import { addSubscription, canWork, coveredSql, planPrice, PLANS, subscriptionState } from "../lib/subscriptions";
 import { cancelRewardsFor, ensureReferralCode, linkReferral, onRideCompleted } from "../lib/referrals";
 import { move, walletId, type Executor } from "../lib/wallet";
 
@@ -680,8 +680,8 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
   if (!courier) throw new ApiError(404, "courier_not_found");
   const documents = await c.var.db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt"
     FROM courier_documents WHERE courier_id = ${id} ORDER BY created_at DESC`);
-  const [ref] = (await c.var.db.execute(sql`SELECT id, city_id AS "cityId", offers_go AS "offersGo", vehicle_type AS "vehicleType" FROM couriers WHERE id = ${id}`)) as unknown as {
-    id: string; cityId: string; offersGo: boolean; vehicleType: string;
+  const [ref] = (await c.var.db.execute(sql`SELECT id, city_id AS "cityId", offers_go AS "offersGo", offers_flash AS "offersFlash", vehicle_type AS "vehicleType" FROM couriers WHERE id = ${id}`)) as unknown as {
+    id: string; cityId: string; offersGo: boolean; offersFlash: boolean; vehicleType: string;
   }[];
   const subscription = await subscriptionState(c.var.db, ref);
   const subscriptions = await c.var.db.execute(sql`SELECT s.id, s.plan, s.price_minor::float8 AS "priceMinor", s.currency_code AS "currencyCode",
@@ -697,8 +697,8 @@ mobilityAdminRoutes.post("/couriers/:id/subscription", async (c) => {
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
   const { note } = await parseBody(c, z.object({ note: z.string().trim().max(255).optional() }));
   const [courier] = (await c.var.db.execute(sql`SELECT id, user_id AS "userId", city_id AS "cityId", offers_go AS "offersGo",
-      vehicle_type AS "vehicleType", verification_status AS status FROM couriers WHERE id = ${id}`)) as unknown as {
-    id: string; userId: string; cityId: string; offersGo: boolean; vehicleType: string; status: string;
+      offers_flash AS "offersFlash", vehicle_type AS "vehicleType", verification_status AS status FROM couriers WHERE id = ${id}`)) as unknown as {
+    id: string; userId: string; cityId: string; offersGo: boolean; offersFlash: boolean; vehicleType: string; status: string;
   }[];
   if (!courier) throw new ApiError(404, "courier_not_found");
   if (courier.status !== "approved") throw new ApiError(403, "courier_not_verified");
@@ -712,16 +712,24 @@ mobilityAdminRoutes.post("/couriers/:id/subscription", async (c) => {
 
 /* ---------------- Subscriptions ---------------- */
 
-/** Subscription prices of a country, and what was collected. */
+const planMoney = z.number().int().min(0).max(1_000_000_000);
+
+/**
+ * Subscription dashboard of a country: base prices, the price each plan costs there, partners by state,
+ * renewals to come, recent payments and the revenue collected.
+ */
 mobilityAdminRoutes.get("/subscriptions", async (c) => {
   requirePermission(c, "finance.read");
   const { country } = parseQuery(c, z.object({ country: z.string().length(2).toUpperCase() }));
   const db = c.var.db;
-  const [prices, recent, totals] = await Promise.all([
+  const [base, fixed, recent, totals, partners] = await Promise.all([
+    db.execute(sql`SELECT plan, price_minor::float8 AS "priceMinor", currency_code AS "currencyCode", duration_days AS "durationDays", updated_at AS "updatedAt"
+      FROM plan_base_prices ORDER BY plan`),
     db.execute(sql`SELECT plan, price_minor::float8 AS "priceMinor", currency_code AS "currencyCode", duration_days AS "durationDays", updated_at AS "updatedAt"
       FROM partner_plan_prices WHERE country_code = ${country}`),
     db.execute(sql`SELECT s.id, s.plan, s.price_minor::float8 AS "priceMinor", s.currency_code AS "currencyCode", s.starts_at AS "startsAt",
-        s.ends_at AS "endsAt", s.method, s.created_at AS "createdAt", u.first_name || ' ' || u.last_name AS name, co.plate, ci.name AS city
+        s.ends_at AS "endsAt", s.method, s.created_at AS "createdAt", u.first_name || ' ' || u.last_name AS name, co.plate, ci.name AS city,
+        (SELECT count(*) FROM courier_subscriptions p WHERE p.courier_id = s.courier_id AND p.created_at < s.created_at) > 0 AS renewal
       FROM courier_subscriptions s JOIN couriers co ON co.id = s.courier_id JOIN users u ON u.id = co.user_id JOIN cities ci ON ci.id = co.city_id
       WHERE ci.country_code = ${country} ORDER BY s.created_at DESC LIMIT 100`),
     db.execute(sql`SELECT s.currency_code AS "currencyCode",
@@ -730,30 +738,71 @@ mobilityAdminRoutes.get("/subscriptions", async (c) => {
         count(DISTINCT s.courier_id) FILTER (WHERE s.starts_at <= now() AND s.ends_at > now())::int AS "activePartners"
       FROM courier_subscriptions s JOIN couriers co ON co.id = s.courier_id JOIN cities ci ON ci.id = co.city_id
       WHERE ci.country_code = ${country} GROUP BY s.currency_code`),
+    // Verified partners by plan: active, ending within 3 days, expired, never paid.
+    db.execute(sql`SELECT x.plan,
+        count(*) FILTER (WHERE x.covered)::int AS active,
+        count(*) FILTER (WHERE x.covered AND x.until < now() + interval '3 days')::int AS "toRenew",
+        count(*) FILTER (WHERE NOT x.covered AND x.until IS NOT NULL)::int AS expired,
+        count(*) FILTER (WHERE NOT x.covered AND x.until IS NULL)::int AS "neverPaid"
+      FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type = 'car' THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'
+                        WHEN co.offers_go THEN 'driver_moto' ELSE 'delivery' END AS plan,
+                   ${coveredSql()} AS covered,
+                   (SELECT max(s.ends_at) FROM courier_subscriptions s WHERE s.courier_id = co.id) AS until
+            FROM couriers co JOIN cities ci ON ci.id = co.city_id
+            WHERE ci.country_code = ${country} AND co.verification_status = 'approved') x
+      GROUP BY x.plan`),
   ]);
-  return c.json({ prices, recent, totals });
+  const prices = await Promise.all(PLANS.map((p) => planPrice(db, country, p)));
+  return c.json({ base, fixed, prices, recent, totals, partners });
 });
 
-/** Sets the price of a plan in a country, or removes it (the plan is then free there). */
+/** Base price of a plan (reference currency, all countries without their own price) and its duration. */
+mobilityAdminRoutes.put("/subscriptions/base-prices", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const input = await parseBody(c, z.object({
+    plan: z.enum(PLANS),
+    priceMinor: planMoney,
+    currencyCode: z.string().length(3).toUpperCase(),
+    durationDays: z.number().int().min(1).max(366),
+  }));
+  const db = c.var.db;
+  const cur = await db.execute(sql`SELECT 1 FROM currencies WHERE code = ${input.currencyCode}`);
+  if (!cur.length) throw new ApiError(422, "currency_unavailable");
+  const [before] = await db.execute(sql`SELECT price_minor::float8 AS "priceMinor", currency_code AS "currencyCode", duration_days AS "durationDays"
+    FROM plan_base_prices WHERE plan = ${input.plan}::partner_plan`);
+  await db.execute(sql`INSERT INTO plan_base_prices (plan, price_minor, currency_code, duration_days, updated_by)
+    VALUES (${input.plan}, ${input.priceMinor}, ${input.currencyCode}, ${input.durationDays}, ${actor.id})
+    ON CONFLICT (plan) DO UPDATE SET price_minor = EXCLUDED.price_minor, currency_code = EXCLUDED.currency_code,
+      duration_days = EXCLUDED.duration_days, updated_by = EXCLUDED.updated_by, updated_at = now()`);
+  await audit(c, "plan_base_price.updated", "plan", input.plan, { before: before ?? null, after: input });
+  return c.json({ ok: true });
+});
+
+/**
+ * Own price of a plan in a country, in its currency (null: back to the converted base price; 0: free in that country).
+ */
 mobilityAdminRoutes.put("/subscriptions/prices", async (c) => {
   const actor = requirePermission(c, "finance.manage");
   const input = await parseBody(c, z.object({
     countryCode: z.string().length(2).toUpperCase(),
     plan: z.enum(PLANS),
-    priceMinor: money.nullable(),
+    priceMinor: planMoney.nullable(),
+    durationDays: z.number().int().min(1).max(366).optional(),
   }));
   const db = c.var.db;
   const [country] = (await db.execute(sql`SELECT currency_code AS "currencyCode" FROM countries WHERE code = ${input.countryCode}`)) as unknown as { currencyCode: string }[];
   if (!country) throw new ApiError(422, "country_unavailable");
-  if (input.priceMinor == null || input.priceMinor === 0) {
+  const [before] = await db.execute(sql`SELECT price_minor::float8 AS "priceMinor", currency_code AS "currencyCode", duration_days AS "durationDays"
+    FROM partner_plan_prices WHERE country_code = ${input.countryCode} AND plan = ${input.plan}::partner_plan`);
+  if (input.priceMinor == null) {
     await db.execute(sql`DELETE FROM partner_plan_prices WHERE country_code = ${input.countryCode} AND plan = ${input.plan}::partner_plan`);
   } else {
-    await db.execute(sql`INSERT INTO partner_plan_prices (country_code, plan, price_minor, currency_code, updated_by)
-      VALUES (${input.countryCode}, ${input.plan}, ${input.priceMinor}, ${country.currencyCode}, ${actor.id})
+    await db.execute(sql`INSERT INTO partner_plan_prices (country_code, plan, price_minor, currency_code, duration_days, updated_by)
+      VALUES (${input.countryCode}, ${input.plan}, ${input.priceMinor}, ${country.currencyCode}, ${input.durationDays ?? 30}, ${actor.id})
       ON CONFLICT (country_code, plan) DO UPDATE SET price_minor = EXCLUDED.price_minor, currency_code = EXCLUDED.currency_code,
-        updated_by = EXCLUDED.updated_by, updated_at = now()`);
+        duration_days = EXCLUDED.duration_days, updated_by = EXCLUDED.updated_by, updated_at = now()`);
   }
-  await audit(c, "partner_plan_price.updated", "country", input.countryCode, input);
+  await audit(c, "partner_plan_price.updated", "country", input.countryCode, { before: before ?? null, after: input });
   return c.json({ ok: true });
 });
 

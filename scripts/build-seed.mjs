@@ -81,10 +81,11 @@ SELECT 'CM', v.service::mobility_service, v.vehicle::vehicle_type, v.base, v.km,
 WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' AND t.city_id IS NULL
   AND t.service = v.service::mobility_service AND t.vehicle_type = v.vehicle::vehicle_type)`);
 
-// Abonnements des chauffeurs et livreurs au Cameroun, posés une seule fois (l'administration peut ensuite les changer).
-stmt(`INSERT INTO partner_plan_prices (country_code, plan, price_minor, currency_code)
-SELECT 'CM', v.plan::partner_plan, v.price, 'XAF' FROM (VALUES\n${rows(ref.partnerPlanPricesCM)}) v(plan, price)
-WHERE NOT EXISTS (SELECT 1 FROM partner_plan_prices p WHERE p.country_code = 'CM')`);
+// Prix de base des abonnements (voiture 25 USD, moto 15 USD, livraison 25 USD pour 30 jours), convertis dans la
+// monnaie de chaque pays ; l'administration peut ensuite les changer, ou fixer un prix propre à un pays.
+stmt(`INSERT INTO plan_base_prices (plan, price_minor, currency_code)
+SELECT v.plan::partner_plan, v.price, 'USD' FROM (VALUES ('driver_car', 2500), ('driver_moto', 1500), ('delivery', 2500)) v(plan, price)
+ON CONFLICT (plan) DO NOTHING`);
 
 // Données posées par des migrations qui dépendent du catalogue ou des pays : sur une base neuve, les migrations
 // passent avant ces données et n'insèrent rien. On rejoue ici les mêmes instructions (sans effet si déjà présentes).
