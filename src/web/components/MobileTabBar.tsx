@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
-import { Bell, BriefcaseBusiness, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wrench, Zap } from "lucide-react";
+import { Bell, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wrench, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -10,11 +10,12 @@ export const OPEN_GO_EVENT = "nohivo:open-go";
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
-/** Options that spring out of the GO button: up-left, up, up-right. */
+/** Options that spring out of the GO button, in an arc above it. GO only orders rides. */
 const FAN: { to: string; label: string; icon: LucideIcon; x: number; y: number }[] = [
-  { to: "/flash", label: "FLASH", icon: Zap, x: -100, y: -62 },
-  { to: "/recherche", label: "PROS", icon: Wrench, x: 0, y: -116 },
-  { to: "/care", label: "CARE", icon: HandHeart, x: 100, y: -62 },
+  { to: "/flash", label: "FLASH", icon: Zap, x: -118, y: -50 },
+  { to: "/go", label: "GO", icon: Car, x: -42, y: -114 },
+  { to: "/recherche", label: "PROS", icon: Wrench, x: 42, y: -114 },
+  { to: "/care", label: "CARE", icon: HandHeart, x: 118, y: -50 },
 ];
 
 function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
