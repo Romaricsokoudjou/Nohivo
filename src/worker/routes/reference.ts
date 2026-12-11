@@ -13,6 +13,9 @@ function pickLang(c: { var: AppEnv["Variables"] }, lang?: string): "fr" | "en" {
   return c.var.user?.language === "en" ? "en" : "fr";
 }
 
+/** Map settings for the browser: the Google Maps key when one is set (restricted to the site in Google Cloud). */
+referenceRoutes.get("/maps", (c) => c.json({ googleMapsKey: c.env.GOOGLE_MAPS_BROWSER_KEY?.trim() || null }));
+
 referenceRoutes.get("/countries", async (c) => {
   const { lang } = parseQuery(c, langQuery);
   const l = pickLang(c, lang);

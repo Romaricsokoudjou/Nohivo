@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake, PieChart, Scale, Gauge, Trophy } from "lucide-react";
+import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake, PieChart, Scale, Gauge, Trophy, MapPinned } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
@@ -19,6 +19,7 @@ const items = [
   { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: "pros.verify" },
   { to: "/admin/courses", label: "Courses FLASH et GO", icon: RouteIcon, perm: "bookings.read" },
   { to: "/admin/tarifs-courses", label: "Tarifs FLASH et GO", icon: Tags, perm: "finance.read" },
+  { to: "/admin/lieux", label: "Lieux NOHIVO GO", icon: MapPinned, perm: "geo.manage" },
   { to: "/admin/modele", label: "Tableau de bord du modèle", icon: Gauge, perm: "finance.read" },
   { to: "/admin/abonnements-partenaires", label: "Abonnements des professionnels", icon: CalendarClock, perm: "finance.read" },
   { to: "/admin/repartition", label: "Répartition des paiements", icon: PieChart, perm: "finance.read" },

@@ -24,6 +24,13 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   /** Optional: contact given to push services (mailto: or https: URL). */
   VAPID_SUBJECT?: string;
+  /**
+   * Optional: Google Maps key for the browser (Maps JavaScript API and Places API (New)), restricted in Google Cloud
+   * to the site's address. Public by design; without it the GO screens use OpenStreetMap and NOHIVO's own places only.
+   */
+  GOOGLE_MAPS_BROWSER_KEY?: string;
+  /** Optional: Geoapify key (free plan, no card) for place search with OpenStreetMap data. Ignored when the Google key is set. */
+  GEOAPIFY_API_KEY?: string;
 }
 
 export interface SessionUser {

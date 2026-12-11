@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { BadgeCheck, CalendarClock, CircleDot, FileUp, MapPin, Navigation, Power, Star } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
+import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -37,6 +38,7 @@ interface Offer {
   priceMinor: number; feeMinor: number; currencyCode: string; scheduledAt: string | null; passengers: number | null;
   packageDescription: string | null; note: string | null; createdAt: string;
   billing?: "distance" | "duration"; hours?: number | null;
+  pickupLat: number; pickupLng: number; dropoffLat: number; dropoffLng: number;
 }
 
 const DOC_KINDS = ["identity", "driving_license", "vehicle_registration", "insurance", "other"] as const;
@@ -172,6 +174,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
   const l = L(lang);
   const action = useAction();
   const [offers, setOffers] = useState<Offer[] | null>(null);
+  const [mapFor, setMapFor] = useState<string | null>(null);
   const [rides, setRides] = useState<Ride[] | null>(null);
   const [kind, setKind] = useState<string>("identity");
   const approved = courier.verificationStatus === "approved";
@@ -271,6 +274,13 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
                   {o.feeMinor > 0 && ` · ${l("part NOHIVO", "NOHIVO share")} ${formatMoney(o.feeMinor, o.currencyCode, lang)}`}
                 </p>
                 {o.note && <p className="mt-1 text-xs text-slate-600">{o.note}</p>}
+                <button type="button" className="mt-2 text-sm font-medium text-brand-700 underline" onClick={() => setMapFor((id) => (id === o.id ? null : o.id))}>
+                  {mapFor === o.id ? l("Masquer la carte", "Hide the map") : l("Voir sur la carte", "See on the map")}
+                </button>
+                {mapFor === o.id && (
+                  <RideMap className="mt-2 h-52" center={{ lat: o.pickupLat, lng: o.pickupLng }} pickup={{ lat: o.pickupLat, lng: o.pickupLng }}
+                    dropoff={o.dropoffAddress ? { lat: o.dropoffLat, lng: o.dropoffLng } : null} />
+                )}
                 <button className="btn-primary mt-3" disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${o.id}/accept`), l("Course acceptée.", "Ride accepted.")).then(loadOffers)}>
                   {l("Accepter", "Accept")}
                 </button>

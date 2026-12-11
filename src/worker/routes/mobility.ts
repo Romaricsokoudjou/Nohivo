@@ -15,6 +15,7 @@ import { cancelRewardsFor, ensureReferralCode, linkReferral } from "../lib/refer
 import { settleRide } from "../lib/settlement";
 import { sendPushToUser } from "../lib/webpush";
 import { move, walletId, type Executor } from "../lib/wallet";
+import { proposeFromRide } from "./places";
 
 /**
  * NOHIVO FLASH (parcel delivery) and NOHIVO GO (passenger transport).
@@ -173,6 +174,9 @@ const createRideSchema = tripSchema.extend({
   recipientPhone: phone.optional(),
   note: z.string().trim().max(500).optional(),
   paymentMethod: z.enum(["cash", "wallet"]).default("cash"),
+  /** Place chosen in the search ("nohivo:<uuid>" or the provider's id); absent for a point chosen on the map. */
+  pickupPlace: z.string().max(200).optional(),
+  dropoffPlace: z.string().max(200).optional(),
 });
 
 /**
@@ -282,6 +286,19 @@ mobilityRoutes.post("/rides", async (c) => {
         : { fr: `${input.pickupAddress} > ${dropoffAddress}`, en: `${input.pickupAddress} > ${dropoffAddress}` },
       "/partenaire",
     );
+  }
+  // Names typed for points chosen on the map become proposals for the team (lieux NOHIVO).
+  try {
+    const [ci] = (await db.execute(sql`SELECT country_code AS "countryCode" FROM cities WHERE id = ${input.cityId}`)) as unknown as { countryCode: string }[];
+    await proposeFromRide(db, {
+      userId: user.id, countryCode: ci.countryCode, cityId: input.cityId,
+      points: [
+        { address: input.pickupAddress, ...input.pickup, place: input.pickupPlace },
+        ...(input.dropoff ? [{ address: dropoffAddress, ...input.dropoff, place: input.dropoffPlace }] : []),
+      ],
+    });
+  } catch (e) {
+    console.error("places proposal failed", e);
   }
   return c.json({ ride: { id } }, 201);
 });
