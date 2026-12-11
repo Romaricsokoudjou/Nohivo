@@ -5,6 +5,7 @@ on:
     paths:
       - "android/**"
       - "capacitor.config.json"
+      - "package-lock.json"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
