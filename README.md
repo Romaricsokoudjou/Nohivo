@@ -26,6 +26,7 @@ tests/e2e.mjs      Tests de bout en bout de l'API
 tests/mobility.mjs Tests NOHIVO FLASH (livraison) et NOHIVO GO (transport)
 tests/lessons.mjs  Parcours des cours de langue (professeur, validation, réservation à l'heure)
 tests/shop.mjs     Boutique (appareils neufs vérifiés, photos fond blanc, garantie, commandes)
+tests/identifiants.mjs Identifiants de membre, intermédiaire à l'inscription, activation
 ```
 
 ## Développement local
@@ -56,13 +57,21 @@ npm run dev:api   # Worker sur http://localhost:8787
 npm run dev       # Interface sur http://localhost:5173
 ```
 
-Tests de bout en bout (API lancée) :
+Tests de bout en bout (API lancée). Sur une base neuve, créez d'abord l'administrateur principal (`npm run admin:create`, voir plus bas) : il reçoit l'identifiant AD00001, que les tests utilisent comme intermédiaire (autre identifiant actif : variable `INTERMEDIARY`).
 
 ```bash
+PSQL_URL=$DATABASE_URL node tests/identifiants.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/e2e.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/lessons.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/shop.mjs http://localhost:8787
 ```
+
+## Identifiants de membre et intermédiaire
+
+- Chaque compte reçoit un identifiant unique, attribué automatiquement et à la suite dans sa catégorie : `AD00001` (administrateur), `PR00001` (professionnel), `UL00001` (utilisateur). L'administrateur principal a `AD00001`.
+- À l'inscription, le champ « Intermédiaire » est obligatoire : l'identifiant d'un membre actif. Son prénom et l'initiale de son nom s'affichent dès que l'identifiant est complet (20 recherches au plus par adresse réseau en 10 minutes). L'intermédiaire est aussi le parrain du programme utilisateur.
+- Un nouveau compte est « En attente d'activation » jusqu'à sa première commande personnelle payée : course ou livraison terminée, achat en boutique reçu, ou prestation (service, cours) confirmée. Les administrateurs sont actifs d'office.
+- L'identifiant sert aussi de code de parrainage (liens `?parrain=UL00001`).
 
 ## Compte administrateur
 

@@ -9,7 +9,7 @@ import { hashPassword, verifyPassword } from "../lib/password";
 import { createSession, destroySession, loadUser, requireUser } from "../lib/session";
 import { randomDigits, sha256Hex } from "../lib/crypto";
 import { sendMail } from "../lib/mailer";
-import { ensureReferralCode, linkReferral, normalizeCode } from "../lib/referrals";
+import { linkReferral, normalizeCode } from "../lib/referrals";
 
 const phoneSchema = z
   .string()
@@ -27,8 +27,8 @@ const registerSchema = z
     cityId: z.string().uuid().optional(),
     language: z.enum(["fr", "en"]).default("fr"),
     accountType: z.enum(["client", "pro"]).default("client"),
-    /** Code of the person who recommended NOHIVO. */
-    referralCode: z.string().trim().max(20).optional(),
+    /** Identifier of the active member who introduces the new account (AD00001, PR00001, UL00001). */
+    intermediary: z.string().trim().min(1, "Identifiant de l'intermédiaire requis").max(20),
   })
   .refine((v) => v.email || v.phone, { message: "E-mail ou téléphone requis", path: ["email"] });
 
@@ -38,6 +38,42 @@ const loginSchema = z.object({
 });
 
 export const authRoutes = new Hono<AppEnv>();
+
+/** AD00001, PR00001, UL00001 (more digits after 99999). */
+const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
+
+/** Active member with this identifier: account in good standing and activated by a first paid order (or an administrator). */
+async function activeMember(db: AppEnv["Variables"]["db"], memberId: string) {
+  if (!MEMBER_ID.test(memberId)) return null;
+  const rows = await db.execute<{ id: string; firstName: string; lastName: string }>(sql`
+    SELECT id, first_name AS "firstName", last_name AS "lastName" FROM users
+    WHERE member_id = ${memberId} AND status = 'active' AND activated_at IS NOT NULL`);
+  return rows[0] ?? null;
+}
+
+/** Name shown to the person signing up: first name and initial of the last name, enough to recognise who introduced them. */
+const shownName = (m: { firstName: string; lastName: string }) => {
+  const initial = m.lastName.trim().charAt(0).toUpperCase();
+  return initial ? `${m.firstName.trim()} ${initial}.` : m.firstName.trim();
+};
+
+/** Look-ups allowed per network address in 10 minutes, so that the list of members cannot be read by trying every number. */
+const LOOKUPS_PER_10_MIN = 20;
+
+authRoutes.get("/intermediary/:memberId", async (c) => {
+  const db = c.var.db;
+  const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+  const [count] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM member_lookups
+    WHERE ip = ${ip} AND created_at > now() - interval '10 minutes'`);
+  if (Number(count?.n ?? 0) >= LOOKUPS_PER_10_MIN) throw new ApiError(429, "too_many_lookups");
+  await db.execute(sql`INSERT INTO member_lookups (ip) VALUES (${ip})`);
+
+  const memberId = normalizeCode(c.req.param("memberId"));
+  const member = await activeMember(db, memberId);
+  // Same answer for an unknown identifier and a member not yet active.
+  if (!member) throw new ApiError(404, "intermediary_invalid");
+  return c.json({ memberId, name: shownName(member) });
+});
 
 authRoutes.post("/register", async (c) => {
   const input = await parseBody(c, registerSchema);
@@ -68,34 +104,35 @@ authRoutes.post("/register", async (c) => {
     if (exists.length) throw new ApiError(409, "phone_taken");
   }
 
-  // An unknown sponsor code is refused before the account exists, so the person can correct it.
-  const referralCode = input.referralCode ? normalizeCode(input.referralCode) : "";
-  if (referralCode) {
-    const sponsor = await db.execute(sql`SELECT 1 FROM users WHERE referral_code = ${referralCode} AND status = 'active'`);
-    if (!sponsor.length) throw new ApiError(422, "referral_code_invalid");
-  }
+  // The intermediary must be an active member; an unknown or inactive identifier is refused before the account exists.
+  const intermediary = normalizeCode(input.intermediary);
+  if (!(await activeMember(db, intermediary))) throw new ApiError(422, "intermediary_invalid");
 
   const passwordHash = await hashPassword(input.password);
-  const [user] = await db
-    .insert(schema.users)
-    .values({
-      email: input.email ?? null,
-      phone: input.phone ?? null,
-      passwordHash,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      countryCode: input.countryCode,
-      cityId: input.cityId ?? null,
-      language: input.language,
-    })
-    .returning({ id: schema.users.id });
+  const prefix = input.accountType === "pro" ? "PR" : "UL";
+  // One transaction: the identifier number is only used if the whole sign-up succeeds, so numbers follow each other.
+  const user = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(schema.users)
+      .values({
+        email: input.email ?? null,
+        phone: input.phone ?? null,
+        passwordHash,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        countryCode: input.countryCode,
+        cityId: input.cityId ?? null,
+        language: input.language,
+        memberId: sql`nohivo_next_member_id(${prefix})`,
+      })
+      .returning({ id: schema.users.id });
 
-  const roles: ("client" | "pro")[] = input.accountType === "pro" ? ["client", "pro"] : ["client"];
-  await db.insert(schema.userRoles).values(roles.map((role) => ({ userId: user.id, role })));
-  await ensureReferralCode(db, user.id);
-  if (referralCode) {
-    await linkReferral(db, { program: "user", code: referralCode, refereeId: user.id, ip: c.req.header("cf-connecting-ip") ?? null });
-  }
+    const roles: ("client" | "pro")[] = input.accountType === "pro" ? ["client", "pro"] : ["client"];
+    await tx.insert(schema.userRoles).values(roles.map((role) => ({ userId: created.id, role })));
+    // The intermediary is also the sponsor of the user referral programme.
+    await linkReferral(tx, { program: "user", code: intermediary, refereeId: created.id, ip: c.req.header("cf-connecting-ip") ?? null });
+    return created;
+  });
 
   await createSession(c, user.id);
   return c.json({ user: await loadUser(c, user.id) }, 201);

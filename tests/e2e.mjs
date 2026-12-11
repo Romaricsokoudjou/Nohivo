@@ -3,6 +3,9 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 
+// Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
+const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
 const stamp = Date.now();
@@ -42,11 +45,11 @@ assert.ok(sugg.data.trades.length > 0);
 step("suggestion de métiers");
 
 // Inscription d'un professionnel
-let r = await pro("POST", "/auth/register", { firstName: "Paul", lastName: "Ngono", email: `paul${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
+let r = await pro("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Paul", lastName: "Ngono", email: `paul${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.ok(r.data.user.roles.includes("pro"));
 step("inscription pro");
-r = await pro("POST", "/auth/register", { firstName: "X", lastName: "Y", email: `paul${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+r = await pro("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "X", lastName: "Y", email: `paul${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 assert.equal(r.status, 409);
 step("e-mail en double refusé");
 
@@ -122,7 +125,7 @@ assert.equal(hit.verified, false, "pas de badge avant validation");
 step("visible en recherche, sans badge");
 
 // Administrateur
-r = await admin("POST", "/auth/register", { firstName: "Admin", lastName: "Nohivo", email: `admin${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+r = await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Admin", lastName: "Nohivo", email: `admin${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 assert.equal(r.status, 201);
 r = await admin("GET", "/admin/stats");
 assert.equal(r.status, 403);
@@ -182,7 +185,7 @@ step("déconnexion et reconnexion");
 
 /* ---------------- Demandes, devis, réservations ---------------- */
 const cli = client();
-r = await cli("POST", "/auth/register", { firstName: "Awa", lastName: "Bella", email: `awa${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+r = await cli("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Awa", lastName: "Bella", email: `awa${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
 assert.equal(r.status, 201);
 r = await cli("POST", "/requests", { proSlug: slug, tradeId: electricien.id, location: "at_home", cityId: douala.id, title: "Panne de courant", description: "Plus de courant dans la cuisine depuis hier.", wantsQuote: true });
 assert.equal(r.status, 422, "adresse requise à domicile");
@@ -228,8 +231,11 @@ r = await pro("POST", `/bookings/${bookingId}/start`);
 assert.equal(r.status, 200);
 r = await pro("POST", `/bookings/${bookingId}/complete`, {});
 assert.equal(r.status, 200);
+assert.equal((await cli("GET", "/auth/me")).data.user.activatedAt, null);
 r = await cli("POST", `/bookings/${bookingId}/confirm`);
 assert.equal(r.status, 200);
+// Première prestation confirmée : l'identifiant du client devient actif.
+assert.ok((await cli("GET", "/auth/me")).data.user.activatedAt);
 r = await cli("POST", `/bookings/${bookingId}/confirm`);
 assert.equal(r.status, 409);
 r = await pro("GET", `/requests/${reqId}`);
@@ -420,7 +426,7 @@ assert.ok(r.data.pro.companyName.startsWith("Paul Électricité SARL"));
 step("entreprise, agence et recherche par agence");
 
 const tech = client();
-r = await tech("POST", "/auth/register", { firstName: "Jean", lastName: "Tech", email: `jean${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+r = await tech("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Jean", lastName: "Tech", email: `jean${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
 const techId = r.data.user.id;
 r = await pro("POST", "/me/company/members", { identifier: `inconnu${stamp}@exemple.cm`, role: "technician" });
 assert.equal(r.status, 404);

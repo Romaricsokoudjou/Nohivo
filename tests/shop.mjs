@@ -3,6 +3,9 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 
+// Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
+const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
 const stamp = Date.now();
@@ -52,7 +55,7 @@ assert.deepEqual(r.data.requiredPhotos, ["front", "back", "box"]);
 step("marques Apple et Samsung, garantie minimale 12 mois, photos obligatoires");
 
 // Vendeur
-r = await seller("POST", "/auth/register", { firstName: "Paul", lastName: "Ngando", email: `vendeur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
+r = await seller("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Paul", lastName: "Ngando", email: `vendeur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await seller("GET", "/me/shop");
 assert.equal(r.data.profile, false);
@@ -130,7 +133,7 @@ assert.equal(r.data.total, 0);
 step("conditions de vente enregistrées, appareil envoyé, invisible avant validation");
 
 // Administration
-await admin("POST", "/auth/register", { firstName: "Admin", lastName: "Boutique", email: `adminshop${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Admin", lastName: "Boutique", email: `adminshop${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 execSync(`psql "${PSQL}" -q -c "UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = 'adminshop${stamp}@exemple.cm'"`);
 r = await admin("GET", "/admin/shop/products?status=pending");
 assert.ok(r.data.products.some((p) => p.id === productId));
@@ -161,7 +164,7 @@ assert.ok(r.data.terms.saleTerms.startsWith("Appareils neufs"));
 step("visible dans la boutique avec garantie et conditions du vendeur, sans IMEI");
 
 // Commande
-r = await buyer("POST", "/auth/register", { firstName: "Alice", lastName: "Ewane", email: `acheteur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+r = await buyer("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Alice", lastName: "Ewane", email: `acheteur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
 assert.equal(r.status, 201);
 r = await buyer("POST", "/shop/orders", { productId, quantity: 4, mode: "pickup", phone: "+237 690 00 00 00" });
 assert.equal(r.data.error, "out_of_stock");
@@ -183,8 +186,11 @@ r = await visitor("GET", `/shop/products/${productId}`);
 assert.equal(r.data.product.stock, 1);
 r = await seller("POST", `/me/shop/orders/${orderId}/handed-over`);
 assert.equal(r.status, 200);
+assert.equal((await buyer("GET", "/auth/me")).data.user.activatedAt, null);
 r = await buyer("POST", `/shop/orders/${orderId}/received`);
 assert.equal(r.status, 200);
+// Première commande payée : l'identifiant de l'acheteuse devient actif.
+assert.ok((await buyer("GET", "/auth/me")).data.user.activatedAt);
 r = await buyer("GET", "/shop/orders");
 const order = r.data.orders.find((o) => o.id === orderId);
 assert.equal(order.status, "received");

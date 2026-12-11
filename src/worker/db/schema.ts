@@ -205,6 +205,10 @@ export const users = pgTable(
     status: userStatus("status").notNull().default("active"),
     adminRoleId: uuid("admin_role_id").references(() => adminRoles.id),
     referralCode: varchar("referral_code", { length: 12 }),
+    /** Member identifier: AD00001 (administrator), PR00001 (professional), UL00001 (user). Also the referral code. */
+    memberId: varchar("member_id", { length: 12 }).notNull(),
+    /** Empty while the account waits for activation (first personal order paid). */
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -212,6 +216,7 @@ export const users = pgTable(
   (t) => [
     uniqueIndex("users_email_uq").on(sql`lower(${t.email})`),
     uniqueIndex("users_phone_uq").on(t.phone),
+    uniqueIndex("users_member_id_uq").on(t.memberId),
   ],
 );
 
