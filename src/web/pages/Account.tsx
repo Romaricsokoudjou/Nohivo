@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, Bell, Camera, ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { BadgeCheck, Bell, Camera, HandCoins, ImagePlus, Pencil, Share2, Trash2 } from "lucide-react";
 import { Alert, Field, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
@@ -75,22 +75,53 @@ function MemberIdCard({ user }: { user: User }) {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const active = !!user.activatedAt;
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const link = `${window.location.origin}/inscription?parrain=${user.memberId}`;
+
+  const share = async () => {
+    const text = l(`Rejoins NOHIVO avec mon identifiant ${user.memberId}`, `Join NOHIVO with my identifier ${user.memberId}`);
+    try {
+      if (navigator.share) return await navigator.share({ title: "NOHIVO", text, url: link });
+      await navigator.clipboard.writeText(`${text} : ${link}`);
+      setCopied(true);
+    } catch {
+      /* sharing cancelled */
+    }
+  };
+
   return (
-    <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
-      <div>
-        <p className="text-sm text-slate-600">{l("Votre identifiant NOHIVO", "Your NOHIVO identifier")}</p>
-        <p className="select-all font-mono text-2xl font-bold tracking-widest text-brand-900">{user.memberId}</p>
-      </div>
-      <div className="text-right">
-        <span className={`inline-block rounded-full px-3 py-1 text-sm font-semibold ${active ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>
-          {active ? l("Actif", "Active") : l("En attente d'activation", "Awaiting activation")}
-        </span>
-        {!active && (
-          <p className="mt-1 max-w-64 text-xs text-slate-500">
-            {l("Votre identifiant devient actif après le paiement de votre première commande.", "Your identifier becomes active once your first order is paid.")}
-          </p>
+    <div className="card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm text-slate-600">{l("Votre identifiant NOHIVO", "Your NOHIVO identifier")}</p>
+          <p className="select-all font-mono text-2xl font-bold tracking-widest text-brand-900">{user.memberId}</p>
+        </div>
+        {active ? (
+          <button type="button" className="btn-gold" onClick={share}>
+            <Share2 className="h-4 w-4" aria-hidden="true" />{copied ? l("Lien copié", "Link copied") : l("Partager", "Share")}
+          </button>
+        ) : (
+          <button type="button" className="btn-gold" aria-expanded={open} aria-controls="partner-steps" onClick={() => setOpen((o) => !o)}>
+            <HandCoins className="h-4 w-4" aria-hidden="true" />{l("Devenir partenaire", "Become a partner")}
+          </button>
         )}
       </div>
+      {active && (
+        <p className="mt-3 text-sm text-slate-600">
+          {l("Partenaire actif : vous gagnez 3 % sur les courses GO et les livraisons FLASH de vos amis.", "Active partner: you earn 3% on your friends' GO rides and FLASH deliveries.")}
+        </p>
+      )}
+      {!active && open && (
+        <div id="partner-steps" className="mt-4 border-t border-slate-100 pt-4">
+          <ol className="space-y-2 text-sm text-slate-700">
+            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300">1</span>{l("Faites votre première commande, par exemple une course NOHIVO GO.", "Place your first order, for example a NOHIVO GO ride.")}</li>
+            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300">2</span>{l("Votre identifiant devient actif : partagez-le avec vos amis.", "Your identifier becomes active: share it with your friends.")}</li>
+            <li className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300">3</span>{l("Gagnez 3 % sur chaque course GO et livraison FLASH qu'ils paient avec leur portefeuille NOHIVO.", "Earn 3% on every GO ride and FLASH delivery they pay with their NOHIVO wallet.")}</li>
+          </ol>
+          <Link to="/go" className="btn-primary mt-4 w-full sm:w-auto">{l("Commander une course GO", "Order a GO ride")}</Link>
+        </div>
+      )}
     </div>
   );
 }
