@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { LogOut, Menu, X } from "lucide-react";
+import { Building2, Car, ChartLine, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
@@ -8,6 +8,7 @@ import { ScrollToTop } from "./ScrollToTop";
 import { isMobileApp } from "../lib/platform";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
+import { MobileMenu, type MenuItem } from "./MobileMenu";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
@@ -49,43 +50,84 @@ export function Layout() {
 
   // Professionals only see their professional space; everyone else sees the consumer side.
   const isPro = !!user?.roles.includes("pro");
-  const links = (inMenu = false) => isPro ? (
+
+  // Phone menu. Opening adds a history entry, so the phone's back button closes it.
+  const menuEntry = useRef(false);
+  const openMenu = () => {
+    window.history.pushState({ ...window.history.state, nohivoMenu: true }, "");
+    menuEntry.current = true;
+    setOpen(true);
+  };
+  const closeMenu = useCallback(() => {
+    setOpen(false);
+    if (menuEntry.current) { menuEntry.current = false; window.history.back(); }
+  }, []);
+  // A link in the menu replaces the menu's history entry, so only the flag is cleared.
+  const leaveMenu = useCallback(() => { menuEntry.current = false; setOpen(false); }, []);
+  useEffect(() => {
+    const onPop = () => { if (menuEntry.current) { menuEntry.current = false; setOpen(false); } };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  type MaybeItem = MenuItem | false | null | undefined | "";
+  const menuItems: MenuItem[] = (isPro
+    ? ([
+        { to: "/pro/revenus", label: l("Revenus", "Earnings"), icon: ChartLine },
+        { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
+        { to: "/pro/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
+        { to: "/pro/boutique", label: l("Ma boutique", "My shop"), icon: Store },
+        user?.roles.includes("company_member") && { to: "/entreprise", label: l("Entreprise", "Company"), icon: Building2 },
+        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
+      ] as MaybeItem[])
+    : ([
+        { to: "/flash", label: "FLASH", icon: Zap },
+        { to: "/go", label: "GO", icon: Car },
+        { to: "/care", label: "CARE", icon: HandHeart },
+        { to: "/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
+        { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
+        user && { to: "/demandes", label: l("Mes demandes", "My requests"), icon: ClipboardList, end: true },
+        user && { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
+        user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
+        user?.roles.includes("company_member") && { to: "/entreprise", label: l("Entreprise", "Company"), icon: Building2 },
+        !isMobileApp() && { to: "/application", label: l("Application", "App"), icon: Smartphone },
+        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
+      ] as MaybeItem[])
+  ).filter((x): x is MenuItem => !!x);
+  const links = () => isPro ? (
     <>
-      {!inMenu && <NavLink to="/pro" end className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
-      {!inMenu && <NavLink to="/demandes?vue=pro" end className={navCls} onClick={() => setOpen(false)}>{l("Demandes reçues", "Incoming requests")}</NavLink>}
-      {!inMenu && (
-        <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>
-          {l("Messages", "Messages")}
-          {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
-        </NavLink>
-      )}
-      <NavLink to="/pro/revenus" className={navCls} onClick={() => setOpen(false)}>{l("Revenus", "Earnings")}</NavLink>
-      <NavLink to="/portefeuille" className={navCls} onClick={() => setOpen(false)}>{l("Portefeuille", "Wallet")}</NavLink>
-      <NavLink to="/pro/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
-      <NavLink to="/pro/boutique" className={navCls} onClick={() => setOpen(false)}>{l("Ma boutique", "My shop")}</NavLink>
-      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
-      {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
+      <NavLink to="/pro" end className={navCls}>{t("nav.proSpace")}</NavLink>
+      <NavLink to="/demandes?vue=pro" end className={navCls}>{l("Demandes reçues", "Incoming requests")}</NavLink>
+      <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>
+        {l("Messages", "Messages")}
+        {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
+      </NavLink>
+      <NavLink to="/pro/revenus" className={navCls}>{l("Revenus", "Earnings")}</NavLink>
+      <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>
+      <NavLink to="/pro/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
+      <NavLink to="/pro/boutique" className={navCls}>{l("Ma boutique", "My shop")}</NavLink>
+      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>}
+      {user?.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   ) : (
     <>
-      {!inMenu && <NavLink to="/recherche" className={navCls} onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>}
-      <NavLink to="/flash" className={navCls} onClick={() => setOpen(false)}>FLASH</NavLink>
-      <NavLink to="/go" className={navCls} onClick={() => setOpen(false)}>GO</NavLink>
-      <NavLink to="/care" className={navCls} onClick={() => setOpen(false)}>CARE</NavLink>
-      <NavLink to="/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
-      <NavLink to="/boutique" className={navCls} onClick={() => setOpen(false)}>{l("Boutique", "Shop")}</NavLink>
-      {user && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
+      <NavLink to="/recherche" className={navCls}>{t("nav.search")}</NavLink>
+      <NavLink to="/flash" className={navCls}>FLASH</NavLink>
+      <NavLink to="/go" className={navCls}>GO</NavLink>
+      <NavLink to="/care" className={navCls}>CARE</NavLink>
+      <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
+      <NavLink to="/boutique" className={navCls}>{l("Boutique", "Shop")}</NavLink>
+      {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && (
-        <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>
+        <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>
           {l("Messages", "Messages")}
           {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
         </NavLink>
       )}
-      {user && <NavLink to="/portefeuille" className={navCls} onClick={() => setOpen(false)}>{l("Portefeuille", "Wallet")}</NavLink>}
-      {user?.roles.includes("pro") && !inMenu && <NavLink to="/pro" className={navCls} onClick={() => setOpen(false)}>{t("nav.proSpace")}</NavLink>}
-      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls} onClick={() => setOpen(false)}>{l("Entreprise", "Company")}</NavLink>}
-      {!isMobileApp() && <NavLink to="/application" className={navCls} onClick={() => setOpen(false)}>{l("Application", "App")}</NavLink>}
-      {user?.adminRole && <NavLink to="/admin" className={navCls} onClick={() => setOpen(false)}>{t("nav.admin")}</NavLink>}
+      {user && <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>}
+      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>}
+      {!isMobileApp() && <NavLink to="/application" className={navCls}>{l("Application", "App")}</NavLink>}
+      {user?.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   );
 
@@ -118,31 +160,22 @@ export function Layout() {
               </>
             )}
           </div>
-          <button className="relative md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
-            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-            {!open && unread > 0 && !user?.roles.includes("pro") && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
+          <button className="relative md:hidden" onClick={openMenu} aria-label="Menu" aria-expanded={open}>
+            <Menu className="h-6 w-6" />
+            {unread > 0 && !user?.roles.includes("pro") && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
           </button>
         </div>
-        {open && (
-          <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
-            <nav className="flex flex-col gap-3 text-sm font-medium">{links(true)}</nav>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <ThemeSwitcher full />
-              <LanguageMenu full />
-            </div>
-            <div className="mt-4 flex gap-2">
-              {user ? (
-                <>
-                  <Link to="/compte" className="btn-outline flex-1" onClick={() => setOpen(false)}>{t("nav.account")}</Link>
-                  <button className="btn-outline flex-1" onClick={async () => { await logout(); setOpen(false); navigate("/"); }}>{t("nav.logout")}</button>
-                </>
-              ) : (
-                !isMobileApp() && <Link to="/inscription" className="btn-primary flex-1" onClick={() => setOpen(false)}>{t("nav.register")}</Link>
-              )}
-            </div>
-          </div>
-        )}
       </header>
+
+      <MobileMenu
+        open={open}
+        items={menuItems}
+        onClose={closeMenu}
+        onLeave={leaveMenu}
+        signedIn={!!user}
+        showRegister={!isMobileApp()}
+        onLogout={async () => { leaveMenu(); await logout(); navigate("/", { replace: true }); }}
+      />
 
       <main className="flex-1">
         <Outlet />
