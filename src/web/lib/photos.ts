@@ -36,13 +36,19 @@ export function categoryPhoto(slug: string, w = 600, h?: number) {
   return photo(ids[slug] ?? photoIds.workshop, w, h);
 }
 
-/** Phone home page: covers from around the world, one a day, and one photo per service. */
+/** Phone home page: covers from around the world, a new one every two minutes, and one photo per service. */
 export const magazinePhotos = {
   covers: [
-    "photo-1542278881-48c06d8c8286", // Lagos
-    "photo-1782238283317-7b5097ad0b16", // Paris
-    "photo-1678689022933-2ce07ccaa43c", // Ottawa
-    "photo-1602693130669-9c9e53cc320c", // street portrait, North America
+    // People from every part of the world, shown in turn (a new one every two minutes).
+    "photo-1542278881-48c06d8c8286", // woman, Lagos
+    "photo-1525060539736-979c838b7072", // woman, East Asia
+    "photo-1756673744241-79a4e5d57728", // man, Venice
+    "photo-1595680337986-ce4862b497b9", // man in a keffiyeh
+    "photo-1788709443276-149071d62cde", // woman on a Paris balcony
+    "photo-1758561274313-536bf1c4192c", // man, India
+    "photo-1768244016470-271b210a8407", // friends, Kenya
+    "photo-1625283518288-00362afc8663", // friends of mixed origins, London
+    "photo-1678689022933-2ce07ccaa43c", // couple at night, Canada
   ],
   flash: "photo-1551825687-f9de1603ed8b",
   go: "photo-1536139414673-1b479272ea38",

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, TrendingUp } from "lucide-react";
 import { useI18n } from "../lib/i18n";
@@ -6,6 +7,31 @@ import { useCatalog } from "../lib/ref";
 import { CategoryIcon } from "./Icon";
 import { magazinePhotos, photo } from "../lib/photos";
 import { OPEN_GO_EVENT } from "./MobileTabBar";
+
+const COVER_MS = 120_000;
+
+/** Shows the covers in turn, a new one every two minutes, fading in once the next photo has loaded. */
+function useRotatingCover(list: string[]) {
+  const [state, setState] = useState(() => ({ cover: list[Math.floor(Date.now() / COVER_MS) % list.length], previous: null as string | null }));
+  const current = useRef(state.cover);
+  useEffect(() => {
+    let alive = true;
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      const from = current.current;
+      const next = list[(list.indexOf(from) + 1) % list.length];
+      const img = new Image();
+      img.onload = () => {
+        if (!alive || current.current !== from) return;
+        current.current = next;
+        setState({ cover: next, previous: from });
+      };
+      img.src = photo(next, 900, 1200);
+    }, COVER_MS);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [list]);
+  return state;
+}
 
 /** Phone home page laid out like a magazine: one cover, a row of stories, the most asked services. */
 export function HomeMagazine() {
@@ -16,9 +42,7 @@ export function HomeMagazine() {
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? l("Bonjour", "Good morning") : hour < 18 ? l("Bon après-midi", "Good afternoon") : l("Bonsoir", "Good evening");
-  // A new cover each day, taken from a different part of the world.
-  const day = Math.floor(Date.now() / 86_400_000);
-  const cover = magazinePhotos.covers[day % magazinePhotos.covers.length];
+  const { cover, previous } = useRotatingCover(magazinePhotos.covers);
 
   const stories = [
     { to: "/flash", tag: "DELIVERY", img: magazinePhotos.flash, title: l("Livré avant votre café", "Delivered before your coffee"), sub: l("Colis, repas, courses", "Parcels, meals, shopping") },
@@ -41,7 +65,8 @@ export function HomeMagazine() {
 
       {/* Cover */}
       <section className="relative mx-3 mt-4 h-[min(66vh,520px)] overflow-hidden rounded-[28px] bg-brand-900 text-white shadow-[0_24px_48px_-24px_rgba(6,26,20,0.6)]">
-        <img src={photo(cover, 900, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover" fetchPriority="high" />
+        {previous && <img src={photo(previous, 900, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+        <img key={cover} src={photo(cover, 900, 1200)} alt="" className={`absolute inset-0 h-full w-full object-cover ${previous ? "cover-fade" : ""}`} fetchPriority="high" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-brand-950/30 to-brand-950/95" aria-hidden="true" />
         <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-gold-300/45 bg-brand-950/40 px-3 py-1.5 text-[13px] font-semibold text-gold-200 backdrop-blur">
           <span className="h-1.5 w-1.5 rounded-full bg-gold-300" aria-hidden="true" />{l("À la une", "Cover story")}
