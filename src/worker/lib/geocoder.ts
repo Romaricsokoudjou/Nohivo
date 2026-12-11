@@ -17,8 +17,8 @@ export interface PlaceResult {
 }
 
 /**
- * Results of the map provider. No provider is configured yet: the choice (and its key, kept as a
- * Cloudflare secret) belongs to the owner. Until then only NOHIVO's own places are searched.
+ * Results of a server-side map provider. Google Places is called from the browser instead (Maps JavaScript API,
+ * key restricted to the site: see src/web/lib/googleMaps.ts), so the server only searches NOHIVO's own places.
  */
 export async function searchProvider(_env: Env, _query: { q: string; country: string; near?: { lat: number; lng: number } }): Promise<PlaceResult[]> {
   return [];

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import type Leaflet from "leaflet";
 import { ArrowLeft, ChevronDown, Clock3, CornerDownRight, LocateFixed, Minus, PencilLine, Plus, UserRound, UsersRound } from "lucide-react";
 import { Alert } from "../../components/ui";
 import { Avatar } from "../../components/ProCard";
 import { PhoneInput } from "../../components/PhoneInput";
-import { RideMap } from "../../components/RideMap";
+import { RideMap, type MapHandle } from "../../components/RideMap";
 import { PlaceSearch, type FoundPlace } from "../../components/PlaceSearch";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -70,8 +69,10 @@ export function GoOrderPage() {
   const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number } | null>(null);
   const [bonusBp, setBonusBp] = useState(350);
 
-  const map = useRef<Leaflet.Map | null>(null);
+  const map = useRef<MapHandle | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  /** Height of the panel at the bottom of the phone screen: the map stops above it, so its credits stay visible. */
+  const [sheetH, setSheetH] = useState(0);
   const nameInput = useRef<HTMLInputElement>(null);
   const byHours = billing === "duration";
 
@@ -119,7 +120,7 @@ export function GoOrderPage() {
   const city = cities.find((c) => c.id === cityId);
   // Without a position yet, show the city.
   useEffect(() => {
-    if (city && !pickup && !me) map.current?.setView([city.lat, city.lng], 13);
+    if (city && !pickup && !me) map.current?.setView({ lat: city.lat, lng: city.lng }, 13);
   }, [city?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A city-specific price replaces the national one for the same vehicle.
@@ -164,18 +165,20 @@ export function GoOrderPage() {
   const walletEnough = spendable != null && price != null && spendable >= price.priceMinor;
   useEffect(() => { setPay(walletEnough ? "wallet" : "cash"); }, [walletEnough]);
 
-  /** Shows these points in the part of the map that the sheet (or the side panel) leaves visible. */
+  /** Shows these points on the map (which stops above the sheet, or beside the side panel). */
   const focus = useCallback((points: Point[]) => {
-    const m = map.current;
-    if (!m || !points.length) return;
-    const h = sheet.current?.offsetHeight ?? 0;
-    const phone = isPhone();
-    m.fitBounds(points.map((p) => [p.lat, p.lng] as [number, number]), {
-      paddingTopLeft: [phone ? 40 : 440, 90],
-      paddingBottomRight: [40, phone ? h + 30 : 40],
-      maxZoom: 16,
-    });
+    if (points.length) map.current?.fitPoints(points, 60);
   }, []);
+
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSheetH(el.offsetHeight));
+    ro.observe(el);
+    setSheetH(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { map.current?.resize(); }, [sheetH]);
 
   const here = l("Ma position actuelle", "My current location");
   /** Finds the phone's position; with `target`, also makes it that point. */
@@ -226,7 +229,7 @@ export function GoOrderPage() {
     const start = at ?? (which === "pickup" ? pickup : dropoff) ?? pickup ?? me;
     const m = map.current;
     if (!m) return;
-    if (start) m.setView([start.lat, start.lng], Math.max(m.getZoom(), 17));
+    if (start) m.setView(start, Math.max(m.getZoom(), 17));
     else m.setZoom(Math.max(m.getZoom(), 15));
   };
 
@@ -298,7 +301,7 @@ export function GoOrderPage() {
 
   return (
     <div className="fixed inset-0 z-50 bg-ivory md:relative md:inset-auto md:z-0 md:h-[min(820px,calc(100dvh-80px))] md:min-h-[600px]">
-      <div className="absolute inset-0">
+      <div className="absolute inset-x-0 top-0 md:left-[432px]" style={{ bottom: isPhone() ? sheetH : 0 }}>
         <RideMap
           center={city ? { lat: city.lat, lng: city.lng } : { lat: 4.0511, lng: 9.7679 }}
           pickup={picking === "pickup" ? null : pickup}
@@ -307,15 +310,19 @@ export function GoOrderPage() {
           bare
           zoomControl={false}
           autoFit={false}
-          onReady={(m) => {
-            map.current = m;
-            // The sheet covers the bottom of the map: the map credits go to the top right, below the phone's status bar.
-            m.attributionControl.setPosition("topright");
-            const corner = m.getContainer().querySelector<HTMLElement>(".leaflet-top.leaflet-right");
-            if (corner) corner.style.top = "env(safe-area-inset-top)";
-          }}
+          onReady={(m) => { map.current = m; }}
           className="h-full"
         />
+        {picking && (
+          // Pin in the middle of the map: the point is where the map stops.
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full">
+            <svg width="38" height="50" viewBox="0 0 30 40" aria-hidden="true" className="drop-shadow-lg">
+              <path d="M15 0C6.7 0 0 6.6 0 14.8 0 26 15 40 15 40s15-14 15-25.2C30 6.6 23.3 0 15 0z" fill={picking === "pickup" ? "#144535" : "#bb9043"} />
+              <circle cx="15" cy="14.5" r="8" fill="#fff" />
+              <text x="15" y="19" textAnchor="middle" fontSize="11" fontWeight="700" fill={picking === "pickup" ? "#144535" : "#bb9043"}>{picking === "pickup" ? "A" : "B"}</text>
+            </svg>
+          </div>
+        )}
       </div>
 
       {/* Buttons over the map */}
@@ -328,7 +335,7 @@ export function GoOrderPage() {
       <button type="button" onClick={() => locate(false)} disabled={locating}
         aria-label={l("Ma position", "My location")}
         className="absolute right-4 z-10 flex h-12 w-12 items-center justify-center rounded-full bg-white text-brand-700 shadow-lg disabled:opacity-60"
-        style={{ top: "calc(env(safe-area-inset-top) + 40px)" }}>
+        style={{ top: "calc(env(safe-area-inset-top) + 12px)" }}>
         <LocateFixed className={`h-5 w-5 ${locating ? "animate-pulse" : ""}`} aria-hidden="true" />
       </button>
 
@@ -352,15 +359,7 @@ export function GoOrderPage() {
 
       {picking ? (
         <>
-          {/* Pin in the middle of the map: the point is where the map stops. */}
-          <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full">
-            <svg width="38" height="50" viewBox="0 0 30 40" aria-hidden="true" className="drop-shadow-lg">
-              <path d="M15 0C6.7 0 0 6.6 0 14.8 0 26 15 40 15 40s15-14 15-25.2C30 6.6 23.3 0 15 0z" fill={picking === "pickup" ? "#144535" : "#bb9043"} />
-              <circle cx="15" cy="14.5" r="8" fill="#fff" />
-              <text x="15" y="19" textAnchor="middle" fontSize="11" fontWeight="700" fill={picking === "pickup" ? "#144535" : "#bb9043"}>{picking === "pickup" ? "A" : "B"}</text>
-            </svg>
-          </div>
-          <div className="absolute inset-x-0 bottom-0 z-10 space-y-3 rounded-t-3xl bg-white p-5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] md:inset-x-auto md:bottom-4 md:left-4 md:w-[400px] md:rounded-2xl"
+          <div ref={sheet} className="absolute inset-x-0 bottom-0 z-10 space-y-3 rounded-t-3xl bg-white p-5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] md:inset-x-auto md:bottom-4 md:left-4 md:w-[400px] md:rounded-2xl"
             style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 20px)" }}>
             <p className="font-display text-lg font-bold text-ink">
               {adjusting

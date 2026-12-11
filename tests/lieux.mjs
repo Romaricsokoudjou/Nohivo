@@ -124,4 +124,10 @@ r = await search(`tonton ${tag}`);
 assert.ok(!r.data.results.some((x) => x.id === `nohivo:${proposal.id}`));
 step("lieu refusé : retiré de la recherche");
 
+// Réglage de la carte : la clé Google n'est donnée que si elle est enregistrée sur le Worker.
+r = await visitor("GET", "/ref/maps");
+assert.equal(r.status, 200);
+assert.ok("googleMapsKey" in r.data);
+step(`réglage carte : clé Google ${r.data.googleMapsKey ? "présente" : "absente (OpenStreetMap)"}`);
+
 console.log("Lieux NOHIVO GO : tous les tests passent.");

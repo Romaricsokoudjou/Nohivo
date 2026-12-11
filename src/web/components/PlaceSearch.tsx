@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Building2, ClipboardPaste, Cross, GraduationCap, LocateFixed, Map as MapIcon, MapPin, Search, ShoppingBasket, Signpost, X, type LucideIcon } from "lucide-react";
 import { api } from "../lib/api";
+import { googleResolve, googleSessionToken, googleSuggest, loadGoogleMaps, type GoogleNs, type GoogleSuggestion } from "../lib/googleMaps";
 import { L } from "../lib/jobs";
 import type { Point } from "../lib/mobility";
 
 export interface FoundPlace {
+  /** "nohivo:<uuid>" or "google:<place id>". */
   id: string;
-  source: "nohivo" | "provider";
+  source: "nohivo" | "provider" | "google";
   name: string;
   district: string | null;
   area: string | null;
@@ -22,6 +24,9 @@ const kindIcons: Record<string, LucideIcon> = {
 
 /** "Akwa, Douala 1er, Douala": the place's district, area and city. */
 export const placeLine = (p: Pick<FoundPlace, "district" | "area" | "city">) => [p.district, p.area, p.city].filter(Boolean).join(", ");
+
+/** A row of the results: a NOHIVO place, or a Google suggestion whose position is read when it is chosen. */
+type Row = { key: string; name: string; line: string; kind: string; own?: FoundPlace; google?: GoogleSuggestion };
 
 /**
  * Reads a position shared as text: a map link (Google Maps, WhatsApp, OpenStreetMap), a geo: link
@@ -65,26 +70,59 @@ export function PlaceSearch({ lang, which, initial, country, near, onPick, onSha
   const l = L(lang);
   const [q, setQ] = useState(initial);
   const [wide, setWide] = useState(false);
-  const [results, setResults] = useState<FoundPlace[] | null>(null);
+  const [results, setResults] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [g, setG] = useState<GoogleNs | null>(null);
+  const token = useRef<unknown>(null);
   const input = useRef<HTMLInputElement>(null);
   const shared = parseSharedLocation(q);
 
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
+  // Google Places, when the site has a key: one billing session per search, ended by the choice.
+  useEffect(() => {
+    loadGoogleMaps(lang).then(async (gm) => {
+      if (!gm) return;
+      token.current = await googleSessionToken(gm).catch(() => null);
+      setG(gm);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setResults(null);
     const term = q.trim();
     if (term.length < 2 || shared) return;
     setBusy(true);
-    const t = setTimeout(() => {
+    let live = true;
+    const t = setTimeout(async () => {
       const p = new URLSearchParams({ q: term, country, wide: wide ? "1" : "0" });
       if (near) { p.set("lat", String(near.lat)); p.set("lng", String(near.lng)); }
-      api.get<{ results: FoundPlace[] }>(`/places/search?${p}`)
-        .then((r) => setResults(r.results)).catch(() => setResults([])).finally(() => setBusy(false));
+      const [own, fromGoogle] = await Promise.all([
+        api.get<{ results: FoundPlace[] }>(`/places/search?${p}`).then((r) => r.results).catch(() => [] as FoundPlace[]),
+        g ? googleSuggest(g, term, { country, near, wide, token: token.current, lang }).catch(() => [] as GoogleSuggestion[]) : Promise.resolve([] as GoogleSuggestion[]),
+      ]);
+      if (!live) return;
+      const names = new Set(own.map((o) => o.name.toLowerCase()));
+      setResults([
+        ...own.map((o) => ({ key: o.id, name: o.name, line: placeLine(o), kind: o.kind, own: o })),
+        ...fromGoogle.filter((s) => !names.has(s.name.toLowerCase())).map((s) => ({ key: s.id, name: s.name, line: s.line, kind: "autre", google: s })),
+      ]);
+      setBusy(false);
     }, 250);
-    return () => { clearTimeout(t); setBusy(false); };
-  }, [q, wide, country, near?.lat, near?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { live = false; clearTimeout(t); setBusy(false); };
+  }, [q, wide, country, near?.lat, near?.lng, g]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const choose = async (r: Row) => {
+    if (r.own) return onPick(r.own);
+    if (!r.google || opening) return;
+    setOpening(true);
+    try {
+      const d = await googleResolve(r.google);
+      onPick({ id: r.google.id, source: "google", name: r.name, district: d.district, area: d.area, city: d.city, kind: "autre", lat: d.lat, lng: d.lng });
+    } catch {
+      setOpening(false);
+    }
+  };
 
   const paste = async () => {
     try {
@@ -133,15 +171,17 @@ export function PlaceSearch({ lang, which, initial, country, near, onPick, onSha
         {results?.map((r) => {
           const Icon = kindIcons[r.kind] ?? MapPin;
           return (
-            <button key={r.id} type="button" onClick={() => onPick(r)} className="flex w-full items-center gap-3 border-b border-slate-100 px-5 py-3 text-left hover:bg-brand-50">
+            <button key={r.key} type="button" onClick={() => choose(r)} disabled={opening}
+              className="flex w-full items-center gap-3 border-b border-slate-100 px-5 py-3 text-left hover:bg-brand-50 disabled:opacity-60">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700"><Icon className="h-4 w-4" aria-hidden="true" /></span>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-ink">{r.name}</span>
-                {placeLine(r) && <span className="block truncate text-xs text-slate-500">{placeLine(r)}</span>}
+                {r.line && <span className="block truncate text-xs text-slate-500">{r.line}</span>}
               </span>
             </button>
           );
         })}
+        {results?.some((r) => r.google) && <p className="px-5 pt-2 text-right text-[11px] text-slate-400">Google Maps</p>}
 
         {busy && <p className="px-5 py-3 text-sm text-slate-400">{l("Recherche…", "Searching…")}</p>}
         {results && results.length === 0 && !busy && (
