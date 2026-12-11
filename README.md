@@ -29,6 +29,11 @@ tests/shop.mjs     Boutique (appareils neufs vérifiés, photos fond blanc, gara
 tests/identifiants.mjs Identifiants de membre, intermédiaire à l'inscription, activation
 tests/care.mjs     NOHIVO CARE (candidature, vérifications, validation, placement, signalements)
 tests/noms-images.mjs Noms limités, photo de profil, bannière, contact WhatsApp, changement d'e-mail
+tests/abonnements.mjs Abonnements des professionnels (prix en USD convertis, rappels, expiration, renouvellement)
+tests/repartition.mjs Paiement par portefeuille confirmé par le client, répartition 3,5/3,5/13/80, espèces, retraits, litiges
+tests/avis-plaintes.mjs Évaluation des professionnels et plaintes contre un professionnel
+tests/performances.mjs Passagers, classements, récompenses mensuelles, tableau de bord du modèle
+tests/go-duree.mjs NOHIVO GO à la durée (prix par heure), sans destination, commande pour un proche
 ```
 
 ## Développement local
@@ -158,9 +163,62 @@ Une publication sur l'App Store pourra se faire plus tard en enveloppant ce mêm
 - Une course passe par : en attente, acceptée, en cours, terminée (ou annulée). Le premier partenaire en ligne qui accepte l'obtient. Pour une livraison, le livreur doit saisir le code de remise que détient le destinataire.
 - Paiement en espèces au partenaire. La part NOHIVO (pourcentage du tarif) est suivie comme due puis encaissée (`/admin/courses`).
 - Grille de test au Cameroun (FCFA) incluse dans la migration `0002_flash_go.sql`.
+- Écran GO : carte plein écran sur téléphone, volet en bas (panneau à gauche sur ordinateur). Départ = position du téléphone, points choisis en déplaçant la carte sous une épingle, destinations récentes, commande « pour moi » ou « pour un proche » (nom et téléphone du passager).
+- GO **à la durée** : un chauffeur réservé pour 1 à 12 heures, destination facultative. Prix = heures x prix par heure du tarif (colonne « Par heure (GO) » dans `/admin/tarifs-courses`). Sans prix par heure, l'option affiche « bientôt ». Migration `0018_course_a_la_duree.sql`.
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/go-duree.mjs http://localhost:8787
+```
+
+### Abonnements des professionnels
+
+- Trois formules de 30 jours : chauffeur de voiture (25 USD), conducteur de moto (15 USD), livraison (25 USD, tous les partenaires FLASH). Prix de base et durée réglables dans `/admin/abonnements-partenaires`, convertis dans la monnaie du pays au taux du jour (mis à jour chaque matin) ou au taux fixé à la main, arrondis à 100 F près pour le FCFA. Un pays peut avoir son propre prix (0 = gratuit).
+- Une formule supérieure couvre les inférieures (moto < livraison < voiture) ; un partenaire qui propose plusieurs services paie la plus chère d'entre elles.
+- La période commence à la minute du paiement (portefeuille, ou espèces enregistrées par l'équipe). Renouveler avant l'échéance ajoute la période à la suite (une seule d'avance).
+- À la seconde de l'échéance : plus aucune commande proposée ni acceptable, passage hors ligne, statut INACTIF et badge rouge. Le compte, l'historique, les avis, les documents et le portefeuille restent, retraits compris.
+- Tâche planifiée toutes les 10 minutes : rappels 48 h et 24 h avant l'échéance (réglables), puis avis d'expiration, dans l'application, par notification push et par e-mail, une seule fois chacun.
+- Chaque changement de prix, de taux ou de réglage est inscrit au journal d'audit.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/abonnements.mjs http://localhost:8787
+```
+
+### Paiement des courses et répartition
+
+- Avant de commander, le client choisit portefeuille ou espèces. Portefeuille : la commande n'est possible que si le solde couvre le prix ; le montant est réservé à la commande (annulation remboursée).
+- À l'arrivée, le paiement est demandé au client (application et notification push). Rien n'est réparti avant qu'il confirme. S'il ne confirme pas, le professionnel peut redemander (au plus une fois par minute), jusqu'à la confirmation.
+- À la confirmation, dans une seule transaction : client 3,5 % (bonus, utilisable pour payer, non retirable), parrain du professionnel 3,5 % (commission), NOHIVO 13 % (portefeuille NOHIVO), professionnel 80 % (disponible tout de suite). Montants entiers : chaque part est arrondie à l'unité inférieure, le professionnel reçoit le reste, le total fait toujours 100 %. Exemple : 5 000 F = 175 + 175 + 650 + 4 000.
+- Parrain du professionnel : son parrain chauffeur s'il en a un, sinon son intermédiaire. Sans parrain éligible, la part va à NOHIVO ou au professionnel selon le réglage.
+- Une répartition par course au plus (`ride_settlements`, référence `REP…`, lignes non modifiables). Un paiement confirmé est définitif ; le remboursement n'est possible que tant qu'il attend la confirmation.
+- Espèces : mode et montant enregistrés, aucune demande de paiement, aucune répartition, aucun bonus ni commission. Une recharge ne donne jamais de bonus ni de commission.
+- Litiges (`/admin/litiges-courses`) : le client ou le professionnel signale un problème de paiement avec photos ou reçus (référence `LIT…`) ; l'administration confirme le paiement, rembourse, constate les espèces payées ou non, ou classe sans suite. Décision tracée et envoyée aux deux parties.
+- Retraits des gains à partir de 10 USD, des commissions à partir de 30 USD, convertis au taux du jour. Répartition, règle sans parrain et minimums réglables dans `/admin/repartition` (total de 100 % exigé), avec journal d'audit.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/repartition.mjs http://localhost:8787
+```
+
+### Avis et plaintes
+
+- Après la course, le client note le professionnel (1 à 5 étoiles, commentaire), une seule fois par course ; la moyenne et les avis précédents sont visibles.
+- Sous l'évaluation, le bouton « Porter plainte contre ce professionnel » ouvre un formulaire : motif, description, jusqu'à 3 photos ou documents (stockage privé). Le client reçoit une référence `PL…` et suit sa plainte dans `/mes-plaintes`.
+- L'administration (`/admin/plaintes-professionnels`, droit `disputes.manage`) voit le client, le professionnel, la commande et les justificatifs, répond, classe la plainte fondée ou non fondée, note les mesures prises et peut avertir le professionnel. Historique des décisions non modifiable. Aucune suspension automatique.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/avis-plaintes.mjs http://localhost:8787
+```
+
+### Performances, classements et récompenses
+
+- Ne comptent que les courses terminées payées en espèces, ou payées par portefeuille et confirmées par le client. Passagers = nombre de personnes de chaque course GO (1 si non précisé) ; une livraison compte comme course, sans passager.
+- Objectif journalier réglable (10 passagers par défaut) : un jour où il est atteint compte pour les récompenses. Jours comptés à l'heure locale de la ville.
+- Espace du professionnel : passagers du jour sur l'objectif, rang du jour, de la semaine et du mois dans son pays, satisfaction, récompenses reçues.
+- Administration (`/admin/performances`) : classements, programmes de récompenses mensuelles (conditions : jours à l'objectif, passagers, courses, jours travaillés, note, nombre d'avis, plaintes fondées ; nombre de gagnants ; récompense en texte et montant facultatif), désignation des gagnants parmi les éligibles une fois le mois terminé, versement facultatif depuis le portefeuille NOHIVO. Aucun montant n'est fixé dans le code.
+- Tableau de bord du modèle (`/admin/modele`) : abonnements actifs par formule, expirés, à renouveler, renouvellements et revenus ; paiements électroniques et en espèces, bonus, commissions, revenus NOHIVO, sommes versées aux professionnels, retraits ; liste des professionnels avec badge, disponibilité, courses, passagers, note, plaintes et gains.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/performances.mjs http://localhost:8787
 ```
 ## Cours de langue
 

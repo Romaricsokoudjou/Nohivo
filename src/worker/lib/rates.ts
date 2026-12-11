@@ -3,7 +3,7 @@ import type { Database } from "../db/client";
 
 /**
  * Refreshes exchange rates from a free daily source (base EUR).
- * XAF and XOF keep their fixed legal parity with the euro.
+ * XAF and XOF keep their fixed legal parity with the euro. A rate fixed by hand in the administration is left alone.
  */
 export async function refreshExchangeRates(db: Database): Promise<number> {
   const res = await fetch("https://open.er-api.com/v6/latest/EUR");
@@ -19,7 +19,8 @@ export async function refreshExchangeRates(db: Database): Promise<number> {
     if (!rate) continue;
     await db.execute(sql`
       INSERT INTO exchange_rates (base, quote, rate, source, fetched_at) VALUES ('EUR', ${code}, ${rate}, ${fixed[code] ? "parity" : "open.er-api.com"}, now())
-      ON CONFLICT (base, quote) DO UPDATE SET rate = EXCLUDED.rate, source = EXCLUDED.source, fetched_at = now()`);
+      ON CONFLICT (base, quote) DO UPDATE SET rate = EXCLUDED.rate, source = EXCLUDED.source, fetched_at = now()
+      WHERE NOT exchange_rates.manual`);
     updated++;
   }
   return updated;

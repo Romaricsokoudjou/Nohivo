@@ -7,7 +7,7 @@ import { api, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import {
-  directionsUrl, formatKm, isActive, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
+  directionsUrl, formatKm, isActive, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
 } from "../../lib/mobility";
 
 export function MyRidesPage() {
@@ -39,7 +39,7 @@ export function MyRidesPage() {
                   <span className="font-semibold text-brand-800">{serviceName(r.service)}</span>
                   <span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, lang)}</span>
                 </div>
-                <p className="mt-1 truncate text-sm text-slate-600">{r.pickupAddress} → {r.dropoffAddress}</p>
+                <p className="mt-1 truncate text-sm text-slate-600">{rideRoute(r)}</p>
                 <p className="mt-1 text-xs text-slate-500">{formatDateTime(r.scheduledAt ?? r.createdAt, lang)} · {formatMoney(r.priceMinor, r.currencyCode, lang)}</p>
               </div>
               <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
@@ -71,10 +71,11 @@ export function RideDetailPage() {
 
   // Follow the ride while it is under way.
   useEffect(() => {
-    if (!ride || !isActive(ride.status)) return;
-    const t = setInterval(load, 15000);
+    const awaitingPayment = ride?.status === "completed" && ride.paymentMethod === "wallet" && ride.paymentState === "held";
+    if (!ride || !(isActive(ride.status) || awaitingPayment)) return;
+    const t = setInterval(load, awaitingPayment ? 8000 : 15000);
     return () => clearInterval(t);
-  }, [ride?.status, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ride?.status, ride?.paymentState, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <div className="mx-auto max-w-3xl px-4 py-16"><Alert>{error}</Alert></div>;
   if (!ride) return <Spinner />;
@@ -83,6 +84,9 @@ export function RideDetailPage() {
   const flash = ride.service === "flash";
   const pickup = { lat: ride.pickupLat, lng: ride.pickupLng };
   const dropoff = { lat: ride.dropoffLat, lng: ride.dropoffLng };
+  const byHours = ride.billing === "duration";
+  // By the hour without a destination: no point B.
+  const hasDropoff = !byHours || !!ride.dropoffAddress;
   const isClient = ride.role === "client";
   const stepIndex = STEPS.indexOf(ride.status as (typeof STEPS)[number]);
 
@@ -108,19 +112,20 @@ export function RideDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-3">
-          <RideMap center={pickup} pickup={pickup} dropoff={dropoff} className="h-80" />
+          <RideMap center={pickup} pickup={pickup} dropoff={hasDropoff ? dropoff : null} className="h-80" />
           <div className="card space-y-3 p-5 text-sm">
             <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" /><span><b>A</b> · {ride.pickupAddress}</span></p>
-            <p className="flex items-start gap-2"><Navigation className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" /><span><b>B</b> · {ride.dropoffAddress}</span></p>
+            {ride.dropoffAddress && <p className="flex items-start gap-2"><Navigation className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" /><span><b>B</b> · {ride.dropoffAddress}</span></p>}
             <p className="text-slate-600">
-              {formatKm(ride.distanceM, lang)} · {vehicleLabel(ride.vehicleType, lang)} · {ride.cityName}
+              {byHours ? `${l("À la durée", "By the hour")} · ${ride.hours} h` : formatKm(ride.distanceM, lang)} · {vehicleLabel(ride.vehicleType, lang)} · {ride.cityName}
               {ride.passengers ? ` · ${ride.passengers} ${l("passager(s)", "passenger(s)")}` : ""}
             </p>
             <p className="text-slate-600">{ride.scheduledAt ? `${l("Prévue le", "Scheduled for")} ${formatDateTime(ride.scheduledAt, lang)}` : `${l("Commandée le", "Ordered on")} ${formatDateTime(ride.createdAt, lang)}`}</p>
+            {!flash && ride.recipientName && <p><b>{l("Passager", "Passenger")} :</b> {ride.recipientName} · <a className="text-brand-700 underline" href={`tel:${ride.recipientPhone}`}>{ride.recipientPhone}</a></p>}
             {flash && <p><b>{l("Colis", "Parcel")} :</b> {ride.packageDescription}<br /><b>{l("Destinataire", "Recipient")} :</b> {ride.recipientName} · <a className="text-brand-700 underline" href={`tel:${ride.recipientPhone}`}>{ride.recipientPhone}</a></p>}
             {ride.note && <p className="rounded-lg bg-ivory p-3 text-slate-700">{ride.note}</p>}
             {!isClient && isActive(ride.status) && (
-              <a className="btn-outline w-full" href={directionsUrl(ride.status === "in_progress" ? dropoff : pickup)} target="_blank" rel="noopener noreferrer">
+              <a className="btn-outline w-full" href={directionsUrl(ride.status === "in_progress" && hasDropoff ? dropoff : pickup)} target="_blank" rel="noopener noreferrer">
                 <Navigation className="h-4 w-4" aria-hidden="true" />{ride.status === "in_progress" ? l("Itinéraire vers B", "Directions to B") : l("Itinéraire vers A", "Directions to A")}
               </a>
             )}
@@ -134,10 +139,9 @@ export function RideDetailPage() {
             {ride.paymentMethod === "wallet" ? (
               <p className="mt-1 text-xs text-slate-500">
                 {ride.paymentState === "refunded" ? l("Payé avec le portefeuille, remboursé.", "Paid from the wallet, refunded.")
-                  : isClient ? (ride.paymentState === "paid"
-                    ? l("Payé avec votre portefeuille. Votre bonus de 5 % est crédité sous 48 h.", "Paid from your wallet. Your 5 % bonus is credited within 48 h.")
-                    : l("Payé avec votre portefeuille. NOHIVO le garde jusqu'à la fin de la course ; annulation remboursée.", "Paid from your wallet. NOHIVO holds it until the end; a cancellation is refunded."))
-                  : l("Déjà payé par le client : versé sur votre portefeuille à la fin. Rien à encaisser.", "Already paid by the client: credited to your wallet at the end. Nothing to collect.")}
+                  : ride.paymentState === "paid" ? l("Payé avec le portefeuille NOHIVO.", "Paid with the NOHIVO wallet.")
+                  : isClient ? l("Réservé sur votre portefeuille. Vous confirmerez le paiement à l'arrivée.", "Reserved on your wallet. You confirm the payment on arrival.")
+                  : l("Réservé sur le portefeuille du client. Rien à encaisser.", "Reserved on the client's wallet. Nothing to collect.")}
               </p>
             ) : (
               <p className="mt-1 text-xs text-slate-500">{isClient ? (flash ? l("À payer au livreur.", "Paid to the rider.") : l("À payer au chauffeur.", "Paid to the driver.")) : l("À encaisser auprès du client.", "To collect from the client.")}</p>
@@ -179,6 +183,8 @@ export function RideDetailPage() {
           )}
 
           {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+
+          <PaymentBox ride={ride} busy={action.busy} act={act} />
 
           {/* Rider or driver actions */}
           {!isClient && ride.status === "accepted" && (
@@ -234,9 +240,183 @@ export function RideDetailPage() {
               {ride.ratingComment && <p className="mt-2 text-slate-700">{ride.ratingComment}</p>}
             </section>
           )}
+          {isClient && <ReviewsAndComplaint ride={ride} busy={action.busy} act={act} />}
           {ride.status === "cancelled" && ride.cancelReason && <Alert kind="info">{ride.cancelReason}</Alert>}
+          <DisputeBox ride={ride} busy={action.busy} act={act} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Payment of a completed wallet ride: the client confirms, the professional can ask again; either side can report a problem. */
+function PaymentBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const isClient = ride.role === "client";
+  const money = (v: number) => formatMoney(v, ride.currencyCode, lang);
+  const awaiting = ride.paymentMethod === "wallet" && ride.paymentState === "held" && ride.status === "completed";
+  if (ride.settlement) {
+    return (
+      <section className="card border-emerald-300 bg-emerald-50 p-5 text-sm">
+        <p className="font-semibold text-emerald-800">{l("Paiement confirmé", "Payment confirmed")} · {ride.settlement.reference}</p>
+        {isClient && ride.settlement.bonusMinor != null && ride.settlement.bonusMinor > 0 && (
+          <p className="mt-1 text-emerald-800">+{money(ride.settlement.bonusMinor)} {l("de bonus", "bonus")}</p>
+        )}
+        {!isClient && ride.settlement.earningMinor != null && <p className="mt-1 text-emerald-800">+{money(ride.settlement.earningMinor)}</p>}
+      </section>
+    );
+  }
+  if (!awaiting) return null;
+  if (isClient) {
+    return (
+      <section className="card space-y-3 border-gold-300 bg-gold-50 p-5">
+        <p className="text-sm font-semibold text-ink">{l("Confirmez le paiement", "Confirm the payment")}</p>
+        <p className="font-display text-3xl font-bold text-brand-800">{money(ride.priceMinor)}</p>
+        <button className="btn-primary w-full" disabled={busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/confirm-payment`), l("Paiement confirmé. Merci !", "Payment confirmed. Thank you!"))}>
+          {l("Confirmer le paiement", "Confirm the payment")}
+        </button>
+        {!ride.paymentDeclinedAt && (
+          <button className="btn-outline w-full" disabled={busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/decline-payment`, {}), l("Le paiement reste en attente.", "The payment stays pending."))}>
+            {l("Pas maintenant", "Not now")}
+          </button>
+        )}
+      </section>
+    );
+  }
+  return (
+    <section className="card space-y-3 p-5 text-sm">
+      <p className="font-semibold text-ink">{ride.paymentDeclinedAt ? l("Le client n'a pas confirmé le paiement.", "The client did not confirm the payment.") : l("En attente de la confirmation du client.", "Waiting for the client's confirmation.")}</p>
+      <button className="btn-primary w-full" disabled={busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/request-payment`), l("Paiement redemandé au client.", "Payment requested again."))}>
+        {l("Redemander le paiement", "Request the payment again")}
+      </button>
+    </section>
+  );
+}
+
+/** Report a payment problem to NOHIVO, with up to 3 photos or receipts. */
+function DisputeBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [files, setFiles] = useState<FileList | null>(null);
+  if (ride.status !== "completed") return null;
+  if (ride.dispute?.status === "open") {
+    return <Alert kind="info">{l("Litige en cours d'examen", "Dispute under review")} · {ride.dispute.reference}</Alert>;
+  }
+  if (!open) {
+    return <button className="w-full text-center text-sm text-slate-500 underline" onClick={() => setOpen(true)}>{l("Signaler un problème de paiement", "Report a payment problem")}</button>;
+  }
+  const send = () => {
+    const fd = new FormData();
+    fd.append("reason", reason.trim());
+    if (files) Array.from(files).slice(0, 3).forEach((f) => fd.append("files", f));
+    act(() => api.post(`/mobility/rides/${ride.id}/disputes`, fd), l("Signalement envoyé à NOHIVO.", "Report sent to NOHIVO."));
+  };
+  return (
+    <section className="card space-y-3 p-5">
+      <textarea className="input" rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)}
+        placeholder={l("Que s'est-il passé ?", "What happened?")} />
+      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple onChange={(e) => setFiles(e.target.files)} className="text-sm" />
+      <button className="btn-primary w-full" disabled={busy || reason.trim().length < 5} onClick={send}>{l("Envoyer", "Send")}</button>
+    </section>
+  );
+}
+
+const COMPLAINT_REASONS = ["behaviour", "fraud", "price", "driving", "harassment", "safety", "refusal", "other"] as const;
+export function complaintReasonLabel(r: string, lang: string) {
+  const l = L(lang);
+  return ({
+    behaviour: l("Mauvais comportement", "Bad behaviour"), fraud: l("Arnaque ou tentative de fraude", "Scam or fraud attempt"),
+    price: l("Non-respect du prix", "Price not respected"), driving: l("Mauvaise conduite", "Dangerous driving"),
+    harassment: l("Harcèlement", "Harassment"), safety: l("Problème de sécurité", "Safety issue"),
+    refusal: l("Refus injustifié de prestation", "Unjustified refusal"), other: l("Autre problème", "Other problem"),
+  } as Record<string, string>)[r] ?? r;
+}
+export function complaintStatusLabel(s: string, lang: string) {
+  const l = L(lang);
+  return ({ received: l("Reçue", "Received"), in_review: l("En cours d'examen", "Under review"), resolved: l("Traitée", "Resolved"), unfounded: l("Non fondée", "Unfounded") } as Record<string, string>)[s] ?? s;
+}
+
+/** Previous reviews of the professional, then the complaint form ("Porter plainte contre ce professionnel"). */
+function ReviewsAndComplaint({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<unknown> }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [reviews, setReviews] = useState<{ rating: number; comment: string | null; completedAt: string; author: string }[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<string>("behaviour");
+  const [description, setDescription] = useState("");
+  const [files, setFiles] = useState<FileList | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  if (!ride.courier || !(ride.status === "completed" || ride.status === "cancelled" || ride.status === "in_progress")) return null;
+  const send = async () => {
+    const fd = new FormData();
+    fd.append("reason", reason);
+    fd.append("description", description.trim());
+    if (files) Array.from(files).slice(0, 3).forEach((f) => fd.append("files", f));
+    let ref = "";
+    await act(async () => { const r = await api.post<{ complaint: { reference: string } }>(`/mobility/rides/${ride.id}/complaints`, fd); ref = r.complaint.reference; },
+      l("Plainte envoyée à NOHIVO.", "Complaint sent to NOHIVO."));
+    if (ref) { setSent(ref); setOpen(false); }
+  };
+  return (
+    <section className="space-y-3">
+      {reviews === null ? (
+        <button className="w-full text-center text-sm text-brand-700 underline"
+          onClick={() => api.get<{ reviews: { rating: number; comment: string | null; completedAt: string; author: string }[] }>(`/mobility/rides/${ride.id}/reviews`).then((r) => setReviews(r.reviews))}>
+          {l("Voir les avis précédents", "See previous reviews")}
+        </button>
+      ) : (
+        <div className="card divide-y divide-slate-100 p-4 text-sm">
+          {reviews.length === 0 && <p className="text-slate-500">{l("Aucun avis pour le moment.", "No reviews yet.")}</p>}
+          {reviews.map((r, i) => (
+            <div key={i} className="py-2"><Stars value={r.rating} /><p className="text-xs text-slate-500">{r.author} · {formatDateTime(r.completedAt, lang)}</p>{r.comment && <p className="mt-1">{r.comment}</p>}</div>
+          ))}
+        </div>
+      )}
+      {sent ? <Alert kind="success">{l("Plainte envoyée", "Complaint sent")} · {sent}. <Link className="underline" to="/mes-plaintes">{l("Suivre", "Follow")}</Link></Alert>
+        : !open ? (
+          <button className="w-full rounded-xl border-2 border-red-600 px-4 py-3 text-sm font-bold uppercase tracking-wide text-red-700" onClick={() => setOpen(true)}>
+            {l("Porter plainte contre ce professionnel", "File a complaint against this professional")}
+          </button>
+        ) : (
+          <div className="card space-y-3 border-red-200 p-5">
+            <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
+              {COMPLAINT_REASONS.map((r) => <option key={r} value={r}>{complaintReasonLabel(r, lang)}</option>)}
+            </select>
+            <textarea className="input" rows={4} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={l("Décrivez précisément le problème", "Describe the problem precisely")} />
+            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple className="text-sm" onChange={(e) => setFiles(e.target.files)} />
+            <button className="btn-primary w-full" disabled={busy || description.trim().length < 10} onClick={send}>{l("Envoyer à NOHIVO", "Send to NOHIVO")}</button>
+          </div>
+        )}
+    </section>
+  );
+}
+
+/** "Mes plaintes": reference, status and NOHIVO's reply for each complaint sent. */
+export function MyComplaintsPage() {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [rows, setRows] = useState<{ id: string; reference: string; reason: string; status: string; response: string | null; createdAt: string; rideId: string; proName: string }[] | null>(null);
+  useEffect(() => { api.get<{ complaints: NonNullable<typeof rows> }>("/mobility/complaints").then((r) => setRows(r.complaints)); }, []);
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-8">
+      <PageTitle>{l("Mes plaintes", "My complaints")}</PageTitle>
+      {!rows ? <Spinner /> : rows.length === 0 ? <p className="text-slate-500">{l("Aucune plainte.", "No complaints.")}</p> : (
+        <ul className="space-y-3">
+          {rows.map((p) => (
+            <li key={p.id} className="card p-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <b>{p.reference}</b>
+                <span className="badge bg-slate-100 text-slate-700">{complaintStatusLabel(p.status, lang)}</span>
+              </div>
+              <p className="mt-1 text-slate-600">{complaintReasonLabel(p.reason, lang)} · {p.proName} · {formatDateTime(p.createdAt, lang)} · <Link className="text-brand-700 underline" to={`/courses/${p.rideId}`}>{l("Course", "Ride")}</Link></p>
+              {p.response && <p className="mt-2 rounded-lg bg-ivory p-3">{p.response}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

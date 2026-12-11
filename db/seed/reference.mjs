@@ -184,11 +184,3 @@ export const mobilityTariffsCM = [
   ["go", "moto", 200, 100, 300, 0],
   ["go", "car", 1000, 250, 1500, 0],
 ];
-
-// Abonnements de 30 jours des partenaires FLASH et GO au Cameroun, en FCFA : [formule, prix].
-// Ils remplacent la part prélevée sur chaque course (part à 0 dans la grille ci-dessus).
-export const partnerPlanPricesCM = [
-  ["driver_car", 10000],
-  ["driver_moto", 5000],
-  ["delivery", 2500],
-];

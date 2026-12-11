@@ -75,6 +75,9 @@ execSync(`psql "${PSQL}" -q -c "UPDATE users SET admin_role_id = (SELECT id FROM
 execSync(`psql "${PSQL}" -q -c "UPDATE users SET phone = '+2376900${String(stamp).slice(-5)}' WHERE email = 'rodrigue${stamp}@exemple.cm'"`);
 r = await admin("POST", "/auth/login", { identifier: `admin.m${stamp}@exemple.cm`, password: "motdepasse1" });
 assert.equal(r.status, 200, JSON.stringify(r.data));
+// Taux fixé pour le test : 1 EUR = 1,08 USD (le XAF garde sa parité de 655,957 F pour 1 EUR).
+r = await admin("PUT", "/admin/finance/exchange-rates/USD", { rate: 1.08 });
+assert.equal(r.status, 200, JSON.stringify(r.data));
 step("comptes client, livreur, chauffeur et administrateur");
 
 // Commande FLASH
@@ -143,9 +146,10 @@ step("documents contrôlés et livreur vérifié");
 const sql = (q) => execSync(`psql "${PSQL}" -q -t -A -c "${q}"`).toString().trim();
 r = await rider("GET", "/mobility/courier");
 let sub = r.data.courier.subscription;
-assert.equal(sub.plan, "driver_moto");
+assert.equal(sub.plan, "delivery", "moto qui livre : formule livraison");
 assert.equal(sub.required, true);
-assert.equal(sub.priceMinor, 5000);
+assert.equal(sub.priceMinor, 15200, "25 USD convertis et arrondis à 100 F");
+assert.equal(sub.badge, "red");
 assert.equal(sub.active, false);
 r = await rider("POST", "/mobility/courier/availability", { available: true });
 assert.equal(r.data.error, "subscription_required");
@@ -155,19 +159,18 @@ r = await rider("POST", "/mobility/courier/subscription");
 assert.equal(r.data.error, "insufficient_funds");
 const riderId = sql(`SELECT id FROM users WHERE email = 'rodrigue${stamp}@exemple.cm'`);
 // Crédit de test inscrit au grand livre, pour garder chaque solde égal à la somme de ses mouvements.
-const walletRow = sql(`INSERT INTO wallets (user_id, currency_code, balance_minor) VALUES ('${riderId}', 'XAF', 8000) RETURNING id`).split("\n")[0];
-sql(`INSERT INTO wallet_transactions (wallet_id, kind, amount_minor, balance_after_minor, note) VALUES ('${walletRow}', 'adjustment', 8000, 8000, 'Test')`);
+const walletRow = sql(`INSERT INTO wallets (user_id, currency_code, balance_minor) VALUES ('${riderId}', 'XAF', 18200) RETURNING id`).split("\n")[0];
+sql(`INSERT INTO wallet_transactions (wallet_id, kind, amount_minor, balance_after_minor, note) VALUES ('${walletRow}', 'adjustment', 18200, 18200, 'Test')`);
 r = await rider("POST", "/mobility/courier/subscription");
 assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await rider("GET", "/mobility/courier");
 sub = r.data.courier.subscription;
 assert.equal(sub.active, true);
+assert.equal(sub.badge, "green");
 assert.equal(sub.walletBalanceMinor, 3000);
 const days = (new Date(sub.paidUntil) - Date.now()) / 86_400_000;
 assert.ok(days > 29.9 && days <= 30, String(days));
-r = await rider("POST", "/mobility/courier/subscription");
-assert.equal(r.data.error, "subscription_already_paid");
-step("abonnement moto de 5 000 FCFA payé avec le portefeuille, valable 30 jours");
+step("abonnement livraison de 25 USD (15 200 F) payé avec le portefeuille, valable 30 jours");
 
 // Hors ligne : pas de course. En ligne : la commande apparaît.
 r = await rider("POST", `/mobility/rides/${flashId}/accept`);
@@ -247,6 +250,11 @@ step("accès refusé aux tiers");
 // Administration : aucune part à encaisser, abonnement en espèces, grille des abonnements.
 r = await admin("GET", "/admin/mobility/rides?status=fee_due");
 assert.ok(!r.data.rides.some((x) => x.id === flashId));
+// Renouvellement anticipé : la nouvelle période part de la fin de la précédente (aucun jour perdu), une seule d'avance.
+r = await admin("POST", `/admin/mobility/couriers/${pending.id}/subscription`, { note: "Reçu 000" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+const ahead = (new Date(r.data.subscription.endsAt) - Date.now()) / 86_400_000;
+assert.ok(ahead > 59.9 && ahead <= 60, String(ahead));
 r = await admin("POST", `/admin/mobility/couriers/${pending.id}/subscription`, { note: "Reçu 001" });
 assert.equal(r.data.error, "subscription_already_paid");
 // Fin de période : le livreur repasse hors ligne et ne voit plus les courses.
@@ -265,18 +273,20 @@ assert.equal(r.data.subscriptions[0].note, "Reçu 001");
 r = await rider("POST", "/mobility/courier/availability", { available: true });
 assert.equal(r.status, 200);
 r = await admin("GET", "/admin/mobility/subscriptions?country=CM");
-assert.deepEqual(Object.fromEntries(r.data.prices.map((p) => [p.plan, p.priceMinor])), { driver_car: 10000, driver_moto: 5000, delivery: 2500 });
-assert.ok(r.data.totals[0].totalMinor >= 10000);
+assert.deepEqual(Object.fromEntries(r.data.prices.map((p) => [p.plan, p.priceMinor])), { driver_car: 15200, driver_moto: 9200, delivery: 15200 });
+assert.ok(r.data.totals[0].totalMinor >= 15200 * 3);
 assert.ok(r.data.recent.some((x) => x.method === "cash"));
 r = await driver("PUT", "/admin/mobility/subscriptions/prices", { countryCode: "CM", plan: "delivery", priceMinor: 3000 });
 assert.equal(r.status, 403);
 r = await admin("PUT", "/admin/mobility/subscriptions/prices", { countryCode: "GA", plan: "delivery", priceMinor: 3000 });
 assert.equal(r.status, 200);
 r = await admin("GET", "/admin/mobility/subscriptions?country=GA");
-assert.equal(r.data.prices[0].priceMinor, 3000);
+assert.equal(r.data.prices.find((p) => p.plan === "delivery").priceMinor, 3000);
+assert.equal(r.data.prices.find((p) => p.plan === "delivery").source, "country");
 r = await admin("PUT", "/admin/mobility/subscriptions/prices", { countryCode: "GA", plan: "delivery", priceMinor: null });
 r = await admin("GET", "/admin/mobility/subscriptions?country=GA");
-assert.equal(r.data.prices.length, 0);
+assert.equal(r.data.prices.find((p) => p.plan === "delivery").source, "base");
+assert.equal(r.data.fixed.length, 0);
 step("fin de période, paiement en espèces enregistré par l'équipe, grille par pays");
 
 // Lancement : une ville non lancée ou un pays non lancé ne prend pas de commande.

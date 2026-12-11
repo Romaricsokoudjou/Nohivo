@@ -4,7 +4,7 @@ import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
 import { useCities, useCountries } from "../../lib/ref";
-import { rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 const docLabels: Record<string, string> = {
   identity: "Pièce d'identité",
@@ -23,8 +23,8 @@ interface CourierRow {
 type Plan = "driver_car" | "driver_moto" | "delivery";
 const PLANS: { plan: Plan; label: string }[] = [
   { plan: "driver_car", label: "Chauffeur de voiture" },
-  { plan: "driver_moto", label: "Chauffeur de moto" },
-  { plan: "delivery", label: "Livreur" },
+  { plan: "driver_moto", label: "Conducteur de moto" },
+  { plan: "delivery", label: "Livraison" },
 ];
 const planLabel = (p: Plan) => PLANS.find((x) => x.plan === p)?.label ?? p;
 
@@ -69,9 +69,9 @@ export function AdminCouriers() {
                   <span className="block text-xs text-slate-500">
                     {[c.offersFlash && "FLASH", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.documents} document(s) · {c.phone ?? c.email}
                     {c.ratingCount > 0 && ` · ${c.ratingAvg.toFixed(1)}/5 (${c.ratingCount})`}{c.status === "approved" && (c.available ? " · en ligne" : " · hors ligne")}
-                    {c.status === "approved" && (c.subscribedUntil && new Date(c.subscribedUntil) > new Date()
-                      ? ` · abonné jusqu'au ${formatDateTime(c.subscribedUntil, "fr")}`
-                      : c.canWork ? " · sans abonnement requis" : " · abonnement à régler")}
+                    {c.status === "approved" && (c.canWork
+                      ? (c.subscribedUntil && new Date(c.subscribedUntil) > new Date() ? ` · 🟢 actif jusqu'au ${formatDateTime(c.subscribedUntil, "fr")}` : " · 🟢 sans abonnement requis")
+                      : c.subscribedUntil ? ` · 🔴 expiré le ${formatDateTime(c.subscribedUntil, "fr")}` : " · 🔴 abonnement à régler")}
                   </span>
                 </span>
                 <span className="text-sm text-brand-700 underline">{open === c.id ? "Fermer" : "Examiner"}</span>
@@ -145,7 +145,7 @@ function CourierSubscription({ id, sub, history, act, busy }: {
     <div className="rounded-xl border border-slate-200 p-4 text-sm">
       <p className="font-semibold">Abonnement · {planLabel(sub.plan)}{price && ` · ${price} pour ${sub.durationDays} jours`}</p>
       <p className="mt-1 text-slate-600">
-        {!sub.required ? "Aucun prix n'est fixé pour ce type de partenaire dans ce pays : il travaille sans abonnement."
+        {!sub.required ? "Gratuit dans ce pays : il travaille sans abonnement."
           : sub.active && sub.paidUntil ? `Actif jusqu'au ${formatDateTime(sub.paidUntil, "fr")}.`
           : "Non actif : le partenaire ne peut pas passer en ligne."}
       </p>
@@ -174,74 +174,175 @@ function CourierSubscription({ id, sub, history, act, busy }: {
 
 /* ---------------- Partner subscriptions ---------------- */
 
+interface PriceRow { plan: Plan; priceMinor: number; currencyCode: string; durationDays: number; updatedAt: string }
+interface AppliedPrice { plan: Plan; priceMinor: number | null; currencyCode: string; durationDays: number; source: "country" | "base"; rate: number | null }
 interface SubscriptionsData {
-  prices: { plan: Plan; priceMinor: number; currencyCode: string; durationDays: number; updatedAt: string }[];
-  recent: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string; createdAt: string; name: string; plate: string; city: string }[];
+  base: PriceRow[];
+  fixed: PriceRow[];
+  prices: AppliedPrice[];
+  recent: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string; createdAt: string; name: string; plate: string; city: string; renewal: boolean }[];
   totals: { currencyCode: string; last30Minor: number; totalMinor: number; activePartners: number }[];
+  partners: { plan: Plan; active: number; toRenew: number; expired: number; neverPaid: number }[];
 }
+interface RateRow { code: string; name: string; rate: number | null; source: string | null; manual: boolean | null; updatedAt: string | null; usdPerUnit: number | null }
+
+const zeroDecimals = (cur: string) => ["XAF", "XOF", "GNF", "RWF", "BIF", "KMF", "DJF", "JPY"].includes(cur);
+const toMinor = (v: string, cur: string) => Math.round(Number(v) * (zeroDecimals(cur) ? 1 : 100));
+const fromMinor = (m: number, cur: string) => String(m / (zeroDecimals(cur) ? 1 : 100));
 
 export function AdminPartnerSubscriptions() {
   const { user } = useAuth();
   const countries = useCountries();
   const [country, setCountry] = useState("CM");
   const [data, setData] = useState<SubscriptionsData | null>(null);
-  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [rates, setRates] = useState<RateRow[]>([]);
+  const [reminders, setReminders] = useState("");
+  const [base, setBase] = useState<Record<string, { price: string; currency: string; days: string }>>({});
+  const [fixed, setFixed] = useState<Record<string, string>>({});
+  const [rateDraft, setRateDraft] = useState("");
   const action = useAction();
   const canEdit = user?.permissions.includes("finance.manage");
   const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
-  const factor = ["XAF", "XOF", "GNF", "RWF"].includes(currency) ? 1 : 100;
 
   const load = useCallback(() => {
     setData(null);
-    api.get<SubscriptionsData>(`/admin/mobility/subscriptions?country=${country}`).then((r) => {
+    Promise.all([
+      api.get<SubscriptionsData>(`/admin/mobility/subscriptions?country=${country}`),
+      api.get<{ rates: RateRow[] }>("/admin/finance/exchange-rates"),
+      api.get<{ settings: Record<string, { value: unknown }> }>("/admin/finance/settings"),
+    ]).then(([r, x, s]) => {
       setData(r);
-      setDraft(Object.fromEntries(PLANS.map(({ plan }) => {
-        const p = r.prices.find((x) => x.plan === plan);
-        return [plan, p ? String(p.priceMinor / factor) : ""];
+      setRates(x.rates);
+      setReminders(((s.settings.subscription_reminder_hours?.value as number[]) ?? []).join(", "));
+      setBase(Object.fromEntries(PLANS.map(({ plan }) => {
+        const p = r.base.find((b) => b.plan === plan);
+        return [plan, { price: p ? fromMinor(p.priceMinor, p.currencyCode) : "", currency: p?.currencyCode ?? "USD", days: String(p?.durationDays ?? 30) }];
       })));
+      setFixed(Object.fromEntries(PLANS.map(({ plan }) => {
+        const p = r.fixed.find((b) => b.plan === plan);
+        return [plan, p ? fromMinor(p.priceMinor, p.currencyCode) : ""];
+      })));
+      setRateDraft(String(x.rates.find((y) => y.code === currency)?.rate ?? ""));
     });
-  }, [country, factor]);
+  }, [country, currency]);
   useEffect(load, [load]);
 
-  const save = (plan: Plan) => {
-    const v = draft[plan]?.trim();
-    const priceMinor = v ? Math.round(Number(v) * factor) : null;
-    if (priceMinor != null && (!Number.isFinite(priceMinor) || priceMinor < 0)) return;
-    action.run(() => api.put("/admin/mobility/subscriptions/prices", { countryCode: country, plan, priceMinor }), "Prix enregistré.").then((ok) => { if (ok) load(); });
+  const run = (fn: () => Promise<unknown>, ok: string) => action.run(fn, ok).then((done) => { if (done) load(); });
+  const saveBase = (plan: Plan) => {
+    const b = base[plan];
+    if (!b?.price || Number(b.price) < 0) return;
+    run(() => api.put("/admin/mobility/subscriptions/base-prices", { plan, priceMinor: toMinor(b.price, b.currency), currencyCode: b.currency, durationDays: Number(b.days) }), "Prix de base enregistré.");
   };
+  const saveFixed = (plan: Plan) => {
+    const v = fixed[plan]?.trim();
+    run(() => api.put("/admin/mobility/subscriptions/prices", { countryCode: country, plan, priceMinor: v ? toMinor(v, currency) : null }), "Prix du pays enregistré.");
+  };
+  const saveRate = (manual: boolean) => {
+    const rate = manual ? Number(rateDraft) : null;
+    if (manual && !(rate! > 0)) return;
+    run(() => api.put(`/admin/finance/exchange-rates/${currency}`, { rate }), manual ? "Taux fixé." : "Taux rendu à la mise à jour quotidienne.");
+  };
+  const saveReminders = () => {
+    const value = reminders.split(/[,; ]+/).filter(Boolean).map(Number);
+    run(() => api.put("/admin/finance/settings/subscription_reminder_hours", { value }), "Rappels enregistrés.");
+  };
+  const rate = rates.find((r) => r.code === currency);
+  const usd = rates.find((r) => r.code === "USD");
 
   return (
     <>
-      <PageTitle sub="Les chauffeurs et livreurs paient un abonnement de 30 jours au lieu d'une part sur chaque course. Sans abonnement actif, ils ne peuvent pas passer en ligne. Un prix vide signifie que l'activité est gratuite dans ce pays.">
-        Abonnements chauffeurs et livreurs
+      <PageTitle sub="30 jours à partir de la minute du paiement. À l'échéance, le partenaire ne reçoit plus de commandes et passe au rouge ; il garde son compte, ses avis et son portefeuille.">
+        Abonnements des professionnels
       </PageTitle>
-      <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
-        {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-      </select>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
       {!data ? <Spinner /> : (
         <div className="space-y-6">
           <div className="card overflow-x-auto">
+            <h2 className="px-3 pt-3 font-semibold">Prix de base (tous les pays)</h2>
             <table className="w-full text-sm">
               <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr><th className="px-3 py-2">Partenaire</th><th className="px-3 py-2">Prix pour 30 jours ({currency})</th>{canEdit && <th />}</tr>
+                <tr><th className="px-3 py-2">Formule</th><th className="px-3 py-2">Prix</th><th className="px-3 py-2">Devise</th><th className="px-3 py-2">Jours</th>{canEdit && <th />}</tr>
               </thead>
               <tbody>
                 {PLANS.map(({ plan, label }) => (
                   <tr key={plan} className="border-t border-slate-100">
-                    <td className="px-3 py-2 font-medium">{label}
-                      <span className="block text-xs font-normal text-slate-500">
-                        {plan === "driver_car" ? "NOHIVO GO en voiture (couvre aussi les livraisons)" : plan === "driver_moto" ? "NOHIVO GO à moto (couvre aussi les livraisons)" : "NOHIVO FLASH uniquement"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2">
-                      {canEdit
-                        ? <input className="input w-40" type="number" min={0} step="any" placeholder="Gratuit" value={draft[plan] ?? ""} onChange={(e) => setDraft({ ...draft, [plan]: e.target.value })} />
-                        : (() => { const p = data.prices.find((x) => x.plan === plan); return p ? formatMoney(p.priceMinor, p.currencyCode, "fr") : "Gratuit"; })()}
-                    </td>
-                    {canEdit && <td className="px-3 py-2 text-right"><button className="btn-outline" disabled={action.busy} onClick={() => save(plan)}>Enregistrer</button></td>}
+                    <td className="px-3 py-2 font-medium">{label}</td>
+                    <td className="px-3 py-2"><input className="input w-28" type="number" min={0} step="any" disabled={!canEdit} value={base[plan]?.price ?? ""} onChange={(e) => setBase({ ...base, [plan]: { ...base[plan], price: e.target.value } })} /></td>
+                    <td className="px-3 py-2"><input className="input w-20 uppercase" maxLength={3} disabled={!canEdit} value={base[plan]?.currency ?? ""} onChange={(e) => setBase({ ...base, [plan]: { ...base[plan], currency: e.target.value.toUpperCase() } })} /></td>
+                    <td className="px-3 py-2"><input className="input w-20" type="number" min={1} max={366} disabled={!canEdit} value={base[plan]?.days ?? ""} onChange={(e) => setBase({ ...base, [plan]: { ...base[plan], days: e.target.value } })} /></td>
+                    {canEdit && <td className="px-3 py-2 text-right"><button className="btn-outline" disabled={action.busy} onClick={() => saveBase(plan)}>Enregistrer</button></td>}
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+
+          <select className="input w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
+            {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+          </select>
+
+          <div className="card overflow-x-auto">
+            <h2 className="px-3 pt-3 font-semibold">Prix dans ce pays ({currency})</h2>
+            <table className="w-full text-sm">
+              <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr><th className="px-3 py-2">Formule</th><th className="px-3 py-2">Prix appliqué</th><th className="px-3 py-2">Prix propre au pays</th>{canEdit && <th />}</tr>
+              </thead>
+              <tbody>
+                {PLANS.map(({ plan, label }) => {
+                  const p = data.prices.find((x) => x.plan === plan);
+                  return (
+                    <tr key={plan} className="border-t border-slate-100">
+                      <td className="px-3 py-2 font-medium">{label}</td>
+                      <td className="px-3 py-2">
+                        {!p || p.priceMinor == null ? <span className="text-red-700">Taux de change manquant</span>
+                          : p.priceMinor === 0 ? "Gratuit" : formatMoney(p.priceMinor, p.currencyCode, "fr")}
+                        <span className="block text-xs text-slate-500">{p?.source === "country" ? "prix du pays" : "prix de base converti"} · {p?.durationDays ?? 30} jours</span>
+                      </td>
+                      <td className="px-3 py-2"><input className="input w-32" type="number" min={0} step="any" placeholder="Prix de base" disabled={!canEdit} value={fixed[plan] ?? ""} onChange={(e) => setFixed({ ...fixed, [plan]: e.target.value })} /></td>
+                      {canEdit && <td className="px-3 py-2 text-right"><button className="btn-outline" disabled={action.busy} onClick={() => saveFixed(plan)}>Enregistrer</button></td>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="px-3 pb-3 text-xs text-slate-500">Vide : prix de base converti. 0 : gratuit dans ce pays.</p>
+          </div>
+
+          {currency !== "EUR" && (
+            <div className="card space-y-2 p-4 text-sm">
+              <h2 className="font-semibold">Taux de change</h2>
+              <p>
+                1 EUR = <b>{rate?.rate ?? "?"} {currency}</b>
+                {usd?.rate && rate?.rate ? <> · 1 USD = <b>{(rate.rate / usd.rate).toFixed(2)} {currency}</b></> : null}
+                <span className="text-slate-500"> · {rate?.manual ? "fixé à la main" : "mis à jour chaque jour"}</span>
+              </p>
+              {canEdit && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input className="input w-40" type="number" min={0} step="any" value={rateDraft} onChange={(e) => setRateDraft(e.target.value)} />
+                  <button className="btn-outline" disabled={action.busy} onClick={() => saveRate(true)}>Fixer ce taux</button>
+                  {rate?.manual && <button className="btn-outline" disabled={action.busy} onClick={() => saveRate(false)}>Revenir au taux du jour</button>}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="card overflow-x-auto">
+            <h2 className="px-3 pt-3 font-semibold">Professionnels vérifiés</h2>
+            <table className="w-full text-sm">
+              <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr><th className="px-3 py-2">Formule</th><th className="px-3 py-2 text-emerald-700">Actifs</th><th className="px-3 py-2">À renouveler (3 j)</th><th className="px-3 py-2 text-red-700">Expirés</th><th className="px-3 py-2">Jamais payé</th></tr>
+              </thead>
+              <tbody>
+                {PLANS.map(({ plan, label }) => {
+                  const p = data.partners.find((x) => x.plan === plan);
+                  return (
+                    <tr key={plan} className="border-t border-slate-100">
+                      <td className="px-3 py-2 font-medium">{label}</td>
+                      <td className="px-3 py-2">{p?.active ?? 0}</td><td className="px-3 py-2">{p?.toRenew ?? 0}</td>
+                      <td className="px-3 py-2">{p?.expired ?? 0}</td><td className="px-3 py-2">{p?.neverPaid ?? 0}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -250,23 +351,29 @@ export function AdminPartnerSubscriptions() {
             {data.totals.length === 0 && <div className="card p-4 text-sm text-slate-500 sm:col-span-3">Aucun abonnement payé dans ce pays pour le moment.</div>}
             {data.totals.map((t) => (
               <div key={t.currencyCode} className="contents">
-                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Partenaires abonnés</p><p className="mt-1 font-display text-2xl font-bold">{t.activePartners}</p></div>
-                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Encaissé sur 30 jours</p><p className="mt-1 font-display text-2xl font-bold">{formatMoney(t.last30Minor, t.currencyCode, "fr")}</p></div>
-                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Encaissé au total</p><p className="mt-1 font-display text-2xl font-bold">{formatMoney(t.totalMinor, t.currencyCode, "fr")}</p></div>
+                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Abonnés</p><p className="mt-1 font-display text-2xl font-bold">{t.activePartners}</p></div>
+                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Revenus sur 30 jours</p><p className="mt-1 font-display text-2xl font-bold">{formatMoney(t.last30Minor, t.currencyCode, "fr")}</p></div>
+                <div className="card p-4"><p className="text-xs uppercase text-slate-500">Revenus au total</p><p className="mt-1 font-display text-2xl font-bold">{formatMoney(t.totalMinor, t.currencyCode, "fr")}</p></div>
               </div>
             ))}
+          </div>
+
+          <div className="card flex flex-wrap items-center gap-2 p-4 text-sm">
+            <span className="font-semibold">Rappels avant l'échéance (heures)</span>
+            <input className="input w-40" disabled={!canEdit} value={reminders} onChange={(e) => setReminders(e.target.value)} placeholder="48, 24" />
+            {canEdit && <button className="btn-outline" disabled={action.busy} onClick={saveReminders}>Enregistrer</button>}
           </div>
 
           {data.recent.length > 0 && (
             <div className="card overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
-                  <tr><th className="px-3 py-2">Payé le</th><th className="px-3 py-2">Partenaire</th><th className="px-3 py-2">Formule</th><th className="px-3 py-2">Période</th><th className="px-3 py-2">Montant</th><th className="px-3 py-2">Moyen</th></tr>
+                  <tr><th className="px-3 py-2">Payé le</th><th className="px-3 py-2">Professionnel</th><th className="px-3 py-2">Formule</th><th className="px-3 py-2">Période</th><th className="px-3 py-2">Montant</th><th className="px-3 py-2">Moyen</th></tr>
                 </thead>
                 <tbody>
                   {data.recent.map((r) => (
                     <tr key={r.id} className="border-t border-slate-100">
-                      <td className="px-3 py-2">{formatDateTime(r.createdAt, "fr")}</td>
+                      <td className="px-3 py-2">{formatDateTime(r.createdAt, "fr")}{r.renewal && <span className="block text-xs text-slate-500">renouvellement</span>}</td>
                       <td className="px-3 py-2">{r.name} · {r.plate} · {r.city}</td>
                       <td className="px-3 py-2">{planLabel(r.plan)}</td>
                       <td className="px-3 py-2">{formatDateTime(r.startsAt, "fr")} → {formatDateTime(r.endsAt, "fr")}</td>
@@ -289,6 +396,28 @@ export function AdminPartnerSubscriptions() {
 interface TariffRow {
   id: string; cityId: string | null; cityName: string | null; service: Service; vehicleType: Vehicle;
   baseMinor: number; perKmMinor: number; minMinor: number; feeBp: number; currencyCode: string; active: boolean;
+  perHourMinor: number | null;
+}
+
+/** Hourly price of a GO tariff ("à la durée"), editable in place. Empty or 0 removes it. */
+function HourPrice({ t, factor, canEdit, onSave }: { t: TariffRow; factor: number; canEdit: boolean; onSave: (minor: number | null) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [value, setValue] = useState(t.perHourMinor ? String(t.perHourMinor / factor) : "");
+  if (t.service !== "go") return <span className="text-slate-400">—</span>;
+  if (!edit) {
+    return (
+      <span className="whitespace-nowrap">
+        {t.perHourMinor ? formatMoney(t.perHourMinor, t.currencyCode, "fr") : <span className="text-slate-400">Non proposé</span>}
+        {canEdit && t.active && <button type="button" className="ml-2 text-brand-700 underline" onClick={() => setEdit(true)}>Modifier</button>}
+      </span>
+    );
+  }
+  return (
+    <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); const n = Number(value || 0); onSave(n > 0 ? Math.round(n * factor) : null); setEdit(false); }}>
+      <input className="input w-24 py-1" type="number" min={0} step="any" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
+      <button className="text-brand-700 underline">OK</button>
+    </form>
+  );
 }
 
 export function AdminMobilityTariffs() {
@@ -297,7 +426,7 @@ export function AdminMobilityTariffs() {
   const [country, setCountry] = useState("CM");
   const cities = useCities(country);
   const [rows, setRows] = useState<TariffRow[] | null>(null);
-  const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", fee: "0" });
+  const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", perHour: "", fee: "0" });
   const action = useAction();
   const canEdit = user?.permissions.includes("finance.manage");
   const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
@@ -309,7 +438,7 @@ export function AdminMobilityTariffs() {
 
   return (
     <>
-      <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du minimum. Un tarif propre à une ville remplace le tarif national.">Tarifs FLASH et GO</PageTitle>
+      <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du minimum. GO à la durée : heures × prix par heure (sans prix par heure, l'option n'est pas proposée). Un tarif propre à une ville remplace le tarif national.">Tarifs FLASH et GO</PageTitle>
       <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
         {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
       </select>
@@ -318,10 +447,10 @@ export function AdminMobilityTariffs() {
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr><th className="px-3 py-2">Service</th><th className="px-3 py-2">Véhicule</th><th className="px-3 py-2">Zone</th><th className="px-3 py-2">Prise en charge</th><th className="px-3 py-2">Par km</th><th className="px-3 py-2">Minimum</th><th className="px-3 py-2">Part NOHIVO</th><th className="px-3 py-2">Statut</th>{canEdit && <th />}</tr>
+              <tr><th className="px-3 py-2">Service</th><th className="px-3 py-2">Véhicule</th><th className="px-3 py-2">Zone</th><th className="px-3 py-2">Prise en charge</th><th className="px-3 py-2">Par km</th><th className="px-3 py-2">Minimum</th><th className="px-3 py-2">Par heure (GO)</th><th className="px-3 py-2">Part NOHIVO</th><th className="px-3 py-2">Statut</th>{canEdit && <th />}</tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-slate-500">Aucun tarif : le service n'est pas proposé dans ce pays.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={10} className="px-3 py-3 text-slate-500">Aucun tarif : le service n'est pas proposé dans ce pays.</td></tr>}
               {rows.map((t) => (
                 <tr key={t.id} className={`border-t border-slate-100 ${t.active ? "" : "text-slate-400"}`}>
                   <td className="px-3 py-2 font-medium">{serviceName(t.service)}</td>
@@ -330,6 +459,7 @@ export function AdminMobilityTariffs() {
                   <td className="px-3 py-2">{formatMoney(t.baseMinor, t.currencyCode, "fr")}</td>
                   <td className="px-3 py-2">{formatMoney(t.perKmMinor, t.currencyCode, "fr")}</td>
                   <td className="px-3 py-2">{formatMoney(t.minMinor, t.currencyCode, "fr")}</td>
+                  <td className="px-3 py-2"><HourPrice t={t} factor={factor} canEdit={!!canEdit} onSave={(perHourMinor) => act(() => api.patch(`/admin/mobility/tariffs/${t.id}`, { perHourMinor }), "Prix par heure enregistré.")} /></td>
                   <td className="px-3 py-2">{(t.feeBp / 100).toFixed(1)} %</td>
                   <td className="px-3 py-2">{t.active ? "Actif" : "Inactif"}</td>
                   {canEdit && <td className="px-3 py-2 text-right"><button className="text-brand-700 underline" onClick={() => act(() => api.patch(`/admin/mobility/tariffs/${t.id}`, { active: !t.active }), "Tarif mis à jour.")}>{t.active ? "Désactiver" : "Activer"}</button></td>}
@@ -347,8 +477,9 @@ export function AdminMobilityTariffs() {
               countryCode: country, cityId: form.cityId || null, service: form.service, vehicleType: form.vehicleType,
               baseMinor: Math.round(Number(form.base || 0) * factor), perKmMinor: Math.round(Number(form.perKm || 0) * factor),
               minMinor: Math.round(Number(form.min || 0) * factor), feeBp: Math.round(Number(form.fee || 0) * 100),
+              perHourMinor: form.service === "go" && Number(form.perHour) > 0 ? Math.round(Number(form.perHour) * factor) : null,
             }), "Tarif enregistré. Il remplace l'ancien tarif de la même zone.");
-            if (ok) setForm({ ...form, base: "", perKm: "", min: "" });
+            if (ok) setForm({ ...form, base: "", perKm: "", min: "", perHour: "" });
           }}>
           <h2 className="font-display text-lg font-bold text-ink md:col-span-4">Nouveau tarif ({currency})</h2>
           <select className="input" value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value as Service })}>
@@ -364,6 +495,7 @@ export function AdminMobilityTariffs() {
           <input className="input" type="number" min={0} step="any" required placeholder="Prix par km" value={form.perKm} onChange={(e) => setForm({ ...form, perKm: e.target.value })} />
           <input className="input" type="number" min={0} step="any" required placeholder="Minimum" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} />
           <input className="input" type="number" min={0} max={50} step="0.1" required placeholder="Part NOHIVO (%)" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />
+          {form.service === "go" && <input className="input md:col-span-2" type="number" min={0} step="any" placeholder="Prix par heure, course à la durée (facultatif)" value={form.perHour} onChange={(e) => setForm({ ...form, perHour: e.target.value })} />}
           <button className="btn-primary md:col-span-4">Enregistrer le tarif</button>
         </form>
       )}
@@ -434,7 +566,7 @@ export function AdminRides() {
                 <tr key={r.id} className="border-t border-slate-100 align-top">
                   <td className="whitespace-nowrap px-3 py-2">{formatDateTime(r.createdAt, "fr")}</td>
                   <td className="px-3 py-2">{r.service === "flash" ? "FLASH" : "GO"} · {vehicleLabel(r.vehicleType, "fr")}</td>
-                  <td className="px-3 py-2">{r.cityName} : {r.pickupAddress} → {r.dropoffAddress}</td>
+                  <td className="px-3 py-2">{r.cityName} : {rideRoute(r)}</td>
                   <td className="px-3 py-2">{r.clientName}</td>
                   <td className="px-3 py-2">{r.courierName ? `${r.courierName} (${r.plate})` : "-"}</td>
                   <td className="whitespace-nowrap px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}

@@ -1,5 +1,6 @@
-// Parrainage (chauffeurs 5 %, utilisateurs 3 %), bonus de 5 % sur les courses et livraisons payées avec le portefeuille,
-// compartiments du portefeuille, retrait des commissions (seuil de 30 $), historique et contrôle administrateur.
+// Parrainage (chauffeurs 5 % des abonnements), bonus client et commission du parrain du chauffeur (3,5 % chacun) sur les
+// courses et livraisons payées avec le portefeuille et confirmées, compartiments du portefeuille, retrait des commissions
+// (seuil de 30 $), historique et contrôle administrateur.
 // Usage : PSQL_URL=postgresql://... node tests/referrals.mjs http://localhost:8787
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
@@ -55,6 +56,8 @@ await register(admin, "Admin");
 sqlRun(`UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = 'admin.p${stamp}@exemple.cm'`);
 r = await admin("POST", "/auth/login", { identifier: `admin.p${stamp}@exemple.cm`, password: "motdepasse1" });
 assert.equal(r.status, 200);
+// Taux fixé pour le test : 1 EUR = 1,08 USD ; l'abonnement voiture de 25 USD coûte alors 15 200 F.
+assert.equal((await admin("PUT", "/admin/finance/exchange-rates/USD", { rate: 1.08 })).status, 200);
 
 // ---------- Codes et parrainage utilisateur ----------
 await register(sponsor, "Sandrine");
@@ -120,11 +123,11 @@ r = await admin("POST", `/admin/mobility/couriers/${courierId("dorine")}/subscri
 assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await d1("GET", "/me/wallet");
 let w1 = r.data.wallets[0];
-assert.equal(w1.commissionMinor, 500); // 5 % de 10 000 F
+assert.equal(w1.commissionMinor, 760); // 5 % de 15 200 F
 assert.equal(w1.balanceMinor, 0);
 r = await d2("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].commissionMinor, 500); // d2 touche 5 % sur d3, son filleul direct
-step("abonnement du filleul : 500 F (5 %) au parrain direct, rien au parrain du parrain");
+assert.equal(r.data.wallets[0].commissionMinor, 760); // d2 touche 5 % sur d3, son filleul direct
+step("abonnement du filleul : 760 F (5 %) au parrain direct, rien au parrain du parrain");
 
 r = await d1("GET", "/mobility/courier/referrals");
 assert.equal(r.data.referees.length, 1);
@@ -132,7 +135,7 @@ const ref = r.data.referees[0];
 assert.equal(ref.name, "Diane Test");
 assert.equal(ref.partnerCode, d2Code);
 assert.equal(ref.verification, "approved");
-assert.equal(ref.earnedMinor, 500);
+assert.equal(ref.earnedMinor, 760);
 assert.ok(!r.data.referees.some((x) => x.name === "Dorine Test"));
 step("« Mes chauffeurs parrainés » : filleul direct seul, avec statut et commissions");
 
@@ -142,7 +145,7 @@ assert.equal(r.status, 201);
 r = await d1("POST", "/mobility/courier/availability", { available: true });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 
-// ---------- Bonus de 5 % et commission de 3 % ----------
+// ---------- Bonus client de 3,5 % et commission de 3,5 % au parrain du chauffeur, après confirmation ----------
 r = await friend("POST", "/me/wallet/topups", { amountMinor: 50000, method: "mtn_momo", reference: `MP${stamp}` });
 if (r.status === 422) {
   sqlRun(`UPDATE countries SET collection_accounts = '[{\\"method\\":\\"mtn_momo\\",\\"number\\":\\"670000000\\",\\"holder\\":\\"NOHIVO\\"}]'::jsonb WHERE code = 'CM'`);
@@ -177,44 +180,43 @@ assert.equal(r.data.wallets[0].balanceMinor, 50000);
 assert.equal(sqlValue(`SELECT count(*) FROM referral_rewards WHERE source_id = '${rideId}'`), "0");
 step(`course payée par portefeuille (${price} F) puis annulée : remboursée, aucun bonus`);
 
-async function driveRide(id) {
+async function driveRide(id, confirm = true) {
   assert.equal((await d1("POST", `/mobility/rides/${id}/accept`)).status, 200);
   assert.equal((await d1("POST", `/mobility/rides/${id}/start`)).status, 200);
-  // Trajet réaliste : 15 minutes.
   sqlRun(`UPDATE rides SET started_at = now() - interval '15 minutes' WHERE id = '${id}'`);
   const code = sqlValue(`SELECT coalesce(delivery_code, '') FROM rides WHERE id = '${id}'`);
   const res = await d1("POST", `/mobility/rides/${id}/complete`, { code: code || undefined });
   assert.equal(res.status, 200, JSON.stringify(res.data));
+  if (confirm) assert.equal((await friend("POST", `/mobility/rides/${id}/confirm-payment`)).status, 200);
 }
+// Le parrain du chauffeur d1 est son intermédiaire (l'administrateur principal) : c'est lui qui touche les 3,5 %.
+const d1Sponsor = sqlValue(`SELECT referrer_id FROM referrals r JOIN users u ON u.id = r.referee_id WHERE u.email = 'didier.p${stamp}@exemple.cm' AND r.program = 'user'`);
+const commissionOf = (userId) => Number(sqlValue(`SELECT coalesce(sum(commission_minor), 0) FROM wallets WHERE user_id = '${userId}'`));
+const d1SponsorBefore = commissionOf(d1Sponsor);
 
 r = await friend("POST", "/mobility/rides", order());
 rideId = r.data.ride.id;
-await driveRide(rideId);
+await driveRide(rideId, false);
 assert.equal((await d1("POST", `/mobility/rides/${rideId}/complete`, {})).status, 409);
-const bonus = Math.floor(price * 0.05);
-const commission = Math.floor(price * 0.03);
-r = await friend("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].bonusMinor, 0);
-assert.equal(r.data.pendingRewards[0].bonusMinor, bonus);
-r = await sponsor("GET", "/me/wallet");
-assert.equal(r.data.pendingRewards[0].commissionMinor, commission);
 r = await d1("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].balanceMinor, price);
-step(`course terminée : ${price} F versés au chauffeur, bonus ${bonus} F et commission ${commission} F en attente`);
-
-// Fin du délai de 48 h : crédit automatique, une seule fois.
-sqlRun(`UPDATE referral_rewards SET available_at = now() - interval '1 minute' WHERE source_id = '${rideId}'`);
+assert.equal(r.data.wallets[0].balanceMinor, 0, "rien avant la confirmation du client");
+assert.equal((await friend("POST", `/mobility/rides/${rideId}/confirm-payment`)).status, 200);
+const bonus = Math.floor(price * 0.035);
+const commission = Math.floor(price * 0.035);
+const platformShare = Math.floor(price * 0.13);
+const d1Share = price - bonus - commission - platformShare;
 r = await friend("GET", "/me/wallet");
 assert.equal(r.data.wallets[0].bonusMinor, bonus);
 assert.equal(r.data.wallets[0].balanceMinor, 50000 - price);
-r = await friend("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].bonusMinor, bonus);
+r = await d1("GET", "/me/wallet");
+assert.equal(r.data.wallets[0].balanceMinor, d1Share);
+assert.equal(commissionOf(d1Sponsor) - d1SponsorBefore, commission);
 r = await sponsor("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].commissionMinor, commission);
+assert.equal(r.data.wallets[0].commissionMinor, 0, "le parrain du client ne touche rien sur la course");
 assert.equal(sqlValue(`SELECT count(*) FROM wallet_transactions WHERE reward_id IN (SELECT id FROM referral_rewards WHERE source_id = '${rideId}')`), "2");
-step("après le délai : bonus et commission crédités une seule fois, dans leurs compartiments");
+step(`course confirmée par le client : ${bonus} F de bonus, ${commission} F au parrain du chauffeur, ${d1Share} F au chauffeur`);
 
-// Livraison payée d'abord avec le bonus : le nouveau bonus porte seulement sur l'argent réel.
+// Livraison payée d'abord avec le bonus.
 r = await friend("POST", "/mobility/rides", order("flash"));
 assert.equal(r.status, 201, JSON.stringify(r.data));
 const flashId = r.data.ride.id;
@@ -225,51 +227,20 @@ r = await friend("GET", "/me/wallet");
 assert.equal(r.data.wallets[0].bonusMinor, 0);
 assert.equal(r.data.wallets[0].balanceMinor, 50000 - price - (flashPrice - bonus));
 await driveRide(flashId);
-assert.equal(sqlValue(`SELECT amount_minor FROM referral_rewards WHERE source_id = '${flashId}' AND kind = 'delivery_bonus'`), String(Math.floor((flashPrice - bonus) * 0.05)));
-assert.equal(sqlValue(`SELECT amount_minor FROM referral_rewards WHERE source_id = '${flashId}' AND kind = 'user_referral'`), String(Math.floor(flashPrice * 0.03)));
-step("livraison : bonus utilisé en premier, nouveau bonus de 5 % sur la part payée en argent réel");
+assert.equal(sqlValue(`SELECT amount_minor FROM referral_rewards WHERE source_id = '${flashId}' AND kind = 'delivery_bonus'`), String(Math.floor(flashPrice * 0.035)));
+assert.equal(sqlValue(`SELECT beneficiary_id FROM referral_rewards WHERE source_id = '${flashId}' AND kind = 'user_referral'`), d1Sponsor);
+step("livraison : bonus utilisé en premier, puis 3,5 % de bonus et 3,5 % au parrain du livreur");
 
-// Remboursement décidé par l'administration : bonus et commission annulés avant crédit.
-r = await admin("POST", `/admin/mobility/rides/${flashId}/refund`, { reason: "Colis abîmé" });
-assert.equal(r.status, 200, JSON.stringify(r.data));
-assert.equal(sqlValue(`SELECT string_agg(status, ',' ORDER BY kind) FROM referral_rewards WHERE source_id = '${flashId}'`), "cancelled,cancelled");
-r = await friend("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].bonusMinor, bonus);
-assert.equal(r.data.wallets[0].balanceMinor, 50000 - price);
-assert.equal((await admin("POST", `/admin/mobility/rides/${flashId}/refund`, { reason: "Deux fois" })).status, 409);
-step("livraison remboursée : client recrédité, bonus et commission annulés, pas de double remboursement");
-
-// Remboursement après crédit : le bonus et la commission sont repris.
-r = await admin("POST", `/admin/mobility/rides/${rideId}/refund`, { reason: "Réclamation acceptée" });
-assert.equal(r.status, 200);
-r = await friend("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].bonusMinor, 0);
-assert.equal(r.data.wallets[0].balanceMinor, 50000);
-r = await sponsor("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].commissionMinor, 0);
-step("course remboursée après crédit : bonus et commission repris, tracés dans l'historique");
-
-// Course suspecte (terminée en quelques secondes) : mise en revue, validée par l'administration.
+// Remboursement : possible tant que le paiement attend la confirmation, impossible ensuite.
 r = await friend("POST", "/mobility/rides", order());
-const fastId = r.data.ride.id;
-assert.equal((await d1("POST", `/mobility/rides/${fastId}/accept`)).status, 200);
-assert.equal((await d1("POST", `/mobility/rides/${fastId}/start`)).status, 200);
-assert.equal((await d1("POST", `/mobility/rides/${fastId}/complete`, {})).status, 200);
-r = await admin("GET", "/admin/finance/rewards?status=review");
-const fast = r.data.rewards.filter((x) => x.sourceId === fastId);
-assert.equal(fast.length, 2);
-assert.ok(fast.every((x) => x.flags.includes("too_fast")));
-sqlRun(`UPDATE referral_rewards SET available_at = now() - interval '1 minute' WHERE source_id = '${fastId}'`);
-r = await friend("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].bonusMinor, 0);
-const fastBonus = fast.find((x) => x.kind === "ride_bonus");
-r = await admin("POST", `/admin/finance/rewards/${fastBonus.id}`, { action: "approve", reason: "Course vérifiée par téléphone" });
-assert.equal(r.data.credited, true);
-r = await admin("POST", `/admin/finance/rewards/${fast.find((x) => x.kind === "user_referral").id}`, { action: "cancel", reason: "Course fictive" });
-assert.equal(r.status, 200);
-r = await friend("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].bonusMinor, fastBonus.amountMinor);
-step("fausse course détectée : primes en revue, validées ou annulées par l'administration");
+const heldId = r.data.ride.id;
+await driveRide(heldId, false);
+r = await admin("POST", `/admin/mobility/rides/${heldId}/refund`, { reason: "Course contestée" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(sqlValue(`SELECT count(*) FROM ride_settlements WHERE ride_id = '${heldId}'`), "0");
+assert.equal((await admin("POST", `/admin/mobility/rides/${heldId}/refund`, { reason: "Deux fois" })).status, 409);
+assert.equal((await admin("POST", `/admin/mobility/rides/${rideId}/refund`, { reason: "Après confirmation" })).data.error, "ride_not_refundable");
+step("remboursement possible avant la confirmation, pas de double remboursement, paiement confirmé définitif");
 
 // ---------- Historique ----------
 r = await friend("GET", "/me/wallet/history");
@@ -280,22 +251,19 @@ for (const x of e) {
   if (x.status === "completed") assert.equal(x.balanceAfterMinor - x.balanceBeforeMinor, x.amountMinor);
 }
 assert.ok(e.some((x) => x.category === "topup"));
-assert.ok(e.some((x) => x.category === "ride_bonus" && x.counterparty === null && x.rateBp === 500));
+assert.ok(e.some((x) => x.category === "ride_bonus" && x.counterparty === null && x.rateBp === 350));
 assert.ok(e.some((x) => x.category === "ride_payment" && x.bucket === "main"));
 assert.ok(e.some((x) => x.category === "delivery_payment" && x.bucket === "bonus"));
 assert.ok(e.some((x) => x.category === "refund"));
-assert.ok(e.some((x) => x.category === "adjustment" && x.kind === "reward_reversal"));
 r = await friend("GET", "/me/wallet/history?category=ride_bonus");
-assert.ok(r.data.entries.length >= 2 && r.data.entries.every((x) => x.category === "ride_bonus"));
-r = await friend("GET", "/me/wallet/history?status=cancelled");
-assert.ok(r.data.entries.length >= 1 && r.data.entries.every((x) => x.status === "cancelled"));
+assert.ok(r.data.entries.length >= 1 && r.data.entries.every((x) => x.category === "ride_bonus"));
 const today = new Date().toISOString().slice(0, 10);
 r = await friend("GET", `/me/wallet/history?from=2000-01-01&to=2000-01-02`);
 assert.equal(r.data.entries.length, 0);
 r = await friend("GET", `/me/wallet/history?from=${today}&to=${today}`);
 assert.ok(r.data.entries.length > 0);
-r = await sponsor("GET", "/me/wallet/history?category=user_referral");
-assert.ok(r.data.entries.some((x) => x.counterparty === "Fabrice Test" && x.rateBp === 300));
+assert.equal(sqlValue(`SELECT count(*) FROM referral_rewards WHERE kind = 'user_referral' AND beneficiary_id = '${d1Sponsor}' AND rate_bp = 350
+  AND source_user_id = (SELECT id FROM users WHERE email = 'didier.p${stamp}@exemple.cm')`), "2");
 step("historique : identifiant, date, type, montant, devise, contrepartie, origine, statut, soldes avant/après ; filtres");
 
 // ---------- Retrait des commissions ----------
@@ -320,12 +288,12 @@ assert.equal(r.data.netMinor, threshold - Math.floor(threshold / 100));
 const wid = r.data.withdrawalId;
 r = await d1("GET", "/me/wallet");
 w1 = r.data.wallets[0];
-assert.equal(w1.commissionMinor, 500);
+assert.equal(w1.commissionMinor, 760);
 assert.equal(w1.balanceMinor, d1Earnings); // les gains de course ne bougent pas
 r = await admin("POST", `/admin/wallet/withdrawals/${wid}`, { action: "rejected", note: "Numéro incorrect" });
 assert.equal(r.status, 200);
 r = await d1("GET", "/me/wallet");
-assert.equal(r.data.wallets[0].commissionMinor, 500 + threshold);
+assert.equal(r.data.wallets[0].commissionMinor, 760 + threshold);
 r = await friend("POST", "/me/wallet/withdrawals", { source: "earnings", amountMinor: 1000, currency: "XAF", method: "mtn_momo", accountNumber: "670000000", accountName: "Fabrice" });
 assert.equal(r.data.error, "withdrawal_pro_only");
 await admin("PUT", "/admin/finance/withdrawal-fees/CM", { feeBp: 0, feeFixedMinor: 0 });
@@ -342,7 +310,7 @@ step("journal financier et journal d'audit : aucune modification ni suppression 
 
 r = await admin("GET", "/admin/finance/overview");
 assert.equal(r.status, 200);
-assert.equal(r.data.rates.user_referral, 300);
+assert.equal(r.data.rates.user_referral, 350);
 r = await admin("GET", `/admin/finance/referrals?q=${sponsorCode}`);
 // La recherche trouve aussi le lien de Sandrine avec son propre intermédiaire ; ses filleuls sont 2.
 assert.equal(r.data.referrals.filter((x) => x.referrerCode === sponsorCode).length, 2);
@@ -363,13 +331,14 @@ r = await admin("GET", "/admin/finance/alerts");
 assert.equal(r.status, 200);
 r = await friend("GET", "/admin/finance/overview");
 assert.equal(r.status, 403);
-// Lien bloqué : plus aucune commission.
-const linkId = (await admin("GET", `/admin/finance/referrals?q=${sponsorCode}`)).data.referrals.find((x) => x.refereeName === "Fabrice Test").id;
+// Lien du chauffeur bloqué : plus aucune commission, la part revient à NOHIVO.
+const linkId = sqlValue(`SELECT r.id FROM referrals r JOIN users u ON u.id = r.referee_id WHERE u.email = 'didier.p${stamp}@exemple.cm' AND r.program = 'user'`);
 assert.equal((await admin("POST", `/admin/finance/referrals/${linkId}`, { action: "block", reason: "Comptes liés" })).status, 200);
 r = await friend("POST", "/mobility/rides", order());
 await driveRide(r.data.ride.id);
 assert.equal(sqlValue(`SELECT count(*) FROM referral_rewards WHERE source_id = '${r.data.ride.id}' AND kind = 'user_referral'`), "0");
-assert.ok(Number(sqlValue(`SELECT count(*) FROM audit_logs WHERE action IN ('referral.block', 'reward.approve', 'wallet.adjustment', 'ride.refunded', 'finance.report_exported')`)) >= 5);
+assert.equal(sqlValue(`SELECT referrer_rule FROM ride_settlements WHERE ride_id = '${r.data.ride.id}'`), "platform");
+assert.ok(Number(sqlValue(`SELECT count(*) FROM audit_logs WHERE action IN ('referral.block', 'wallet.adjustment', 'ride.refunded', 'finance.report_exported')`)) >= 4);
 step("administration : synthèse, parrains et filleuls, journal, export CSV, alertes, blocage tracé");
 
 console.log("Parrainage, bonus et portefeuille : tous les tests passent.");

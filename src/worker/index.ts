@@ -1,3 +1,5 @@
+import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
+import { sendSubscriptionNotices } from "./lib/subscriptions";
 import { Hono } from "hono";
 import { sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
@@ -72,9 +74,11 @@ api.route("/admin/shop", adminShopRoutes);
 api.route("/care", careRoutes);
 api.route("/admin/care", careAdminRoutes);
 api.route("/me/push", pushRoutes);
+api.route("/me/performance", performanceRoutes);
 api.route("/me", meRoutes);
 api.route("/admin/wallet", walletAdminRoutes);
 api.route("/admin/finance", financeAdminRoutes);
+api.route("/admin/performance", performanceAdminRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
 api.route("/webhooks", walletWebhookRoutes);
@@ -149,9 +153,12 @@ export default {
     ctx.waitUntil(
       (daily ? refreshExchangeRates(db) : Promise.resolve(0))
         .catch((e) => console.error("exchange rates refresh failed", e))
-        // Every hour: bonuses and commissions whose waiting time is over are credited, even if nobody opens their wallet.
+        // Every 10 minutes: bonuses and commissions whose waiting time is over are credited, even if nobody opens their wallet.
         .then(() => releaseDueRewards(db))
         .catch((e) => console.error("rewards release failed", e))
+        // Every 10 minutes: reminders before a subscription ends, and notice when it has ended.
+        .then(() => sendSubscriptionNotices(env, db))
+        .catch((e) => console.error("subscription notices failed", e))
         // Every day: old look-ups of intermediaries are forgotten.
         .then(() => (daily ? db.execute(sql`DELETE FROM member_lookups WHERE created_at < now() - interval '1 day'`) : null))
         .catch((e) => console.error("member lookups cleanup failed", e))

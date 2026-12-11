@@ -38,12 +38,13 @@ export function OrderRidePage({ service }: { service: Service }) {
   const [locating, setLocating] = useState(false);
   const [pay, setPay] = useState<"wallet" | "cash">("cash");
   const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number } | null>(null);
+  const [bonusBp, setBonusBp] = useState(350);
 
   // Wallet balance (top-ups and bonuses) to offer paying with it, which earns the 5 % bonus.
   useEffect(() => {
     if (!user) return;
-    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number }[] }>("/me/wallet")
-      .then((r) => setWallet(r.wallets[0] ?? null)).catch(() => setWallet(null));
+    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number }[]; referral: { bonusRateBp: number } }>("/me/wallet")
+      .then((r) => { setWallet(r.wallets[0] ?? null); setBonusBp(r.referral.bonusRateBp); }).catch(() => setWallet(null));
   }, [user]);
   const spendable = wallet && estimate && wallet.currency === estimate.currencyCode ? wallet.balanceMinor + wallet.bonusMinor : null;
   const walletEnough = spendable != null && estimate != null && spendable >= estimate.priceMinor;
@@ -293,7 +294,7 @@ export function OrderRidePage({ service }: { service: Service }) {
                     <button type="button" role="radio" aria-checked={pay === "wallet"} disabled={!walletEnough} onClick={() => setPay("wallet")}
                       className={`rounded-xl border p-3 text-left text-sm disabled:opacity-50 ${pay === "wallet" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
                       <span className="block font-semibold text-ink">{l("Portefeuille", "Wallet")}</span>
-                      <span className="block text-xs text-brand-700">{l("5 % de bonus offerts", "5 % bonus")}{estimate && ` · +${formatMoney(Math.floor(Math.max(0, estimate.priceMinor - Math.min(wallet?.bonusMinor ?? 0, estimate.priceMinor)) * 0.05), estimate.currencyCode, lang)}`}</span>
+                      <span className="block text-xs text-brand-700">{`${(bonusBp / 100).toLocaleString(lang)} % ${l("de bonus", "bonus")}`}{estimate && ` · +${formatMoney(Math.floor((estimate.priceMinor * bonusBp) / 10000), estimate.currencyCode, lang)}`}</span>
                       <span className="block text-xs text-slate-500">{spendable != null ? l("Disponible : ", "Available: ") + formatMoney(spendable, estimate.currencyCode, lang) : l("Rechargez pour l'utiliser", "Top up to use it")}</span>
                     </button>
                     <button type="button" role="radio" aria-checked={pay === "cash"} onClick={() => setPay("cash")}
