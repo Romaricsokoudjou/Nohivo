@@ -8,6 +8,9 @@ import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
 import { move, walletId } from "../lib/wallet";
 import { RATES_BP, releaseReward } from "../lib/referrals";
+import { getSetting, setSetting } from "../lib/money";
+import { DEFAULT_SPLIT, getSplit } from "../lib/settlement";
+import { DEFAULT_WITHDRAWAL_MINIMUMS } from "../lib/referrals";
 
 /**
  * Administration of referrals, bonuses and the financial ledger (mounted under /admin/finance).
@@ -35,7 +38,11 @@ financeAdminRoutes.get("/overview", async (c) => {
         (SELECT count(*) FROM referrals WHERE cardinality(flags) > 0 AND status = 'active')::int AS "flaggedReferrals",
         (SELECT count(*) FROM withdrawals WHERE status = 'pending')::int AS "pendingWithdrawals"`),
   ]);
-  return c.json({ rates: RATES_BP, rewards, referrals, ledger, alerts: alerts[0] });
+  const split = await getSplit(db);
+  return c.json({
+    rates: { ...RATES_BP, ride_bonus: split.clientBp, delivery_bonus: split.clientBp, user_referral: split.referrerBp },
+    split, rewards, referrals, ledger, alerts: alerts[0],
+  });
 });
 
 /* ---------------- Referrals ---------------- */
@@ -256,4 +263,120 @@ financeAdminRoutes.put("/withdrawal-fees/:code", async (c) => {
   if (!rows.length) throw new ApiError(404, "country_not_found");
   await audit(c, "finance.withdrawal_fee_updated", "country", code, input);
   return c.json({ ok: true });
+});
+
+/* ---------------- Exchange rates ---------------- */
+
+/** Rates of the active currencies against the euro, refreshed daily unless fixed by hand. */
+financeAdminRoutes.get("/exchange-rates", async (c) => {
+  requirePermission(c, "finance.read");
+  const rows = await c.var.db.execute(sql`SELECT cu.code, cu.name, r.rate::float8 AS rate, r.source, r.manual, r.fetched_at AS "updatedAt",
+      (SELECT r2.rate::float8 / nullif(r.rate::float8, 0) FROM exchange_rates r2 WHERE r2.base = 'EUR' AND r2.quote = 'USD') AS "usdPerUnit"
+    FROM currencies cu LEFT JOIN exchange_rates r ON r.base = 'EUR' AND r.quote = cu.code
+    WHERE cu.active ORDER BY (r.rate IS NULL), cu.code`);
+  return c.json({ rates: rows });
+});
+
+/**
+ * Fixes the rate of a currency by hand (units of the currency for 1 euro), which the daily refresh then keeps,
+ * or gives it back to the daily refresh (rate null).
+ */
+financeAdminRoutes.put("/exchange-rates/:code", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const code = c.req.param("code").toUpperCase();
+  const { rate } = await parseBody(c, z.object({ rate: z.number().positive().max(1e9).nullable() }));
+  const db = c.var.db;
+  const cur = await db.execute(sql`SELECT 1 FROM currencies WHERE code = ${code}`);
+  if (!cur.length || code === "EUR") throw new ApiError(404, "currency_not_found");
+  const [before] = await db.execute(sql`SELECT rate::float8 AS rate, manual FROM exchange_rates WHERE base = 'EUR' AND quote = ${code}`);
+  if (rate == null) {
+    await db.execute(sql`UPDATE exchange_rates SET manual = false, set_by = ${actor.id} WHERE base = 'EUR' AND quote = ${code}`);
+  } else {
+    await db.execute(sql`INSERT INTO exchange_rates (base, quote, rate, source, fetched_at, manual, set_by)
+      VALUES ('EUR', ${code}, ${rate}, 'manual', now(), true, ${actor.id})
+      ON CONFLICT (base, quote) DO UPDATE SET rate = EXCLUDED.rate, source = 'manual', fetched_at = now(), manual = true, set_by = EXCLUDED.set_by`);
+  }
+  await audit(c, "finance.exchange_rate_updated", "currency", code, { before: before ?? null, rate });
+  return c.json({ ok: true });
+});
+
+/* ---------------- Platform settings ---------------- */
+
+/** Settings the administration changes without code, with their rules. */
+const bp = z.number().int().min(0).max(10000);
+const minimum = z.object({ amountMinor: z.number().int().min(0).max(1e9), currency: z.string().length(3).toUpperCase() });
+
+export const SETTINGS = {
+  /** Split of every ride or delivery paid with the wallet: always exactly 100 % (10 000 bp). */
+  payment_split: {
+    schema: z.object({ clientBp: bp, referrerBp: bp, platformBp: bp, proBp: bp, noReferrer: z.enum(["platform", "pro"]) })
+      .refine((v) => v.clientBp + v.referrerBp + v.platformBp + v.proBp === 10000, { message: "split_must_total_100" }),
+    fallback: DEFAULT_SPLIT as unknown,
+  },
+  /** Smallest withdrawal of earnings and of referral commissions, converted into the local currency. */
+  withdrawal_minimums: {
+    schema: z.object({ earnings: minimum, commission: minimum }),
+    fallback: DEFAULT_WITHDRAWAL_MINIMUMS as unknown,
+  },
+  /** Hours before the end of a subscription at which the partner is reminded. */
+  subscription_reminder_hours: {
+    schema: z.array(z.number().int().min(1).max(24 * 14)).max(5),
+    fallback: [48, 24] as unknown,
+  },
+} as const;
+
+financeAdminRoutes.get("/settings", async (c) => {
+  requirePermission(c, "finance.read");
+  const rows = (await c.var.db.execute(sql`SELECT key, value, updated_at AS "updatedAt" FROM platform_settings`)) as unknown as {
+    key: string; value: unknown; updatedAt: string;
+  }[];
+  const stored = Object.fromEntries(rows.map((r) => [r.key, r]));
+  const settings = Object.fromEntries(Object.entries(SETTINGS).map(([key, def]) => [key, {
+    value: stored[key]?.value ?? def.fallback,
+    updatedAt: stored[key]?.updatedAt ?? null,
+  }]));
+  return c.json({ settings });
+});
+
+financeAdminRoutes.put("/settings/:key", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const key = c.req.param("key") as keyof typeof SETTINGS;
+  const def = SETTINGS[key];
+  if (!def) throw new ApiError(404, "setting_not_found");
+  const { value } = await parseBody(c, z.object({ value: def.schema }));
+  const db = c.var.db;
+  const before = await getSetting<unknown>(db, key, def.fallback);
+  await setSetting(db, key, value, actor.id);
+  await audit(c, "finance.setting_updated", "setting", key, { before, after: value });
+  return c.json({ ok: true });
+});
+
+/* ---------------- NOHIVO wallet ---------------- */
+
+/** Balance of the NOHIVO wallet in each currency, and its latest entries (13 % shares of wallet payments). */
+financeAdminRoutes.get("/platform-wallet", async (c) => {
+  requirePermission(c, "finance.read");
+  const db = c.var.db;
+  const [wallets, entries] = await Promise.all([
+    db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor" FROM wallets WHERE owner = 'platform' ORDER BY currency_code`),
+    db.execute(sql`SELECT t.id, t.kind, t.amount_minor::float8 AS "amountMinor", t.balance_after_minor::float8 AS "balanceAfterMinor",
+        w.currency_code AS currency, t.note AS reference, t.ride_id AS "rideId", t.created_at AS "createdAt"
+      FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id WHERE w.owner = 'platform' ORDER BY t.created_at DESC LIMIT 100`),
+  ]);
+  return c.json({ wallets, entries });
+});
+
+/** History of every split of a wallet payment, newest first, with its unique reference and the four shares. */
+financeAdminRoutes.get("/settlements", async (c) => {
+  requirePermission(c, "finance.read");
+  const { q } = parseQuery(c, z.object({ q: z.string().trim().max(60).optional() }));
+  const rows = await c.var.db.execute(sql`SELECT s.reference, s.ride_id AS "rideId", s.currency_code AS currency, s.total_minor::float8 AS "totalMinor",
+      s.client_minor::float8 AS "clientMinor", s.referrer_minor::float8 AS "referrerMinor", s.platform_minor::float8 AS "platformMinor",
+      s.pro_minor::float8 AS "proMinor", s.referrer_rule AS "referrerRule", s.created_at AS "createdAt",
+      cu.first_name || ' ' || cu.last_name AS "clientName", pu.first_name || ' ' || pu.last_name AS "proName",
+      ru.first_name || ' ' || ru.last_name AS "referrerName"
+    FROM ride_settlements s JOIN users cu ON cu.id = s.client_id JOIN users pu ON pu.id = s.pro_id LEFT JOIN users ru ON ru.id = s.referrer_id
+    ${q ? sql`WHERE s.reference ILIKE ${"%" + q + "%"} OR cu.last_name ILIKE ${"%" + q + "%"} OR pu.last_name ILIKE ${"%" + q + "%"}` : sql``}
+    ORDER BY s.created_at DESC LIMIT 200`);
+  return c.json({ settlements: rows });
 });

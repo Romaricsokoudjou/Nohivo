@@ -173,7 +173,10 @@ r = await admin("POST", `/admin/wallet/withdrawals/${w2}`, { action: "rejected",
 assert.equal(r.status, 200);
 r = await pro("GET", "/me/wallet");
 assert.equal(r.data.wallets[0].balanceMinor, 10000, "retrait refusé recrédité");
+// Minimum de retrait des gains : 10 USD, convertis au taux du jour (environ 6 100 F).
 r = await pro("POST", "/me/wallet/withdrawals", { amountMinor: 4000, currency: "XAF", method: "mtn_momo", accountNumber: "+237670000001", accountName: "Jean Eko" });
+assert.equal(r.data.error, "withdrawal_below_threshold");
+r = await pro("POST", "/me/wallet/withdrawals", { amountMinor: 7000, currency: "XAF", method: "mtn_momo", accountNumber: "+237670000001", accountName: "Jean Eko" });
 r = await pro("POST", `/me/wallet/withdrawals/${r.data.withdrawalId}/cancel`);
 assert.equal(r.status, 200);
 r = await pro("GET", "/me/wallet");

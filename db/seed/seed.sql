@@ -628,12 +628,9 @@ SELECT 'CM', v.service::mobility_service, v.vehicle::vehicle_type, v.base, v.km,
 WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' AND t.city_id IS NULL
   AND t.service = v.service::mobility_service AND t.vehicle_type = v.vehicle::vehicle_type);
 
-INSERT INTO partner_plan_prices (country_code, plan, price_minor, currency_code)
-SELECT 'CM', v.plan::partner_plan, v.price, 'XAF' FROM (VALUES
-('driver_car',10000),
-('driver_moto',5000),
-('delivery',2500)) v(plan, price)
-WHERE NOT EXISTS (SELECT 1 FROM partner_plan_prices p WHERE p.country_code = 'CM');
+INSERT INTO plan_base_prices (plan, price_minor, currency_code)
+SELECT v.plan::partner_plan, v.price, 'USD' FROM (VALUES ('driver_car', 2500), ('driver_moto', 1500), ('delivery', 2500)) v(plan, price)
+ON CONFLICT (plan) DO NOTHING;
 
 INSERT INTO "trades" ("category_id", "slug", "sort_order")
 SELECT id, 'vente-appareils-neufs', 90 FROM "categories" WHERE slug = 'telephonie-electronique'
