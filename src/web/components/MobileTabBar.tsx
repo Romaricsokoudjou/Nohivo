@@ -1,73 +1,164 @@
-import { NavLink, useLocation } from "react-router";
-import { BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router";
+import { Bell, BriefcaseBusiness, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wrench, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 
+/** Asks the bottom bar to open the GO options, as if GO had been tapped. */
+export const OPEN_GO_EVENT = "nohivo:open-go";
+
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
-/** Bottom navigation shown on phones, as in a native iPhone app. */
-export function MobileTabBar({ unread }: { unread: number }) {
+/** Options that spring out of the GO button: up-left, up, up-right. */
+const FAN: { to: string; label: string; icon: LucideIcon; x: number; y: number }[] = [
+  { to: "/flash", label: "FLASH", icon: Zap, x: -100, y: -62 },
+  { to: "/recherche", label: "PROS", icon: Wrench, x: 0, y: -116 },
+  { to: "/care", label: "CARE", icon: HandHeart, x: 100, y: -62 },
+];
+
+function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
+  const { to, label, icon: Icon, end, badge, alsoActive } = tab;
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${isActive || alsoActive?.includes(pathname) ? "text-brand-700" : "text-slate-500"}`
+      }
+    >
+      {({ isActive: linkActive }) => {
+        const isActive = linkActive || !!alsoActive?.includes(pathname);
+        return (
+          <>
+            <span className="relative">
+              <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 1.8} aria-hidden="true" />
+              {!!badge && badge > 0 && (
+                <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gold-400 px-1 text-center text-[10px] font-bold leading-[18px] text-brand-950 ring-2 ring-white">
+                  {badge > 99 ? "99+" : badge}
+                </span>
+              )}
+            </span>
+            <span className="max-w-full truncate px-0.5">{label}</span>
+          </>
+        );
+      }}
+    </NavLink>
+  );
+}
+
+/** Bottom navigation shown on phones, as in a native app. */
+export function MobileTabBar({ unread, notifications }: { unread: number; notifications: number }) {
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [open, setOpen] = useState(false);
+  const [boing, setBoing] = useState(0);
 
-  const tabs: Tab[] = user?.roles.includes("pro")
-    ? [
-        { to: "/pro", label: l("Espace pro", "Pro"), icon: BriefcaseBusiness, end: true },
-        { to: "/demandes?vue=pro", label: l("Demandes", "Requests"), icon: ClipboardList, end: true },
-        { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
-        { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
-        { to: "/compte", label: l("Compte", "Account"), icon: UserRound },
-      ]
-    : [
-        { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
-        { to: "/flash", label: "FLASH", icon: Zap },
-        { to: "/go", label: "GO", icon: Car },
-        { to: "/care", label: "CARE", icon: HandHeart },
-        // Signed out: the login page, which also offers to create an account. Signed in: the account page.
-        user
-          ? { to: "/compte", label: l("Compte", "Account"), icon: UserRound }
-          : { to: "/connexion", label: l("Compte", "Account"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] },
-      ];
+  // Any navigation folds the options back in.
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    const onOpen = () => { setBoing((n) => n + 1); setOpen(true); };
+    window.addEventListener(OPEN_GO_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_GO_EVENT, onOpen);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const buzz = () => { try { navigator.vibrate?.(12); } catch { /* not supported */ } };
+  const tapGo = () => {
+    buzz();
+    setBoing((n) => n + 1);
+    // First tap opens the options; a second tap on GO orders a ride.
+    if (open) navigate("/go");
+    else setOpen(true);
+  };
+
+  const account: Tab = user
+    ? { to: "/compte", label: l("Compte", "Account"), icon: UserRound }
+    : { to: "/connexion", label: l("Compte", "Account"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] };
+  const notifTab: Tab = { to: "/notifications", label: l("Notifications", "Notifications"), icon: Bell, badge: notifications };
+
+  // Professionals keep their own bar; their wallet stays in the menu so notifications fit.
+  if (user?.roles.includes("pro")) {
+    const tabs: Tab[] = [
+      { to: "/pro", label: l("Espace pro", "Pro"), icon: BriefcaseBusiness, end: true },
+      { to: "/demandes?vue=pro", label: l("Demandes", "Requests"), icon: ClipboardList, end: true },
+      { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
+      notifTab,
+      account,
+    ];
+    return (
+      <nav aria-label={l("Navigation principale", "Main navigation")} className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <ul className="mx-auto flex max-w-lg">
+          {tabs.map((t) => <li key={t.to} className="min-w-0 flex-1"><TabLink tab={t} pathname={pathname} /></li>)}
+        </ul>
+      </nav>
+    );
+  }
+
+  const left: Tab[] = [
+    { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
+    { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
+  ];
+  const right: Tab[] = [notifTab, account];
 
   return (
-    <nav
-      aria-label={l("Navigation principale", "Main navigation")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-    >
-      <ul className="mx-auto flex max-w-lg">
-        {tabs.map(({ to, label, icon: Icon, end, badge, alsoActive }) => (
-          <li key={to} className="flex-1">
-            <NavLink
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${isActive || alsoActive?.includes(pathname) ? "text-brand-700" : "text-slate-500"}`
-              }
-            >
-              {({ isActive: linkActive }) => {
-                const isActive = linkActive || !!alsoActive?.includes(pathname);
-                return (
-                <>
-                  <span className="relative">
-                    <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 1.8} aria-hidden="true" />
-                    {!!badge && badge > 0 && (
-                      <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gold-400 px-1 text-center text-[10px] font-bold leading-[18px] text-brand-950">
-                        {badge > 99 ? "99+" : badge}
-                      </span>
-                    )}
+    <>
+      <div
+        className={`fixed inset-0 z-[39] bg-brand-950/60 transition-opacity duration-300 md:hidden ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        onClick={() => setOpen(false)}
+        aria-hidden="true"
+      />
+      <nav
+        aria-label={l("Navigation principale", "Main navigation")}
+        className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden ${open ? "go-open" : ""}`}
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <ul className="mx-auto grid max-w-lg grid-cols-5">
+          {left.map((t) => <li key={t.to} className="min-w-0"><TabLink tab={t} pathname={pathname} /></li>)}
+          <li className="relative h-14 min-w-0">
+            {/* The three options, hidden behind GO until it is tapped. */}
+            <div className="absolute left-1/2 top-0 h-0 w-0">
+              {FAN.map((o, i) => (
+                <NavLink
+                  key={o.to}
+                  to={o.to}
+                  tabIndex={open ? 0 : -1}
+                  aria-hidden={!open}
+                  onClick={() => { buzz(); setOpen(false); }}
+                  className="go-fan-opt absolute -left-9 -top-9 flex w-[72px] flex-col items-center gap-1.5 text-[12px] font-bold tracking-wide text-white"
+                  style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms` } as CSSProperties}
+                >
+                  <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">
+                    <o.icon className="h-7 w-7" strokeWidth={2.1} aria-hidden="true" />
                   </span>
-                  {label}
-                </>
-                );
-              }}
-            </NavLink>
+                  {o.label}
+                </NavLink>
+              ))}
+            </div>
+            <span className="absolute left-1/2 -top-6 -translate-x-1/2">
+              <button
+                key={boing}
+                type="button"
+                onClick={tapGo}
+                aria-label={open ? l("Commander une course GO", "Book a GO ride") : "GO"}
+                aria-expanded={open}
+                className={`go-btn flex h-[66px] w-[66px] items-center justify-center rounded-full font-display text-xl font-extrabold tracking-wide text-gold-300 ${boing ? "go-boing" : ""}`}
+              >
+                GO
+              </button>
+            </span>
           </li>
-        ))}
-      </ul>
-    </nav>
+          {right.map((t) => <li key={t.to} className="min-w-0"><TabLink tab={t} pathname={pathname} /></li>)}
+        </ul>
+      </nav>
+    </>
   );
 }

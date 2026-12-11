@@ -8,6 +8,7 @@ import { SearchBar } from "../components/SearchBar";
 import { ProCard } from "../components/ProCard";
 import { api, qs } from "../lib/api";
 import { MobilityPromo } from "../components/MobilityPromo";
+import { HomeMagazine } from "../components/HomeMagazine";
 import { CategoryIcon } from "../components/Icon";
 import { useI18n } from "../lib/i18n";
 import { useCatalog } from "../lib/ref";
@@ -90,8 +91,11 @@ export function HomePage() {
 
   return (
     <>
+      {/* Phones: magazine front page */}
+      <HomeMagazine />
+
       {/* Hero */}
-      <section className="relative overflow-hidden bg-brand-950">
+      <section className="relative overflow-hidden bg-brand-950 max-md:hidden">
         <img
           src={photo(photoIds.hero, 2000)}
           srcSet={`${photo(photoIds.hero, 900)} 900w, ${photo(photoIds.hero, 1400)} 1400w, ${photo(photoIds.hero, 2000)} 2000w`}
@@ -139,7 +143,7 @@ export function HomePage() {
       </section>
 
       {/* Trust bar */}
-      <section className="border-b border-slate-200 bg-white">
+      <section className="border-b border-slate-200 bg-white max-md:hidden">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-6 text-sm text-slate-600 md:grid-cols-4">
           {[
             { icon: BadgeCheck, text: l("Documents vérifiés par notre équipe", "Documents checked by our team") },
@@ -156,7 +160,7 @@ export function HomePage() {
       </section>
 
       {/* Categories */}
-      <section className="mx-auto max-w-7xl px-4 py-20">
+      <section className="mx-auto max-w-7xl px-4 py-20 max-md:hidden">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">{l("Explorer", "Explore")}</p>
@@ -195,11 +199,11 @@ export function HomePage() {
       <VerifiedPros />
 
       {/* NOHIVO FLASH and NOHIVO GO */}
-      <MobilityPromo />
+      <div className="max-md:hidden"><MobilityPromo /></div>
 
       {/* Popular services */}
       {popular.length > 0 && (
-        <section className="bg-ivory">
+        <section className="bg-ivory max-md:hidden">
           <div className="mx-auto max-w-7xl px-4 py-20">
             <p className="eyebrow">{l("Les plus demandés", "Most requested")}</p>
             <h2 className="mt-2 font-display font-bold text-3xl sm:text-4xl">{l("Services populaires", "Popular services")}</h2>
@@ -227,7 +231,7 @@ export function HomePage() {
       )}
 
       {/* Why NOHIVO */}
-      <section className="mx-auto max-w-7xl px-4 py-20">
+      <section className="mx-auto max-w-7xl px-4 py-20 max-md:hidden">
         <div className="grid items-center gap-14 lg:grid-cols-2">
           <div>
             <p className="eyebrow">{l("Pourquoi NOHIVO", "Why NOHIVO")}</p>
@@ -272,7 +276,7 @@ export function HomePage() {
       </section>
 
       {/* Verified professionals */}
-      <section className="bg-ivory">
+      <section className="bg-ivory max-md:hidden">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 lg:grid-cols-[1fr_1.1fr]">
           <div className="relative">
             <img
@@ -342,7 +346,7 @@ export function HomePage() {
       <ShopShowcase />
 
       {/* Language lessons */}
-      <section className="mx-auto max-w-7xl px-4 pt-20">
+      <section className="mx-auto max-w-7xl px-4 pt-20 max-md:hidden">
         <div className="grid gap-10 rounded-3xl border border-gold-200 bg-gold-50 p-8 sm:p-12 lg:grid-cols-[1.2fr_1fr] lg:items-center">
           <div>
             <p className="inline-flex items-center gap-2 text-sm font-semibold text-gold-700"><Languages className="h-4 w-4" aria-hidden="true" />{l("Nouveau : cours de langue", "New: language lessons")}</p>
@@ -389,7 +393,7 @@ function VerifiedPros() {
   }, [lang]);
   if (!pros?.length) return null;
   return (
-    <section className="mx-auto max-w-7xl px-4 pb-20">
+    <section className="mx-auto max-w-7xl px-4 pb-20 max-md:pb-8 max-md:pt-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">{l("Confiance", "Trust")}</p>
