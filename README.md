@@ -31,6 +31,7 @@ tests/care.mjs     NOHIVO CARE (candidature, vérifications, validation, placeme
 tests/noms-images.mjs Noms limités, photo de profil, bannière, contact WhatsApp, changement d'e-mail
 tests/abonnements.mjs Abonnements des professionnels (prix en USD convertis, rappels, expiration, renouvellement)
 tests/repartition.mjs Paiement par portefeuille confirmé par le client, répartition 3,5/3,5/13/80, espèces, retraits, litiges
+tests/avis-plaintes.mjs Évaluation des professionnels et plaintes contre un professionnel
 ```
 
 ## Développement local
@@ -191,6 +192,16 @@ PSQL_URL=$DATABASE_URL node tests/abonnements.mjs http://localhost:8787
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/repartition.mjs http://localhost:8787
+```
+
+### Avis et plaintes
+
+- Après la course, le client note le professionnel (1 à 5 étoiles, commentaire), une seule fois par course ; la moyenne et les avis précédents sont visibles.
+- Sous l'évaluation, le bouton « Porter plainte contre ce professionnel » ouvre un formulaire : motif, description, jusqu'à 3 photos ou documents (stockage privé). Le client reçoit une référence `PL…` et suit sa plainte dans `/mes-plaintes`.
+- L'administration (`/admin/plaintes-professionnels`, droit `disputes.manage`) voit le client, le professionnel, la commande et les justificatifs, répond, classe la plainte fondée ou non fondée, note les mesures prises et peut avertir le professionnel. Historique des décisions non modifiable. Aucune suspension automatique.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/avis-plaintes.mjs http://localhost:8787
 ```
 ## Cours de langue
 

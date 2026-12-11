@@ -37,11 +37,12 @@ import { captureReferral } from "./lib/referral";
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
 const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyRidesPage })));
+const MyComplaintsPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyComplaintsPage })));
 const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
 const CourierSpacePage = lazy(() => import("./pages/mobility/CourierSpace").then((m) => ({ default: m.CourierSpacePage })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
 import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
-import { AdminRepartition, AdminRideDisputes } from "./pages/admin/AdminRidePayments";
+import { AdminProComplaints, AdminRepartition, AdminRideDisputes } from "./pages/admin/AdminRidePayments";
 import { LanguagesPage } from "./pages/lessons/Languages";
 import { BookLessonPage } from "./pages/lessons/BookLesson";
 import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
@@ -118,6 +119,7 @@ export function App() {
         <Route path="go" element={<Lazy><OrderRidePage key="go" service="go" /></Lazy>} />
         <Route path="courses" element={<RequireAuth><Lazy><MyRidesPage /></Lazy></RequireAuth>} />
         <Route path="courses/:id" element={<RequireAuth><Lazy><RideDetailPage /></Lazy></RequireAuth>} />
+        <Route path="mes-plaintes" element={<RequireAuth><Lazy><MyComplaintsPage /></Lazy></RequireAuth>} />
         <Route path="partenaire" element={<RequireAuth><Lazy><CourierSpacePage /></Lazy></RequireAuth>} />
         <Route path="admin" element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
           <Route index element={<AdminHome />} />
@@ -146,6 +148,7 @@ export function App() {
           <Route path="abonnements-partenaires" element={<AdminPartnerSubscriptions />} />
           <Route path="repartition" element={<AdminRepartition />} />
           <Route path="litiges-courses" element={<AdminRideDisputes />} />
+          <Route path="plaintes-professionnels" element={<AdminProComplaints />} />
           <Route path="courses" element={<AdminRides />} />
           <Route path="taches" element={<AdminTasks />} />
           <Route path="taches/:id" element={<AdminTaskDetail />} />
