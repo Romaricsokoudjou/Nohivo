@@ -15,6 +15,7 @@ import { api } from "../lib/api";
 import { useCatalog } from "../lib/ref";
 import { useCalls } from "../lib/calls";
 import { realtime } from "../lib/realtime";
+import { NOTIFICATIONS_READ_EVENT } from "../pages/Notifications";
 
 export function Layout() {
   const { t, lang } = useI18n();
@@ -23,6 +24,7 @@ export function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [unread, setUnread] = useState(0);
+  const [notifUnread, setNotifUnread] = useState(0);
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const catalog = useCatalog();
   const navCls = ({ isActive }: { isActive: boolean }) =>
@@ -30,11 +32,13 @@ export function Layout() {
 
   const { notifyIncoming } = useCalls();
   useEffect(() => {
-    if (!user) return setUnread(0);
-    const refresh = () =>
+    if (!user) { setNotifUnread(0); return setUnread(0); }
+    const refresh = () => {
       api.get<{ unread: number; call: Parameters<typeof notifyIncoming>[0] }>("/conversations/unread")
         .then((r) => { setUnread(r.unread); notifyIncoming(r.call); })
         .catch(() => null);
+      api.get<{ unread: number }>("/me/notifications/unread").then((r) => setNotifUnread(r.unread)).catch(() => null);
+    };
     refresh();
     // Realtime pushes new messages instantly; the timer is the fallback (and catches calls if the socket is down).
     const off = realtime.subscribe((e) => { if (e.type === "message") refresh(); });
@@ -44,8 +48,10 @@ export function Layout() {
       if (document.visibilityState === "visible" && (!realtime.connected || tick % 3 === 0)) refresh();
     }, 20_000);
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    const onRead = () => setNotifUnread(0);
     document.addEventListener("visibilitychange", onVisible);
-    return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+    window.addEventListener(NOTIFICATIONS_READ_EVENT, onRead);
+    return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(NOTIFICATIONS_READ_EVENT, onRead); };
   }, [user, location.pathname, notifyIncoming]);
 
   // Professionals only see their professional space; everyone else sees the consumer side.
@@ -269,7 +275,7 @@ export function Layout() {
         </div>
       </footer>
 
-      <MobileTabBar unread={unread} />
+      <MobileTabBar unread={unread} notifications={notifUnread} />
       <InstallHint />
     </div>
   );

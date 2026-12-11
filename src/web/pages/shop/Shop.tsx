@@ -463,7 +463,7 @@ export function ShopShowcase() {
   }, [country, lang]);
   if (!items?.length) return null;
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-20">
+    <section className="mx-auto max-w-7xl px-4 pt-20 max-md:pt-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">{l("Boutique", "Shop")}</p>

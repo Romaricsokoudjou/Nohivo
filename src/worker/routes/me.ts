@@ -130,6 +130,15 @@ meRoutes.get("/notifications", async (c) => {
   return c.json({ notifications: rows, unread });
 });
 
+/** Light count for the badge on the phone's bottom bar. */
+meRoutes.get("/notifications/unread", async (c) => {
+  const user = requireUser(c);
+  const [{ unread }] = (await c.var.db.execute(
+    sql`SELECT count(*)::int AS unread FROM notifications WHERE user_id = ${user.id} AND read_at IS NULL`,
+  )) as unknown as [{ unread: number }];
+  return c.json({ unread });
+});
+
 meRoutes.post("/notifications/read", async (c) => {
   const user = requireUser(c);
   await c.var.db

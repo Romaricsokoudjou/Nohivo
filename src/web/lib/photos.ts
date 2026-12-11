@@ -33,3 +33,17 @@ export function photo(id: string, w = 800, h?: number) {
 export function categoryPhoto(slug: string, w = 600, h?: number) {
   return photo(ids[slug] ?? photoIds.workshop, w, h);
 }
+
+/** Phone home page: covers from around the world, one a day, and one photo per service. */
+export const magazinePhotos = {
+  covers: [
+    "photo-1542278881-48c06d8c8286", // Lagos
+    "photo-1782238283317-7b5097ad0b16", // Paris
+    "photo-1678689022933-2ce07ccaa43c", // Ottawa
+    "photo-1602693130669-9c9e53cc320c", // street portrait, North America
+  ],
+  flash: "photo-1551825687-f9de1603ed8b",
+  go: "photo-1536139414673-1b479272ea38",
+  care: "photo-1758273705438-2bb9e0eb21b7",
+  pros: "photo-1787672357497-9d9e025f01b3",
+};
