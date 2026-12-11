@@ -33,6 +33,7 @@ tests/abonnements.mjs Abonnements des professionnels (prix en USD convertis, rap
 tests/repartition.mjs Paiement par portefeuille confirmé par le client, répartition 3,5/3,5/13/80, espèces, retraits, litiges
 tests/avis-plaintes.mjs Évaluation des professionnels et plaintes contre un professionnel
 tests/performances.mjs Passagers, classements, récompenses mensuelles, tableau de bord du modèle
+tests/go-duree.mjs NOHIVO GO à la durée (prix par heure), sans destination, commande pour un proche
 ```
 
 ## Développement local
@@ -162,9 +163,12 @@ Une publication sur l'App Store pourra se faire plus tard en enveloppant ce mêm
 - Une course passe par : en attente, acceptée, en cours, terminée (ou annulée). Le premier partenaire en ligne qui accepte l'obtient. Pour une livraison, le livreur doit saisir le code de remise que détient le destinataire.
 - Paiement en espèces au partenaire. La part NOHIVO (pourcentage du tarif) est suivie comme due puis encaissée (`/admin/courses`).
 - Grille de test au Cameroun (FCFA) incluse dans la migration `0002_flash_go.sql`.
+- Écran GO : carte plein écran sur téléphone, volet en bas (panneau à gauche sur ordinateur). Départ = position du téléphone, points choisis en déplaçant la carte sous une épingle, destinations récentes, commande « pour moi » ou « pour un proche » (nom et téléphone du passager).
+- GO **à la durée** : un chauffeur réservé pour 1 à 12 heures, destination facultative. Prix = heures x prix par heure du tarif (colonne « Par heure (GO) » dans `/admin/tarifs-courses`). Sans prix par heure, l'option affiche « bientôt ». Migration `0018_course_a_la_duree.sql`.
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/go-duree.mjs http://localhost:8787
 ```
 
 ### Abonnements des professionnels

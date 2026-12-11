@@ -8,6 +8,8 @@ export type Point = { lat: number; lng: number };
 export interface Tariff {
   id: string; cityId: string | null; service: Service; vehicleType: Vehicle;
   baseMinor: number; perKmMinor: number; minMinor: number; currencyCode: string;
+  /** GO "à la durée": price of one hour. Null: not offered for this vehicle. */
+  perHourMinor?: number | null;
 }
 
 export interface Ride {
@@ -19,6 +21,8 @@ export interface Ride {
   rating: number | null; ratingComment: string | null; createdAt: string;
   paymentMethod?: "cash" | "wallet"; paymentState?: "unpaid" | "held" | "paid" | "refunded"; paidMinor?: number; bonusUsedMinor?: number;
   feeMinor?: number; feeStatus?: "due" | "paid" | "waived" | null;
+  /** "duration": a driver booked for `hours`; the destination is then optional (empty address). */
+  billing?: "distance" | "duration"; hours?: number | null;
 }
 
 export interface RideDetail extends Ride {
@@ -64,3 +68,16 @@ export const formatKm = (m: number, lang: string) =>
 export const directionsUrl = (to: Point) => `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`;
 
 export const isActive = (s: RideStatus) => s === "requested" || s === "accepted" || s === "in_progress";
+
+/** "Akwa → Bonapriso", or for a ride by the hour "Akwa · 2 h" (and its destination when one was given). */
+export function rideRoute(r: { pickupAddress: string; dropoffAddress: string; billing?: string; hours?: number | null }) {
+  if (r.billing === "duration") return `${r.pickupAddress} · ${r.hours ?? "?"} h${r.dropoffAddress ? ` → ${r.dropoffAddress}` : ""}`;
+  return `${r.pickupAddress} → ${r.dropoffAddress}`;
+}
+
+/** Straight-line distance in kilometres (to find the nearest city). */
+export function haversineKm(a: Point, b: Point) {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 12_742 * Math.asin(Math.sqrt(h));
+}

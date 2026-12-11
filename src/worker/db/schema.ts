@@ -1069,6 +1069,8 @@ export const mobilityTariffs = pgTable(
     baseMinor: bigint("base_minor", { mode: "number" }).notNull().default(0),
     perKmMinor: bigint("per_km_minor", { mode: "number" }).notNull().default(0),
     minMinor: bigint("min_minor", { mode: "number" }).notNull().default(0),
+    /** GO "à la durée": price of one hour with a driver. Null: not offered for this vehicle. */
+    perHourMinor: bigint("per_hour_minor", { mode: "number" }),
     feeBp: integer("fee_bp").notNull().default(0),
     currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
     active: boolean("active").notNull().default(true),
@@ -1131,6 +1133,10 @@ export const rides = pgTable(
     dropoffLat: numeric("dropoff_lat", { precision: 9, scale: 6, mode: "number" }).notNull(),
     dropoffLng: numeric("dropoff_lng", { precision: 9, scale: 6, mode: "number" }).notNull(),
     distanceM: integer("distance_m").notNull(),
+    /** "distance" (price from A to B) or "duration" (a driver for a number of hours; B optional). */
+    billing: varchar("billing", { length: 10 }).notNull().default("distance"),
+    /** Hours booked for a "duration" ride. */
+    hours: smallint("hours"),
     tariffId: uuid("tariff_id").references(() => mobilityTariffs.id),
     priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
     feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
