@@ -39,7 +39,7 @@ export function InstallHint() {
       role="dialog"
       aria-label={l("Installer l'application", "Install the app")}
       className="fixed inset-x-3 z-50 rounded-2xl border border-gold-300/50 bg-brand-900 p-4 text-white shadow-2xl md:hidden"
-      style={{ bottom: "calc(env(safe-area-inset-bottom) + 68px)" }}
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 92px)" }}
     >
       <button onClick={close} className="absolute right-3 top-3 text-brand-200" aria-label={l("Fermer", "Close")}>
         <X className="h-5 w-5" aria-hidden="true" />
