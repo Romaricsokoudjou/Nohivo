@@ -198,7 +198,7 @@ export async function sendPushToUser(env: Env, db: Database, userId: string, mes
     const targets = subs.filter((s) => !(options.skipApple && isApplePush(s.endpoint)));
     if (!targets.length) return 0;
     const keys = await getVapidKeys(env, db);
-    const subject = env.VAPID_SUBJECT || "mailto:contact@nohivo.com";
+    const subject = env.VAPID_SUBJECT || "mailto:contact@nohivo.space";
     const body = enc.encode(JSON.stringify(message));
     const results = await Promise.all(targets.map(async (s) => {
       try {
