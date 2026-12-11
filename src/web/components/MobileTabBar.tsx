@@ -1,9 +1,10 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Bell, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wrench, Zap } from "lucide-react";
+import { Bell, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
+import { WorkerIcon } from "./WorkerIcon";
 
 /** Asks the bottom bar to open the GO options, as if GO had been tapped. */
 export const OPEN_GO_EVENT = "nohivo:open-go";
@@ -11,10 +12,10 @@ export const OPEN_GO_EVENT = "nohivo:open-go";
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
 /** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
-const FAN: { to: string; label: string; icon: LucideIcon; x: number; y: number }[] = [
+const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; x: number; y: number }[] = [
   { to: "/flash", label: "DELIVERY", icon: Zap, x: -118, y: -50 },
   { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
-  { to: "/recherche", label: "WORKERS", icon: Wrench, x: 42, y: -114 },
+  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 42, y: -114 },
   { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
 ];
 
