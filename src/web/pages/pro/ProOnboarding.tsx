@@ -209,7 +209,6 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
     <StepFrame
       icon={UserRound}
       title={l("Créons votre compte", "Let's create your account")}
-      intro={l("Ces informations restent privées. Elles servent à vous connecter et à vous joindre.", "This stays private. It is used to log in and to reach you.")}
       onBack={onBack}
       onNext={submit}
       nextLabel={l("Créer mon compte", "Create my account")}
@@ -246,11 +245,11 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
         <Field label={WHATSAPP_REQUIRED ? l("Contact WhatsApp", "WhatsApp contact") : l("Contact WhatsApp (facultatif)", "WhatsApp contact (optional)")}>
           <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
         </Field>
-        <Field label={l("E-mail", "E-mail")} hint={l("Vous recevrez un code pour la confirmer.", "You will receive a code to confirm it.")}>
+        <Field label={l("E-mail", "E-mail")}>
           <input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
         </Field>
         <div className="sm:col-span-2">
-          <Field label={l("Mot de passe", "Password")} hint={l("8 caractères minimum", "8 characters minimum")}>
+          <Field label={l("Mot de passe", "Password")}>
             <PasswordInput minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />
           </Field>
         </div>
