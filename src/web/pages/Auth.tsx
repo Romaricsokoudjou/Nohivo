@@ -54,7 +54,6 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
         <div className="absolute inset-0 bg-gradient-to-t from-brand-950/90 via-brand-900/45 to-brand-900/20" aria-hidden="true" />
         <div className="absolute inset-x-0 bottom-0 p-12 text-white">
           <p className="max-w-md text-3xl font-bold leading-tight text-white">{t("slogan")}</p>
-          <p className="mt-3 max-w-md text-brand-100/90">{t("home.launch")}</p>
         </div>
       </div>
       <div className="flex items-start justify-center px-4 py-12">

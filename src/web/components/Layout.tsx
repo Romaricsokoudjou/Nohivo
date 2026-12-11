@@ -193,7 +193,6 @@ export function Layout() {
             <div>
               <Logo />
               <p className="mt-4 max-w-xs text-lg font-semibold text-brand-800">{t("slogan")}</p>
-              <p className="mt-3 max-w-xs text-sm text-slate-500">{t("home.launch")}</p>
               <div className="mt-5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{l("Suivez-nous", "Follow us")}</p>
                 <div className="mt-2 flex items-center gap-2.5">
