@@ -110,7 +110,7 @@ export function AdminCountries() {
                 </span>
                 <span className="mt-1 block text-slate-500">
                   {c.code} · {c.phonePrefix} · {c.currencyCode} · {c.launchedCities}/{c.cities} ville(s) lancée(s)
-                  {c.launched && c.mobilityTariffs === 0 && " · aucun tarif FLASH et GO"}
+                  {c.launched && c.mobilityTariffs === 0 && " · aucun tarif LIVRAISON et GO"}
                   {c.launched && c.partnerPrices === 0 && " · abonnements partenaires gratuits"}
                 </span>
               </div>
@@ -128,7 +128,7 @@ export function AdminCountries() {
         ))}
       </div>
       <p className="mt-4 text-sm text-slate-500">
-        Avant de lancer un pays, vérifiez ses <Link className="text-brand-700 underline" to="/admin/tarifs-courses">tarifs FLASH et GO</Link>, ses{" "}
+        Avant de lancer un pays, vérifiez ses <Link className="text-brand-700 underline" to="/admin/tarifs-courses">tarifs LIVRAISON et GO</Link>, ses{" "}
         <Link className="text-brand-700 underline" to="/admin/abonnements-partenaires">abonnements chauffeurs et livreurs</Link> et sa{" "}
         <Link className="text-brand-700 underline" to="/admin/commissions">grille de commissions</Link>.
       </p>

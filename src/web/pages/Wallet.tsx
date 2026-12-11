@@ -457,7 +457,7 @@ function History({ reloadKey }: { reloadKey: unknown }) {
   const categories = ["topup", "ride_bonus", "delivery_bonus", "ride_payment", "delivery_payment", "expedition_payment", "driver_referral", "user_referral",
     "withdrawal_request", "withdrawal_paid", "refund", "adjustment", "job_payment", "earning", "subscription", "nohivo_commission"];
   const origin = (e: HistoryEntry) => {
-    if (e.originType === "ride" && e.pickupAddress) return `${e.rideService === "flash" ? "NOHIVO FLASH" : "NOHIVO GO"} · ${e.pickupAddress} → ${e.dropoffAddress}`;
+    if (e.originType === "ride" && e.pickupAddress) return `${e.rideService === "flash" ? "NOHIVO LIVRAISON" : "NOHIVO GO"} · ${e.pickupAddress} → ${e.dropoffAddress}`;
     if (e.originType === "subscription") return l("Abonnement du filleul", "Referee's subscription");
     if (e.originType === "job") return e.jobTitle ?? l("Intervention", "Job");
     if (e.originType === "topup") return methodLabel(e.method ?? "", lang);

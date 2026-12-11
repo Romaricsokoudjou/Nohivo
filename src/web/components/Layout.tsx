@@ -92,7 +92,7 @@ export function Layout() {
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : ([
-        { to: "/flash", label: "FLASH", icon: Zap },
+        { to: "/flash", label: "LIVRAISON", icon: Zap },
         { to: "/go", label: "GO", icon: Car },
         { to: "/care", label: "CARE", icon: HandHeart },
         { to: "/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
@@ -124,7 +124,7 @@ export function Layout() {
   ) : (
     <>
       <NavLink to="/recherche" className={navCls}>{t("nav.search")}</NavLink>
-      <NavLink to="/flash" className={navCls}>FLASH</NavLink>
+      <NavLink to="/flash" className={navCls}>LIVRAISON</NavLink>
       <NavLink to="/go" className={navCls}>GO</NavLink>
       <NavLink to="/care" className={navCls}>CARE</NavLink>
       <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>

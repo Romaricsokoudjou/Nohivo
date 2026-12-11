@@ -1005,7 +1005,7 @@ export const storedFiles = pgTable("stored_files", {
 });
 
 /* ------------------------------------------------------------------ */
-/* NOHIVO FLASH (delivery) and NOHIVO GO (transport)                   */
+/* NOHIVO LIVRAISON (delivery) and NOHIVO GO (transport)                   */
 /* ------------------------------------------------------------------ */
 
 export const mobilityService = pgEnum("mobility_service", ["flash", "go"]);

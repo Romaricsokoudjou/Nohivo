@@ -3,14 +3,14 @@ import { ArrowRight, Bike, Car, GraduationCap, HeartHandshake, KeyRound, Package
 import { useI18n } from "../lib/i18n";
 import { L } from "../lib/jobs";
 
-/** Home page block presenting NOHIVO FLASH (delivery), NOHIVO GO (transport) and NOHIVO CARE (home staff). */
+/** Home page block presenting NOHIVO LIVRAISON (delivery), NOHIVO GO (transport) and NOHIVO CARE (home staff). */
 export function MobilityPromo() {
   const { lang } = useI18n();
   const l = L(lang);
   const cards = [
     {
       to: "/flash",
-      name: "FLASH",
+      name: "LIVRAISON",
       kicker: l("Livraison", "Delivery"),
       text: l("Colis, documents, achats et repas livrés en ville par des livreurs vérifiés. Le destinataire confirme la remise avec un code.",
         "Parcels, documents, shopping and meals delivered across town by verified riders. The recipient confirms hand-over with a code."),
