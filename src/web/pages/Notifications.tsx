@@ -4,6 +4,7 @@ import { Bell, ChevronRight } from "lucide-react";
 import { api } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { PageTitle, Spinner } from "../components/ui";
+import { localeOf, pick } from "../lib/lang";
 
 interface Notification { id: string; title: string; body: string | null; link: string | null; createdAt: string; readAt: string | null }
 
@@ -12,7 +13,7 @@ export const NOTIFICATIONS_READ_EVENT = "nohivo:notifications-read";
 
 export function NotificationsPage() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [items, setItems] = useState<Notification[] | null>(null);
 
   useEffect(() => {
@@ -27,7 +28,7 @@ export function NotificationsPage() {
       .catch(() => setItems([]));
   }, []);
 
-  const when = (iso: string) => new Date(iso).toLocaleString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = (iso: string) => new Date(iso).toLocaleString(localeOf(lang), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">

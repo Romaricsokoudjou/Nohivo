@@ -11,6 +11,7 @@ import { deleteObject, putObject } from "../lib/storage";
 import { randomDigits, randomToken, sha256Hex } from "../lib/crypto";
 import { verifyPassword } from "../lib/password";
 import { sendMail } from "../lib/mailer";
+import { langSchema } from "../lib/lang";
 
 export const meRoutes = new Hono<AppEnv>();
 
@@ -21,7 +22,7 @@ meRoutes.patch("/", async (c) => {
     z.object({
       firstName: z.string().trim().min(1).max(80).optional(),
       lastName: z.string().trim().min(1).max(80).optional(),
-      language: z.enum(["fr", "en"]).optional(),
+      language: langSchema.optional(),
       countryCode: z.string().length(2).toUpperCase().optional(),
       cityId: z.string().uuid().nullable().optional(),
       whatsapp: z.string().trim().regex(/^\+[1-9]\d{6,14}$/).optional(),
@@ -177,7 +178,7 @@ meRoutes.post("/email/request", async (c) => {
     codeHash: await sha256Hex(`${user.id}:${EMAIL_CHANGE}:${code}`),
     expiresAt: new Date(Date.now() + 15 * 60_000),
   });
-  const fr = user.language !== "en";
+  const fr = user.language === "fr";
   const sent = await sendMail(c.env, {
     to: email,
     subject: fr ? "Votre code NOHIVO pour changer d'adresse e-mail" : "Your NOHIVO code to change your e-mail address",
@@ -220,7 +221,7 @@ meRoutes.post("/email/confirm", async (c) => {
   await db.update(schema.users).set({ email: row.target, emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   // The former address is told, so that a change made by someone else does not go unnoticed.
   if (previous) {
-    const fr = user.language !== "en";
+    const fr = user.language === "fr";
     await sendMail(c.env, {
       to: previous,
       subject: fr ? "Votre adresse e-mail NOHIVO a changé" : "Your NOHIVO e-mail address has changed",

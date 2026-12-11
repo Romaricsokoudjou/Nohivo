@@ -1,4 +1,5 @@
 import { isMobileApp } from "./platform";
+import { localeOf, pick } from "./lang";
 
 export class ApiRequestError extends Error {
   constructor(public status: number, public code: string, public issues?: { path: string; message: string }[], public data?: Record<string, unknown>) {
@@ -44,9 +45,9 @@ export function formatMoney(amountMinor: number | null | undefined, currency: st
   const minor = ["XAF", "XOF", "GNF", "RWF"].includes(currency) ? 0 : 2;
   const value = amountMinor / 10 ** minor;
   if (currency === "XAF" || currency === "XOF") {
-    return `${new Intl.NumberFormat(lang === "en" ? "en-US" : "fr-FR").format(value)} FCFA`;
+    return `${new Intl.NumberFormat(localeOf(lang)).format(value)} FCFA`;
   }
-  return new Intl.NumberFormat(lang === "en" ? "en-US" : "fr-FR", { style: "currency", currency }).format(value);
+  return new Intl.NumberFormat(localeOf(lang), { style: "currency", currency }).format(value);
 }
 
 export function toMinor(amount: number, currency: string) {

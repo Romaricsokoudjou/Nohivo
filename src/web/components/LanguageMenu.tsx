@@ -3,13 +3,9 @@ import { Check, ChevronDown, Globe } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
+import { LANGUAGES, type Lang } from "../lib/lang";
 
-const LANGUAGES = [
-  { code: "fr", short: "FR", name: "Français" },
-  { code: "en", short: "EN", name: "English" },
-] as const;
-
-type Code = (typeof LANGUAGES)[number]["code"];
+type Code = Lang;
 
 /** Button showing the current language (FR, EN...) that opens a list to choose another one. */
 export function LanguageMenu({ up = false, full = false, className = "" }: { up?: boolean; full?: boolean; className?: string }) {

@@ -90,7 +90,7 @@ function TeacherCard({ offer }: { offer: TeacherOffer }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <Rating value={offer.ratingAvg} count={offer.ratingCount} />
           <span className="inline-flex items-center gap-1 text-slate-700"><ShoppingBag className="h-4 w-4 text-gold-600" aria-hidden="true" />
-            {offer.lessonsSold > 0 ? l(`${offer.lessonsSold} formation(s) vendue(s)`, `${offer.lessonsSold} course(s) sold`) : l("Nouveau professeur", "New teacher")}
+            {offer.lessonsSold > 0 ? l("{0} formation(s) vendue(s)", "{0} course(s) sold", [offer.lessonsSold]) : l("Nouveau professeur", "New teacher")}
           </span>
         </div>
         {offer.recentReviews.length > 0 && (
@@ -329,13 +329,13 @@ export function LanguagesPage() {
             </button>
           )}
           <h2 className="mb-1 font-display font-bold text-2xl text-ink">
-            {current ? l(`Professeurs de ${current.name.toLowerCase()}`, `${current.name} teachers`) : l("Tous les professeurs", "All teachers")}
+            {current ? l("Professeurs de {0}", "{1} teachers", [current.name.toLowerCase(), current.name]) : l("Tous les professeurs", "All teachers")}
           </h2>
           {error && <Alert>{error}</Alert>}
           {!data && !error && <Spinner />}
           {data && (
             <>
-              <p className="mb-4 text-sm text-slate-600">{l(`${data.total} professeur(s)`, `${data.total} teacher(s)`)}</p>
+              <p className="mb-4 text-sm text-slate-600">{l("{0} professeur(s)", "{0} teacher(s)", [data.total])}</p>
               {data.results.length === 0 ? (
                 <div className="card p-8 text-center text-slate-600">
                   {l("Aucun professeur validé pour cette recherche pour le moment. Essayez une autre langue ou le format en ligne.",

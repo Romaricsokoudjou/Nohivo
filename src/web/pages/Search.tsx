@@ -7,6 +7,7 @@ import { Alert, Spinner } from "../components/ui";
 import { api, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import type { ProCard as Pro } from "../lib/types";
+import { pick } from "../lib/lang";
 
 export function SearchPage() {
   const { t, lang, errorText } = useI18n();
@@ -75,7 +76,7 @@ export function SearchPage() {
 
         <section>
           {label && <h1 className="mb-1 font-display font-bold text-3xl text-ink">{label}</h1>}
-          {!label && verified && <h1 className="mb-1 font-display font-bold text-3xl text-ink">{lang === "en" ? "Verified professionals" : "Professionnels vérifiés"}</h1>}
+          {!label && verified && <h1 className="mb-1 font-display font-bold text-3xl text-ink">{pick(lang, "Professionnels vérifiés", "Verified professionals")}</h1>}
           <button
             type="button"
             onClick={() => update({ verified: verified ? null : "1" })}
@@ -99,9 +100,9 @@ export function SearchPage() {
               )}
               {data.total > data.pageSize && (
                 <div className="mt-6 flex justify-center gap-2">
-                  <button className="btn-outline" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })} aria-label="Page précédente"><ChevronLeft className="h-4 w-4" /></button>
+                  <button className="btn-outline" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })} aria-label={pick(lang, "Page précédente", "Previous page")}><ChevronLeft className="h-4 w-4" /></button>
                   <span className="px-3 py-2 text-sm">{page} / {Math.ceil(data.total / data.pageSize)}</span>
-                  <button className="btn-outline" disabled={page * data.pageSize >= data.total} onClick={() => update({ page: String(page + 1) })} aria-label="Page suivante"><ChevronRight className="h-4 w-4" /></button>
+                  <button className="btn-outline" disabled={page * data.pageSize >= data.total} onClick={() => update({ page: String(page + 1) })} aria-label={pick(lang, "Page suivante", "Next page")}><ChevronRight className="h-4 w-4" /></button>
                 </div>
               )}
             </>

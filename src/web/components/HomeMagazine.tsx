@@ -6,13 +6,14 @@ import { useCatalog } from "../lib/ref";
 import { CategoryIcon } from "./Icon";
 import { magazinePhotos, photo } from "../lib/photos";
 import { OPEN_GO_EVENT } from "./MobileTabBar";
+import { pick } from "../lib/lang";
 
 /** Phone home page laid out like a magazine: one cover, a row of stories, the most asked services. */
 export function HomeMagazine() {
   const { lang } = useI18n();
   const { user } = useAuth();
   const categories = useCatalog() ?? [];
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? l("Bonjour", "Good morning") : hour < 18 ? l("Bon après-midi", "Good afternoon") : l("Bonsoir", "Good evening");
@@ -21,7 +22,7 @@ export function HomeMagazine() {
   const cover = magazinePhotos.covers[day % magazinePhotos.covers.length];
 
   const stories = [
-    { to: "/flash", tag: "LIVRAISON", img: magazinePhotos.flash, title: l("Livré avant votre café", "Delivered before your coffee"), sub: l("Colis, repas, courses", "Parcels, meals, shopping") },
+    { to: "/flash", tag: l("LIVRAISON", "DELIVERY"), img: magazinePhotos.flash, title: l("Livré avant votre café", "Delivered before your coffee"), sub: l("Colis, repas, courses", "Parcels, meals, shopping") },
     { to: "/go", tag: "GO", img: magazinePhotos.go, title: l("Arrivez à l'heure, serein", "Arrive on time, relaxed"), sub: l("Prix affiché avant de partir", "Price shown before you go") },
     { to: "/care", tag: "CARE", img: magazinePhotos.care, title: l("Une maison qui respire", "A home that breathes"), sub: l("Ménage, garde, aide à domicile", "Cleaning, childcare, home help") },
     { to: "/recherche", tag: "PROS", img: magazinePhotos.pros, title: l("Le bon pro, tout de suite", "The right pro, right away"), sub: l("Vérifiés et notés", "Checked and rated") },

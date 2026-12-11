@@ -18,8 +18,8 @@ export async function notify(
   await db.execute(sql`
     INSERT INTO notifications (user_id, type, title, body, link)
     SELECT u.id, ${type},
-           CASE WHEN u.language = 'en' THEN ${title.en} ELSE ${title.fr} END,
-           CASE WHEN u.language = 'en' THEN ${body?.en ?? null}::text ELSE ${body?.fr ?? null}::text END,
+           CASE WHEN u.language = 'fr' THEN ${title.fr} ELSE ${title.en} END,
+           CASE WHEN u.language = 'fr' THEN ${body?.fr ?? null}::text ELSE ${body?.en ?? null}::text END,
            ${link}
     FROM users u WHERE u.id = ${userId}`);
 }

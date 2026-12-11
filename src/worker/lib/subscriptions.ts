@@ -197,7 +197,7 @@ export async function addSubscription(
 const DEFAULT_REMINDER_HOURS = [48, 24];
 
 function fmtDate(d: Date, lang: string) {
-  return d.toLocaleString(lang === "en" ? "en-GB" : "fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Douala" });
+  return d.toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Douala" });
 }
 
 /**
@@ -236,7 +236,7 @@ export async function sendSubscriptionNotices(env: Env, db: Database) {
       ? { fr: "Vous ne recevez plus de commandes. Renouvelez pour revenir en ligne.", en: "You no longer receive orders. Renew to go back online." }
       : { fr: `Fin le ${when}. Renouvelez pour continuer à recevoir des commandes.`, en: `Ends on ${when}. Renew to keep receiving orders.` };
     await notify(db, r.userId, expired ? "courier.subscription_expired" : "courier.subscription_reminder", title, body, "/partenaire");
-    const en = r.language === "en";
+    const en = r.language !== "fr";
     await sendPushToUser(env, db, r.userId, { kind: "notice", title: en ? title.en : title.fr, body: en ? body.en : body.fr,
       tag: `subscription-${r.id}`, url: "/partenaire" }, { ttl: 86_400, urgency: "normal" }).catch(() => 0);
     if (r.email) {

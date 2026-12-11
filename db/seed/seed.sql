@@ -1,7 +1,11 @@
 -- Fichier généré par scripts/build-seed.mjs. Ne pas modifier à la main.
 INSERT INTO languages (code, name, native_name) VALUES
 ('fr','French','Français'),
-('en','English','English')
+('en','English','English'),
+('es','Spanish','Español'),
+('de','German','Deutsch'),
+('pt','Portuguese','Português'),
+('ar','Arabic','العربية')
 ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, native_name = EXCLUDED.native_name;
 
 INSERT INTO currencies (code, name, symbol, minor_units) VALUES

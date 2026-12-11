@@ -1,4 +1,5 @@
 import { L } from "./jobs";
+import { localeOf, pick } from "./lang";
 
 export type Service = "flash" | "go";
 export type Vehicle = "moto" | "car" | "tricycle" | "van";
@@ -35,7 +36,7 @@ export interface RideDetail extends Ride {
   dispute?: { reference: string; status: "open" | "resolved"; resolution: string | null; openerRole: "client" | "courier"; createdAt: string } | null;
 }
 
-export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO LIVRAISON" : "NOHIVO GO");
+export const serviceName = (s: Service, lang = "fr") => (s === "flash" ? L(lang)("NOHIVO LIVRAISON", "NOHIVO DELIVERY") : "NOHIVO GO");
 
 export function vehicleLabel(v: Vehicle, lang: string) {
   const l = L(lang);
@@ -62,7 +63,7 @@ export function rideStatusColor(s: RideStatus) {
 }
 
 export const formatKm = (m: number, lang: string) =>
-  `${new Intl.NumberFormat(lang === "en" ? "en-US" : "fr-FR", { maximumFractionDigits: 1 }).format(m / 1000)} km`;
+  `${new Intl.NumberFormat(localeOf(lang), { maximumFractionDigits: 1 }).format(m / 1000)} km`;
 
 /** Directions from the phone's current position, in its map application. */
 export const directionsUrl = (to: Point) => `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`;

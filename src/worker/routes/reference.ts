@@ -3,14 +3,14 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { ApiError, parseQuery } from "../lib/http";
+import { contentLang, langSchema } from "../lib/lang";
 
 export const referenceRoutes = new Hono<AppEnv>();
 
-const langQuery = z.object({ lang: z.enum(["fr", "en"]).optional() });
+const langQuery = z.object({ lang: langSchema.optional() });
 
 function pickLang(c: { var: AppEnv["Variables"] }, lang?: string): "fr" | "en" {
-  if (lang === "fr" || lang === "en") return lang;
-  return c.var.user?.language === "en" ? "en" : "fr";
+  return contentLang(lang ?? c.var.user?.language);
 }
 
 /** Map settings for the browser: the Google Maps key when one is set (restricted to the site in Google Cloud). */
@@ -95,7 +95,7 @@ referenceRoutes.get("/catalog", async (c) => {
 
 /** Trade suggestions for the search bar. */
 referenceRoutes.get("/trades/suggest", async (c) => {
-  const { q, lang } = parseQuery(c, z.object({ q: z.string().trim().min(1).max(80), lang: z.enum(["fr", "en"]).optional() }));
+  const { q, lang } = parseQuery(c, z.object({ q: z.string().trim().min(1).max(80), lang: langSchema.optional() }));
   const l = pickLang(c, lang);
   const term = `%${q}%`;
   const rows = await c.var.db.execute(sql`

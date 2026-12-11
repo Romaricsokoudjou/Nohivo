@@ -10,7 +10,7 @@ export function MobilityPromo() {
   const cards = [
     {
       to: "/flash",
-      name: "LIVRAISON",
+      name: l("LIVRAISON", "DELIVERY"),
       kicker: l("Livraison", "Delivery"),
       text: l("Colis, documents, achats et repas livrés en ville par des livreurs vérifiés. Le destinataire confirme la remise avec un code.",
         "Parcels, documents, shopping and meals delivered across town by verified riders. The recipient confirms hand-over with a code."),

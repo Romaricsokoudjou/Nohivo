@@ -11,6 +11,7 @@ import { useCities, useSearchCountry } from "../../lib/ref";
 import {
   AVAILABILITIES, availabilityLabel, placementStatusLabel, requestStatusLabel, tradeName, useCareTerms, useCareTrades, type CarePro,
 } from "../../lib/care";
+import { pick } from "../../lib/lang";
 
 /** Badge shown on professionals who passed every NOHIVO CARE check. */
 export function CareBadge({ child = false }: { child?: boolean }) {
@@ -45,7 +46,7 @@ function ProTile({ pro }: { pro: CarePro }) {
       <p className="text-sm text-slate-700">{pro.headline}</p>
       <p className="text-xs text-slate-600">{pro.trades.map((t) => tradeName(t, lang)).join(" · ")}</p>
       <p className="text-xs text-slate-600">
-        {l(`${pro.experienceYears} an(s) d'expérience`, `${pro.experienceYears} year(s) of experience`)} · {pro.availability.map((a) => availabilityLabel(a, lang)).join(", ")}
+        {l("{0} an(s) d'expérience", "{0} year(s) of experience", [pro.experienceYears])} · {pro.availability.map((a) => availabilityLabel(a, lang)).join(", ")}
       </p>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
         <CareBadge child={pro.childCareChecked} />
@@ -167,7 +168,7 @@ export function CareProPage() {
         {pro.bio && <p className="mt-2 whitespace-pre-line text-slate-700">{pro.bio}</p>}
         <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
           <div><dt className="text-slate-500">{l("Métiers", "Trades")}</dt><dd>{pro.trades.map((t) => tradeName(t, lang)).join(", ")}</dd></div>
-          <div><dt className="text-slate-500">{l("Expérience", "Experience")}</dt><dd>{l(`${pro.experienceYears} an(s)`, `${pro.experienceYears} year(s)`)}</dd></div>
+          <div><dt className="text-slate-500">{l("Expérience", "Experience")}</dt><dd>{l("{0} an(s)", "{0} year(s)", [pro.experienceYears])}</dd></div>
           <div><dt className="text-slate-500">{l("Disponibilité", "Availability")}</dt><dd>{pro.availability.map((a) => availabilityLabel(a, lang)).join(", ")}</dd></div>
           {pro.languages.length > 0 && <div><dt className="text-slate-500">{l("Langues", "Languages")}</dt><dd>{pro.languages.join(", ")}</dd></div>}
           {pro.skills.length > 0 && <div className="sm:col-span-2"><dt className="text-slate-500">{l("Compétences", "Skills")}</dt><dd>{pro.skills.join(", ")}</dd></div>}
@@ -298,7 +299,7 @@ export function MyCareRequestsPage() {
           {data.requests.map((r) => (
             <li key={r.id} className="card p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <b>{lang === "en" ? r.tradeEn : r.tradeFr}</b>
+                <b>{pick(lang, r.tradeFr, r.tradeEn)}</b>
                 <span className="badge bg-brand-50 text-brand-800">{requestStatusLabel(r.status, lang)}</span>
               </div>
               <p className="mt-1 text-sm text-slate-600">{[r.district, r.city].filter(Boolean).join(", ")} · {availabilityLabel(r.schedule, lang)}{r.startDate && ` · ${formatDate(r.startDate, lang)}`}</p>

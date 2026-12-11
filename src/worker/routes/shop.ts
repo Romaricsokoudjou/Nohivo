@@ -9,6 +9,7 @@ import { randomToken } from "../lib/crypto";
 import { deleteObject, putObject } from "../lib/storage";
 import { notify } from "../lib/notify";
 import { audit } from "../lib/audit";
+import { contentLang, langSchema } from "../lib/lang";
 
 /**
  * Shop: new phones, tablets, computers and accessories sold by professionals.
@@ -126,8 +127,7 @@ export function validImei(value: string) {
 }
 
 function langOf(c: Ctx, q?: string): Lang {
-  if (q === "fr" || q === "en") return q;
-  return c.var.user?.language === "en" ? "en" : "fr";
+  return contentLang(q ?? c.var.user?.language);
 }
 
 /* ------------------------------------------------------------------ */
@@ -175,7 +175,7 @@ const searchSchema = z.object({
   city: z.string().uuid().optional(),
   seller: z.string().max(180).optional(),
   sort: z.enum(["recent", "price_asc", "price_desc"]).default("recent"),
-  lang: z.enum(["fr", "en"]).optional(),
+  lang: langSchema.optional(),
   page: z.coerce.number().int().min(1).max(50).default(1),
 });
 

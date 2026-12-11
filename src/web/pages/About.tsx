@@ -2,11 +2,12 @@ import { Link } from "react-router";
 import { House, MessagesSquare, ShieldCheck, Star } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { SiteLinks } from "../components/SiteLinks";
+import { pick } from "../lib/lang";
 
 /** À propos: on phones, everything that used to sit at the bottom of the pages. */
 export function AboutPage() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const points = [
     { icon: ShieldCheck, title: l("Des profils vérifiés", "Verified profiles"), text: l("Le badge « Vérifié » n'apparaît qu'après le contrôle des pièces par notre équipe.", "The Verified badge only appears once our team has checked the documents.") },
     { icon: Star, title: l("Des avis authentiques", "Genuine reviews"), text: l("Seuls les clients servis peuvent laisser un avis.", "Only clients who were served can leave a review.") },

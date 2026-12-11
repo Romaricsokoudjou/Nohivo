@@ -4,13 +4,14 @@ import { isMobileApp } from "../lib/platform";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
+import { pick } from "../lib/lang";
 
 /** Site links, social accounts and credits: the desktop footer, and the À propos page on phones. */
 export function SiteLinks() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const catalog = useCatalog();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const isPro = !!user?.roles.includes("pro");
   return (
   <div className="mx-auto max-w-7xl px-4 pb-8 pt-14">
@@ -81,7 +82,7 @@ export function SiteLinks() {
           <li><Link className="hover:text-brand-700" to="/langues">{l("Cours de langue", "Language lessons")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/demandes">{l("Mes demandes", "My requests")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
-          <li><Link className="hover:text-brand-700" to="/flash">NOHIVO LIVRAISON</Link></li>
+          <li><Link className="hover:text-brand-700" to="/flash">{l("NOHIVO LIVRAISON", "NOHIVO DELIVERY")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/go">NOHIVO GO · {l("transport", "transport")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/care">NOHIVO CARE · {l("personnel à domicile", "home staff")}</Link></li>
           {user && <li><Link className="hover:text-brand-700" to="/courses">{l("Mes courses", "My rides")}</Link></li>}

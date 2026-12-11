@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { countryOfNumber, dialCodeOf, dialOptions, toInternational } from "../lib/dialCodes";
+import { pick } from "../lib/lang";
 
 /**
  * Phone number with the country's dialling code chosen in a list of every country.
@@ -28,7 +29,7 @@ export function PhoneInput({ value, onChange, country, required, id }: {
 
   return (
     <div className="flex gap-2">
-      <select className="input w-32 shrink-0 px-2" aria-label={lang === "en" ? "Country code" : "Indicatif"} value={iso}
+      <select className="input w-32 shrink-0 px-2" aria-label={pick(lang, "Indicatif", "Country code")} value={iso}
         onChange={(e) => { picked.current = true; setIso(e.target.value); emit(e.target.value, national); }}>
         {options.map((o) => <option key={o.iso} value={o.iso}>{`${o.iso} +${o.dial} · ${o.name}`}</option>)}
       </select>

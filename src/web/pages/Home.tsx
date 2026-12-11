@@ -14,6 +14,7 @@ import { useI18n } from "../lib/i18n";
 import { useCatalog } from "../lib/ref";
 import type { Category, ProCard as Pro } from "../lib/types";
 import { categoryPhoto, photo, photoIds } from "../lib/photos";
+import { pick } from "../lib/lang";
 
 /** Deep, quiet tones for the popular-services tiles. */
 const tones = [
@@ -34,7 +35,7 @@ function searchLink(c: Category) {
 export function HomePage() {
   const { t, lang } = useI18n();
   const categories = useCatalog() ?? [];
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
 
   type Tile = { key: string; to: string; name: string; group: string; img: string };
   const tradeTiles: Tile[] = categories
@@ -113,11 +114,8 @@ export function HomePage() {
               {t("slogan")}
             </p>
             <h1 className="mt-6 font-display font-bold text-4xl leading-[1.08] text-white sm:text-5xl lg:text-6xl">
-              {lang === "en" ? (
-                <>Trusted professionals, <span className="text-gold-300">wherever you are.</span></>
-              ) : (
-                <>Des professionnels de confiance, <span className="text-gold-300">où que vous soyez.</span></>
-              )}
+              {l("Des professionnels de confiance, ", "Trusted professionals, ")}
+              <span className="text-gold-300">{l("où que vous soyez.", "wherever you are.")}</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-brand-100/90 sm:text-lg">{t("home.subtitle")}</p>
             <div className="mt-9 max-w-3xl">
@@ -386,7 +384,7 @@ export function HomePage() {
 /** Professionals whose complete file was approved by the team. Hidden while there are none. */
 function VerifiedPros() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [pros, setPros] = useState<Pro[] | null>(null);
   useEffect(() => {
     api.get<{ results: Pro[] }>(`/pros/search${qs({ verified: "1", lang })}`).then((d) => setPros(d.results.slice(0, 4))).catch(() => setPros([]));

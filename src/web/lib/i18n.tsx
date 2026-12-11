@@ -1,4 +1,7 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { browserLang, isLang, isRtl, loadCatalog, pick, type Lang } from "./lang";
+
+export { L, LANGUAGES, localeOf, pick, type Lang } from "./lang";
 
 const fr = {
   slogan: "Le bon professionnel, partout dans le monde.",
@@ -642,7 +645,6 @@ const errorsEn: Record<string, string> = {
   note_required: "Enter a reason.",
 };
 
-type Lang = "fr" | "en";
 interface I18n {
   lang: Lang;
   setLang: (l: Lang) => void;
@@ -654,29 +656,50 @@ const Ctx = createContext<I18n | null>(null);
 
 function initialLang(): Lang {
   const saved = localStorage.getItem("nohivo.lang");
-  if (saved === "fr" || saved === "en") return saved;
-  return navigator.language?.toLowerCase().startsWith("en") ? "en" : "fr";
+  return isLang(saved) ? saved : browserLang();
+}
+
+function applyToDocument(lang: Lang) {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = isRtl(lang) ? "rtl" : "ltr";
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
-  const value = useMemo<I18n>(() => {
-    const dict = lang === "en" ? en : fr;
-    document.documentElement.lang = lang;
-    return {
-      lang,
+  // A language is shown once its catalogue is loaded, so the screen never mixes two languages.
+  const [ready, setReady] = useState<Lang | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadCatalog(lang)
+      .catch(() => null)
+      .then(() => {
+        if (!live) return;
+        applyToDocument(lang);
+        setReady(lang);
+      });
+    return () => {
+      live = false;
+    };
+  }, [lang]);
+  const shown = ready ?? (lang === "fr" || lang === "en" ? lang : "en");
+  const value = useMemo<I18n>(
+    () => ({
+      lang: shown,
       setLang: (l) => {
+        if (!isLang(l)) return;
         localStorage.setItem("nohivo.lang", l);
         setLangState(l);
       },
       t: (key, vars) => {
-        let s = dict[key] ?? fr[key] ?? key;
+        let s = pick(shown, fr[key] ?? key, en[key] ?? fr[key] ?? key);
         if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
         return s;
       },
-      errorText: (code) => (lang === "en" ? errorsEn : errorsFr)[code] ?? (lang === "en" ? "An error occurred." : "Une erreur est survenue."),
-    };
-  }, [lang]);
+      errorText: (code) =>
+        errorsFr[code] ? pick(shown, errorsFr[code], errorsEn[code] ?? errorsFr[code]) : pick(shown, "Une erreur est survenue.", "An error occurred."),
+    }),
+    [shown],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

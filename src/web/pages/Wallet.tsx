@@ -6,6 +6,7 @@ import { api, formatMoney, toMinor } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { formatDateTime, L, useAction } from "../lib/jobs";
 import { ShareCode } from "../lib/referral";
+import { localeOf, pick } from "../lib/lang";
 
 interface WalletData {
   currency: string;
@@ -35,7 +36,7 @@ export function methodLabel(method: string, lang: string) {
     paypal: "PayPal", bank_transfer: "Virement bancaire", online: "Paiement en ligne", wallet: "Portefeuille",
   };
   const en: Record<string, string> = { ...fr, bank_transfer: "Bank transfer", online: "Online payment", wallet: "Wallet" };
-  return (lang === "en" ? en : fr)[method] ?? method;
+  return fr[method] ? pick(lang, fr[method], en[method]) : method;
 }
 
 export function moneyStatus(status: string, lang: string) {
@@ -264,7 +265,7 @@ function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
   const earningsMin = data.earningsThresholds?.[w.currency] ?? 0;
   const commissionOut = w.commissionMinor >= threshold ? w.commissionMinor : 0;
   const withdrawable = commissionOut + (data.canWithdraw && w.balanceMinor >= earningsMin ? w.balanceMinor : 0);
-  const rate = `${(data.referral.bonusRateBp / 100).toLocaleString(lang)} %`;
+  const rate = `${(data.referral.bonusRateBp / 100).toLocaleString(localeOf(lang))} %`;
   const tile = (label: string, value: string, hint: string, strong = false) => (
     <div className={`rounded-2xl p-3 sm:p-4 ${strong ? "col-span-2 bg-brand-900 text-white lg:col-span-1" : "border border-slate-200 bg-white"}`}>
       <p className={`text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{label}</p>
@@ -277,7 +278,7 @@ function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
       {tile(data.canWithdraw ? l("Solde : recharges et gains", "Balance: top-ups and earnings") : l("Solde des recharges", "Top-up balance"), money(w.balanceMinor),
         w.pendingWithdrawalMinor > 0 ? l("Retrait en cours : ", "Withdrawal in progress: ") + money(w.pendingWithdrawalMinor) : l("Pour payer courses, livraisons et interventions", "To pay rides, deliveries and jobs"), true)}
       {tile(l("Rechargé", "Topped up"), money(w.toppedUpMinor ?? 0), l("Dépensé : ", "Spent: ") + money(w.spentMinor ?? 0) + ((w.refundedMinor ?? 0) > 0 ? l(" · remboursé : ", " · refunded: ") + money(w.refundedMinor ?? 0) : ""))}
-      {tile(l("Bonus", "Bonuses"), money(w.bonusMinor), l(`${rate} de chaque course payée par portefeuille · reçu au total : `, `${rate} of every wallet ride · received in total: `) + money(w.bonusEarnedMinor ?? 0))}
+      {tile(l("Bonus", "Bonuses"), money(w.bonusMinor), l("{0} de chaque course payée par portefeuille · reçu au total : ", "{0} of every wallet ride · received in total: ", [rate]) + money(w.bonusEarnedMinor ?? 0))}
       {tile(l("Commissions de parrainage", "Referral commissions"), money(w.commissionMinor), l("Gagné au total : ", "Earned in total: ") + money(w.commissionEarnedMinor))}
       {pendingTotal > 0 && tile(l("En attente de validation", "Pending validation"), money(pendingTotal), l("Anciens bonus et commissions", "Earlier bonuses and commissions"))}
       {tile(l("Disponible pour retrait", "Available to withdraw"), money(withdrawable),
@@ -296,14 +297,13 @@ function ReferralCard({ data }: { data: WalletData }) {
       <div>
         <h2 className="font-display text-lg font-bold text-ink">{l("Parrainez vos proches", "Refer your friends")}</h2>
         <p className="mt-1 text-sm text-slate-600">
-          {l(`Votre code est votre identifiant NOHIVO. Chaque professionnel qui l'indique comme intermédiaire vous rapporte ${(r.userRateBp / 100).toLocaleString(lang)} % de chaque course qu'on lui paie avec le portefeuille.`,
-            `Your code is your NOHIVO identifier. Every professional who enters it as their intermediary earns you ${(r.userRateBp / 100).toLocaleString(lang)} % of every ride paid to them with the wallet.`)}
+          {l("Votre code est votre identifiant NOHIVO. Chaque professionnel qui l'indique comme intermédiaire vous rapporte {0} % de chaque course qu'on lui paie avec le portefeuille.", "Your code is your NOHIVO identifier. Every professional who enters it as their intermediary earns you {0} % of every ride paid to them with the wallet.", [(r.userRateBp / 100).toLocaleString(localeOf(lang))])}
         </p>
       </div>
       <ShareCode code={r.code} message={l("Rejoins NOHIVO : mets mon identifiant comme intermédiaire.", "Join NOHIVO: enter my identifier as your intermediary.")} />
       <p className="text-sm text-slate-600">{l("Filleuls inscrits : ", "Referees signed up: ")}<b className="text-ink">{r.referees}</b></p>
       {data.isPartner && (
-        <p className="text-xs text-slate-500">{l(`Chauffeur ou livreur : vos chauffeurs parrainés (${r.driverRateBp / 100} %) se trouvent dans `, `Driver or rider: your referred drivers (${r.driverRateBp / 100} %) are in `)}
+        <p className="text-xs text-slate-500">{l("Chauffeur ou livreur : vos chauffeurs parrainés ({0} %) se trouvent dans ", "Driver or rider: your referred drivers ({0} %) are in ", [r.driverRateBp / 100])}
           <Link to="/partenaire#parrainage" className="text-brand-700 underline">{l("votre espace partenaire", "your partner space")}</Link>.
         </p>
       )}
@@ -457,7 +457,7 @@ function History({ reloadKey }: { reloadKey: unknown }) {
   const categories = ["topup", "ride_bonus", "delivery_bonus", "ride_payment", "delivery_payment", "expedition_payment", "driver_referral", "user_referral",
     "withdrawal_request", "withdrawal_paid", "refund", "adjustment", "job_payment", "earning", "subscription", "nohivo_commission"];
   const origin = (e: HistoryEntry) => {
-    if (e.originType === "ride" && e.pickupAddress) return `${e.rideService === "flash" ? "NOHIVO LIVRAISON" : "NOHIVO GO"} · ${e.pickupAddress} → ${e.dropoffAddress}`;
+    if (e.originType === "ride" && e.pickupAddress) return `${e.rideService === "flash" ? l("NOHIVO LIVRAISON", "NOHIVO DELIVERY") : "NOHIVO GO"} · ${e.pickupAddress} → ${e.dropoffAddress}`;
     if (e.originType === "subscription") return l("Abonnement du filleul", "Referee's subscription");
     if (e.originType === "job") return e.jobTitle ?? l("Intervention", "Job");
     if (e.originType === "topup") return methodLabel(e.method ?? "", lang);
@@ -517,7 +517,7 @@ function History({ reloadKey }: { reloadKey: unknown }) {
                 {shown && (
                   <dl className="mt-3 grid gap-x-4 gap-y-2 rounded-xl bg-ivory p-3 text-xs sm:grid-cols-2">
                     <div><dt className="text-slate-500">{l("Identifiant de transaction", "Transaction ID")}</dt><dd className="select-all break-all font-mono">{e.id}</dd></div>
-                    <div><dt className="text-slate-500">{l("Date et heure", "Date and time")}</dt><dd>{new Date(e.createdAt).toLocaleString(lang === "en" ? "en-GB" : "fr-FR", { dateStyle: "full", timeStyle: "medium" })}</dd></div>
+                    <div><dt className="text-slate-500">{l("Date et heure", "Date and time")}</dt><dd>{new Date(e.createdAt).toLocaleString(localeOf(lang), { dateStyle: "full", timeStyle: "medium" })}</dd></div>
                     <div><dt className="text-slate-500">{l("Montant et devise", "Amount and currency")}</dt><dd>{formatMoney(e.amountMinor, e.currency, lang)} ({e.currency}) · {bucketLabel(e.bucket, lang)}</dd></div>
                     <div><dt className="text-slate-500">{e.amountMinor > 0 ? l("Expéditeur", "From") : l("Bénéficiaire", "To")}</dt><dd>{e.counterparty ?? "NOHIVO"}</dd></div>
                     {(e.rateBp != null || origin(e)) && (

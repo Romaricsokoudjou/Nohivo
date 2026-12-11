@@ -35,7 +35,7 @@ export function EarningsPage() {
           <div key={t.currency} className="card p-5 sm:col-span-2">
             <p className="text-sm text-slate-500">{l("Chiffre d'affaires confirmé", "Confirmed revenue")}</p>
             <p className="mt-1 text-2xl font-bold text-brand-700">{formatMoney(t.revenueMinor, t.currency, lang)}</p>
-            <p className="mt-2 text-sm text-slate-600">{l(`${t.confirmedJobs} intervention(s) confirmée(s), ${t.upcomingJobs} à venir`, `${t.confirmedJobs} confirmed job(s), ${t.upcomingJobs} upcoming`)}</p>
+            <p className="mt-2 text-sm text-slate-600">{l("{0} intervention(s) confirmée(s), {1} à venir", "{0} confirmed job(s), {1} upcoming", [t.confirmedJobs, t.upcomingJobs])}</p>
           </div>
         ))}
         <div className="card border-gold-300 p-5">

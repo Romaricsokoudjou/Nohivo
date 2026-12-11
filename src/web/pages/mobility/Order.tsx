@@ -7,6 +7,7 @@ import { api, ApiRequestError, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { defaultLocalInput, L, localInputToIso } from "../../lib/jobs";
+import { localeOf } from "../../lib/lang";
 import { useCities, useSearchCountry } from "../../lib/ref";
 import { formatKm, serviceName, vehicleLabel, type Point, type Service, type Tariff, type Vehicle } from "../../lib/mobility";
 
@@ -158,7 +159,7 @@ export function OrderRidePage({ service }: { service: Service }) {
         <div className="mx-auto max-w-6xl px-4 py-10 md:py-14">
           <p className="eyebrow text-gold-300">{flash ? l("Colis, repas, courses", "Parcels, meals, errands") : l("Transport", "Transport")}</p>
           <h1 className="mt-2 font-display text-4xl font-bold text-white md:text-5xl">
-            NOHIVO <span className="text-gold-300">{flash ? "LIVRAISON" : "GO"}</span>
+            NOHIVO <span className="text-gold-300">{flash ? l("LIVRAISON", "DELIVERY") : "GO"}</span>
           </h1>
           <p className="mt-3 max-w-2xl text-lg text-brand-100">
             {flash
@@ -176,8 +177,7 @@ export function OrderRidePage({ service }: { service: Service }) {
       <div className="mx-auto max-w-6xl px-4 py-8">
         {tariffs && vehicles.length === 0 ? (
           <div className="card p-8 text-center text-slate-600">
-            {l(`${serviceName(service)} n'est pas encore disponible dans votre pays. Nous ouvrons progressivement, en commençant par le Cameroun.`,
-              `${serviceName(service)} is not available in your country yet. We are opening step by step, starting with Cameroon.`)}
+            {l("{0} n'est pas encore disponible dans votre pays. Nous ouvrons progressivement, en commençant par le Cameroun.", "{0} is not available in your country yet. We are opening step by step, starting with Cameroon.", [serviceName(service, lang)])}
           </div>
         ) : (
           <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
@@ -294,7 +294,7 @@ export function OrderRidePage({ service }: { service: Service }) {
                     <button type="button" role="radio" aria-checked={pay === "wallet"} disabled={!walletEnough} onClick={() => setPay("wallet")}
                       className={`rounded-xl border p-3 text-left text-sm disabled:opacity-50 ${pay === "wallet" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
                       <span className="block font-semibold text-ink">{l("Portefeuille", "Wallet")}</span>
-                      <span className="block text-xs text-brand-700">{`${(bonusBp / 100).toLocaleString(lang)} % ${l("de bonus", "bonus")}`}{estimate && ` · +${formatMoney(Math.floor((estimate.priceMinor * bonusBp) / 10000), estimate.currencyCode, lang)}`}</span>
+                      <span className="block text-xs text-brand-700">{`${(bonusBp / 100).toLocaleString(localeOf(lang))} % ${l("de bonus", "bonus")}`}{estimate && ` · +${formatMoney(Math.floor((estimate.priceMinor * bonusBp) / 10000), estimate.currencyCode, lang)}`}</span>
                       <span className="block text-xs text-slate-500">{spendable != null ? l("Disponible : ", "Available: ") + formatMoney(spendable, estimate.currencyCode, lang) : l("Rechargez pour l'utiliser", "Top up to use it")}</span>
                     </button>
                     <button type="button" role="radio" aria-checked={pay === "cash"} onClick={() => setPay("cash")}

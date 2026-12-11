@@ -10,6 +10,7 @@ import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { proFileStatus } from "../lib/proFile";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
+import { contentLang, langSchema } from "../lib/lang";
 
 export const proRoutes = new Hono<AppEnv>();
 export const myProRoutes = new Hono<AppEnv>();
@@ -28,13 +29,13 @@ const searchSchema = z.object({
   radiusKm: z.coerce.number().min(1).max(200).default(25),
   mode: z.enum(["at_home", "at_workshop"]).optional(),
   verified: z.enum(["1", "0"]).optional(),
-  lang: z.enum(["fr", "en"]).optional(),
+  lang: langSchema.optional(),
   page: z.coerce.number().int().min(1).max(50).default(1),
 });
 
 proRoutes.get("/search", async (c) => {
   const p = parseQuery(c, searchSchema);
-  const lang = p.lang ?? (c.var.user?.language === "en" ? "en" : "fr");
+  const lang = contentLang(p.lang ?? c.var.user?.language);
   const db = c.var.db;
   const pageSize = 20;
 
@@ -119,7 +120,7 @@ proRoutes.get("/search", async (c) => {
 
 proRoutes.get("/:slug", async (c) => {
   const slug = c.req.param("slug");
-  const lang = c.req.query("lang") === "en" ? "en" : c.req.query("lang") === "fr" ? "fr" : c.var.user?.language === "en" ? "en" : "fr";
+  const lang = contentLang(c.req.query("lang") || c.var.user?.language);
   const db = c.var.db;
   const rows = await db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.headline, pp.bio, pp.kind,

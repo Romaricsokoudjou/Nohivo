@@ -60,7 +60,7 @@ pushRoutes.post("/test", async (c) => {
   const last = lastTest.get(user.id) ?? 0;
   if (now - last < 15_000) throw new ApiError(429, "too_many_requests");
   lastTest.set(user.id, now);
-  const en = user.language === "en";
+  const en = user.language !== "fr";
   const sent = await sendPushToUser(c.env, c.var.db, user.id, {
     kind: "test",
     title: en ? "NOHIVO: test call" : "NOHIVO : appel de test",

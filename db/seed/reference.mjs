@@ -3,6 +3,10 @@
 export const languages = [
   ["fr", "French", "Français"],
   ["en", "English", "English"],
+  ["es", "Spanish", "Español"],
+  ["de", "German", "Deutsch"],
+  ["pt", "Portuguese", "Português"],
+  ["ar", "Arabic", "العربية"],
 ];
 
 // [code, nom, symbole, décimales]

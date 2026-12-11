@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { ApiRequestError } from "./api";
 import { useI18n } from "./i18n";
+import { localeOf, pick } from "./lang";
 
 export type Msg = { kind: "error" | "success"; text: string } | null;
 
@@ -62,8 +63,8 @@ const statusText = {
 } as const;
 
 export function statusLabel(status: string, lang: string) {
-  const dict = lang === "en" ? statusText.en : statusText.fr;
-  return (dict as Record<string, string>)[status] ?? status;
+  const fr = (statusText.fr as Record<string, string>)[status];
+  return fr ? pick(lang, fr, (statusText.en as Record<string, string>)[status]) : status;
 }
 
 export function statusColor(status: string) {
@@ -74,11 +75,11 @@ export function statusColor(status: string) {
 }
 
 export function formatDateTime(value: string, lang: string) {
-  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { dateStyle: "full", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat(localeOf(lang), { dateStyle: "full", timeStyle: "short" }).format(new Date(value));
 }
 
 export function formatDate(value: string, lang: string) {
-  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { dateStyle: "medium" }).format(new Date(value));
+  return new Intl.DateTimeFormat(localeOf(lang), { dateStyle: "medium" }).format(new Date(value));
 }
 
 /** Converts a value from an <input type="datetime-local"> to an ISO date with the browser's offset. */
@@ -94,4 +95,4 @@ export function defaultLocalInput(date?: string | null) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export const L = (lang: string) => (fr: string, en: string) => (lang === "en" ? en : fr);
+export { L } from "./lang";

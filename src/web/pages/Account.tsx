@@ -16,6 +16,7 @@ import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
 import { CallRingingCard } from "../components/CallRingingCard";
+import { localeOf, pick } from "../lib/lang";
 
 interface Notification { id: string; title: string; body: string | null; createdAt: string; readAt: string | null }
 
@@ -73,14 +74,14 @@ function EmailVerification() {
 /** The member identifier, to give to the people one invites, and whether the account is active yet. */
 function MemberIdCard({ user }: { user: User }) {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const active = !!user.activatedAt;
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const link = `${window.location.origin}/inscription?parrain=${user.memberId}`;
 
   const share = async () => {
-    const text = l(`Rejoins NOHIVO avec mon identifiant ${user.memberId}`, `Join NOHIVO with my identifier ${user.memberId}`);
+    const text = l("Rejoins NOHIVO avec mon identifiant {0}", "Join NOHIVO with my identifier {0}", [user.memberId]);
     try {
       if (navigator.share) return await navigator.share({ title: "NOHIVO", text, url: link });
       await navigator.clipboard.writeText(`${text} : ${link}`);
@@ -129,7 +130,7 @@ function MemberIdCard({ user }: { user: User }) {
 /** Verification state of the professional profile, with the green badge once approved. */
 function ProVerificationStatus() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [c, setC] = useState<ProFileChecklist | null>(null);
   useEffect(() => { api.get<ProFileChecklist>("/me/pro/checklist").then(setC).catch(() => setC(null)); }, []);
   if (!c?.status) return null;
@@ -164,7 +165,7 @@ type Msg = { kind: "error" | "success"; text: string } | null;
 function ProfileHeader({ user, isPro, hasProProfile, editing, onEdit }: { user: User; isPro: boolean; hasProProfile: boolean; editing: boolean; onEdit: () => void }) {
   const { lang, errorText } = useI18n();
   const { refresh } = useAuth();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const name = `${user.firstName} ${user.lastName}`;
@@ -252,7 +253,7 @@ function WhatsAppPrompt({ user }: { user: User }) {
       setUser(r.user);
     } catch (err) {
       const x = err as ApiRequestError;
-      setError(x.issues?.length ? (lang === "en" ? "Invalid number." : "Numéro invalide.") : errorText(x.code));
+      setError(x.issues?.length ? (pick(lang, "Numéro invalide.", "Invalid number.")) : errorText(x.code));
     }
   };
   return (
@@ -272,7 +273,7 @@ function WhatsAppPrompt({ user }: { user: User }) {
 function EmailChange({ user }: { user: User }) {
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -328,7 +329,7 @@ function EmailChange({ user }: { user: User }) {
         </form>
       ) : (
         <form onSubmit={confirm} className="space-y-2">
-          <p className="text-sm text-slate-700">{l(`Code envoyé à ${email}.`, `Code sent to ${email}.`)}</p>
+          <p className="text-sm text-slate-700">{l("Code envoyé à {0}.", "Code sent to {0}.", [email])}</p>
           {devCode && <p className="text-xs text-slate-600">{t("auth.devCode", { code: devCode })}</p>}
           <div className="flex gap-2">
             <input className="input max-w-40" inputMode="numeric" maxLength={6} required placeholder={t("auth.code")} value={code} onChange={(e) => setCode(e.target.value)} />
@@ -345,7 +346,7 @@ function AccountDetails({ user, rules, editing, onDone }: { user: User; rules: N
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
   const countries = useCountries();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const initial = () => ({
     firstName: user.firstName, lastName: user.lastName, countryCode: user.countryCode, cityId: user.cityId ?? "",
     whatsapp: user.whatsapp ?? "",
@@ -469,25 +470,25 @@ export function AccountPage() {
         {user!.roles.includes("pro") && <ProVerificationStatus />}
         <div className="grid gap-3 sm:grid-cols-2">
           <Link to="/courses" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
-            {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
-            <span className="block text-sm font-normal text-slate-600">NOHIVO LIVRAISON · NOHIVO GO</span>
+            {pick(lang, "Mes livraisons et trajets", "My deliveries and rides")}
+            <span className="block text-sm font-normal text-slate-600">{l("NOHIVO LIVRAISON", "NOHIVO DELIVERY")} · NOHIVO GO</span>
           </Link>
         </div>
 
         <section className="card p-6">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-display font-bold text-lg text-ink"><Bell className="h-4 w-4" aria-hidden="true" />Notifications</h2>
-            {notifications.some((n) => !n.readAt) && <button className="text-sm text-brand-700 underline" onClick={markRead}>{lang === "en" ? "Mark all as read" : "Tout marquer comme lu"}</button>}
+            <h2 className="flex items-center gap-2 font-display font-bold text-lg text-ink"><Bell className="h-4 w-4" aria-hidden="true" />{pick(lang, "Notifications", "Notifications")}</h2>
+            {notifications.some((n) => !n.readAt) && <button className="text-sm text-brand-700 underline" onClick={markRead}>{pick(lang, "Tout marquer comme lu", "Mark all as read")}</button>}
           </div>
           {notifications.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">{lang === "en" ? "No notifications." : "Aucune notification."}</p>
+            <p className="mt-3 text-sm text-slate-500">{pick(lang, "Aucune notification.", "No notifications.")}</p>
           ) : (
             <ul className="mt-3 divide-y divide-slate-100">
               {notifications.map((n) => (
                 <li key={n.id} className="py-3 text-sm">
                   <p className={n.readAt ? "text-slate-700" : "font-semibold text-slate-900"}>{n.title}</p>
                   {n.body && <p className="text-slate-600">{n.body}</p>}
-                  <p className="text-xs text-slate-400">{new Date(n.createdAt).toLocaleString(lang === "en" ? "en-GB" : "fr-FR")}</p>
+                  <p className="text-xs text-slate-400">{new Date(n.createdAt).toLocaleString(localeOf(lang))}</p>
                 </li>
               ))}
             </ul>

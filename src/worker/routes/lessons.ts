@@ -9,6 +9,7 @@ import { randomToken } from "../lib/crypto";
 import { deleteObject, getObject, putObject } from "../lib/storage";
 import { notify } from "../lib/notify";
 import { audit } from "../lib/audit";
+import { contentLang, langSchema } from "../lib/lang";
 
 /**
  * Language lessons.
@@ -38,8 +39,7 @@ const AVAILABILITY = ["morning", "afternoon", "evening", "weekend"] as const;
 const FORMAT_TO_LOCATION = { online: "online", at_student: "at_home", at_teacher: "at_workshop" } as const;
 
 function langOf(c: Ctx, q?: string): "fr" | "en" {
-  if (q === "fr" || q === "en") return q;
-  return c.var.user?.language === "en" ? "en" : "fr";
+  return contentLang(q ?? c.var.user?.language);
 }
 
 /* ------------------------------------------------------------------ */
@@ -65,7 +65,7 @@ const teacherSearch = z.object({
   city: z.string().uuid().optional(),
   radiusKm: z.coerce.number().min(1).max(200).default(25),
   currency: z.string().length(3).optional(),
-  lang: z.enum(["fr", "en"]).optional(),
+  lang: langSchema.optional(),
   page: z.coerce.number().int().min(1).max(50).default(1),
 });
 
@@ -216,8 +216,8 @@ lessonRoutes.post("/requests", async (c) => {
   if (Number((recent[0] as { n: number }).n) >= 10) throw new ApiError(429, "too_many_service_requests");
 
   const total = Math.round(Number(offer.rate) * input.hours);
-  const name = user.language === "en" ? offer.nameEn : offer.nameFr;
-  const title = user.language === "en" ? `${name} lessons · ${input.hours} h` : `Cours de ${name.toLowerCase()} · ${input.hours} h`;
+  const name = user.language === "fr" ? offer.nameFr : offer.nameEn;
+  const title = user.language !== "fr" ? `${name} lessons · ${input.hours} h` : `Cours de ${name.toLowerCase()} · ${input.hours} h`;
   const created = await db.transaction(async (tx) => {
     const req = await tx.execute<{ id: string }>(sql`
       INSERT INTO service_requests (client_id, trade_id, pro_id, city_id, location, address, title, description, wants_quote,

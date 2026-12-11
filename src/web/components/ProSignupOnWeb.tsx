@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Check, Copy, ExternalLink, Monitor } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { openOnWebsite, PRO_SIGNUP_PATH, WEBSITE_URL } from "../lib/platform";
+import { pick } from "../lib/lang";
 
 /** Shown in the mobile apps: professionals create their account on the website. */
 export function ProSignupOnWeb({ compact = false }: { compact?: boolean }) {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [copied, setCopied] = useState(false);
   const address = WEBSITE_URL.replace(/^https:\/\//, "");
 

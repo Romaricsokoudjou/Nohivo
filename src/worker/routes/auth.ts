@@ -10,6 +10,7 @@ import { createSession, destroySession, loadUser, requireUser } from "../lib/ses
 import { randomDigits, sha256Hex } from "../lib/crypto";
 import { sendMail } from "../lib/mailer";
 import { linkReferral, normalizeCode } from "../lib/referrals";
+import { langSchema } from "../lib/lang";
 
 const phoneSchema = z
   .string()
@@ -28,7 +29,7 @@ const registerSchema = z
     password: z.string().min(8, "8 caractères minimum").max(200),
     countryCode: z.string().length(2).toUpperCase(),
     cityId: z.string().uuid().optional(),
-    language: z.enum(["fr", "en"]).default("fr"),
+    language: langSchema.default("fr"),
     accountType: z.enum(["client", "pro"]).default("client"),
     /** Identifier of the active member who introduces the new account (AD00001, PR00001, UL00001). */
     intermediary: z.string().trim().min(1, "Identifiant de l'intermédiaire requis").max(20),
@@ -250,7 +251,7 @@ async function sendVerificationCode(
     codeHash: await sha256Hex(`${user.id}:${code}`),
     expiresAt: new Date(Date.now() + 15 * 60_000),
   });
-  const fr = user.language !== "en";
+  const fr = user.language === "fr";
   let sent = false;
   try {
     sent = await sendMail(c.env, {
@@ -415,7 +416,7 @@ authRoutes.post("/password/forgot", async (c) => {
     codeHash: await sha256Hex(`${user.id}:${RESET}:${code}`),
     expiresAt: new Date(Date.now() + 15 * 60_000),
   });
-  const fr = user.language !== "en";
+  const fr = user.language === "fr";
   const sent = await sendMail(c.env, {
     to: email,
     subject: fr ? "Votre code NOHIVO pour changer de mot de passe" : "Your NOHIVO code to reset your password",
@@ -469,7 +470,7 @@ authRoutes.post("/password/reset", async (c) => {
   await db.execute(sql`DELETE FROM sessions WHERE user_id = ${user.id}`);
   await createSession(c, user.id);
 
-  const fr = user.language !== "en";
+  const fr = user.language === "fr";
   await sendMail(c.env, {
     to: email,
     subject: fr ? "Votre mot de passe NOHIVO a changé" : "Your NOHIVO password has changed",

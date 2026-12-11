@@ -342,7 +342,7 @@ async function logCall(c: Ctx, call: CallRow, status: string, durationSec: numbe
 async function pushCall(c: Ctx, call: { id: string; conversationId: string; calleeId: string; video: boolean },
   kind: "call" | "call.missed" | "call.close", callerName: string) {
   const rows = await c.var.db.execute(sql`SELECT language FROM users WHERE id = ${call.calleeId}`);
-  const en = (rows[0] as { language?: string } | undefined)?.language === "en";
+  const en = (rows[0] as { language?: string } | undefined)?.language !== "fr";
   const url = `/messages/${call.conversationId}?appel=${call.id}`;
   const tag = `call-${call.id}`;
   if (kind === "call") {

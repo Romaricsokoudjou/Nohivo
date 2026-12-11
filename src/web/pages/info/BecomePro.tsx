@@ -3,12 +3,13 @@ import { ArrowRight, BadgeCheck, Bell, Building2, CalendarCheck, MessagesSquare,
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { PRO_SIGNUP_PATH } from "../../lib/platform";
+import { pick } from "../../lib/lang";
 
 /** Presents NOHIVO to professionals. Sign-up itself happens on the website. */
 export function BecomeProPage() {
   const { lang } = useI18n();
   const { user } = useAuth();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const isPro = !!user?.roles.includes("pro");
 
   const benefits = [
@@ -85,7 +86,7 @@ export function BecomeProPage() {
         <ul className="mt-6 grid gap-4 sm:grid-cols-3">
           {[
             { to: "/entreprise", t: l("Espace entreprise", "Company space"), d: l("Agences, ateliers et équipe de techniciens.", "Branches, workshops and technician teams.") },
-            { to: "/partenaire", t: l("Livreur ou chauffeur", "Rider or driver"), d: l("NOHIVO LIVRAISON et NOHIVO GO.", "NOHIVO LIVRAISON deliveries and NOHIVO GO rides.") },
+            { to: "/partenaire", t: l("Livreur ou chauffeur", "Rider or driver"), d: l("NOHIVO LIVRAISON et NOHIVO GO.", "NOHIVO DELIVERY and NOHIVO GO.") },
             { to: "/pro/langues", t: l("Professeur de langue", "Language teacher"), d: l("Cours à l'heure, en ligne ou en personne.", "Hourly lessons, online or in person.") },
           ].map((x) => (
             <li key={x.to}>

@@ -4,6 +4,7 @@ import { Bell, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageC
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
+import { pick } from "../lib/lang";
 
 /** Asks the bottom bar to open the GO options, as if GO had been tapped. */
 export const OPEN_GO_EVENT = "nohivo:open-go";
@@ -11,8 +12,8 @@ export const OPEN_GO_EVENT = "nohivo:open-go";
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
 /** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
-const FAN: { to: string; label: string; icon: LucideIcon; x: number; y: number }[] = [
-  { to: "/flash", label: "LIVRAISON", icon: Zap, x: -118, y: -50 },
+const FAN: { to: string; label: string; en?: string; icon: LucideIcon; x: number; y: number }[] = [
+  { to: "/flash", label: "LIVRAISON", en: "DELIVERY", icon: Zap, x: -118, y: -50 },
   { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
   { to: "/recherche", label: "PROS", icon: Wrench, x: 42, y: -114 },
   { to: "/care", label: "CARE", icon: HandHeart, x: 118, y: -50 },
@@ -53,7 +54,7 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [open, setOpen] = useState(false);
   const [boing, setBoing] = useState(0);
 
@@ -138,7 +139,7 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
                   <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">
                     <o.icon className="h-7 w-7" strokeWidth={2.1} aria-hidden="true" />
                   </span>
-                  {o.label}
+                  {o.en ? l(o.label, o.en) : o.label}
                 </NavLink>
               ))}
             </div>

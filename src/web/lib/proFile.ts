@@ -1,3 +1,4 @@
+import { pick } from "./lang";
 /** Checklist of a professional's file, shared by the guided sign-up and the professional space. */
 
 export type ProFileItemKey =
@@ -62,5 +63,5 @@ const LABELS: Record<ProFileItemKey, [string, string]> = {
 };
 
 export function itemLabel(key: ProFileItemKey, lang: string) {
-  return lang === "en" ? LABELS[key][1] : LABELS[key][0];
+  return pick(lang, LABELS[key][0], LABELS[key][1]);
 }

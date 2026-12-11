@@ -10,6 +10,7 @@ import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities } from "../../lib/ref";
 import { clearReferral, ShareCode, storedReferral } from "../../lib/referral";
 import { formatKm, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+import { localeOf, pick } from "../../lib/lang";
 
 interface Courier {
   id: string; cityId: string; cityName: string; countryCode: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
@@ -72,7 +73,7 @@ export function CourierSpacePage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <PageTitle sub={l("Livrez avec NOHIVO LIVRAISON et transportez des passagers avec NOHIVO GO.", "Deliver with NOHIVO LIVRAISON and carry passengers with NOHIVO GO.")}>
+      <PageTitle sub={l("Livrez avec NOHIVO LIVRAISON et transportez des passagers avec NOHIVO GO.", "Deliver with NOHIVO DELIVERY and carry passengers with NOHIVO GO.")}>
         {l("Espace livreur et chauffeur", "Rider and driver space")}
       </PageTitle>
       {!courier || editing ? (
@@ -149,7 +150,7 @@ function CourierForm({ courier, countryCode, onSaved, onCancel }: { courier: Cou
       </Field>
       <fieldset className="space-y-2">
         <legend className="label">{l("Services proposés", "Services offered")}</legend>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> NOHIVO LIVRAISON · {l("colis", "parcel delivery")}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> {l("NOHIVO LIVRAISON", "NOHIVO DELIVERY")} · {l("colis", "parcel delivery")}</label>
         <label className={`flex items-center gap-2 text-sm ${goAllowed ? "" : "text-slate-400"}`}>
           <input type="checkbox" disabled={!goAllowed} checked={goAllowed && form.offersGo} onChange={(e) => setForm({ ...form, offersGo: e.target.checked })} /> NOHIVO GO · {l("transport de passagers (moto ou voiture)", "passenger transport (motorbike or car)")}
         </label>
@@ -222,7 +223,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {approved && <StatusBadge status={sub.status} />}
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            <MapPin className="mr-1 inline h-4 w-4" aria-hidden="true" />{courier.cityName} · {[courier.offersFlash && "NOHIVO LIVRAISON", courier.offersGo && "NOHIVO GO"].filter(Boolean).join(" · ")}
+            <MapPin className="mr-1 inline h-4 w-4" aria-hidden="true" />{courier.cityName} · {[courier.offersFlash && l("NOHIVO LIVRAISON", "NOHIVO DELIVERY"), courier.offersGo && "NOHIVO GO"].filter(Boolean).join(" · ")}
             {courier.ratingCount > 0 && <> · <Star className="inline h-4 w-4 fill-gold-500 text-gold-500" aria-hidden="true" /> {courier.ratingAvg.toFixed(1)} ({courier.ratingCount})</>}
           </p>
         </div>
@@ -264,7 +265,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {offers?.map((o) => (
               <li key={o.id} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-brand-800">{serviceName(o.service)} · {o.billing === "duration" ? `${l("À la durée", "By the hour")} ${o.hours} h` : formatKm(o.distanceM, lang)}</span>
+                  <span className="font-semibold text-brand-800">{serviceName(o.service, lang)} · {o.billing === "duration" ? `${l("À la durée", "By the hour")} ${o.hours} h` : formatKm(o.distanceM, lang)}</span>
                   <span className="font-display text-xl font-bold text-ink">{formatMoney(o.priceMinor, o.currencyCode, lang)}</span>
                 </div>
                 <p className="mt-1 text-sm text-slate-700"><b>A</b> {o.pickupAddress}{o.dropoffAddress && <> → <b>B</b> {o.dropoffAddress}</>}</p>
@@ -338,7 +339,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {rides.map((r) => (
               <li key={r.id}>
                 <Link to={`/courses/${r.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-brand-700">
-                  <span>{serviceName(r.service)} · {rideRoute(r)}</span>
+                  <span>{serviceName(r.service, lang)} · {rideRoute(r)}</span>
                   <span className="flex items-center gap-2">
                     <span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, lang)}</span>
                     <b>{formatMoney(r.priceMinor, r.currencyCode, lang)}</b>
@@ -372,7 +373,7 @@ function PerformanceCard() {
   useEffect(() => { api.get<Performance>("/me/performance").then(setP).catch(() => setP(null)); }, []);
   if (!p) return null;
   const pct = Math.min(100, Math.round((p.today.passengers / p.goal) * 100));
-  const rank = (r: { rank: number | null; of: number }) => (r.rank ? `${r.rank}${r.rank === 1 ? (lang === "en" ? "st" : "er") : lang === "en" ? "th" : "e"} / ${r.of}` : "-");
+  const rank = (r: { rank: number | null; of: number }) => (r.rank ? `${r.rank}${lang === "fr" ? (r.rank === 1 ? "er" : "e") : lang === "en" ? (r.rank === 1 ? "st" : "th") : "."} / ${r.of}` : "-");
   return (
     <section className="card space-y-4 p-5">
       <div>
@@ -426,7 +427,7 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
         <StatusBadge status={sub.status} />
       </div>
       <p className="text-sm text-slate-700">
-        <b>{sub.priceMinor == null ? "…" : price}</b> {l(`pour ${sub.durationDays} jours`, `for ${sub.durationDays} days`)}.
+        <b>{sub.priceMinor == null ? "…" : price}</b> {l("pour {0} jours", "for {0} days", [sub.durationDays])}.
       </p>
       {sub.active && until && <p className="text-sm text-slate-600">{l("Valable jusqu'au", "Valid until")} <b>{formatDateTime(until.toISOString(), lang)}</b></p>}
       {!sub.active && (
@@ -441,7 +442,7 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
       {canPay && (
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
           <button className="btn-primary" disabled={busy || !enough} onClick={onPay}>
-            {sub.active ? l(`Renouveler · ${price}`, `Renew · ${price}`) : l(`Payer ${price} avec mon portefeuille`, `Pay ${price} from my wallet`)}
+            {sub.active ? l("Renouveler · {0}", "Renew · {0}", [price]) : l("Payer {0} avec mon portefeuille", "Pay {0} from my wallet", [price])}
           </button>
           <span className="text-sm text-slate-600">
             {l("Solde du portefeuille", "Wallet balance")} : <b>{formatMoney(sub.walletBalanceMinor, currency, lang)}</b>
@@ -498,8 +499,7 @@ function DriverReferrals() {
       <div className="mt-3 grid gap-5 lg:grid-cols-[1fr_1.4fr]">
         <div className="space-y-3">
           <p className="text-sm text-slate-600">
-            {l(`Recommandez NOHIVO à d'autres chauffeurs et livreurs : vous touchez ${data.rateBp / 100} % de chaque abonnement payé par vos filleuls directs.`,
-              `Recommend NOHIVO to other drivers and riders: you earn ${data.rateBp / 100} % of every subscription paid by your direct referees.`)}
+            {l("Recommandez NOHIVO à d'autres chauffeurs et livreurs : vous touchez {0} % de chaque abonnement payé par vos filleuls directs.", "Recommend NOHIVO to other drivers and riders: you earn {0} % of every subscription paid by your direct referees.", [data.rateBp / 100])}
           </p>
           <ShareCode code={data.code} path="/partenaire" message={l("Deviens chauffeur NOHIVO avec mon code de parrainage.", "Become a NOHIVO driver with my referral code.")} />
         </div>
@@ -534,7 +534,7 @@ function DriverReferrals() {
                 <tr key={r.id}>
                   <td className="py-2 pr-3 font-semibold text-ink">{r.name}</td>
                   <td className="py-2 pr-3 font-mono text-xs">{r.partnerCode}</td>
-                  <td className="py-2 pr-3">{new Date(r.joinedAt).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR")}</td>
+                  <td className="py-2 pr-3">{new Date(r.joinedAt).toLocaleDateString(localeOf(lang))}</td>
                   <td className="py-2 pr-3">{badge(verif[r.verification ?? "draft"] ?? verif.draft)}</td>
                   <td className="py-2 pr-3">{badge(activity[r.activity])}</td>
                   <td className="py-2 text-right">

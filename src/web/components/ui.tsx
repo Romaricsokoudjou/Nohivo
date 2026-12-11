@@ -1,6 +1,7 @@
 import { BadgeCheck, Eye, EyeOff, Star } from "lucide-react";
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
+import { pick } from "../lib/lang";
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
@@ -72,7 +73,7 @@ export function Stars({ value, size = "h-4 w-4" }: { value: number; size?: strin
 export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
   const { lang } = useI18n();
   const [visible, setVisible] = useState(false);
-  const label = visible ? (lang === "en" ? "Hide password" : "Masquer le mot de passe") : lang === "en" ? "Show password" : "Afficher le mot de passe";
+  const label = visible ? (pick(lang, "Masquer le mot de passe", "Hide password")) : pick(lang, "Afficher le mot de passe", "Show password");
   return (
     <div className="relative">
       <input {...props} type={visible ? "text" : "password"} className={`input pr-11 ${props.className ?? ""}`} />

@@ -6,6 +6,7 @@ import { Logo } from "./Logo";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
 import { useI18n } from "../lib/i18n";
+import { pick } from "../lib/lang";
 
 export type MenuItem = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number };
 
@@ -32,7 +33,7 @@ export function MobileMenu({
   onLogout: () => void;
 }) {
   const { t, lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
 
   // Keep the page from scrolling behind the panel, and close on Escape.
   useEffect(() => {

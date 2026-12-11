@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { localeOf, pick } from "./lang";
 
 /** What the account may do with one of its names right now (see src/worker/lib/nameChanges.ts). */
 export interface NameRule {
@@ -28,6 +29,6 @@ export function useNameRules() {
 /** One short line under a name field, only when the name cannot be changed now. */
 export function nameHint(rule: NameRule | null | undefined, lang: string): string | undefined {
   if (!rule || rule.canChange || !rule.nextAllowedAt) return undefined;
-  const date = new Date(rule.nextAllowedAt).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long" });
-  return lang === "en" ? `Can be changed again on ${date}.` : `Modifiable à nouveau le ${date}.`;
+  const date = new Date(rule.nextAllowedAt).toLocaleDateString(localeOf(lang), { day: "numeric", month: "long" });
+  return pick(lang, "Modifiable à nouveau le {0}.", "Can be changed again on {0}.", [date]);
 }

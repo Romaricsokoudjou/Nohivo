@@ -12,6 +12,7 @@ import { createCommission } from "../lib/commissions";
 import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
 import { lessonForRequest } from "./lessons";
 import { requireLaunchedCity } from "../lib/launch";
+import { contentLang } from "../lib/lang";
 
 /**
  * Service requests, quotes, bookings, reviews, disputes and reports.
@@ -145,7 +146,7 @@ const listSchema = z.object({ as: z.enum(["client", "pro"]).default("client") })
 jobsRoutes.get("/requests", async (c) => {
   const user = requireUser(c);
   const { as } = parseQuery(c, listSchema);
-  const lang = user.language === "en" ? "en" : "fr";
+  const lang = contentLang(user.language);
   const who = as === "client"
     ? sql`r.client_id = ${user.id}`
     : sql`(pp.user_id = ${user.id}
@@ -172,7 +173,7 @@ jobsRoutes.get("/requests", async (c) => {
 jobsRoutes.get("/requests/:id", async (c) => {
   const { req, role } = await loadRequest(c, c.req.param("id"));
   const user = requireUser(c);
-  const lang = user.language === "en" ? "en" : "fr";
+  const lang = contentLang(user.language);
   const db = c.var.db;
   const [detail] = await db.execute(sql`
     SELECT r.id, r.title, r.description, r.status, r.location, r.address, r.wants_quote AS "wantsQuote",

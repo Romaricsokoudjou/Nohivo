@@ -349,25 +349,23 @@ function PaymentBlock({ data, busy, act }: { data: Detail; busy: boolean; act: A
       <p className="flex items-start gap-2 rounded-xl bg-brand-50 p-3 text-sm text-brand-800">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         {client
-          ? l(`Payé ${money(b.paidMinor)} avec votre portefeuille. NOHIVO conserve ce montant et ne le verse au professionnel qu'après votre confirmation.`,
-              `Paid ${money(b.paidMinor)} with your wallet. NOHIVO holds it and only pays the professional after you confirm.`)
-          : l(`Le client a payé ${money(b.paidMinor)}. Le montant sera versé sur votre portefeuille dès qu'il confirmera la fin de l'intervention.`,
-              `The client paid ${money(b.paidMinor)}. It will reach your wallet as soon as the client confirms the job is finished.`)}
+          ? l("Payé {0} avec votre portefeuille. NOHIVO conserve ce montant et ne le verse au professionnel qu'après votre confirmation.", "Paid {0} with your wallet. NOHIVO holds it and only pays the professional after you confirm.", [money(b.paidMinor)])
+          : l("Le client a payé {0}. Le montant sera versé sur votre portefeuille dès qu'il confirmera la fin de l'intervention.", "The client paid {0}. It will reach your wallet as soon as the client confirms the job is finished.", [money(b.paidMinor)])}
       </p>
     );
   }
   if (b.paymentState === "released") {
-    return <p className="text-sm text-brand-700">{client ? l(`Payé ${money(b.paidMinor)}, versé au professionnel.`, `Paid ${money(b.paidMinor)}, sent to the professional.`) : l(`${money(b.paidMinor)} versés sur votre portefeuille.`, `${money(b.paidMinor)} sent to your wallet.`)} <Link className="underline" to="/portefeuille">{l("Voir le portefeuille", "View wallet")}</Link></p>;
+    return <p className="text-sm text-brand-700">{client ? l("Payé {0}, versé au professionnel.", "Paid {0}, sent to the professional.", [money(b.paidMinor)]) : l("{0} versés sur votre portefeuille.", "{0} sent to your wallet.", [money(b.paidMinor)])} <Link className="underline" to="/portefeuille">{l("Voir le portefeuille", "View wallet")}</Link></p>;
   }
   if (b.paymentState === "refunded") {
-    return <p className="text-sm text-slate-600">{l(`${money(b.paidMinor)} remboursés sur le portefeuille du client.`, `${money(b.paidMinor)} refunded to the client's wallet.`)}</p>;
+    return <p className="text-sm text-slate-600">{l("{0} remboursés sur le portefeuille du client.", "{0} refunded to the client's wallet.", [money(b.paidMinor)])}</p>;
   }
   if (client && b.priceMinor && ["accepted", "in_progress", "completed"].includes(b.status)) {
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gold-300 bg-amber-50 p-3 text-sm">
         <span className="flex-1 text-amber-900">{l("Payez en toute sécurité avec votre portefeuille : le professionnel n'est payé qu'après votre confirmation.", "Pay safely with your wallet: the professional is only paid after you confirm.")}</span>
         <button className="btn-gold" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/pay`), l("Paiement effectué.", "Payment done."))}>
-          <WalletIcon className="h-4 w-4" aria-hidden="true" />{l(`Payer ${money(b.priceMinor)}`, `Pay ${money(b.priceMinor)}`)}
+          <WalletIcon className="h-4 w-4" aria-hidden="true" />{l("Payer {0}", "Pay {0}", [money(b.priceMinor)])}
         </button>
         <Link className="text-xs text-amber-900 underline" to="/portefeuille">{l("Recharger", "Top up")}</Link>
       </div>
