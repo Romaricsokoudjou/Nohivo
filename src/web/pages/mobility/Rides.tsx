@@ -22,7 +22,7 @@ export function MyRidesPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">
-      <PageTitle sub={l("Vos livraisons et vos trajets NOHIVO.", "Your NOHIVO LIVRAISON deliveries and NOHIVO GO rides.")}>{l("Mes courses", "My rides")}</PageTitle>
+      <PageTitle sub={l("Vos livraisons et vos trajets NOHIVO.", "Your NOHIVO DELIVERY deliveries and NOHIVO GO rides.")}>{l("Mes courses", "My rides")}</PageTitle>
       <div className="mb-6 flex flex-wrap gap-2">
         <Link to="/flash" className="btn-primary">{l("Nouvelle livraison", "New delivery")}</Link>
         <Link to="/go" className="btn-outline">{l("Nouveau trajet", "New ride")}</Link>

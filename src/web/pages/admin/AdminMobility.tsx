@@ -53,7 +53,7 @@ export function AdminCouriers() {
 
   return (
     <>
-      <PageTitle sub="Livreurs NOHIVO LIVRAISON et chauffeurs NOHIVO GO. Aucun partenaire ne reçoit de course avant la validation de sa pièce d'identité et de son permis.">Livreurs et chauffeurs</PageTitle>
+      <PageTitle sub="Livreurs NOHIVO DELIVERY et chauffeurs NOHIVO GO. Aucun partenaire ne reçoit de course avant la validation de sa pièce d'identité et de son permis.">Livreurs et chauffeurs</PageTitle>
       <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
         {[["pending", "À vérifier"], ["approved", "Vérifiés"], ["rejected", "Refusés"], ["draft", "Dossiers incomplets"]].map(([k, label]) => (
           <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>{label}</button>
@@ -67,7 +67,7 @@ export function AdminCouriers() {
                 <span>
                   <b>{c.name}</b> · {c.city} · {vehicleLabel(c.vehicleType, "fr")} {c.vehicleLabel} · <b>{c.plate}</b>
                   <span className="block text-xs text-slate-500">
-                    {[c.offersFlash && "LIVRAISON", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.documents} document(s) · {c.phone ?? c.email}
+                    {[c.offersFlash && "DELIVERY", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.documents} document(s) · {c.phone ?? c.email}
                     {c.ratingCount > 0 && ` · ${c.ratingAvg.toFixed(1)}/5 (${c.ratingCount})`}{c.status === "approved" && (c.available ? " · en ligne" : " · hors ligne")}
                     {c.status === "approved" && (c.canWork
                       ? (c.subscribedUntil && new Date(c.subscribedUntil) > new Date() ? ` · 🟢 actif jusqu'au ${formatDateTime(c.subscribedUntil, "fr")}` : " · 🟢 sans abonnement requis")
@@ -438,7 +438,7 @@ export function AdminMobilityTariffs() {
 
   return (
     <>
-      <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du minimum. GO à la durée : heures × prix par heure (sans prix par heure, l'option n'est pas proposée). Un tarif propre à une ville remplace le tarif national.">Tarifs LIVRAISON et GO</PageTitle>
+      <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du minimum. GO à la durée : heures × prix par heure (sans prix par heure, l'option n'est pas proposée). Un tarif propre à une ville remplace le tarif national.">Tarifs DELIVERY et GO</PageTitle>
       <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
         {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
       </select>
@@ -483,7 +483,7 @@ export function AdminMobilityTariffs() {
           }}>
           <h2 className="font-display text-lg font-bold text-ink md:col-span-4">Nouveau tarif ({currency})</h2>
           <select className="input" value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value as Service })}>
-            <option value="flash">NOHIVO LIVRAISON</option><option value="go">NOHIVO GO</option>
+            <option value="flash">NOHIVO DELIVERY</option><option value="go">NOHIVO GO</option>
           </select>
           <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
             {(["moto", "car", "tricycle", "van"] as const).map((v) => <option key={v} value={v}>{vehicleLabel(v, "fr")}</option>)}
@@ -526,7 +526,7 @@ export function AdminRides() {
 
   return (
     <>
-      <PageTitle sub="Suivi des livraisons et des trajets, et encaissement de la part NOHIVO due par les partenaires.">Courses LIVRAISON et GO</PageTitle>
+      <PageTitle sub="Suivi des livraisons et des trajets, et encaissement de la part NOHIVO due par les partenaires.">Courses DELIVERY et GO</PageTitle>
       {data && data.totals.length > 0 && (
         <div className="mb-4 grid gap-3 sm:grid-cols-4">
           {data.totals.map((t) => (
@@ -550,7 +550,7 @@ export function AdminRides() {
           <option value="fee_due">Part NOHIVO à encaisser</option>
         </select>
         <select className="input w-48" value={service} onChange={(e) => setService(e.target.value)}>
-          <option value="">LIVRAISON et GO</option><option value="flash">NOHIVO LIVRAISON</option><option value="go">NOHIVO GO</option>
+          <option value="">DELIVERY et GO</option><option value="flash">NOHIVO DELIVERY</option><option value="go">NOHIVO GO</option>
         </select>
       </div>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
@@ -565,7 +565,7 @@ export function AdminRides() {
               {data.rides.map((r) => (
                 <tr key={r.id} className="border-t border-slate-100 align-top">
                   <td className="whitespace-nowrap px-3 py-2">{formatDateTime(r.createdAt, "fr")}</td>
-                  <td className="px-3 py-2">{r.service === "flash" ? "LIVRAISON" : "GO"} · {vehicleLabel(r.vehicleType, "fr")}</td>
+                  <td className="px-3 py-2">{r.service === "flash" ? "DELIVERY" : "GO"} · {vehicleLabel(r.vehicleType, "fr")}</td>
                   <td className="px-3 py-2">{r.cityName} : {rideRoute(r)}</td>
                   <td className="px-3 py-2">{r.clientName}</td>
                   <td className="px-3 py-2">{r.courierName ? `${r.courierName} (${r.plate})` : "-"}</td>

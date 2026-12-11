@@ -72,7 +72,7 @@ export function CourierSpacePage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <PageTitle sub={l("Livrez avec NOHIVO LIVRAISON et transportez des passagers avec NOHIVO GO.", "Deliver with NOHIVO LIVRAISON and carry passengers with NOHIVO GO.")}>
+      <PageTitle sub={l("Livrez avec NOHIVO DELIVERY et transportez des passagers avec NOHIVO GO.", "Deliver with NOHIVO DELIVERY and carry passengers with NOHIVO GO.")}>
         {l("Espace livreur et chauffeur", "Rider and driver space")}
       </PageTitle>
       {!courier || editing ? (
@@ -149,7 +149,7 @@ function CourierForm({ courier, countryCode, onSaved, onCancel }: { courier: Cou
       </Field>
       <fieldset className="space-y-2">
         <legend className="label">{l("Services proposés", "Services offered")}</legend>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> NOHIVO LIVRAISON · {l("colis", "parcel delivery")}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> NOHIVO DELIVERY · {l("colis", "parcel delivery")}</label>
         <label className={`flex items-center gap-2 text-sm ${goAllowed ? "" : "text-slate-400"}`}>
           <input type="checkbox" disabled={!goAllowed} checked={goAllowed && form.offersGo} onChange={(e) => setForm({ ...form, offersGo: e.target.checked })} /> NOHIVO GO · {l("transport de passagers (moto ou voiture)", "passenger transport (motorbike or car)")}
         </label>
@@ -222,7 +222,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {approved && <StatusBadge status={sub.status} />}
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            <MapPin className="mr-1 inline h-4 w-4" aria-hidden="true" />{courier.cityName} · {[courier.offersFlash && "NOHIVO LIVRAISON", courier.offersGo && "NOHIVO GO"].filter(Boolean).join(" · ")}
+            <MapPin className="mr-1 inline h-4 w-4" aria-hidden="true" />{courier.cityName} · {[courier.offersFlash && "NOHIVO DELIVERY", courier.offersGo && "NOHIVO GO"].filter(Boolean).join(" · ")}
             {courier.ratingCount > 0 && <> · <Star className="inline h-4 w-4 fill-gold-500 text-gold-500" aria-hidden="true" /> {courier.ratingAvg.toFixed(1)} ({courier.ratingCount})</>}
           </p>
         </div>

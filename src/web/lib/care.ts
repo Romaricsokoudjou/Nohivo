@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useI18n } from "./i18n";
 
-/** NOHIVO DOMICILE: home staff recruited, checked and trained by NOHIVO. */
+/** NOHIVO HOME SERVICES: home staff recruited, checked and trained by NOHIVO. */
 
 export interface CareTrade { slug: string; nameFr: string; nameEn: string; descriptionFr?: string | null; descriptionEn?: string | null; childCare: boolean }
 

@@ -158,7 +158,7 @@ export function OrderRidePage({ service }: { service: Service }) {
         <div className="mx-auto max-w-6xl px-4 py-10 md:py-14">
           <p className="eyebrow text-gold-300">{flash ? l("Colis, repas, courses", "Parcels, meals, errands") : l("Transport", "Transport")}</p>
           <h1 className="mt-2 font-display text-4xl font-bold text-white md:text-5xl">
-            NOHIVO <span className="text-gold-300">{flash ? "LIVRAISON" : "GO"}</span>
+            NOHIVO <span className="text-gold-300">{flash ? "DELIVERY" : "GO"}</span>
           </h1>
           <p className="mt-3 max-w-2xl text-lg text-brand-100">
             {flash

@@ -470,7 +470,7 @@ export function AccountPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Link to="/courses" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
             {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
-            <span className="block text-sm font-normal text-slate-600">NOHIVO LIVRAISON · NOHIVO GO</span>
+            <span className="block text-sm font-normal text-slate-600">NOHIVO DELIVERY · NOHIVO GO</span>
           </Link>
         </div>
 
