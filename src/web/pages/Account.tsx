@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { BadgeCheck, HandCoins, Share2 } from "lucide-react";
-import { BlueBadgeLabel, BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
+import { BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
 import { api, fileUrl } from "../lib/api";
@@ -109,7 +109,6 @@ function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
         <Avatar name={name} src={fileUrl(user.avatarKey)} size="h-20 w-20 text-xl" />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1 font-display text-lg font-bold text-ink">{name}{user.blueBadge && <BlueCheck />}</p>
-          {user.blueBadge && <BlueBadgeLabel />}
         </div>
       </div>
     </section>

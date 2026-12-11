@@ -3,7 +3,7 @@ import { House, MapPin, Wrench } from "lucide-react";
 import { fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import type { ProCard as Pro } from "../lib/types";
-import { BlueBadgeLabel, BlueCheck, Rating, VerifiedBadge } from "./ui";
+import { BlueCheck, Rating, VerifiedBadge } from "./ui";
 
 export function Avatar({ name, src, size = "h-14 w-14" }: { name: string; src: string | null; size?: string }) {
   const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -30,7 +30,6 @@ export function ProCard({ pro }: { pro: Pro }) {
         </div>
         <div>
           <h3 className="flex items-center gap-1 font-semibold text-ink group-hover:text-brand-700">{pro.displayName}{pro.blueBadge && <BlueCheck className="h-4 w-4" />}</h3>
-          {pro.blueBadge && <BlueBadgeLabel small />}
           <p className="text-sm text-slate-600">{(pro.trades ?? []).slice(0, 2).join(" · ")}</p>
         </div>
         <Rating value={pro.ratingAvg} count={pro.ratingCount} />
