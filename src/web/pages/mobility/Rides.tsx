@@ -7,7 +7,7 @@ import { api, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import {
-  directionsUrl, formatKm, isActive, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
+  directionsUrl, formatKm, wazeUrl, isActive, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
 } from "../../lib/mobility";
 
 export function MyRidesPage() {
@@ -124,11 +124,18 @@ export function RideDetailPage() {
             {!flash && ride.recipientName && <p><b>{l("Passager", "Passenger")} :</b> {ride.recipientName} · <a className="text-brand-700 underline" href={`tel:${ride.recipientPhone}`}>{ride.recipientPhone}</a></p>}
             {flash && <p><b>{l("Colis", "Parcel")} :</b> {ride.packageDescription}<br /><b>{l("Destinataire", "Recipient")} :</b> {ride.recipientName} · <a className="text-brand-700 underline" href={`tel:${ride.recipientPhone}`}>{ride.recipientPhone}</a></p>}
             {ride.note && <p className="rounded-lg bg-ivory p-3 text-slate-700">{ride.note}</p>}
-            {!isClient && isActive(ride.status) && (
-              <a className="btn-outline w-full" href={directionsUrl(ride.status === "in_progress" && hasDropoff ? dropoff : pickup)} target="_blank" rel="noopener noreferrer">
-                <Navigation className="h-4 w-4" aria-hidden="true" />{ride.status === "in_progress" ? l("Itinéraire vers B", "Directions to B") : l("Itinéraire vers A", "Directions to A")}
-              </a>
-            )}
+            {!isClient && isActive(ride.status) && (() => {
+              const to = ride.status === "in_progress" && hasDropoff ? dropoff : pickup;
+              return (
+                <div className="grid grid-cols-2 gap-2">
+                  <a className="btn-primary" href={directionsUrl(to)} target="_blank" rel="noopener noreferrer">
+                    <Navigation className="h-4 w-4" aria-hidden="true" />{ride.status === "in_progress" ? l("Aller à B", "Go to B") : l("Aller au client", "Go to the client")}
+                  </a>
+                  <a className="btn-outline" href={wazeUrl(to)} target="_blank" rel="noopener noreferrer">Waze</a>
+                  <p className="col-span-2 text-xs text-slate-500">GPS : {to.lat.toFixed(5)}, {to.lng.toFixed(5)}</p>
+                </div>
+              );
+            })()}
           </div>
         </div>
 

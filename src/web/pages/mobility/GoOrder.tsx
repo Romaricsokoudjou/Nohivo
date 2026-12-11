@@ -6,6 +6,7 @@ import { Alert } from "../../components/ui";
 import { Avatar } from "../../components/ProCard";
 import { PhoneInput } from "../../components/PhoneInput";
 import { RideMap } from "../../components/RideMap";
+import { PlaceSearch, type FoundPlace } from "../../components/PlaceSearch";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -44,6 +45,12 @@ export function GoOrderPage() {
   const [pickupAddress, setPickupAddress] = useState("");
   const [dropoffAddress, setDropoffAddress] = useState("");
   const [picking, setPicking] = useState<"pickup" | "dropoff" | null>(null);
+  /** The pin is being adjusted around a place found by the search: its name stays. */
+  const [adjusting, setAdjusting] = useState(false);
+  const [searching, setSearching] = useState<"pickup" | "dropoff" | null>(null);
+  /** Place found by the search for each point ("nohivo:<uuid>" or the provider's id). */
+  const [pickupPlace, setPickupPlace] = useState<string | undefined>();
+  const [dropoffPlace, setDropoffPlace] = useState<string | undefined>();
   const [forOther, setForOther] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
   const [other, setOther] = useState({ name: "", phone: "" });
@@ -65,7 +72,7 @@ export function GoOrderPage() {
 
   const map = useRef<Leaflet.Map | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const destInput = useRef<HTMLInputElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const byHours = billing === "duration";
 
   // The screen covers the whole phone: the page behind must not scroll.
@@ -170,19 +177,27 @@ export function GoOrderPage() {
     });
   }, []);
 
-  const locate = useCallback((silent = false) => {
+  const here = l("Ma position actuelle", "My current location");
+  /** Finds the phone's position; with `target`, also makes it that point. */
+  const locate = useCallback((silent = false, target?: "pickup" | "dropoff") => {
     if (!navigator.geolocation) {
       if (!silent) setError(l("La localisation n'est pas disponible sur cet appareil.", "Location is not available on this device."));
       return;
     }
-    setLocating(true);
+    if (!silent) setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setMe(p);
-        setPickup((cur) => cur ?? p);
-        setPickupAddress((cur) => cur || l("Ma position actuelle", "My current location"));
+        if (target === "dropoff") {
+          setDropoff(p); setDropoffAddress(here); setDropoffPlace(undefined);
+        } else if (target === "pickup") {
+          setPickup(p); setPickupAddress(here); setPickupPlace(undefined);
+        } else {
+          setPickup((cur) => cur ?? p);
+          setPickupAddress((cur) => cur || here);
+        }
         focus([p]);
       },
       () => {
@@ -202,31 +217,54 @@ export function GoOrderPage() {
     if (pts.length) focus(pts);
   }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, picking, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const startPicking = (which: "pickup" | "dropoff") => {
+  /** Pin mode: the point is where the map stops. `at` centres the map on a place found by the search. */
+  const startPicking = (which: "pickup" | "dropoff", at?: Point) => {
     setError("");
+    setSearching(null);
+    setAdjusting(!!at);
     setPicking(which);
-    const start = (which === "pickup" ? pickup : dropoff) ?? pickup ?? me;
-    if (start) map.current?.setView([start.lat, start.lng], Math.max(map.current.getZoom(), 16));
+    const start = at ?? (which === "pickup" ? pickup : dropoff) ?? pickup ?? me;
+    const m = map.current;
+    if (!m) return;
+    if (start) m.setView([start.lat, start.lng], Math.max(m.getZoom(), 17));
+    else m.setZoom(Math.max(m.getZoom(), 15));
   };
 
   const confirmPoint = () => {
     const c = map.current?.getCenter();
     if (!c || !picking) return;
     const p = { lat: c.lat, lng: c.lng };
-    const here = l("Point choisi sur la carte", "Point chosen on the map");
+    const onMap = l("Point choisi sur la carte", "Point chosen on the map");
     if (picking === "pickup") {
       setPickup(p);
-      if (!pickupAddress || pickupAddress === l("Ma position actuelle", "My current location")) setPickupAddress(here);
+      if (!adjusting) { setPickupAddress(onMap); setPickupPlace(undefined); }
     } else {
       setDropoff(p);
-      if (!dropoffAddress) setDropoffAddress(here);
-      setTimeout(() => destInput.current?.select(), 50);
+      if (!adjusting) { setDropoffAddress(onMap); setDropoffPlace(undefined); }
     }
+    if (!adjusting) setTimeout(() => nameInput.current?.select(), 80);
     setPicking(null);
+    setAdjusting(false);
   };
 
-  const chooseRecent = (r: Recent) => { setDropoff(r.point); setDropoffAddress(r.address); };
-  const noDestination = () => { setBilling("duration"); setDropoff(null); setDropoffAddress(""); };
+  /** A place from the search: its name is kept, and the pin can still be moved a little. */
+  const chooseFound = (which: "pickup" | "dropoff", f: FoundPlace) => {
+    const name = f.district && !f.name.includes(f.district) ? `${f.name}, ${f.district}` : f.name;
+    const p = { lat: f.lat, lng: f.lng };
+    if (which === "pickup") { setPickup(p); setPickupAddress(name); setPickupPlace(f.id); }
+    else { setDropoff(p); setDropoffAddress(name); setDropoffPlace(f.id); }
+    startPicking(which, p);
+  };
+  const chooseShared = (which: "pickup" | "dropoff", p: Point) => {
+    const label = l("Position partagée", "Shared location");
+    if (which === "pickup") { setPickup(p); setPickupAddress(label); setPickupPlace(undefined); }
+    else { setDropoff(p); setDropoffAddress(label); setDropoffPlace(undefined); }
+    startPicking(which, p);
+  };
+
+  const chooseRecent = (r: Recent) => { setDropoff(r.point); setDropoffAddress(r.address); setDropoffPlace("recent"); };
+  const noDestination = () => { setBilling("duration"); setDropoff(null); setDropoffAddress(""); setDropoffPlace(undefined); };
+  const onMapLabel = l("Point choisi sur la carte", "Point chosen on the map");
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -237,8 +275,8 @@ export function GoOrderPage() {
     setBusy(true);
     try {
       const r = await api.post<{ ride: { id: string } }>("/mobility/rides", {
-        service: "go", cityId, vehicleType: vehicle, pickup, pickupAddress,
-        ...(dropoff ? { dropoff, dropoffAddress } : {}),
+        service: "go", cityId, vehicleType: vehicle, pickup, pickupAddress, pickupPlace,
+        ...(dropoff ? { dropoff, dropoffAddress, dropoffPlace } : {}),
         billing, ...(byHours ? { hours } : {}),
         passengers,
         ...(forOther ? { recipientName: other.name, recipientPhone: other.phone } : {}),
@@ -294,6 +332,24 @@ export function GoOrderPage() {
         <LocateFixed className={`h-5 w-5 ${locating ? "animate-pulse" : ""}`} aria-hidden="true" />
       </button>
 
+      {searching && (
+        <PlaceSearch
+          lang={lang}
+          which={searching}
+          initial={(() => {
+            const v = searching === "pickup" ? pickupAddress : dropoffAddress;
+            return v === here || v === onMapLabel || v === l("Position partagée", "Shared location") ? "" : v;
+          })()}
+          country={country}
+          near={pickup ?? me ?? (city ? { lat: city.lat, lng: city.lng } : null)}
+          onPick={(f) => chooseFound(searching, f)}
+          onShared={(p) => chooseShared(searching, p)}
+          onMap={() => startPicking(searching)}
+          onMyPosition={() => { const w = searching; setSearching(null); locate(false, w); }}
+          onClose={() => setSearching(null)}
+        />
+      )}
+
       {picking ? (
         <>
           {/* Pin in the middle of the map: the point is where the map stops. */}
@@ -307,11 +363,13 @@ export function GoOrderPage() {
           <div className="absolute inset-x-0 bottom-0 z-10 space-y-3 rounded-t-3xl bg-white p-5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] md:inset-x-auto md:bottom-4 md:left-4 md:w-[400px] md:rounded-2xl"
             style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 20px)" }}>
             <p className="font-display text-lg font-bold text-ink">
-              {picking === "pickup" ? l("Placez le départ sous l'épingle", "Put the pickup under the pin") : l("Placez la destination sous l'épingle", "Put the destination under the pin")}
+              {adjusting
+                ? l("Ajustez l'épingle si besoin", "Adjust the pin if needed")
+                : picking === "pickup" ? l("Placez le départ sous l'épingle", "Put the pickup under the pin") : l("Placez la destination sous l'épingle", "Put the destination under the pin")}
             </p>
             <div className="grid grid-cols-[1fr_2fr] gap-2">
-              <button type="button" className="btn-outline py-3" onClick={() => setPicking(null)}>{l("Annuler", "Cancel")}</button>
-              <button type="button" className="btn-primary py-3" onClick={confirmPoint}>{l("Valider ce point", "Use this point")}</button>
+              <button type="button" className="btn-outline py-3" onClick={() => { setPicking(null); setAdjusting(false); }}>{l("Annuler", "Cancel")}</button>
+              <button type="button" className="btn-primary py-3" onClick={confirmPoint}>{adjusting ? l("Confirmer", "Confirm") : l("Valider ce point", "Use this point")}</button>
             </div>
           </div>
         </>
@@ -381,42 +439,38 @@ export function GoOrderPage() {
                   {/* Pickup and destination, joined by a dotted line */}
                   <div className="relative space-y-2">
                     <span className="absolute left-[15px] top-9 h-[calc(100%-4.5rem)] border-l-2 border-dotted border-slate-300" aria-hidden="true" />
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">A</span>
-                      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[11px] text-slate-500">{l("Départ", "Pickup")}</span>
-                          <input className="w-full bg-transparent text-sm font-semibold text-ink outline-none placeholder:font-normal placeholder:text-slate-400"
-                            value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} maxLength={255}
-                            placeholder={l("Choisir sur la carte", "Choose on the map")} />
-                        </span>
-                        <button type="button" onClick={() => startPicking("pickup")} aria-label={l("Choisir le départ sur la carte", "Choose the pickup on the map")}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-brand-700">
-                          <PencilLine className="h-5 w-5" aria-hidden="true" />
-                        </button>
-                      </label>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold-100 text-xs font-bold text-gold-700">B</span>
-                      <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[11px] text-slate-500">{byHours ? l("Destination (facultatif)", "Destination (optional)") : l("Destination", "Destination")}</span>
-                          {dropoff ? (
-                            <input ref={destInput} className="w-full bg-transparent text-sm font-semibold text-ink outline-none"
-                              value={dropoffAddress} onChange={(e) => setDropoffAddress(e.target.value)} maxLength={255} />
-                          ) : (
-                            <button type="button" onClick={() => startPicking("dropoff")} className="block w-full text-left text-sm text-slate-400">
-                              {l("Choisir sur la carte", "Choose on the map")}
-                            </button>
-                          )}
-                        </span>
-                        <button type="button" onClick={() => startPicking("dropoff")} aria-label={l("Choisir la destination sur la carte", "Choose the destination on the map")}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-brand-700">
-                          {dropoff ? <PencilLine className="h-5 w-5" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
-                        </button>
-                      </label>
-                    </div>
+                    {([
+                      { which: "pickup" as const, letter: "A", tone: "bg-brand-50 text-brand-700", label: l("Départ", "Pickup"), value: pickupAddress, point: pickup },
+                      { which: "dropoff" as const, letter: "B", tone: "bg-gold-100 text-gold-700", label: byHours ? l("Destination (facultatif)", "Destination (optional)") : l("Destination", "Destination"), value: dropoffAddress, point: dropoff },
+                    ]).map((f) => (
+                      <div key={f.which} className="flex items-center gap-3">
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${f.tone}`}>{f.letter}</span>
+                        <div className="flex min-w-0 flex-1 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 py-1 pl-3 pr-1">
+                          <button type="button" onClick={() => setSearching(f.which)} className="min-w-0 flex-1 py-1 text-left">
+                            <span className="block text-[11px] text-slate-500">{f.label}</span>
+                            <span className={`block truncate text-sm ${f.point && f.value ? "font-semibold text-ink" : "text-slate-400"}`}>
+                              {f.point && f.value ? f.value : f.which === "pickup" ? l("D'où partez-vous ?", "Where are you?") : l("Où allez-vous ?", "Where to?")}
+                            </span>
+                          </button>
+                          <button type="button" onClick={() => startPicking(f.which, f.point ?? undefined)}
+                            aria-label={f.which === "pickup" ? l("Ajuster le départ sur la carte", "Adjust the pickup on the map") : l("Ajuster la destination sur la carte", "Adjust the destination on the map")}
+                            className="rounded-lg p-2 text-slate-500 hover:bg-white hover:text-brand-700">
+                            {f.point ? <PencilLine className="h-5 w-5" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
+
+                  {/* A point chosen on the map can be given a name for the driver. */}
+                  {[
+                    { show: !!pickup && pickupAddress === onMapLabel, value: pickupAddress, set: setPickupAddress, label: l("Nom du lieu de départ", "Name of the pickup place") },
+                    { show: !!dropoff && dropoffAddress === onMapLabel, value: dropoffAddress, set: setDropoffAddress, label: l("Nom du lieu d'arrivée", "Name of the destination") },
+                  ].filter((n) => n.show).map((n) => (
+                    <input key={n.label} ref={nameInput} className="input" maxLength={255} aria-label={n.label}
+                      value={n.value === onMapLabel ? "" : n.value} onChange={(e) => n.set(e.target.value || onMapLabel)}
+                      placeholder={`${n.label} : ${l("ex. portail vert après la pharmacie", "e.g. green gate after the pharmacy")}`} />
+                  ))}
 
                   {byHours && (
                     <div className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-2">
@@ -478,10 +532,12 @@ export function GoOrderPage() {
                               <span className="min-w-0 flex-1">
                                 <span className="block font-semibold text-ink">{vehicleLabel(t.vehicleType, lang)}</span>
                                 <span className="block text-xs text-slate-500">
-                                  {byHours
-                                    ? `${formatMoney(t.perHourMinor, t.currencyCode, lang)} / h`
-                                    : q && "distanceM" in q ? `${(q.distanceM / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km` : ""}
-                                  {t.vehicleType === "car" ? ` · ${l("4 places", "4 seats")}` : t.vehicleType === "moto" ? ` · ${l("1 place", "1 seat")}` : ""}
+                                  {[
+                                    byHours
+                                      ? `${formatMoney(t.perHourMinor, t.currencyCode, lang)} / h`
+                                      : q && "distanceM" in q ? `${(q.distanceM / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km` : "",
+                                    t.vehicleType === "car" ? l("4 places", "4 seats") : t.vehicleType === "moto" ? l("1 place", "1 seat") : "",
+                                  ].filter(Boolean).join(" · ")}
                                 </span>
                               </span>
                               <span className="text-right font-display text-lg font-bold text-ink">

@@ -22,6 +22,7 @@ import { messageRoutes } from "./routes/messages";
 import { pushRoutes } from "./routes/push";
 import { companyRoutes } from "./routes/company";
 import { mobilityRoutes } from "./routes/mobility";
+import { placesAdminRoutes, placesRoutes } from "./routes/places";
 import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/wallet";
 
 export { SignalHub } from "./realtime";
@@ -79,8 +80,10 @@ api.route("/me", meRoutes);
 api.route("/admin/wallet", walletAdminRoutes);
 api.route("/admin/finance", financeAdminRoutes);
 api.route("/admin/performance", performanceAdminRoutes);
+api.route("/admin/places", placesAdminRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
+api.route("/places", placesRoutes);
 api.route("/webhooks", walletWebhookRoutes);
 api.route("/", jobsRoutes);
 api.route("/", messageRoutes);

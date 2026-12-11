@@ -66,6 +66,8 @@ export const formatKm = (m: number, lang: string) =>
 
 /** Directions from the phone's current position, in its map application. */
 export const directionsUrl = (to: Point) => `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`;
+/** Same, in Waze. */
+export const wazeUrl = (to: Point) => `https://waze.com/ul?ll=${to.lat},${to.lng}&navigate=yes`;
 
 export const isActive = (s: RideStatus) => s === "requested" || s === "accepted" || s === "in_progress";
 
