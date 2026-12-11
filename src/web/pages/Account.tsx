@@ -64,6 +64,31 @@ function EmailVerification() {
   );
 }
 
+/** The member identifier, to give to the people one invites, and whether the account is active yet. */
+function MemberIdCard({ user }: { user: User }) {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const active = !!user.activatedAt;
+  return (
+    <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
+      <div>
+        <p className="text-sm text-slate-600">{l("Votre identifiant NOHIVO", "Your NOHIVO identifier")}</p>
+        <p className="select-all font-mono text-2xl font-bold tracking-widest text-brand-900">{user.memberId}</p>
+      </div>
+      <div className="text-right">
+        <span className={`inline-block rounded-full px-3 py-1 text-sm font-semibold ${active ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>
+          {active ? l("Actif", "Active") : l("En attente d'activation", "Awaiting activation")}
+        </span>
+        {!active && (
+          <p className="mt-1 max-w-64 text-xs text-slate-500">
+            {l("Votre identifiant devient actif après le paiement de votre première commande.", "Your identifier becomes active once your first order is paid.")}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Verification state of the professional profile, with the green badge once approved. */
 function ProVerificationStatus() {
   const { lang } = useI18n();
@@ -128,6 +153,7 @@ export function AccountPage() {
     <div className="mx-auto max-w-3xl px-4 py-10">
       <PageTitle sub={user!.email ?? user!.phone}>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
+        <MemberIdCard user={user!} />
         <EmailVerification />
         <CallRingingCard />
         {user!.roles.includes("pro") && <ProVerificationStatus />}

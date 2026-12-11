@@ -36,6 +36,10 @@ export interface SessionUser {
   cityId: string | null;
   language: string;
   status: "active" | "suspended" | "disabled";
+  /** AD00001, PR00001 or UL00001. */
+  memberId: string;
+  /** Null while the account waits for activation (first personal order paid). */
+  activatedAt: Date | null;
   emailVerifiedAt: Date | null;
   roles: string[];
   adminRole: string | null;

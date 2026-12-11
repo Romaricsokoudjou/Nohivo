@@ -11,6 +11,38 @@ import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
 import { photo, photoIds } from "../lib/photos";
 
+const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
+const normalizeMemberId = (v: string) => v.toUpperCase().replace(/\s+/g, "");
+
+type Lookup = { state: "idle" | "checking" | "none" | "busy" } | { state: "found"; memberId: string; name: string };
+
+/** Shows the name of the member whose identifier is typed, as soon as the identifier is complete. */
+function useIntermediary(value: string): Lookup {
+  const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
+  useEffect(() => {
+    const id = normalizeMemberId(value);
+    if (!MEMBER_ID.test(id)) {
+      setLookup({ state: "idle" });
+      return;
+    }
+    setLookup({ state: "checking" });
+    let stale = false;
+    const timer = setTimeout(async () => {
+      try {
+        const r = await api.get<{ memberId: string; name: string }>(`/auth/intermediary/${encodeURIComponent(id)}`);
+        if (!stale) setLookup({ state: "found", memberId: r.memberId, name: r.name });
+      } catch (e) {
+        if (!stale) setLookup({ state: e instanceof ApiRequestError && e.code === "too_many_lookups" ? "busy" : "none" });
+      }
+    }, 350);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [value]);
+  return lookup;
+}
+
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
   const { t } = useI18n();
   return (
@@ -97,10 +129,9 @@ export function RegisterPage() {
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", phone: "", password: "",
     countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : "client",
-    referralCode: (params.get("parrain") ?? storedReferral()).toUpperCase(),
+    intermediary: normalizeMemberId(params.get("parrain") ?? storedReferral()),
   });
-  // Arrived through a sponsor's link: the sponsor's code is required.
-  const viaReferral = params.has("parrain") || !!storedReferral();
+  const intermediary = useIntermediary(form.intermediary);
   const cities = useCities(form.countryCode);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,6 +147,10 @@ export function RegisterPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (intermediary.state !== "found") {
+      setError(intermediary.state === "busy" ? errorText("too_many_lookups") : errorText("intermediary_invalid"));
+      return;
+    }
     setBusy(true);
     setError("");
     const phone = form.phone.trim() ? (country?.phonePrefix ?? "") + form.phone.replace(/\D/g, "").replace(/^0+/, "") : undefined;
@@ -130,7 +165,7 @@ export function RegisterPage() {
         cityId: form.cityId || undefined,
         language: lang,
         accountType: form.accountType,
-        referralCode: form.referralCode.trim() || undefined,
+        intermediary: normalizeMemberId(form.intermediary),
       });
       setUser(user);
       navigate(form.accountType === "pro" ? "/pro" : "/compte");
@@ -145,6 +180,20 @@ export function RegisterPage() {
     <AuthShell title={t("auth.registerTitle")}>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert>{error}</Alert>}
+        <Field label={lang === "en" ? "Intermediary" : "Intermédiaire"}
+          hint={lang === "en" ? "The identifier of the active NOHIVO member who invited you, for example UL00001." : "L'identifiant du membre NOHIVO actif qui vous a invité, par exemple UL00001."}>
+          <div className="flex items-center gap-3">
+            <input className="input w-40 shrink-0 font-mono uppercase" required maxLength={12} autoComplete="off" spellCheck={false}
+              value={form.intermediary} placeholder="UL00001" aria-describedby="intermediary-name"
+              onChange={(e) => setForm({ ...form, intermediary: normalizeMemberId(e.target.value) })} />
+            <span id="intermediary-name" aria-live="polite" className={`min-w-0 text-sm font-semibold ${intermediary.state === "found" ? "text-brand-800" : intermediary.state === "none" || intermediary.state === "busy" ? "text-red-700" : "text-slate-400"}`}>
+              {intermediary.state === "found" && intermediary.name}
+              {intermediary.state === "checking" && "…"}
+              {intermediary.state === "none" && (lang === "en" ? "No active member" : "Aucun membre actif")}
+              {intermediary.state === "busy" && (lang === "en" ? "Wait a few minutes" : "Patientez quelques minutes")}
+            </span>
+          </div>
+        </Field>
         {!(params.get("type") === "pro" && !inApp) ? (
           <p className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
             {lang === "en" ? "Client account, for individuals and companies looking for professionals." : "Compte client, pour les particuliers et les entreprises qui recherchent des professionnels."}
@@ -188,12 +237,7 @@ export function RegisterPage() {
         <Field label={t("auth.password")} hint={lang === "en" ? "8 characters minimum" : "8 caractères minimum"}>
           <PasswordInput minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
         </Field>
-        <Field label={viaReferral ? (lang === "en" ? "Sponsor code" : "Code de parrainage") : (lang === "en" ? "Sponsor code (optional)" : "Code de parrainage (facultatif)")}
-          hint={lang === "en" ? "The code of the person who recommended NOHIVO to you." : "Le code de la personne qui vous a recommandé NOHIVO."}>
-          <input className="input uppercase" required={viaReferral} maxLength={20} autoComplete="off" value={form.referralCode}
-            onChange={(e) => setForm({ ...form, referralCode: e.target.value.toUpperCase() })} placeholder="NV..." />
-        </Field>
-        <button className="btn-primary w-full" disabled={busy}>{t("auth.submitRegister")}</button>
+        <button className="btn-primary w-full" disabled={busy || intermediary.state !== "found"}>{t("auth.submitRegister")}</button>
         <p className="text-center text-xs text-slate-500">{t("auth.free")}</p>
         <p className="text-center text-sm text-slate-600">
           {t("auth.haveAccount")} <Link to="/connexion" className="font-semibold text-brand-700">{t("nav.login")}</Link>

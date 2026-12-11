@@ -68,12 +68,13 @@ adminRoutes.get("/users", async (c) => {
   const filters = [sql`true`];
   if (p.q) {
     const term = `%${p.q}%`;
-    filters.push(sql`(u.email ILIKE ${term} OR u.phone ILIKE ${term} OR (u.first_name || ' ' || u.last_name) ILIKE ${term})`);
+    filters.push(sql`(u.email ILIKE ${term} OR u.phone ILIKE ${term} OR u.member_id ILIKE ${term} OR (u.first_name || ' ' || u.last_name) ILIKE ${term})`);
   }
   if (p.role) filters.push(sql`EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = ${p.role})`);
   if (p.status) filters.push(sql`u.status = ${p.status}`);
   const rows = await c.var.db.execute(sql`
-    SELECT u.id, u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.status,
+    SELECT u.id, u.member_id AS "memberId", u.activated_at IS NOT NULL AS activated,
+           u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.status,
            u.country_code AS "countryCode", u.created_at AS "createdAt", u.last_login_at AS "lastLoginAt",
            u.email_verified_at IS NOT NULL AS "emailVerified",
            (SELECT array_agg(role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
@@ -114,7 +115,12 @@ adminRoutes.post("/users/:id/admin-role", async (c) => {
     if (!r) throw new ApiError(422, "role_invalid");
     roleId = r.id;
   }
-  const [updated] = await c.var.db.update(schema.users).set({ adminRoleId: roleId }).where(eq(schema.users.id, id)).returning({ id: schema.users.id });
+  // An administrator is active by default; the identifier itself does not change.
+  const [updated] = await c.var.db
+    .update(schema.users)
+    .set(roleId ? { adminRoleId: roleId, activatedAt: sql`coalesce(${schema.users.activatedAt}, now())` } : { adminRoleId: null })
+    .where(eq(schema.users.id, id))
+    .returning({ id: schema.users.id });
   if (!updated) throw new ApiError(404, "user_not_found");
   await audit(c, "user.admin_role_changed", "user", id, { role });
   return c.json({ ok: true });

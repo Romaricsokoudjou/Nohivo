@@ -1,4 +1,5 @@
 // Cree (ou met a jour) un compte administrateur.
+// Un nouveau compte recoit l'identifiant AD suivant (AD00001 pour le premier) ; il est actif d'office.
 // Les identifiants sont lus uniquement depuis l'environnement, jamais depuis un fichier :
 //   ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_FIRST_NAME (optionnel), ADMIN_LAST_NAME (optionnel),
 //   ADMIN_ROLE (optionnel, super_admin par defaut), DATABASE_URL.
@@ -26,7 +27,8 @@ const hash = `pbkdf2_sha256$100000$${toHex(salt)}$${toHex(bits)}`;
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 const sql = `WITH r AS (SELECT id FROM admin_roles WHERE key = ${q(role)}),
 existing AS (
-  UPDATE users SET password_hash = ${q(hash)}, admin_role_id = (SELECT id FROM r), status = 'active', updated_at = now()
+  UPDATE users SET password_hash = ${q(hash)}, admin_role_id = (SELECT id FROM r), status = 'active',
+    activated_at = coalesce(activated_at, now()), updated_at = now()
   WHERE lower(email) = ${q(email)} RETURNING id
 ),
 created AS (

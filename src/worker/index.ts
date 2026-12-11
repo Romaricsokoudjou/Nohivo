@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { financeAdminRoutes } from "./routes/financeAdmin";
 import { releaseDueRewards } from "./lib/referrals";
@@ -151,6 +152,9 @@ export default {
         // Every hour: bonuses and commissions whose waiting time is over are credited, even if nobody opens their wallet.
         .then(() => releaseDueRewards(db))
         .catch((e) => console.error("rewards release failed", e))
+        // Every day: old look-ups of intermediaries are forgotten.
+        .then(() => (daily ? db.execute(sql`DELETE FROM member_lookups WHERE created_at < now() - interval '1 day'`) : null))
+        .catch((e) => console.error("member lookups cleanup failed", e))
         .finally(() => client.end()),
     );
   },

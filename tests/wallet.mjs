@@ -3,6 +3,9 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 
+// Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
+const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
 const stamp = Date.now();
@@ -31,7 +34,7 @@ const cat = await cli("GET", "/ref/catalog?lang=fr");
 const elec = cat.data.categories.flatMap((c) => c.trades).find((t) => t.slug === "electricien-batiment");
 const douala = (await cli("GET", "/ref/countries/CM/cities")).data.cities.find((c) => c.slug === "douala");
 
-let r = await pro("POST", "/auth/register", { firstName: "Jean", lastName: "Eko", email: `jean${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
+let r = await pro("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Jean", lastName: "Eko", email: `jean${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
 assert.equal(r.status, 201);
 r = await pro("PUT", "/me/pro", { displayName: "Jean Courant", kind: "artisan", headline: "Électricité", bio: "Bio", yearsExperience: 5, cityId: douala.id, lat: 4.05, lng: 9.7, travelRadiusKm: 10, offersHomeService: true, offersWorkshopService: false });
 assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -39,9 +42,9 @@ const slug = r.data.slug;
 await pro("PUT", "/me/pro/trades", { trades: [{ tradeId: elec.id, isPrimary: true }] });
 r = await pro("POST", "/me/pro/publish", { published: true });
 assert.equal(r.status, 200, JSON.stringify(r.data));
-r = await cli("POST", "/auth/register", { firstName: "Marie", lastName: "Ndi", email: `marie${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+r = await cli("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Marie", lastName: "Ndi", email: `marie${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
 assert.equal(r.status, 201);
-r = await admin("POST", "/auth/register", { firstName: "Fin", lastName: "Ance", email: `fin${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+r = await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Fin", lastName: "Ance", email: `fin${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 sqlRun(`UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = 'fin${stamp}@exemple.cm'`);
 r = await admin("GET", "/admin/wallet/summary");
 assert.equal(r.status, 200);
@@ -55,7 +58,7 @@ assert.equal(r.data.wallets[0].balanceMinor, 0);
 assert.equal(r.data.canWithdraw, false);
 step("portefeuille client créé en FCFA");
 const fr = client();
-r = await fr("POST", "/auth/register", { firstName: "Luc", lastName: "Martin", email: `luc${stamp}@exemple.fr`, password: "motdepasse1", countryCode: "FR" });
+r = await fr("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Luc", lastName: "Martin", email: `luc${stamp}@exemple.fr`, password: "motdepasse1", countryCode: "FR" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await fr("GET", "/me/wallet");
 assert.equal(r.data.currency, "EUR");
