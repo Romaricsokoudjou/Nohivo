@@ -216,6 +216,9 @@ export const users = pgTable(
     /** Blue badge, granted or removed by the administration to any account, verified or not. */
     blueBadgeAt: timestamp("blue_badge_at", { withTimezone: true }),
     blueBadgeBy: uuid("blue_badge_by"),
+    /** Account deleted by the administration: personal data wiped, history kept without a name. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedBy: uuid("deleted_by"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

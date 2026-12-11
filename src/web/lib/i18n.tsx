@@ -222,6 +222,11 @@ const en: Dict = {
 };
 
 const errorsFr: Record<string, string> = {
+  cannot_delete_self: "Vous ne pouvez pas supprimer votre propre compte.",
+  cannot_change_own_status: "Vous ne pouvez pas changer le statut de votre propre compte.",
+  cannot_change_own_role: "Vous ne pouvez pas changer votre propre rôle.",
+  account_deleted: "Ce compte a été supprimé.",
+  confirm_mismatch: "L'identifiant tapé ne correspond pas.",
   product_not_found: "Cet appareil n'est plus en vente.",
   product_incomplete: "La fiche est incomplète : voir les éléments à compléter.",
   product_locked: "Appareil en vérification ou en vente : retirez-le de la vente pour modifier sa fiche.",
@@ -433,6 +438,11 @@ const errorsFr: Record<string, string> = {
   note_required: "Indiquez un motif.",
 };
 const errorsEn: Record<string, string> = {
+  cannot_delete_self: "You cannot delete your own account.",
+  cannot_change_own_status: "You cannot change the status of your own account.",
+  cannot_change_own_role: "You cannot change your own role.",
+  account_deleted: "This account has been deleted.",
+  confirm_mismatch: "The identifier you typed does not match.",
   product_not_found: "This device is no longer on sale.",
   product_incomplete: "The sheet is incomplete: see what is missing.",
   product_locked: "Device under review or on sale: take it off sale to change its sheet.",
