@@ -1,9 +1,14 @@
+import { useId } from "react";
+
 /** NOHIVO mark: a house carrying a location pin in front of a globe, circled by a gold orbit. */
 export function LogoMark({ className = "h-10 w-10" }: { className?: string }) {
+  // Each mark has its own gradient id: a shared id points to the first mark on the page,
+  // and when that one is hidden (header hidden on phone sign-in pages) the gold disappears.
+  const gold = `nh-gold-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id="nh-gold" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gold} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#ddc07e" />
           <stop offset="1" stopColor="#bb9043" />
         </linearGradient>
@@ -11,9 +16,9 @@ export function LogoMark({ className = "h-10 w-10" }: { className?: string }) {
       <circle cx="38" cy="26" r="18" fill="#1c5641" />
       <path d="M26 18c6 3 9 9 8 16M44 12c-3 6-2 13 3 18M22 26h32" stroke="#2a6c53" strokeWidth="1.5" fill="none" />
       <path d="M8 34 26 18l18 16v18H8z" fill="#0f362a" />
-      <rect x="22" y="30" width="8" height="8" rx="1" fill="url(#nh-gold)" />
-      <path d="M4 44c14 10 42 8 56-12" stroke="url(#nh-gold)" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-      <path d="M52 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill="url(#nh-gold)" />
+      <rect x="22" y="30" width="8" height="8" rx="1" fill={`url(#${gold})`} />
+      <path d="M4 44c14 10 42 8 56-12" stroke={`url(#${gold})`} strokeWidth="3.5" fill="none" strokeLinecap="round" />
+      <path d="M52 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill={`url(#${gold})`} />
       <circle cx="52" cy="21" r="2.6" fill="#0f362a" />
     </svg>
   );
