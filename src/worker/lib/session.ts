@@ -111,7 +111,9 @@ export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
       .limit(1);
     if (session) {
       const user = await loadUser(c, session.userId);
-      if (user && user.status === "active") {
+      // An account whose e-mail address is not confirmed yet stays closed until the code is typed (administrators excepted).
+      const unconfirmed = !!user?.email && !user.emailVerifiedAt && !user.adminRole;
+      if (user && user.status === "active" && !unconfirmed) {
         c.set("user", user);
         c.set("sessionId", session.id);
       }

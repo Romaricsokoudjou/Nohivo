@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { isAppRequest } from "../lib/client";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -20,7 +20,8 @@ const registerSchema = z
   .object({
     firstName: z.string().trim().min(1).max(80),
     lastName: z.string().trim().min(1).max(80),
-    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    /** Required: the account only opens once the code sent to this address is confirmed. */
+    email: z.string({ error: "Adresse e-mail requise" }).trim().toLowerCase().email("Adresse e-mail invalide").max(254),
     phone: phoneSchema.optional(),
     /** WhatsApp contact, optional. Also used as the login phone when no other phone is given and the number is free. */
     whatsapp: phoneSchema.optional(),
@@ -104,7 +105,7 @@ authRoutes.post("/register", async (c) => {
     if (!city) throw new ApiError(422, "city_invalid");
   }
 
-  if (input.email) {
+  {
     const exists = await db.execute(sql`SELECT 1 FROM users WHERE lower(email) = ${input.email}`);
     if (exists.length) throw new ApiError(409, "email_taken");
   }
@@ -113,13 +114,10 @@ authRoutes.post("/register", async (c) => {
     if (exists.length) throw new ApiError(409, "phone_taken");
   }
   // Without a separate phone, the WhatsApp number becomes the login phone, unless another account already logs in with it.
-  // Something to log in with is needed: an e-mail address or a phone number.
-  if (!input.email && !input.phone && !input.whatsapp) throw new ApiError(422, "email_or_phone_required");
   let loginPhone = input.phone ?? null;
   if (!loginPhone && input.whatsapp) {
     const used = await db.execute(sql`SELECT 1 FROM users WHERE phone = ${input.whatsapp}`);
     if (!used.length) loginPhone = input.whatsapp;
-    else if (!input.email) throw new ApiError(409, "phone_taken");
   }
 
   // The intermediary must be an active member; an unknown or inactive identifier is refused before the account exists.
@@ -133,7 +131,7 @@ authRoutes.post("/register", async (c) => {
     const [created] = await tx
       .insert(schema.users)
       .values({
-        email: input.email ?? null,
+        email: input.email,
         phone,
         whatsapp: input.whatsapp ?? null,
         passwordHash,
@@ -158,21 +156,22 @@ authRoutes.post("/register", async (c) => {
   } catch (err) {
     // Two sign-ups with the same number at the same moment: the second keeps its WhatsApp contact but logs in by e-mail.
     if (!isPhoneConflict(err)) throw err;
-    if (input.phone || !input.email) throw new ApiError(409, "phone_taken");
+    if (input.phone) throw new ApiError(409, "phone_taken");
     user = await createAccount(null);
   }
 
-  await createSession(c, user.id);
-  return c.json({ user: await loadUser(c, user.id) }, 201);
+  // No session yet: the account opens only once the code sent to the e-mail address is confirmed.
+  const mail = await sendVerificationCode(c, { id: user.id, email: input.email, firstName: input.firstName, language: input.language });
+  return c.json({ verificationRequired: true, email: input.email, mailSent: mail.sent, ...(mail.devCode ? { devCode: mail.devCode } : {}) }, 201);
 });
 
 authRoutes.post("/login", async (c) => {
   const { identifier, password } = await parseBody(c, loginSchema);
   const isEmail = identifier.includes("@");
-  const rows = await c.var.db.execute<{ id: string; password_hash: string; status: string }>(
+  const rows = await c.var.db.execute<AccountRow & { password_hash: string }>(
     isEmail
-      ? sql`SELECT id, password_hash, status FROM users WHERE lower(email) = ${identifier.toLowerCase()}`
-      : sql`SELECT id, password_hash, status FROM users WHERE phone = ${identifier.replace(/\s+/g, "")}`,
+      ? sql`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM users WHERE lower(email) = ${identifier.toLowerCase()}`
+      : sql`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM users WHERE phone = ${identifier.replace(/\s+/g, "")}`,
   );
   const row = rows[0];
   // Same answer for unknown account and wrong password.
@@ -180,6 +179,12 @@ authRoutes.post("/login", async (c) => {
     throw new ApiError(401, "invalid_credentials");
   }
   if (row.status !== "active") throw new ApiError(403, "account_" + row.status);
+
+  // An address not confirmed yet: a code is sent and the account opens once it is typed.
+  if (needsEmailCheck(row)) {
+    const mail = await sendVerificationCode(c, { ...row, email: row.email! }, { quiet: true });
+    return c.json({ error: "email_not_verified", email: maskEmail(row.email!), mailSent: mail.sent, ...(mail.devCode ? { devCode: mail.devCode } : {}) }, 403);
+  }
 
   await c.var.db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, row.id));
   await createSession(c, row.id);
@@ -194,6 +199,121 @@ authRoutes.post("/logout", async (c) => {
 authRoutes.get("/me", (c) => c.json({ user: c.var.user }));
 
 /* ---------------- E-mail verification ---------------- */
+
+type AccountRow = { id: string; email: string | null; firstName: string; language: string; status: string; verified: boolean; admin: boolean };
+const ACCOUNT_COLUMNS = sql.raw(`id, email, first_name AS "firstName", language, status,
+  email_verified_at IS NOT NULL AS verified, admin_role_id IS NOT NULL AS admin`);
+
+/** Accounts that must confirm their e-mail address before they can use the app. Administrators are created already confirmed. */
+export const needsEmailCheck = (u: { email: string | null; verified: boolean; admin: boolean }) => !!u.email && !u.verified && !u.admin;
+
+/** co***@gmail.com: enough to recognise the address without giving it away. */
+const maskEmail = (email: string) => {
+  const [name, domain] = email.split("@");
+  return `${name.slice(0, 2)}***@${domain}`;
+};
+
+/** Account found by e-mail address or login phone. */
+async function accountByIdentifier(db: AppEnv["Variables"]["db"], identifier: string) {
+  const id = identifier.trim();
+  const rows = await db.execute<AccountRow>(
+    id.includes("@")
+      ? sql`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE lower(email) = ${id.toLowerCase()}`
+      : sql`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE phone = ${id.replace(/\s+/g, "")}`,
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Sends a new 6-digit code to confirm the account's address: at most one a minute and five an hour.
+ * With quiet, a request over the limit is skipped without an error (the last code still works).
+ */
+async function sendVerificationCode(
+  c: Context<AppEnv>,
+  user: { id: string; email: string; firstName: string; language: string },
+  opts: { quiet?: boolean } = {},
+): Promise<{ sent: boolean; devCode?: string }> {
+  const db = c.var.db;
+  const [recent] = await db.execute<{ lastMinute: number; lastHour: number }>(sql`
+    SELECT count(*) FILTER (WHERE created_at > now() - interval '60 seconds' AND used_at IS NULL)::int AS "lastMinute", count(*)::int AS "lastHour"
+    FROM verification_codes WHERE user_id = ${user.id} AND purpose = 'verify_email' AND created_at > now() - interval '1 hour'`);
+  if (Number(recent?.lastMinute ?? 0) > 0 || Number(recent?.lastHour ?? 0) >= 5) {
+    if (opts.quiet) return { sent: true };
+    throw new ApiError(429, "too_many_requests");
+  }
+
+  const code = randomDigits(6);
+  await db.insert(schema.verificationCodes).values({
+    userId: user.id,
+    purpose: "verify_email",
+    target: user.email,
+    codeHash: await sha256Hex(`${user.id}:${code}`),
+    expiresAt: new Date(Date.now() + 15 * 60_000),
+  });
+  const fr = user.language !== "en";
+  let sent = false;
+  try {
+    sent = await sendMail(c.env, {
+      to: user.email,
+      subject: fr ? `${code} est votre code NOHIVO` : `${code} is your NOHIVO code`,
+      text: fr
+        ? `Bonjour ${user.firstName},\n\nVotre code pour confirmer votre adresse e-mail est : ${code}\nIl est valable 15 minutes.\n\nSi vous n'avez pas créé de compte NOHIVO, ignorez ce message.\n\nL'équipe NOHIVO`
+        : `Hello ${user.firstName},\n\nYour code to confirm your e-mail address is: ${code}\nIt is valid for 15 minutes.\n\nIf you did not create a NOHIVO account, ignore this message.\n\nThe NOHIVO team`,
+    });
+  } catch {
+    sent = false;
+  }
+  // Without a mail provider, the code is only returned outside production.
+  if (!sent && c.env.APP_ENV !== "production") return { sent: false, devCode: code };
+  return { sent };
+}
+
+/** Sends a new code to an account that has not confirmed its address yet. Same answer when there is no such account. */
+authRoutes.post("/verify-email/send", async (c) => {
+  const { identifier } = await parseBody(c, z.object({ identifier: z.string().trim().min(3).max(254) }));
+  const account = await accountByIdentifier(c.var.db, identifier);
+  if (!account || account.status !== "active" || !needsEmailCheck(account)) return c.json({ ok: true });
+  const mail = await sendVerificationCode(c, { ...account, email: account.email! });
+  if (!mail.sent && !mail.devCode) throw new ApiError(500, "mail_unavailable");
+  return c.json({ ok: true, ...(mail.devCode ? { devCode: mail.devCode } : {}) });
+});
+
+/** Confirms the address with the code, then opens the account. */
+authRoutes.post("/verify-email/complete", async (c) => {
+  const { identifier, code } = await parseBody(
+    c,
+    z.object({ identifier: z.string().trim().min(3).max(254), code: z.string().trim().regex(/^\d{6}$/) }),
+  );
+  const db = c.var.db;
+  const account = await accountByIdentifier(db, identifier);
+  if (!account || account.status !== "active" || !account.email) throw new ApiError(422, "code_invalid");
+  const [row] = await db
+    .select()
+    .from(schema.verificationCodes)
+    .where(
+      and(
+        eq(schema.verificationCodes.userId, account.id),
+        eq(schema.verificationCodes.purpose, "verify_email"),
+        isNull(schema.verificationCodes.usedAt),
+        gt(schema.verificationCodes.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(schema.verificationCodes.createdAt))
+    .limit(1);
+  if (!row || row.attempts >= 5) throw new ApiError(422, "code_invalid");
+  if (row.codeHash !== (await sha256Hex(`${account.id}:${code}`))) {
+    await db.update(schema.verificationCodes).set({ attempts: row.attempts + 1 }).where(eq(schema.verificationCodes.id, row.id));
+    throw new ApiError(422, "code_invalid");
+  }
+
+  await db.update(schema.verificationCodes).set({ usedAt: new Date() }).where(eq(schema.verificationCodes.id, row.id));
+  await db
+    .update(schema.users)
+    .set({ emailVerifiedAt: sql`coalesce(${schema.users.emailVerifiedAt}, now())`, lastLoginAt: new Date(), updatedAt: new Date() })
+    .where(eq(schema.users.id, account.id));
+  await createSession(c, account.id);
+  return c.json({ user: await loadUser(c, account.id) });
+});
 
 authRoutes.post("/verify-email/request", async (c) => {
   const user = requireUser(c);

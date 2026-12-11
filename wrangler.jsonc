@@ -20,6 +20,7 @@
       "/files/*"
     ]
   },
+  "keep_vars": true,
   "observability": {
     "enabled": true
   },

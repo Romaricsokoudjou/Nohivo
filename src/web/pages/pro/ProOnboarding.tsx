@@ -7,7 +7,7 @@ import {
 import { Alert, Field, PasswordInput, Spinner } from "../../components/ui";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { PhoneInput } from "../../components/PhoneInput";
-import { normalizeMemberId, useIntermediary } from "../Auth";
+import { EmailCodeStep, normalizeMemberId, useIntermediary, type PendingCheck } from "../Auth";
 import { storedReferral } from "../../lib/referral";
 import { WHATSAPP_REQUIRED } from "../../lib/dialCodes";
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
@@ -17,7 +17,6 @@ import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries } from "../../lib/ref";
-import type { User } from "../../lib/types";
 
 interface ProData {
   profile: null | {
@@ -166,6 +165,7 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
   const cities = useCities(form.countryCode);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingCheck | null>(null);
 
   useEffect(() => {
     if (cities.length && !cities.some((c) => c.id === form.cityId)) {
@@ -180,23 +180,30 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
     if (!form.firstName.trim() || !form.lastName.trim()) return setError(l("Indiquez votre prénom et votre nom.", "Enter your first and last name."));
     if (intermediary.state !== "found") return setError(l("Indiquez l'identifiant d'un membre NOHIVO actif comme intermédiaire.", "Enter the identifier of an active NOHIVO member as intermediary."));
     if (WHATSAPP_REQUIRED && !form.whatsapp) return setError(l("Indiquez votre contact WhatsApp.", "Enter your WhatsApp contact."));
-    if (!form.email.trim() && !form.whatsapp) return setError(l("Indiquez un e-mail ou un numéro WhatsApp.", "Enter an e-mail or a WhatsApp number."));
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return setError(l("Indiquez votre adresse e-mail : vous recevrez un code pour la confirmer.", "Enter your e-mail address: you will receive a code to confirm it."));
     if (form.password.length < 8) return setError(l("Le mot de passe doit contenir au moins 8 caractères.", "The password needs at least 8 characters."));
     setBusy(true);
     try {
-      const { user } = await api.post<{ user: User }>("/auth/register", {
-        firstName: form.firstName, lastName: form.lastName, email: form.email.trim() || undefined,
+      const r = await api.post<{ email: string; mailSent: boolean; devCode?: string }>("/auth/register", {
+        firstName: form.firstName, lastName: form.lastName, email: form.email.trim(),
         whatsapp: form.whatsapp || undefined, intermediary: normalizeMemberId(form.intermediary),
         password: form.password, countryCode: form.countryCode, cityId: form.cityId || undefined, language: lang, accountType: "pro",
       });
-      setUser(user);
-      onDone();
+      setPending({ identifier: r.email, email: r.email, mailSent: r.mailSent, devCode: r.devCode });
     } catch (e) {
       setError(describe(e));
     } finally {
       setBusy(false);
     }
   };
+
+  if (pending) {
+    return (
+      <StepFrame icon={UserRound} title={l("Confirmez votre e-mail", "Confirm your e-mail")}>
+        <EmailCodeStep pending={pending} onVerified={(user) => { setUser(user); onDone(); }} />
+      </StepFrame>
+    );
+  }
 
   return (
     <StepFrame
@@ -239,7 +246,9 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
         <Field label={WHATSAPP_REQUIRED ? l("Contact WhatsApp", "WhatsApp contact") : l("Contact WhatsApp (facultatif)", "WhatsApp contact (optional)")}>
           <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
         </Field>
-        <Field label={l("E-mail", "E-mail")}><input className="input" type="email" autoComplete="email" value={form.email} onChange={set("email")} /></Field>
+        <Field label={l("E-mail", "E-mail")} hint={l("Vous recevrez un code pour la confirmer.", "You will receive a code to confirm it.")}>
+          <input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
+        </Field>
         <div className="sm:col-span-2">
           <Field label={l("Mot de passe", "Password")} hint={l("8 caractères minimum", "8 characters minimum")}>
             <PasswordInput minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />
