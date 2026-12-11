@@ -4,6 +4,9 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 
+// Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
+const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
 const stamp = Date.now();
@@ -40,7 +43,7 @@ const d2 = client(); // chauffeur filleul de d1
 const d3 = client(); // chauffeur filleul de d2 (petit-filleul de d1)
 
 async function register(who, first, extra = {}) {
-  const r = await who("POST", "/auth/register", { firstName: first, lastName: "Test", email: `${first.toLowerCase()}.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, ...extra });
+  const r = await who("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: first, lastName: "Test", email: `${first.toLowerCase()}.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, ...extra });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   return r.data.user;
 }
@@ -55,17 +58,22 @@ assert.equal(r.status, 200);
 await register(sponsor, "Sandrine");
 r = await sponsor("GET", "/me/wallet");
 const sponsorCode = r.data.referral.code;
-assert.match(sponsorCode, /^NV[A-Z2-9]{6}$/);
+assert.match(sponsorCode, /^UL\d{5,}$/);
 assert.equal(r.data.referral.referees, 0);
-step(`code personnel créé automatiquement : ${sponsorCode}`);
+step(`code personnel = identifiant de membre : ${sponsorCode}`);
 
-r = await friend("POST", "/auth/register", { firstName: "Fabrice", lastName: "Test", email: `fabrice.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, referralCode: "NVINCONNU" });
-assert.equal(r.data.error, "referral_code_invalid");
-await register(friend, "Fabrice", { referralCode: sponsorCode.toLowerCase() });
+const fabrice = { firstName: "Fabrice", lastName: "Test", email: `fabrice.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id };
+r = await friend("POST", "/auth/register", { ...fabrice, intermediary: "UL99998" });
+assert.equal(r.data.error, "intermediary_invalid");
+// Tant que Sandrine n'a pas payé de première commande, son identifiant ne peut pas servir d'intermédiaire.
+r = await friend("POST", "/auth/register", { ...fabrice, intermediary: sponsorCode });
+assert.equal(r.data.error, "intermediary_invalid");
+sqlRun(`UPDATE users SET activated_at = now() WHERE member_id = '${sponsorCode}'`);
+await register(friend, "Fabrice", { intermediary: sponsorCode.toLowerCase() });
 r = await sponsor("GET", "/me/wallet");
 assert.equal(r.data.referral.referees, 1);
 assert.equal(sqlValue(`SELECT count(*) FROM referrals WHERE program = 'user' AND code = '${sponsorCode}'`), "1");
-step("code inconnu refusé, filleul utilisateur lié à son parrain");
+step("identifiant inconnu ou inactif refusé, filleul utilisateur lié à son intermédiaire");
 
 // ---------- Parrainage chauffeur ----------
 const vehicle = (plate) => ({ cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota Corolla grise", plate, offersFlash: true, offersGo: true });
@@ -94,7 +102,7 @@ step("code obligatoire par lien de parrainage, code client et auto-parrainage re
 
 // Filleul inscrit depuis la même adresse réseau que son parrain : lien signalé pour contrôle.
 const twin = client(sqlValue(`SELECT ip FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'sandrine.p${stamp}@exemple.cm' LIMIT 1`));
-await register(twin, "Jumeau", { referralCode: sponsorCode });
+await register(twin, "Jumeau", { intermediary: sponsorCode });
 assert.equal(sqlValue(`SELECT flags::text FROM referrals r JOIN users u ON u.id = r.referee_id WHERE u.email = 'jumeau.p${stamp}@exemple.cm'`), "{same_ip}");
 step("même adresse réseau que le parrain : lien signalé");
 
@@ -334,7 +342,8 @@ r = await admin("GET", "/admin/finance/overview");
 assert.equal(r.status, 200);
 assert.equal(r.data.rates.user_referral, 300);
 r = await admin("GET", `/admin/finance/referrals?q=${sponsorCode}`);
-assert.equal(r.data.referrals.length, 2);
+// La recherche trouve aussi le lien de Sandrine avec son propre intermédiaire ; ses filleuls sont 2.
+assert.equal(r.data.referrals.filter((x) => x.referrerCode === sponsorCode).length, 2);
 assert.ok(r.data.referrals.some((x) => x.refereeName === "Fabrice Test" && x.flags.length === 0));
 assert.ok(r.data.referrals.some((x) => x.refereeName === "Jumeau Test" && x.flags.includes("same_ip")));
 r = await admin("GET", "/admin/finance/referrals?flagged=1");

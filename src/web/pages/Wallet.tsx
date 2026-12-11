@@ -292,11 +292,11 @@ function ReferralCard({ data }: { data: WalletData }) {
       <div>
         <h2 className="font-display text-lg font-bold text-ink">{l("Parrainez vos proches", "Refer your friends")}</h2>
         <p className="mt-1 text-sm text-slate-600">
-          {l(`Partagez votre code : vous recevez ${r.userRateBp / 100} % de chaque course, livraison ou expédition que vos filleuls paient avec leur portefeuille. Eux reçoivent ${r.bonusRateBp / 100} % de bonus sur leurs courses et livraisons.`,
-            `Share your code: you get ${r.userRateBp / 100} % of every ride, delivery or shipment your referees pay with their wallet. They get a ${r.bonusRateBp / 100} % bonus on their rides and deliveries.`)}
+          {l(`Votre code est votre identifiant NOHIVO : la personne l'indique comme intermédiaire en s'inscrivant. Vous recevez ${r.userRateBp / 100} % de chaque course, livraison ou expédition que vos filleuls paient avec leur portefeuille. Eux reçoivent ${r.bonusRateBp / 100} % de bonus sur leurs courses et livraisons.`,
+            `Your code is your NOHIVO identifier: people enter it as their intermediary when they sign up. You get ${r.userRateBp / 100} % of every ride, delivery or shipment your referees pay with their wallet. They get a ${r.bonusRateBp / 100} % bonus on their rides and deliveries.`)}
         </p>
       </div>
-      <ShareCode code={r.code} message={l("Rejoins NOHIVO avec mon code de parrainage.", "Join NOHIVO with my referral code.")} />
+      <ShareCode code={r.code} message={l("Rejoins NOHIVO : mets mon identifiant comme intermédiaire.", "Join NOHIVO: enter my identifier as your intermediary.")} />
       <p className="text-sm text-slate-600">{l("Filleuls inscrits : ", "Referees signed up: ")}<b className="text-ink">{r.referees}</b></p>
       {data.isPartner && (
         <p className="text-xs text-slate-500">{l(`Chauffeur ou livreur : vos chauffeurs parrainés (${r.driverRateBp / 100} %) se trouvent dans `, `Driver or rider: your referred drivers (${r.driverRateBp / 100} %) are in `)}

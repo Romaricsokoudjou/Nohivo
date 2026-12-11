@@ -54,13 +54,15 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     city_id: string | null;
     language: string;
     status: SessionUser["status"];
+    member_id: string;
+    activated_at: Date | null;
     email_verified_at: Date | null;
     roles: string[] | null;
     admin_role: string | null;
     permissions: string[] | null;
   }>(sql`
     SELECT u.id, u.email, u.phone, u.first_name, u.last_name, u.country_code, u.city_id, u.language,
-           u.status, u.email_verified_at,
+           u.status, u.member_id, u.activated_at, u.email_verified_at,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS admin_role,
            (SELECT array_agg(p.permission) FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id) AS permissions
@@ -80,6 +82,8 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     cityId: r.city_id,
     language: r.language,
     status: r.status,
+    memberId: r.member_id,
+    activatedAt: r.activated_at,
     emailVerifiedAt: r.email_verified_at,
     roles: r.roles ?? [],
     adminRole: r.admin_role,

@@ -45,27 +45,11 @@ const BUCKET_OF: Record<RewardKind, Bucket> = {
 /* Codes                                                               */
 /* ------------------------------------------------------------------ */
 
-// No 0/O or 1/I, which are easy to confuse when a code is read aloud or copied by hand.
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function newCode() {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return "NV" + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("");
-}
-
-/** Returns the user's personal code, creating it the first time. */
+/** Returns the user's personal code: their member identifier (AD00001, PR00001, UL00001). */
 export async function ensureReferralCode(db: Executor, userId: string): Promise<string> {
-  const [row] = (await db.execute(sql`SELECT referral_code AS code FROM users WHERE id = ${userId}`)) as unknown as { code: string | null }[];
-  if (row?.code) return row.code;
-  for (let i = 0; i < 8; i++) {
-    const code = newCode();
-    const taken = await db.execute(sql`SELECT 1 FROM users WHERE referral_code = ${code}`);
-    if (taken.length) continue;
-    const upd = (await db.execute(sql`UPDATE users SET referral_code = coalesce(referral_code, ${code}) WHERE id = ${userId}
-      RETURNING referral_code AS code`)) as unknown as { code: string }[];
-    if (upd[0]) return upd[0].code;
-  }
-  throw new ApiError(500, "referral_code_unavailable");
+  const rows = (await db.execute(sql`SELECT member_id AS code FROM users WHERE id = ${userId}`)) as unknown as { code: string }[];
+  if (!rows[0]) throw new ApiError(500, "referral_code_unavailable");
+  return rows[0].code;
 }
 
 export const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, "");

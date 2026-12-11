@@ -8,6 +8,10 @@ export interface User {
   cityId: string | null;
   language: "fr" | "en";
   status: string;
+  /** AD00001, PR00001 or UL00001. */
+  memberId: string;
+  /** Null while the account waits for activation (first personal order paid). */
+  activatedAt: string | null;
   emailVerifiedAt: string | null;
   roles: string[];
   adminRole: string | null;
