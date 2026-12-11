@@ -60,12 +60,14 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     avatar_key: string | null;
     whatsapp: string | null;
     banner_key: string | null;
+    blue_badge: boolean;
     roles: string[] | null;
     admin_role: string | null;
     permissions: string[] | null;
   }>(sql`
     SELECT u.id, u.email, u.phone, u.first_name, u.last_name, u.country_code, u.city_id, u.language,
            u.status, u.member_id, u.activated_at, u.email_verified_at, u.avatar_key, u.whatsapp,
+           u.blue_badge_at IS NOT NULL AS blue_badge,
            (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id) AS banner_key,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS admin_role,
@@ -92,6 +94,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     avatarKey: r.avatar_key,
     whatsapp: r.whatsapp,
     bannerKey: r.banner_key,
+    blueBadge: r.blue_badge,
     roles: r.roles ?? [],
     adminRole: r.admin_role,
     permissions: r.permissions ?? [],

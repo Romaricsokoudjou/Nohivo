@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { BadgeCheck, Bell, Camera, HandCoins, ImagePlus, Pencil, Share2, Trash2 } from "lucide-react";
-import { Alert, Field, PageTitle, VerifiedBadge } from "../components/ui";
+import { Alert, BlueBadgeLabel, BlueCheck, Field, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
 import { api, ApiRequestError, fileUrl } from "../lib/api";
@@ -192,7 +192,10 @@ function ProfileHeader({ user, isPro, hasProProfile, editing, onEdit }: { user: 
       {isPro && <ProfileBanner src={fileUrl(user.bannerKey)} className="h-32 sm:h-48" />}
       <div className={`flex flex-wrap items-end gap-4 px-6 pb-5 ${isPro ? "-mt-10" : "pt-6"}`}>
         <Avatar name={name} src={fileUrl(user.avatarKey)} size="h-20 w-20 text-xl" />
-        <p className="min-w-0 flex-1 font-display text-lg font-bold text-ink">{name}</p>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1 font-display text-lg font-bold text-ink">{name}{user.blueBadge && <BlueCheck />}</p>
+          {user.blueBadge && <BlueBadgeLabel />}
+        </div>
         {!editing && (
           <button type="button" className="btn-outline inline-flex items-center gap-1 text-sm" onClick={onEdit}>
             <Pencil className="h-4 w-4" aria-hidden="true" />{l("Modifier", "Edit")}

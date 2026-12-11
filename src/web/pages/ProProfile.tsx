@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { CalendarPlus, Clock, Flag, House, MapPin, MessageCircle, Mic, Phone, Video, Wrench } from "lucide-react";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
-import { Alert, Rating, Spinner, Stars, VerifiedBadge } from "../components/ui";
+import { Alert, Rating, Spinner, Stars, VerifiedBadge, BlueBadgeLabel, BlueCheck } from "../components/ui";
 import { api, fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -14,7 +14,7 @@ import { ProShop } from "./shop/Shop";
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
   yearsExperience: number | null; workshopAddress: string | null; travelRadiusKm: number; offersHome: boolean; offersWorkshop: boolean;
-  publicPhone: string | null; verified: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
+  publicPhone: string | null; verified: boolean; blueBadge: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
   avatarKey: string | null; bannerKey: string | null; memberSince: string; city: string; country: string; lat: number | null; lng: number | null;
   companyName: string | null; published: boolean; isOwner: boolean;
   trades: { id: string; name: string; isPrimary: boolean }[];
@@ -23,7 +23,7 @@ interface ProDetail {
   prices: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
   photos: { id: string; objectKey: string; caption: string | null }[];
   branches: { id: string; name: string; city: string; address: string; phone: string | null; isWorkshop: boolean }[];
-  reviews: { id: string; rating: number; comment: string | null; proReply: string | null; createdAt: string; author: string }[];
+  reviews: { id: string; rating: number; comment: string | null; proReply: string | null; createdAt: string; author: string; authorBlueBadge: boolean }[];
 }
 
 export function ProProfilePage() {
@@ -70,8 +70,10 @@ export function ProProfilePage() {
           <div className="text-white">
             <div className={`flex flex-wrap items-center gap-2 ${banner ? "justify-center sm:justify-start" : ""}`}>
               <h1 className="font-display font-bold text-3xl text-white sm:text-4xl">{pro.displayName}</h1>
+              {pro.blueBadge && <BlueCheck className="h-7 w-7" />}
               {pro.verified && <VerifiedBadge />}
             </div>
+            {pro.blueBadge && <BlueBadgeLabel onDark />}
             {pro.headline && <p className="mt-1 text-brand-100">{pro.headline}</p>}
             <div className={`mt-3 flex flex-wrap items-center gap-4 text-sm text-brand-100 ${banner ? "justify-center sm:justify-start" : ""}`}>
               <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4 text-gold-400" aria-hidden="true" />{pro.city}, {pro.country}</span>
@@ -143,7 +145,7 @@ export function ProProfilePage() {
                 {pro.reviews.map((r) => (
                   <li key={r.id} className="border-b border-slate-100 pb-4 last:border-0">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="font-semibold">{r.author}</span>
+                      <span className="inline-flex items-center gap-1 font-semibold">{r.author}{r.authorBlueBadge && <BlueCheck className="h-4 w-4" />}</span>
                       <Stars value={r.rating} />
                     </div>
                     {r.comment && <p className="mt-1 text-sm text-slate-700">{r.comment}</p>}

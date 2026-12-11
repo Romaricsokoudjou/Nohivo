@@ -79,6 +79,7 @@ adminRoutes.get("/users", async (c) => {
            u.email_verified_at IS NOT NULL AS "emailVerified",
            (SELECT max(nc.changed_at) FROM name_changes nc WHERE nc.user_id = u.id) AS "lastNameChangeAt",
            u.name_change_reset_at AS "nameChangeResetAt",
+           u.blue_badge_at IS NOT NULL AS "blueBadge",
            (SELECT array_agg(role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS "adminRole", count(*) OVER() AS total
     FROM users u LEFT JOIN admin_roles ar ON ar.id = u.admin_role_id
@@ -117,6 +118,21 @@ adminRoutes.post("/users/:id/name-reset", async (c) => {
     .returning({ id: schema.users.id });
   if (!updated) throw new ApiError(404, "user_not_found");
   await audit(c, "user.name_changes_reset", "user", id, {});
+  return c.json({ ok: true });
+});
+
+/** Grants or removes the blue badge, whether or not the account is verified. */
+adminRoutes.post("/users/:id/blue-badge", async (c) => {
+  const actor = requirePermission(c, "users.manage");
+  const id = c.req.param("id");
+  const { on } = await parseBody(c, z.object({ on: z.boolean() }));
+  const [updated] = await c.var.db
+    .update(schema.users)
+    .set(on ? { blueBadgeAt: new Date(), blueBadgeBy: actor.id } : { blueBadgeAt: null, blueBadgeBy: null })
+    .where(eq(schema.users.id, id))
+    .returning({ id: schema.users.id });
+  if (!updated) throw new ApiError(404, "user_not_found");
+  await audit(c, on ? "user.blue_badge_granted" : "user.blue_badge_removed", "user", id, {});
   return c.json({ ok: true });
 });
 

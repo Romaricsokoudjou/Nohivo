@@ -213,6 +213,9 @@ export const users = pgTable(
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     /** Last reset of the name-change limits by the administration: earlier changes no longer count. */
     nameChangeResetAt: timestamp("name_change_reset_at", { withTimezone: true }),
+    /** Blue badge, granted or removed by the administration to any account, verified or not. */
+    blueBadgeAt: timestamp("blue_badge_at", { withTimezone: true }),
+    blueBadgeBy: uuid("blue_badge_by"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

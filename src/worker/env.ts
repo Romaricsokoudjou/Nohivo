@@ -54,6 +54,8 @@ export interface SessionUser {
   whatsapp: string | null;
   /** Banner of the public profile (professionals and companies only). */
   bannerKey: string | null;
+  /** Blue badge granted by the administration. */
+  blueBadge: boolean;
   roles: string[];
   adminRole: string | null;
   permissions: string[];

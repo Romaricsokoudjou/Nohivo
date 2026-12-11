@@ -35,6 +35,7 @@ tests/avis-plaintes.mjs Évaluation des professionnels et plaintes contre un pro
 tests/performances.mjs Passagers, classements, récompenses mensuelles, tableau de bord du modèle
 tests/go-duree.mjs NOHIVO GO à la durée (prix par heure), sans destination, commande pour un proche
 tests/lieux.mjs    Lieux NOHIVO GO : recherche tolérante aux fautes, propositions après une course, validation
+tests/badge-bleu.mjs Badge bleu donné ou retiré par l'administration à n'importe quel compte
 ```
 
 ## Développement local
@@ -175,6 +176,7 @@ Une publication sur l'App Store pourra se faire plus tard en enveloppant ce mêm
 PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/go-duree.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/lieux.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/badge-bleu.mjs http://localhost:8787
 ```
 
 ### Abonnements des professionnels
