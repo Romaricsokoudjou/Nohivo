@@ -36,16 +36,8 @@ export function VerifiedBadge({ large = false }: { large?: boolean }) {
 export function BlueCheck({ className = "h-5 w-5" }: { className?: string }) {
   const { t } = useI18n();
   return (
-    <BadgeCheck className={`${className} shrink-0 fill-[#1d9bf0] text-white`} role="img" aria-label={t("pro.blueBadge")}>
-      <title>{t("pro.blueBadge")}</title>
-    </BadgeCheck>
+    <BadgeCheck className={`${className} shrink-0 fill-[#1d9bf0] text-white`} role="img" aria-label={t("pro.blueBadge")} />
   );
-}
-
-/** Blue line under the name: « Professionnel vérifié ». */
-export function BlueBadgeLabel({ onDark = false, small = false }: { onDark?: boolean; small?: boolean }) {
-  const { t } = useI18n();
-  return <p className={`font-semibold ${small ? "text-xs" : "text-sm"} ${onDark ? "text-sky-300" : "text-[#1d9bf0]"}`}>{t("pro.blueBadge")}</p>;
 }
 
 export function Rating({ value, count }: { value: number; count: number }) {

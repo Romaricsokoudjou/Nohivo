@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { CalendarPlus, Clock, Flag, House, MapPin, MessageCircle, Mic, Phone, Video, Wrench } from "lucide-react";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
-import { Alert, Rating, Spinner, Stars, VerifiedBadge, BlueBadgeLabel, BlueCheck } from "../components/ui";
+import { Alert, Rating, Spinner, Stars, VerifiedBadge, BlueCheck } from "../components/ui";
 import { api, fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -73,7 +73,6 @@ export function ProProfilePage() {
               {pro.blueBadge && <BlueCheck className="h-7 w-7" />}
               {pro.verified && <VerifiedBadge />}
             </div>
-            {pro.blueBadge && <BlueBadgeLabel onDark />}
             {pro.headline && <p className="mt-1 text-brand-100">{pro.headline}</p>}
             <div className={`mt-3 flex flex-wrap items-center gap-4 text-sm text-brand-100 ${banner ? "justify-center sm:justify-start" : ""}`}>
               <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4 text-gold-400" aria-hidden="true" />{pro.city}, {pro.country}</span>
