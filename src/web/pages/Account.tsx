@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, Bell, ChevronRight, HandCoins, Settings, Share2 } from "lucide-react";
+import { BadgeCheck, HandCoins, Share2 } from "lucide-react";
 import { BlueBadgeLabel, BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
@@ -12,8 +12,6 @@ import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
-
-interface Notification { id: string; title: string; body: string | null; createdAt: string; readAt: string | null }
 
 /** The member identifier, to give to the people one invites, and whether the account is active yet. */
 function MemberIdCard({ user }: { user: User }) {
@@ -101,10 +99,8 @@ function ProVerificationStatus() {
   );
 }
 
-/** Header of the profile: banner (professionals and companies), photo and name, with the way to the settings. */
+/** Header of the profile: banner (professionals and companies), photo and name. */
 function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
-  const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const name = `${user.firstName} ${user.lastName}`;
   return (
     <section className="card overflow-hidden">
@@ -115,30 +111,8 @@ function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
           <p className="flex items-center gap-1 font-display text-lg font-bold text-ink">{name}{user.blueBadge && <BlueCheck />}</p>
           {user.blueBadge && <BlueBadgeLabel />}
         </div>
-        <Link to="/parametres" className="btn-outline inline-flex items-center gap-1 text-sm">
-          <Settings className="h-4 w-4" aria-hidden="true" />{l("Paramètres", "Settings")}
-        </Link>
       </div>
     </section>
-  );
-}
-
-/** Short reminders that lead to the right setting: account to verify, WhatsApp to add. */
-function SettingsReminders({ user }: { user: User }) {
-  const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const items: [string, string][] = [];
-  if (user.email && !user.emailVerifiedAt) items.push(["/parametres#email", l("Vérifier mon compte", "Verify my account")]);
-  if (!user.whatsapp) items.push(["/parametres#whatsapp", l("Ajouter mon WhatsApp", "Add my WhatsApp")]);
-  if (!items.length) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {items.map(([to, label]) => (
-        <Link key={to} to={to} className="inline-flex items-center gap-1 rounded-full border border-gold-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900">
-          {label}<ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
-      ))}
-    </div>
   );
 }
 
@@ -172,25 +146,14 @@ function AccountDetails({ user }: { user: User }) {
 export function AccountPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
   const { rules } = useNameRules();
   const isPro = rules?.rule === "pro";
-
-  useEffect(() => {
-    api.get<{ notifications: Notification[] }>("/me/notifications").then((r) => setNotifications(r.notifications)).catch(() => undefined);
-  }, []);
-
-  const markRead = async () => {
-    await api.post("/me/notifications/read");
-    setNotifications((n) => n.map((x) => ({ ...x, readAt: x.readAt ?? new Date().toISOString() })));
-  };
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <PageTitle sub={user!.email ?? user!.phone}>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
         <ProfileHeader user={user!} isPro={isPro} />
-        <SettingsReminders user={user!} />
         <AccountDetails user={user!} />
         <MemberIdCard user={user!} />
         {user!.roles.includes("pro") && <ProVerificationStatus />}
@@ -200,26 +163,6 @@ export function AccountPage() {
             <span className="block text-sm font-normal text-slate-600">NOHIVO DELIVERY · NOHIVO GO</span>
           </Link>
         </div>
-
-        <section className="card p-6">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-display font-bold text-lg text-ink"><Bell className="h-4 w-4" aria-hidden="true" />Notifications</h2>
-            {notifications.some((n) => !n.readAt) && <button className="text-sm text-brand-700 underline" onClick={markRead}>{lang === "en" ? "Mark all as read" : "Tout marquer comme lu"}</button>}
-          </div>
-          {notifications.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">{lang === "en" ? "No notifications." : "Aucune notification."}</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-slate-100">
-              {notifications.map((n) => (
-                <li key={n.id} className="py-3 text-sm">
-                  <p className={n.readAt ? "text-slate-700" : "font-semibold text-slate-900"}>{n.title}</p>
-                  {n.body && <p className="text-slate-600">{n.body}</p>}
-                  <p className="text-xs text-slate-400">{new Date(n.createdAt).toLocaleString(lang === "en" ? "en-GB" : "fr-FR")}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </div>
     </div>
   );
