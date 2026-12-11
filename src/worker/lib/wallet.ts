@@ -35,7 +35,8 @@ export type TxKind =
   | "driver_referral"
   | "user_referral"
   | "reward_reversal"
-  | "platform_share";
+  | "platform_share"
+  | "performance_reward";
 
 /**
  * Compartments of a wallet. "main" holds top-ups and earnings, "bonus" the 5 % order bonuses

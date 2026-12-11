@@ -271,7 +271,8 @@ step("sans parrain éligible : 3,5 % à NOHIVO ou au chauffeur selon la règle ;
 assert.equal((await admin("POST", `/admin/mobility/rides/${ride1}/refund`, { reason: "Essai" })).data.error, "ride_not_refundable");
 r = await admin("GET", "/admin/finance/platform-wallet");
 assert.ok(r.data.wallets.some((x) => x.currency === "XAF" && x.balanceMinor >= 650 * 3));
-assert.ok(r.data.entries.every((x) => x.kind === "platform_share" && /^REP/.test(x.reference)));
+const shares = r.data.entries.filter((x) => x.kind === "platform_share");
+assert.ok(shares.length >= 3 && shares.every((x) => /^REP/.test(x.reference)));
 // Chaque compartiment égal à la somme de ses lignes, NOHIVO compris.
 const bucketSum = (b) => `(SELECT coalesce(sum(amount_minor),0) FROM wallet_transactions t WHERE t.wallet_id = w.id AND t.bucket = '${b}')`;
 assert.equal(sql(`SELECT count(*) FROM wallets w WHERE balance_minor <> ${bucketSum("main")} OR bonus_minor <> ${bucketSum("bonus")} OR commission_minor <> ${bucketSum("commission")}`), "0");

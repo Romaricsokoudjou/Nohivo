@@ -1,3 +1,4 @@
+import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
 import { sendSubscriptionNotices } from "./lib/subscriptions";
 import { Hono } from "hono";
 import { sql } from "drizzle-orm";
@@ -73,9 +74,11 @@ api.route("/admin/shop", adminShopRoutes);
 api.route("/care", careRoutes);
 api.route("/admin/care", careAdminRoutes);
 api.route("/me/push", pushRoutes);
+api.route("/me/performance", performanceRoutes);
 api.route("/me", meRoutes);
 api.route("/admin/wallet", walletAdminRoutes);
 api.route("/admin/finance", financeAdminRoutes);
+api.route("/admin/performance", performanceAdminRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
 api.route("/webhooks", walletWebhookRoutes);

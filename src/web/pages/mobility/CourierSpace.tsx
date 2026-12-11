@@ -239,6 +239,8 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
       {sub.required && <SubscriptionCard sub={sub} approved={approved} busy={action.busy}
         onPay={() => act(() => api.post("/mobility/courier/subscription"), l("Abonnement payé. Vous pouvez passer en ligne.", "Subscription paid. You can go online."))} />}
 
+      {approved && <PerformanceCard />}
+
       {courier.activeRideId && (
         <Link to={`/courses/${courier.activeRideId}`} className="card flex items-center gap-3 border-brand-300 bg-brand-50 p-5 font-semibold text-brand-800">
           <Navigation className="h-5 w-5" aria-hidden="true" />{l("Course en cours : ouvrir", "Ride in progress: open")}
@@ -337,6 +339,51 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
         )}
       </section>
     </div>
+  );
+}
+
+interface Performance {
+  goal: number;
+  today: { rank: number | null; of: number; passengers: number; rides: number };
+  week: { rank: number | null; of: number; passengers: number; rides: number };
+  month: { rank: number | null; of: number; passengers: number; rides: number; qualifyingDays: number };
+  history: { day: string; passengers: number; rides: number }[];
+  satisfaction: { ratingAvg: number; ratingCount: number };
+  complaints: { confirmed: number; total: number };
+  awards: { periodStart: string; rank: number; name: string; rewardLabel: string | null; amountMinor: number | null; currency: string | null }[];
+}
+
+/** Today's passengers against the daily goal, ranks, satisfaction and rewards. */
+function PerformanceCard() {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [p, setP] = useState<Performance | null>(null);
+  useEffect(() => { api.get<Performance>("/me/performance").then(setP).catch(() => setP(null)); }, []);
+  if (!p) return null;
+  const pct = Math.min(100, Math.round((p.today.passengers / p.goal) * 100));
+  const rank = (r: { rank: number | null; of: number }) => (r.rank ? `${r.rank}${r.rank === 1 ? (lang === "en" ? "st" : "er") : lang === "en" ? "th" : "e"} / ${r.of}` : "-");
+  return (
+    <section className="card space-y-4 p-5">
+      <div>
+        <div className="flex items-baseline justify-between">
+          <p className="font-display text-3xl font-bold text-brand-800">{p.today.passengers}<span className="text-lg text-slate-400"> / {p.goal}</span></p>
+          <p className="text-sm text-slate-600">{l("passagers aujourd'hui", "passengers today")} · {p.today.rides} {l("courses", "rides")}</p>
+        </div>
+        <div className="mt-2 h-2 rounded-full bg-slate-100"><div className={`h-2 rounded-full ${pct >= 100 ? "bg-emerald-500" : "bg-gold-500"}`} style={{ width: `${pct}%` }} /></div>
+      </div>
+      <div className="grid grid-cols-3 gap-2 text-center text-sm">
+        {([[l("Jour", "Day"), p.today], [l("Semaine", "Week"), p.week], [l("Mois", "Month"), p.month]] as const).map(([label, r]) => (
+          <div key={label} className="rounded-xl bg-ivory p-2"><p className="text-xs text-slate-500">{label}</p><p className="font-semibold text-ink">{rank(r)}</p></div>
+        ))}
+      </div>
+      <p className="text-sm text-slate-600">
+        <Star className="inline h-4 w-4 fill-gold-500 text-gold-500" aria-hidden="true" /> {p.satisfaction.ratingCount ? p.satisfaction.ratingAvg.toFixed(1) : "-"} ({p.satisfaction.ratingCount})
+        {" · "}{p.month.qualifyingDays} {l("jour(s) à l'objectif ce mois", "day(s) at goal this month")}
+      </p>
+      {p.awards.length > 0 && (
+        <ul className="text-sm text-brand-800">{p.awards.map((a, i) => <li key={i}>🏆 {a.name} · {a.periodStart.slice(0, 7)} · {a.rank}{a.rewardLabel ? ` · ${a.rewardLabel}` : ""}{a.amountMinor && a.currency ? ` · ${formatMoney(a.amountMinor, a.currency, lang)}` : ""}</li>)}</ul>
+      )}
+    </section>
   );
 }
 
