@@ -5,6 +5,7 @@ import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
+import { nameHint, useNameRules } from "../../lib/names";
 import { useCities } from "../../lib/ref";
 import { formatDateTime, L, statusColor, statusLabel, useAction } from "../../lib/jobs";
 
@@ -71,14 +72,15 @@ function CompanyForm({ data, onSaved }: { data: CompanyData; onSaved: () => void
   const { msg, busy, run } = useAction();
   const [form, setForm] = useState({ name: c?.name ?? "", description: c?.description ?? "", registrationNumber: c?.registrationNumber ?? "", phone: c?.phone ?? "", email: c?.email ?? "", website: c?.website ?? "" });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
-  const submit = (e: FormEvent) => { e.preventDefault(); run(() => api.put("/me/company", form), l("Enregistré.", "Saved.")).then((ok) => ok && onSaved()); };
+  const { rules: nameRules, reload: reloadNameRules } = useNameRules();
+  const submit = (e: FormEvent) => { e.preventDefault(); run(() => api.put("/me/company", form), l("Enregistré.", "Saved.")).then((ok) => { reloadNameRules(); if (ok) onSaved(); }); };
   const body = (
     <form onSubmit={submit} className="card space-y-4 p-6">
       <h2 className="font-display font-bold text-xl text-ink">{c ? l("Informations de l'entreprise", "Company details") : l("Créer la page de votre entreprise", "Create your company page")}</h2>
       {!c && <p className="text-sm text-slate-600">{l("Votre profil professionnel devient la page publique de l'entreprise. Vous pourrez ensuite ajouter des agences et des membres d'équipe.", "Your professional profile becomes the company's public page. You can then add branches and team members.")}</p>}
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={l("Nom de l'entreprise", "Company name")}><input className="input" required minLength={2} maxLength={160} value={form.name} onChange={set("name")} /></Field>
+        <Field label={l("Nom de l'entreprise", "Company name")} hint={c ? nameHint(nameRules?.company, lang) : undefined}><input className="input" required minLength={2} maxLength={160} value={form.name} onChange={set("name")} /></Field>
         <Field label={l("Numéro d'immatriculation (RCCM, SIRET...)", "Registration number")}><input className="input" maxLength={80} value={form.registrationNumber} onChange={set("registrationNumber")} /></Field>
         <Field label={l("Téléphone (format international)", "Phone (international format)")}><input className="input" placeholder="+237..." value={form.phone} onChange={set("phone")} /></Field>
         <Field label="E-mail"><input className="input" type="email" value={form.email} onChange={set("email")} /></Field>

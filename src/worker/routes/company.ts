@@ -6,6 +6,7 @@ import { ApiError, parseBody, slugify } from "../lib/http";
 import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { notify } from "../lib/notify";
+import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
 /**
  * Company space: a company is attached to its owner's professional profile, which is
@@ -71,9 +72,19 @@ companyRoutes.put("/", async (c) => {
   const existing = await membership(c);
   if (existing) {
     if (existing.role !== "owner") throw new ApiError(403, "forbidden");
-    await db.execute(sql`UPDATE companies SET name = ${input.name}, description = ${input.description || null},
-      registration_number = ${input.registrationNumber || null}, phone = ${input.phone || null}, email = ${input.email || null},
-      website = ${input.website || null}, updated_at = now() WHERE id = ${existing.companyId}`);
+    await db.transaction(async (tx) => {
+      const [current] = (await tx.execute(sql`SELECT name FROM companies WHERE id = ${existing.companyId}`)) as unknown as { name: string }[];
+      if (current && current.name !== input.name) {
+        await lockNameChanges(tx, user.id);
+        await applyNameChange(tx, {
+          userId: user.id, roles: user.roles, subject: "company", subjectId: existing.companyId,
+          oldName: current.name, newName: input.name,
+        });
+      }
+      await tx.execute(sql`UPDATE companies SET name = ${input.name}, description = ${input.description || null},
+        registration_number = ${input.registrationNumber || null}, phone = ${input.phone || null}, email = ${input.email || null},
+        website = ${input.website || null}, updated_at = now() WHERE id = ${existing.companyId}`);
+    });
     return c.json({ ok: true });
   }
   const pros = await db.execute(sql`SELECT id, country_code AS "countryCode" FROM pro_profiles WHERE user_id = ${user.id}`);

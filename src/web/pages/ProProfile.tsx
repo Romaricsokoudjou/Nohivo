@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { CalendarPlus, Clock, Flag, House, MapPin, MessageCircle, Mic, Phone, Video, Wrench } from "lucide-react";
 import { Avatar } from "../components/ProCard";
+import { ProfileBanner } from "../components/ProfileBanner";
 import { Alert, Rating, Spinner, Stars, VerifiedBadge } from "../components/ui";
 import { api, fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
@@ -14,7 +15,7 @@ interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
   yearsExperience: number | null; workshopAddress: string | null; travelRadiusKm: number; offersHome: boolean; offersWorkshop: boolean;
   publicPhone: string | null; verified: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
-  avatarKey: string | null; memberSince: string; city: string; country: string; lat: number | null; lng: number | null;
+  avatarKey: string | null; bannerKey: string | null; memberSince: string; city: string; country: string; lat: number | null; lng: number | null;
   companyName: string | null; published: boolean; isOwner: boolean;
   trades: { id: string; name: string; isPrimary: boolean }[];
   serviceAreas: { id: string; name: string }[];
@@ -45,6 +46,7 @@ export function ProProfilePage() {
   if (error) return <div className="mx-auto max-w-3xl px-4 py-16"><Alert>{error}</Alert></div>;
   if (!pro) return <Spinner />;
 
+  const banner = fileUrl(pro.bannerKey);
   const days = t("days").split(",");
   const dateFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" });
 
@@ -60,15 +62,18 @@ export function ProProfilePage() {
   return (
     <div className="bg-ivory pb-16">
       <div className="bg-brand-900 bg-[radial-gradient(ellipse_at_top_right,rgba(207,170,92,0.18),transparent_55%)]">
-        <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center">
-          <Avatar name={pro.displayName} src={fileUrl(pro.avatarKey)} size="h-24 w-24 text-2xl" />
+        {banner && <ProfileBanner src={banner} blend="from-brand-900" />}
+        <div className={banner
+          ? "relative mx-auto -mt-14 flex max-w-5xl flex-col items-center gap-4 px-4 pb-10 text-center sm:-mt-16 sm:flex-row sm:items-end sm:gap-6 sm:text-left"
+          : "mx-auto flex max-w-5xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center"}>
+          <Avatar name={pro.displayName} src={fileUrl(pro.avatarKey)} size={banner ? "h-28 w-28 text-3xl sm:h-32 sm:w-32" : "h-24 w-24 text-2xl"} />
           <div className="text-white">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className={`flex flex-wrap items-center gap-2 ${banner ? "justify-center sm:justify-start" : ""}`}>
               <h1 className="font-display font-bold text-3xl text-white sm:text-4xl">{pro.displayName}</h1>
               {pro.verified && <VerifiedBadge />}
             </div>
             {pro.headline && <p className="mt-1 text-brand-100">{pro.headline}</p>}
-            <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-brand-100">
+            <div className={`mt-3 flex flex-wrap items-center gap-4 text-sm text-brand-100 ${banner ? "justify-center sm:justify-start" : ""}`}>
               <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4 text-gold-400" aria-hidden="true" />{pro.city}, {pro.country}</span>
               <span>{t(`pro.kind.${pro.kind}` as "pro.kind.artisan")}{pro.companyName ? ` · ${pro.companyName}` : ""}</span>
               <span className="rounded-lg bg-white/10 px-2 py-0.5"><Rating value={pro.ratingAvg} count={pro.ratingCount} /></span>

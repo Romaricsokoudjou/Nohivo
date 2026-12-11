@@ -13,6 +13,10 @@ export interface User {
   /** Null while the account waits for activation (first personal order paid). */
   activatedAt: string | null;
   emailVerifiedAt: string | null;
+  /** Profile photo (every account). */
+  avatarKey: string | null;
+  /** Banner of the public profile (professionals and companies only). */
+  bannerKey: string | null;
   roles: string[];
   adminRole: string | null;
   permissions: string[];

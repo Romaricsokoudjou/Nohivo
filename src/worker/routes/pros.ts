@@ -9,6 +9,7 @@ import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { proFileStatus } from "../lib/proFile";
+import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
 export const proRoutes = new Hono<AppEnv>();
 export const myProRoutes = new Hono<AppEnv>();
@@ -90,7 +91,7 @@ proRoutes.get("/search", async (c) => {
               JOIN trade_translations tt ON tt.trade_id = x.trade_id AND tt.language = ${lang} WHERE x.pro_id = pp.id) AS trades,
            (SELECT json_build_object('amountMinor', pr.amount_minor, 'currency', pr.currency_code, 'unit', pr.unit)
               FROM pro_prices pr WHERE pr.pro_id = pp.id AND pr.amount_minor IS NOT NULL ORDER BY pr.amount_minor LIMIT 1) AS "priceFrom",
-           (SELECT ph.object_key FROM pro_photos ph WHERE ph.pro_id = pp.id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "coverKey",
+           coalesce(pp.banner_key, (SELECT ph.object_key FROM pro_photos ph WHERE ph.pro_id = pp.id ORDER BY ph.sort_order, ph.created_at LIMIT 1)) AS "coverKey",
            count(*) OVER() AS total
     FROM pro_profiles pp
     JOIN users u ON u.id = pp.user_id
@@ -127,7 +128,7 @@ proRoutes.get("/:slug", async (c) => {
            pp.offers_workshop_service AS "offersWorkshop", pp.public_phone AS "publicPhone",
            pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
-           pp.published, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.created_at AS "memberSince",
+           pp.published, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
            ci.id AS "cityId", ci.name AS city, co.code AS "countryCode",
            CASE WHEN ${lang} = 'en' THEN co.name_en ELSE co.name_fr END AS country,
            ST_Y(pp.location::geometry) AS lat, ST_X(pp.location::geometry) AS lng,
@@ -250,7 +251,16 @@ myProRoutes.put("/", async (c) => {
   };
 
   if (profile) {
-    await db.update(schema.proProfiles).set(values).where(eq(schema.proProfiles.id, profile.id));
+    await db.transaction(async (tx) => {
+      if (values.displayName !== profile.displayName) {
+        await lockNameChanges(tx, user.id);
+        await applyNameChange(tx, {
+          userId: user.id, roles: user.roles, subject: "pro", subjectId: profile.id,
+          oldName: profile.displayName, newName: values.displayName,
+        });
+      }
+      await tx.update(schema.proProfiles).set(values).where(eq(schema.proProfiles.id, profile.id));
+    });
   } else {
     // New professional profiles are created on the website only.
     if (isAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");

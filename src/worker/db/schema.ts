@@ -209,6 +209,8 @@ export const users = pgTable(
     memberId: varchar("member_id", { length: 12 }).notNull(),
     /** Empty while the account waits for activation (first personal order paid). */
     activatedAt: timestamp("activated_at", { withTimezone: true }),
+    /** Last reset of the name-change limits by the administration: earlier changes no longer count. */
+    nameChangeResetAt: timestamp("name_change_reset_at", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -475,6 +477,8 @@ export const proProfiles = pgTable(
     offersHomeService: boolean("offers_home_service").notNull().default(true),
     offersWorkshopService: boolean("offers_workshop_service").notNull().default(false),
     publicPhone: varchar("public_phone", { length: 20 }),
+    /** Banner of the public profile (professionals and companies). */
+    bannerKey: text("banner_key"),
     verificationStatus: verificationStatus("verification_status").notNull().default("draft"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     verifiedBy: uuid("verified_by").references(() => users.id),

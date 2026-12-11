@@ -9,6 +9,7 @@ import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
+import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries } from "../../lib/ref";
@@ -243,7 +244,7 @@ export function ProOnboardingPage() {
 
 function Wizard() {
   const { l } = useL();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const describe = useErrors();
   const { user, loading, refresh } = useAuth();
   const navigate = useNavigate();
@@ -256,6 +257,8 @@ function Wizard() {
   const [form, setForm] = useState<ProfileForm | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const { rules: nameRules, reload: reloadNameRules } = useNameRules();
+  useEffect(() => { if (data?.profile) reloadNameRules(); }, [data, reloadNameRules]);
 
   const requested = params.get("etape") as OnboardingStep | null;
   const step: OnboardingStep = requested && ONBOARDING_STEPS.includes(requested) ? requested : "bienvenue";
@@ -432,7 +435,7 @@ function Wizard() {
                   <Choice key={k} checked={form.kind === k} onClick={() => set("kind", k)}>{label}</Choice>
                 ))}
               </div>
-              <Field label={form.kind === "company" ? l("Nom de l'entreprise", "Company name") : l("Nom affiché aux clients", "Name shown to clients")}>
+              <Field label={form.kind === "company" ? l("Nom de l'entreprise", "Company name") : l("Nom affiché aux clients", "Name shown to clients")} hint={data?.profile ? nameHint(nameRules?.pro, lang) : undefined}>
                 <input className="input" maxLength={160} value={form.displayName} onChange={(e) => set("displayName", e.target.value)} />
               </Field>
               <Field label={l("Votre accroche, en une phrase", "Your headline, in one sentence")}>

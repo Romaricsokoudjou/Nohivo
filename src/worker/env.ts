@@ -41,6 +41,10 @@ export interface SessionUser {
   /** Null while the account waits for activation (first personal order paid). */
   activatedAt: Date | null;
   emailVerifiedAt: Date | null;
+  /** Profile photo (every account). */
+  avatarKey: string | null;
+  /** Banner of the public profile (professionals and companies only). */
+  bannerKey: string | null;
   roles: string[];
   adminRole: string | null;
   permissions: string[];

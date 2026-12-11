@@ -77,6 +77,8 @@ adminRoutes.get("/users", async (c) => {
            u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.status,
            u.country_code AS "countryCode", u.created_at AS "createdAt", u.last_login_at AS "lastLoginAt",
            u.email_verified_at IS NOT NULL AS "emailVerified",
+           (SELECT max(nc.changed_at) FROM name_changes nc WHERE nc.user_id = u.id) AS "lastNameChangeAt",
+           u.name_change_reset_at AS "nameChangeResetAt",
            (SELECT array_agg(role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS "adminRole", count(*) OVER() AS total
     FROM users u LEFT JOIN admin_roles ar ON ar.id = u.admin_role_id
@@ -101,6 +103,20 @@ adminRoutes.post("/users/:id/status", async (c) => {
   if (!updated) throw new ApiError(404, "user_not_found");
   if (status !== "active") await c.var.db.delete(schema.sessions).where(eq(schema.sessions.userId, id));
   await audit(c, "user.status_changed", "user", id, { status, reason });
+  return c.json({ ok: true });
+});
+
+/** Resets the name-change limits: earlier changes no longer count, so the account can change its name again at once. */
+adminRoutes.post("/users/:id/name-reset", async (c) => {
+  requirePermission(c, "users.manage");
+  const id = c.req.param("id");
+  const [updated] = await c.var.db
+    .update(schema.users)
+    .set({ nameChangeResetAt: new Date() })
+    .where(eq(schema.users.id, id))
+    .returning({ id: schema.users.id });
+  if (!updated) throw new ApiError(404, "user_not_found");
+  await audit(c, "user.name_changes_reset", "user", id, {});
   return c.json({ ok: true });
 });
 

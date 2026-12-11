@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, Bell } from "lucide-react";
+import { BadgeCheck, Bell, Camera, ImagePlus, Trash2 } from "lucide-react";
 import { Alert, Field, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
-import { api, ApiRequestError } from "../lib/api";
+import { api, ApiRequestError, fileUrl } from "../lib/api";
+import { AVATAR_MAX, BANNER_MAX_H, BANNER_MAX_W, shrinkImage } from "../lib/images";
+import { nameHint, useNameRules, type NameRules } from "../lib/names";
+import { Avatar } from "../components/ProCard";
+import { ProfileBanner } from "../components/ProfileBanner";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
@@ -119,6 +123,97 @@ function ProVerificationStatus() {
   );
 }
 
+/**
+ * Profile photo for every account; professionals and companies also get a banner,
+ * shown at the top of their public page with a dark fade toward the top.
+ */
+function ProfileImages({ user, rules }: { user: User; rules: NameRules | null }) {
+  const { lang, errorText } = useI18n();
+  const { refresh } = useAuth();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const isPro = rules?.rule === "pro";
+  const hasProProfile = !!rules?.pro;
+  const name = `${user.firstName} ${user.lastName}`;
+
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await fn();
+      await refresh();
+      setMsg({ kind: "success", text: done });
+    } catch (e) {
+      setMsg({ kind: "error", text: errorText((e as ApiRequestError).code) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const send = async (path: string, file: File, maxW: number, maxH: number) => {
+    const fd = new FormData();
+    fd.append("file", await shrinkImage(file, maxW, maxH));
+    return api.post(path, fd);
+  };
+
+  return (
+    <section className="card overflow-hidden">
+      {isPro && (
+        <ProfileBanner src={fileUrl(user.bannerKey)} className="h-32 sm:h-44" />
+      )}
+      <div className={`flex flex-wrap items-end gap-4 px-6 pb-6 ${isPro ? "-mt-10" : "pt-6"}`}>
+        <div className="relative">
+          <Avatar name={name} src={fileUrl(user.avatarKey)} size="h-20 w-20 text-xl" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-lg font-bold text-ink">{name}</p>
+          <p className="text-xs text-slate-500">{l("JPG, PNG ou WebP.", "JPG, PNG or WebP.")}</p>
+        </div>
+      </div>
+      <div className="space-y-3 border-t border-slate-100 px-6 py-4">
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <div className="flex flex-wrap gap-2">
+          <ImageButton icon={<Camera className="h-4 w-4" aria-hidden="true" />} disabled={busy}
+            label={user.avatarKey ? l("Changer la photo de profil", "Change profile photo") : l("Ajouter une photo de profil", "Add a profile photo")}
+            onFile={(f) => run(() => send("/me/avatar", f, AVATAR_MAX, AVATAR_MAX), l("Photo de profil enregistrée.", "Profile photo saved."))} />
+          {user.avatarKey && (
+            <button type="button" className="btn-outline inline-flex items-center gap-1 text-sm text-red-700" disabled={busy}
+              onClick={() => run(() => api.del("/me/avatar"), l("Photo de profil retirée.", "Profile photo removed."))}>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />{l("Retirer la photo", "Remove photo")}
+            </button>
+          )}
+        </div>
+        {isPro && (hasProProfile ? (
+          <div className="flex flex-wrap gap-2">
+            <ImageButton icon={<ImagePlus className="h-4 w-4" aria-hidden="true" />} disabled={busy}
+              label={user.bannerKey ? l("Changer la bannière", "Change banner") : l("Ajouter une bannière", "Add a banner")}
+              onFile={(f) => run(() => send("/me/banner", f, BANNER_MAX_W, BANNER_MAX_H), l("Bannière enregistrée.", "Banner saved."))} />
+            {user.bannerKey && (
+              <button type="button" className="btn-outline inline-flex items-center gap-1 text-sm text-red-700" disabled={busy}
+                onClick={() => run(() => api.del("/me/banner"), l("Bannière retirée.", "Banner removed."))}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />{l("Retirer la bannière", "Remove banner")}
+              </button>
+            )}
+            <p className="w-full text-xs text-slate-500">{l("Image large conseillée (par exemple 1500 × 500). Elle s'affiche en haut de votre page publique.", "A wide image works best (for example 1500 × 500). It appears at the top of your public page.")}</p>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">{l("Créez votre profil professionnel pour ajouter une bannière.", "Create your professional profile to add a banner.")}</p>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ImageButton({ label, icon, onFile, disabled }: { label: string; icon: React.ReactNode; onFile: (f: File) => void; disabled?: boolean }) {
+  return (
+    <label className={`btn-primary inline-flex cursor-pointer items-center gap-2 text-sm ${disabled ? "pointer-events-none opacity-60" : ""}`}>
+      {icon}{label}
+      <input type="file" accept="image/*" className="sr-only" disabled={disabled}
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} />
+    </label>
+  );
+}
+
 export function AccountPage() {
   const { t, lang, errorText } = useI18n();
   const { user, setUser } = useAuth();
@@ -127,6 +222,7 @@ export function AccountPage() {
   const cities = useCities(form.countryCode);
   const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const { rules, reload: reloadRules } = useNameRules();
 
   useEffect(() => {
     api.get<{ notifications: Notification[] }>("/me/notifications").then((r) => setNotifications(r.notifications)).catch(() => undefined);
@@ -142,6 +238,7 @@ export function AccountPage() {
     } catch (err) {
       setMsg({ kind: "error", text: errorText((err as ApiRequestError).code) });
     }
+    reloadRules();
   };
 
   const markRead = async () => {
@@ -153,6 +250,7 @@ export function AccountPage() {
     <div className="mx-auto max-w-3xl px-4 py-10">
       <PageTitle sub={user!.email ?? user!.phone}>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
+        <ProfileImages user={user!} rules={rules} />
         <MemberIdCard user={user!} />
         <EmailVerification />
         <CallRingingCard />
@@ -165,6 +263,7 @@ export function AccountPage() {
         </div>
         <form onSubmit={save} className="card space-y-4 p-6">
           {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+          {nameHint(rules?.user, lang) && <p className="text-xs text-slate-500">{nameHint(rules?.user, lang)}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("auth.firstName")}><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></Field>
             <Field label={t("auth.lastName")}><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
