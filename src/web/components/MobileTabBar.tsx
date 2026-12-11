@@ -10,10 +10,10 @@ export const OPEN_GO_EVENT = "nohivo:open-go";
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
-/** Options that spring out of the GO button, in an arc above it. GO only orders rides. */
+/** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
 const FAN: { to: string; label: string; icon: LucideIcon; x: number; y: number }[] = [
   { to: "/flash", label: "FLASH", icon: Zap, x: -118, y: -50 },
-  { to: "/go", label: "GO", icon: Car, x: -42, y: -114 },
+  { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
   { to: "/recherche", label: "PROS", icon: Wrench, x: 42, y: -114 },
   { to: "/care", label: "CARE", icon: HandHeart, x: 118, y: -50 },
 ];
