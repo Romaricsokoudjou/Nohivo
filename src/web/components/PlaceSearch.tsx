@@ -182,6 +182,12 @@ export function PlaceSearch({ lang, which, initial, country, near, onPick, onSha
           );
         })}
         {results?.some((r) => r.google) && <p className="px-5 pt-2 text-right text-[11px] text-slate-400">Google Maps</p>}
+        {results?.some((r) => r.own?.source === "provider") && (
+          <p className="px-5 pt-2 text-right text-[11px] text-slate-400">
+            Powered by <a className="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a>
+            {" · © "}<a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
+          </p>
+        )}
 
         {busy && <p className="px-5 py-3 text-sm text-slate-400">{l("Recherche…", "Searching…")}</p>}
         {results && results.length === 0 && !busy && (

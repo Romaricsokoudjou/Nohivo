@@ -29,6 +29,8 @@ export interface Env {
    * to the site's address. Public by design; without it the GO screens use OpenStreetMap and NOHIVO's own places only.
    */
   GOOGLE_MAPS_BROWSER_KEY?: string;
+  /** Optional: Geoapify key (free plan, no card) for place search with OpenStreetMap data. Ignored when the Google key is set. */
+  GEOAPIFY_API_KEY?: string;
 }
 
 export interface SessionUser {
