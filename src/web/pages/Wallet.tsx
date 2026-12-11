@@ -11,7 +11,7 @@ interface WalletData {
   currency: string;
   wallets: {
     id: string; currency: string; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number;
-    toppedUpMinor: number; bonusEarnedMinor: number; commissionEarnedMinor: number;
+    toppedUpMinor: number; bonusEarnedMinor: number; commissionEarnedMinor: number; spentMinor?: number; refundedMinor?: number; earnedMinor?: number;
   }[];
   transactions: { id: string; kind: string; amountMinor: number; balanceAfterMinor: number; currency: string; note: string | null; createdAt: string; requestId: string | null; title: string | null }[];
   topups: { id: string; amountMinor: number; currency: string; provider: string; method: string; reference: string | null; status: string; note: string | null; createdAt: string }[];
@@ -25,6 +25,7 @@ interface WalletData {
   withdrawMethods: string[];
   withdrawalFee: { bp: number; fixedMinor: number };
   commissionThresholds: Record<string, number>;
+  earningsThresholds?: Record<string, number>;
   referral: { code: string; userRateBp: number; driverRateBp: number; bonusRateBp: number; referees: number };
 }
 
@@ -260,8 +261,10 @@ function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
   const pending = data.pendingRewards.find((p) => p.currency === w.currency);
   const pendingTotal = (pending?.bonusMinor ?? 0) + (pending?.commissionMinor ?? 0);
   const threshold = data.commissionThresholds[w.currency] ?? 0;
+  const earningsMin = data.earningsThresholds?.[w.currency] ?? 0;
   const commissionOut = w.commissionMinor >= threshold ? w.commissionMinor : 0;
-  const withdrawable = commissionOut + (data.canWithdraw ? w.balanceMinor : 0);
+  const withdrawable = commissionOut + (data.canWithdraw && w.balanceMinor >= earningsMin ? w.balanceMinor : 0);
+  const rate = `${(data.referral.bonusRateBp / 100).toLocaleString(lang)} %`;
   const tile = (label: string, value: string, hint: string, strong = false) => (
     <div className={`rounded-2xl p-3 sm:p-4 ${strong ? "col-span-2 bg-brand-900 text-white lg:col-span-1" : "border border-slate-200 bg-white"}`}>
       <p className={`text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{label}</p>
@@ -270,14 +273,15 @@ function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
     </div>
   );
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {tile(data.canWithdraw ? l("Solde : recharges et gains", "Balance: top-ups and earnings") : l("Solde des recharges", "Top-up balance"), money(w.balanceMinor),
         w.pendingWithdrawalMinor > 0 ? l("Retrait en cours : ", "Withdrawal in progress: ") + money(w.pendingWithdrawalMinor) : l("Pour payer courses, livraisons et interventions", "To pay rides, deliveries and jobs"), true)}
-      {tile(l("Bonus", "Bonuses"), money(w.bonusMinor), l("5 % de vos courses et livraisons. Utilisables pour payer, non retirables.", "5 % of your rides and deliveries. Spendable, not withdrawable."))}
+      {tile(l("Rechargé", "Topped up"), money(w.toppedUpMinor ?? 0), l("Dépensé : ", "Spent: ") + money(w.spentMinor ?? 0) + ((w.refundedMinor ?? 0) > 0 ? l(" · remboursé : ", " · refunded: ") + money(w.refundedMinor ?? 0) : ""))}
+      {tile(l("Bonus", "Bonuses"), money(w.bonusMinor), l(`${rate} de chaque course payée par portefeuille · reçu au total : `, `${rate} of every wallet ride · received in total: `) + money(w.bonusEarnedMinor ?? 0))}
       {tile(l("Commissions de parrainage", "Referral commissions"), money(w.commissionMinor), l("Gagné au total : ", "Earned in total: ") + money(w.commissionEarnedMinor))}
-      {tile(l("En attente de validation", "Pending validation"), money(pendingTotal), l("Bonus et commissions crédités 48 h après la commande", "Bonuses and commissions credited 48 h after the order"))}
+      {pendingTotal > 0 && tile(l("En attente de validation", "Pending validation"), money(pendingTotal), l("Anciens bonus et commissions", "Earlier bonuses and commissions"))}
       {tile(l("Disponible pour retrait", "Available to withdraw"), money(withdrawable),
-        w.commissionMinor < threshold ? l("Commissions retirables dès ", "Commissions withdrawable from ") + money(threshold) : l("Commissions et gains", "Commissions and earnings"))}
+        data.canWithdraw ? l("Retrait dès ", "Withdrawal from ") + money(earningsMin) : w.commissionMinor < threshold ? l("Commissions retirables dès ", "Commissions withdrawable from ") + money(threshold) : l("Commissions", "Commissions"))}
     </div>
   );
 }
@@ -292,8 +296,8 @@ function ReferralCard({ data }: { data: WalletData }) {
       <div>
         <h2 className="font-display text-lg font-bold text-ink">{l("Parrainez vos proches", "Refer your friends")}</h2>
         <p className="mt-1 text-sm text-slate-600">
-          {l(`Votre code est votre identifiant NOHIVO : la personne l'indique comme intermédiaire en s'inscrivant. Vous recevez ${r.userRateBp / 100} % de chaque course, livraison ou expédition que vos filleuls paient avec leur portefeuille. Eux reçoivent ${r.bonusRateBp / 100} % de bonus sur leurs courses et livraisons.`,
-            `Your code is your NOHIVO identifier: people enter it as their intermediary when they sign up. You get ${r.userRateBp / 100} % of every ride, delivery or shipment your referees pay with their wallet. They get a ${r.bonusRateBp / 100} % bonus on their rides and deliveries.`)}
+          {l(`Votre code est votre identifiant NOHIVO. Chaque professionnel qui l'indique comme intermédiaire vous rapporte ${(r.userRateBp / 100).toLocaleString(lang)} % de chaque course qu'on lui paie avec le portefeuille.`,
+            `Your code is your NOHIVO identifier. Every professional who enters it as their intermediary earns you ${(r.userRateBp / 100).toLocaleString(lang)} % of every ride paid to them with the wallet.`)}
         </p>
       </div>
       <ShareCode code={r.code} message={l("Rejoins NOHIVO : mets mon identifiant comme intermédiaire.", "Join NOHIVO: enter my identifier as your intermediary.")} />
@@ -344,7 +348,7 @@ function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boo
   const [accountName, setAccountName] = useState("");
   if (!wallet) return null;
   const available = commission ? wallet.commissionMinor : wallet.balanceMinor;
-  const threshold = commission ? data.commissionThresholds[wallet.currency] ?? 0 : 0;
+  const threshold = commission ? data.commissionThresholds[wallet.currency] ?? 0 : data.earningsThresholds?.[wallet.currency] ?? 0;
   const units = ["XAF", "XOF", "GNF", "RWF"].includes(wallet.currency) ? 1 : 100;
   const amountMinor = amount ? toMinor(Number(amount), wallet.currency) : 0;
   const fee = amountMinor > 0 ? Math.floor((amountMinor * data.withdrawalFee.bp) / 10000) + data.withdrawalFee.fixedMinor : 0;
@@ -377,9 +381,9 @@ function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boo
         </Field>
       </div>
       <Field label={`${l("Montant demandé", "Amount requested")} · ${wallet.currency === "XAF" ? "FCFA" : wallet.currency}`}
-        hint={l("Disponible : ", "Available: ") + formatMoney(available, wallet.currency, lang) + (commission ? l(" · minimum ", " · minimum ") + formatMoney(threshold, wallet.currency, lang) : "")}>
+        hint={l("Disponible : ", "Available: ") + formatMoney(available, wallet.currency, lang) + (threshold ? l(" · minimum ", " · minimum ") + formatMoney(threshold, wallet.currency, lang) : "")}>
         <div className="flex gap-2">
-          <input className="input" type="number" min={commission ? threshold / units : 1} step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input className="input" type="number" min={threshold ? threshold / units : 1} step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
           <button type="button" className="btn-outline shrink-0" onClick={() => setAmount(String(available / units))}>{l("Tout", "All")}</button>
         </div>
       </Field>
@@ -407,13 +411,13 @@ export function categoryLabel(category: string, lang: string) {
   const l = L(lang);
   const map: Record<string, string> = {
     topup: l("Recharge du portefeuille", "Wallet top-up"),
-    ride_bonus: l("Bonus de 5 % sur une course", "5 % bonus on a ride"),
-    delivery_bonus: l("Bonus de 5 % sur une livraison", "5 % bonus on a delivery"),
+    ride_bonus: l("Bonus sur une course", "Bonus on a ride"),
+    delivery_bonus: l("Bonus sur une livraison", "Bonus on a delivery"),
     ride_payment: l("Paiement d'une course", "Ride payment"),
     delivery_payment: l("Paiement d'une livraison", "Delivery payment"),
     expedition_payment: l("Paiement d'une expédition", "Shipment payment"),
     driver_referral: l("Commission parrainage chauffeur (5 %)", "Driver referral commission (5 %)"),
-    user_referral: l("Commission parrainage utilisateur (3 %)", "User referral commission (3 %)"),
+    user_referral: l("Commission sur un professionnel parrainé", "Commission on a referred professional"),
     withdrawal_request: l("Demande de retrait", "Withdrawal request"),
     withdrawal_paid: l("Retrait effectué", "Withdrawal sent"),
     refund: l("Remboursement", "Refund"),

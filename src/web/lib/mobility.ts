@@ -26,6 +26,9 @@ export interface RideDetail extends Ride {
   deliveryCode?: string | null;
   courier?: { firstName: string; lastName: string; phone: string | null; vehicleType: Vehicle; vehicleLabel: string; plate: string; ratingAvg: number; ratingCount: number; verified: boolean } | null;
   client?: { firstName: string; lastName: string; phone: string | null } | null;
+  paymentRequestedAt?: string | null; paymentRequestCount?: number; paymentDeclinedAt?: string | null; paymentConfirmedAt?: string | null;
+  settlement?: { reference: string; totalMinor: number; createdAt: string; bonusMinor?: number; earningMinor?: number } | null;
+  dispute?: { reference: string; status: "open" | "resolved"; resolution: string | null; openerRole: "client" | "courier"; createdAt: string } | null;
 }
 
 export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO FLASH" : "NOHIVO GO");

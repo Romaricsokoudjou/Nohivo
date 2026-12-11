@@ -7,7 +7,8 @@ import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
 import { creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
-import { commissionThresholdMinor, ensureReferralCode, RATES_BP, releaseDueRewards, withdrawalFee } from "../lib/referrals";
+import { ensureReferralCode, RATES_BP, releaseDueRewards, withdrawalFee, withdrawalMinimumMinor } from "../lib/referrals";
+import { getSplit } from "../lib/settlement";
 import { fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
 
 /**
@@ -61,8 +62,12 @@ walletRoutes.get("/", async (c) => {
         (SELECT coalesce(sum(w.amount_minor), 0)::float8 FROM withdrawals w WHERE w.wallet_id = wallets.id AND w.status = 'pending') AS "pendingWithdrawalMinor",
         (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind = 'topup') AS "toppedUpMinor",
         (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('ride_bonus', 'delivery_bonus')) AS "bonusEarnedMinor",
-        (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('driver_referral', 'user_referral')) AS "commissionEarnedMinor"
-      FROM wallets WHERE user_id = ${user.id} ORDER BY (currency_code = ${country.currency}) DESC, currency_code`),
+        (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('driver_referral', 'user_referral')) AS "commissionEarnedMinor",
+        (SELECT coalesce(-sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id
+           AND t.kind IN ('ride_payment', 'delivery_payment', 'expedition_payment', 'booking_payment', 'subscription', 'commission')) AS "spentMinor",
+        (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('ride_refund', 'booking_refund')) AS "refundedMinor",
+        (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('ride_earning', 'booking_earning')) AS "earnedMinor"
+      FROM wallets WHERE user_id = ${user.id} AND owner = 'user' ORDER BY (currency_code = ${country.currency}) DESC, currency_code`),
     db.execute(sql`SELECT t.id, t.kind, t.bucket, t.amount_minor::float8 AS "amountMinor", t.balance_after_minor::float8 AS "balanceAfterMinor",
         w.currency_code AS currency, t.note, t.created_at AS "createdAt", r.id AS "requestId", r.title
       FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id
@@ -88,7 +93,12 @@ walletRoutes.get("/", async (c) => {
     withdrawMethodsOf(db, user.countryCode),
   ]);
   const thresholds: Record<string, number> = {};
-  for (const w of wallets as unknown as { currency: string }[]) thresholds[w.currency] = await commissionThresholdMinor(db, w.currency);
+  const earningsThresholds: Record<string, number> = {};
+  for (const w of wallets as unknown as { currency: string }[]) {
+    thresholds[w.currency] = await withdrawalMinimumMinor(db, w.currency, "commission");
+    earningsThresholds[w.currency] = await withdrawalMinimumMinor(db, w.currency, "earnings");
+  }
+  const split = await getSplit(db);
   const fee = await withdrawalFee(db, user.countryCode, 0);
   const isPartner = partner.length > 0;
   return c.json({
@@ -106,11 +116,12 @@ walletRoutes.get("/", async (c) => {
     withdrawMethods: methods,
     withdrawalFee: { bp: fee.feeBp, fixedMinor: fee.feeFixedMinor },
     commissionThresholds: thresholds,
+    earningsThresholds,
     referral: {
       code,
-      userRateBp: RATES_BP.user_referral,
+      userRateBp: split.referrerBp,
       driverRateBp: RATES_BP.driver_referral,
-      bonusRateBp: RATES_BP.ride_bonus,
+      bonusRateBp: split.clientBp,
       referees: Number((referees[0] as { n: number }).n),
     },
   });
@@ -337,11 +348,9 @@ walletRoutes.post("/withdrawals", async (c) => {
   if (input.source === "earnings") {
     const partner = await db.execute(sql`SELECT 1 FROM couriers WHERE user_id = ${user.id}`);
     if (!user.roles.includes("pro") && !partner.length) throw new ApiError(403, "withdrawal_pro_only");
-  } else {
-    // Referral commissions: from 30 US dollars (or the local equivalent) only.
-    const threshold = await commissionThresholdMinor(db, input.currency);
-    if (input.amountMinor < threshold) throw new ApiError(422, "withdrawal_below_threshold");
   }
+  // From 10 US dollars for earnings and 30 for referral commissions (set by the administration), in the local equivalent.
+  if (input.amountMinor < (await withdrawalMinimumMinor(db, input.currency, input.source))) throw new ApiError(422, "withdrawal_below_threshold");
   const { feeMinor, netMinor } = await withdrawalFee(db, user.countryCode, input.amountMinor);
   if (netMinor <= 0) throw new ApiError(422, "withdrawal_fee_too_high");
   const created = await db.transaction(async (tx) => {
@@ -409,7 +418,7 @@ walletAdminRoutes.get("/summary", async (c) => {
   const db = c.var.db;
   const [balances, held, pending] = await Promise.all([
     db.execute(sql`SELECT currency_code AS currency, sum(balance_minor)::float8 AS "balanceMinor", count(*) FILTER (WHERE balance_minor > 0)::int AS wallets
-      FROM wallets GROUP BY currency_code ORDER BY currency_code`),
+      FROM wallets WHERE owner = 'user' GROUP BY currency_code ORDER BY currency_code`),
     db.execute(sql`SELECT currency_code AS currency, sum(paid_minor)::float8 AS "heldMinor", count(*)::int AS bookings
       FROM bookings WHERE payment_state = 'held' GROUP BY currency_code`),
     db.execute(sql`SELECT

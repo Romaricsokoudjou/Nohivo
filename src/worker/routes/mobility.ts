@@ -11,7 +11,9 @@ import { randomToken } from "../lib/crypto";
 import { audit } from "../lib/audit";
 import { requireLaunchedCity } from "../lib/launch";
 import { addSubscription, canWork, coveredSql, planPrice, PLANS, subscriptionState } from "../lib/subscriptions";
-import { cancelRewardsFor, ensureReferralCode, linkReferral, onRideCompleted } from "../lib/referrals";
+import { cancelRewardsFor, ensureReferralCode, linkReferral } from "../lib/referrals";
+import { settleRide } from "../lib/settlement";
+import { sendPushToUser } from "../lib/webpush";
 import { move, walletId, type Executor } from "../lib/wallet";
 
 /**
@@ -166,13 +168,13 @@ async function payRideFromWallet(tx: Executor, ride: { id: string; service: stri
 }
 
 /**
- * Gives a wallet payment back to the client, to the compartments it came from.
- * Before completion (cancelled order) nothing else happened. After completion (refund decided by NOHIVO)
- * the bonus and referral commission of the order are cancelled or taken back; the partner keeps what was paid.
+ * Gives a wallet payment back to the client, to the compartments it came from, as long as it is still held by NOHIVO
+ * (order cancelled, or payment refused by the client and decided in their favour). Once the client has confirmed it,
+ * the payment is final and has been split; a correction is then a separate adjustment line.
  */
 export async function refundRide(tx: Executor, rideId: string, actorId: string | null, reason: string) {
   const rows = await tx.execute(sql`UPDATE rides SET payment_state = 'refunded', updated_at = now()
-    WHERE id = ${rideId} AND payment_method = 'wallet' AND payment_state IN ('held', 'paid')
+    WHERE id = ${rideId} AND payment_method = 'wallet' AND payment_state = 'held'
     RETURNING client_id AS "clientId", paid_minor::float8 AS "paidMinor", bonus_used_minor::float8 AS "bonusUsedMinor", currency_code AS currency`);
   const r = rows[0] as { clientId: string; paidMinor: number; bonusUsedMinor: number; currency: string } | undefined;
   if (!r) return null;
@@ -260,7 +262,9 @@ const RIDE_COLUMNS = sql`
   r.accepted_at AS "acceptedAt", r.started_at AS "startedAt", r.completed_at AS "completedAt",
   r.cancelled_at AS "cancelledAt", r.cancel_reason AS "cancelReason", r.rating, r.rating_comment AS "ratingComment",
   r.payment_method AS "paymentMethod", r.payment_state AS "paymentState", r.paid_minor::float8 AS "paidMinor",
-  r.bonus_used_minor::float8 AS "bonusUsedMinor", r.created_at AS "createdAt"`;
+  r.bonus_used_minor::float8 AS "bonusUsedMinor", r.created_at AS "createdAt",
+  r.payment_requested_at AS "paymentRequestedAt", r.payment_request_count AS "paymentRequestCount",
+  r.payment_declined_at AS "paymentDeclinedAt", r.payment_decline_reason AS "paymentDeclineReason", r.payment_confirmed_at AS "paymentConfirmedAt"`;
 
 mobilityRoutes.get("/rides", async (c) => {
   const user = requireUser(c);
@@ -311,7 +315,18 @@ async function rideView(db: Database, { ride, role }: RideAccess) {
     const [client] = await db.execute(sql`SELECT first_name AS "firstName", last_name AS "lastName", phone FROM users WHERE id = ${ride.clientId}`);
     out.client = client ?? null;
   }
+  // Each side sees the reference of the split and its own share.
+  const [st] = (await db.execute(sql`SELECT reference, total_minor::float8 AS "totalMinor", client_minor::float8 AS "clientMinor",
+      pro_minor::float8 AS "proMinor", created_at AS "createdAt" FROM ride_settlements WHERE ride_id = ${ride.id}`)) as unknown as {
+    reference: string; totalMinor: number; clientMinor: number; proMinor: number; createdAt: string;
+  }[];
+  out.settlement = st ? { reference: st.reference, totalMinor: st.totalMinor, createdAt: st.createdAt,
+    ...(role === "client" ? { bonusMinor: st.clientMinor } : { earningMinor: st.proMinor }) } : null;
+  const [dispute] = await db.execute(sql`SELECT reference, status, resolution, opener_role AS "openerRole", created_at AS "createdAt"
+    FROM ride_disputes WHERE ride_id = ${ride.id} ORDER BY created_at DESC LIMIT 1`);
+  out.dispute = dispute ?? null;
   return out;
+
 }
 
 mobilityRoutes.get("/rides/:id", async (c) => {
@@ -636,16 +651,121 @@ mobilityRoutes.post("/rides/:id/complete", async (c) => {
         fee_status = CASE WHEN fee_minor > 0 THEN 'due'::commission_status ELSE 'waived'::commission_status END, updated_at = now()
       WHERE id = ${ride.id} AND status = 'in_progress' RETURNING id`);
     if (!rows.length) return false;
-    // Paid with the wallet: the partner is paid, and the bonus and referral commission are recorded.
-    await onRideCompleted(tx, ride.id, null);
+    // Paid with the wallet: the client is asked to confirm the payment before anything is split.
+    await tx.execute(sql`UPDATE rides SET payment_requested_at = now(), payment_request_count = 1
+      WHERE id = ${ride.id} AND payment_method = 'wallet' AND payment_state = 'held'`);
     return true;
   });
   if (!done) throw new ApiError(409, "ride_status_invalid");
-  await notify(c.var.db, ride.clientId, "ride.completed",
-    ride.service === "flash" ? { fr: "Colis livré", en: "Parcel delivered" } : { fr: "Course terminée", en: "Ride completed" },
-    { fr: "Vous pouvez noter votre partenaire.", en: "You can now rate your partner." }, rideLink(ride.id));
+  if (ride.paymentMethod === "wallet" && ride.paymentState === "held") {
+    await askClientToPay(c, ride);
+  } else {
+    await notify(c.var.db, ride.clientId, "ride.completed",
+      ride.service === "flash" ? { fr: "Colis livré", en: "Parcel delivered" } : { fr: "Course terminée", en: "Ride completed" },
+      { fr: "Vous pouvez noter votre partenaire.", en: "You can now rate your partner." }, rideLink(ride.id));
+  }
   return c.json({ ok: true });
 });
+
+/* ------------------------------------------------------------------ */
+/* Payment confirmation by the client                                  */
+/* ------------------------------------------------------------------ */
+
+/** Asks the client, in the app and by push, to confirm the payment of a completed wallet ride. */
+async function askClientToPay(c: Ctx, ride: RideAccess["ride"]) {
+  const cur = String(ride.currencyCode);
+  const amount = `${Number(ride.priceMinor).toLocaleString("fr-FR")} ${cur === "XAF" || cur === "XOF" ? "FCFA" : cur}`;
+  const title = { fr: "Confirmez le paiement", en: "Confirm the payment" };
+  const body = { fr: `${serviceName(ride.service)} terminée : ${amount}. Touchez pour confirmer.`, en: `${serviceName(ride.service)} completed: ${amount}. Tap to confirm.` };
+  await notify(c.var.db, ride.clientId, "ride.payment_request", title, body, rideLink(ride.id));
+  await sendPushToUser(c.env, c.var.db, ride.clientId, { kind: "notice", title: title.fr, body: body.fr, tag: `pay-${ride.id}`, url: rideLink(ride.id) },
+    { ttl: 3600, urgency: "high" }).catch(() => 0);
+}
+
+/** The client confirms the amount: the payment becomes final and is split between the four wallets. */
+mobilityRoutes.post("/rides/:id/confirm-payment", async (c) => {
+  const user = requireUser(c);
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "client") throw new ApiError(403, "forbidden");
+  const st = await c.var.db.transaction((tx) => settleRide(tx, ride.id, user.id));
+  if (!st) throw new ApiError(409, "payment_not_awaiting_confirmation");
+  await notify(c.var.db, st.proUserId, "ride.payment_confirmed", { fr: "Paiement confirmé par le client", en: "Payment confirmed by the client" },
+    { fr: `Votre part est disponible dans votre portefeuille (${st.reference}).`, en: `Your share is available in your wallet (${st.reference}).` }, "/portefeuille");
+  return c.json({ settlement: { reference: st.reference, totalMinor: st.totalMinor, bonusMinor: st.clientMinor, currency: st.currency } });
+});
+
+/** The client does not confirm (wrong amount, mistake...): the money stays held, the professional is told. */
+mobilityRoutes.post("/rides/:id/decline-payment", async (c) => {
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "client") throw new ApiError(403, "forbidden");
+  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().max(255).optional() }));
+  const rows = await c.var.db.execute(sql`UPDATE rides SET payment_declined_at = now(), payment_decline_reason = ${reason ?? null}, updated_at = now()
+    WHERE id = ${ride.id} AND payment_method = 'wallet' AND payment_state = 'held' AND status = 'completed' RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "payment_not_awaiting_confirmation");
+  if (ride.courierUserId) {
+    await notify(c.var.db, ride.courierUserId, "ride.payment_declined", { fr: "Paiement non confirmé par le client", en: "Payment not confirmed by the client" },
+      { fr: reason ? `Motif : ${reason}. Vous pouvez redemander le paiement.` : "Vous pouvez redemander le paiement.", en: "You can request the payment again." },
+      rideLink(ride.id));
+  }
+  return c.json({ ok: true });
+});
+
+/** The professional asks again: the request reappears for the client until they confirm (at most once a minute). */
+mobilityRoutes.post("/rides/:id/request-payment", async (c) => {
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "courier") throw new ApiError(403, "forbidden");
+  const rows = await c.var.db.execute(sql`UPDATE rides SET payment_requested_at = now(), payment_request_count = payment_request_count + 1,
+      payment_declined_at = NULL, payment_decline_reason = NULL, updated_at = now()
+    WHERE id = ${ride.id} AND payment_method = 'wallet' AND payment_state = 'held' AND status = 'completed'
+      AND (payment_requested_at IS NULL OR payment_requested_at < now() - interval '1 minute')
+    RETURNING id`);
+  if (!rows.length) {
+    if (ride.paymentState === "held" && ride.status === "completed") throw new ApiError(429, "payment_request_too_soon");
+    throw new ApiError(409, "payment_not_awaiting_confirmation");
+  }
+  await askClientToPay(c, ride);
+  return c.json({ ok: true });
+});
+
+/* ---------------- Payment disputes ---------------- */
+
+const EVIDENCE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
+
+/**
+ * Either side reports a payment disagreement (the client says they paid, the professional disputes it, or the reverse).
+ * Multipart form: reason, and up to 3 files (photos, screenshots, receipts) kept privately as evidence.
+ */
+mobilityRoutes.post("/rides/:id/disputes", async (c) => {
+  const user = requireUser(c);
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (ride.status !== "completed") throw new ApiError(409, "ride_status_invalid");
+  const form = await c.req.formData().catch(() => null);
+  const reason = String(form?.get("reason") ?? "").trim();
+  if (reason.length < 5 || reason.length > 2000) throw new ApiError(422, "reason_required");
+  const files = (form?.getAll("files") ?? []).filter((f): f is File => typeof f !== "string").slice(0, 3);
+  for (const f of files) {
+    if (!EVIDENCE_TYPES[f.type]) throw new ApiError(422, "file_type_not_allowed");
+    if (f.size > 8 * 1024 * 1024) throw new ApiError(422, "file_too_large");
+  }
+  const db = c.var.db;
+  const rows = await db.execute(sql`INSERT INTO ride_disputes (ride_id, opened_by, opener_role, reason)
+    VALUES (${ride.id}, ${user.id}, ${role}, ${reason}) ON CONFLICT DO NOTHING RETURNING id, reference`);
+  const d = rows[0] as { id: string; reference: string } | undefined;
+  if (!d) throw new ApiError(409, "dispute_already_open");
+  for (const f of files) {
+    const key = `private/disputes/${d.id}/${randomToken(16)}.${EVIDENCE_TYPES[f.type]}`;
+    await putObject(c.env, db, key, f);
+    await db.execute(sql`INSERT INTO ride_dispute_files (dispute_id, object_key, file_name, uploaded_by)
+      VALUES (${d.id}, ${key}, ${f.name.slice(0, 200) || "piece"}, ${user.id})`);
+  }
+  const other = role === "client" ? ride.courierUserId : ride.clientId;
+  if (other) {
+    await notify(db, other, "ride.dispute", { fr: `Litige ouvert (${d.reference})`, en: `Dispute opened (${d.reference})` },
+      { fr: "L'équipe NOHIVO examine la situation.", en: "The NOHIVO team is looking into it." }, rideLink(ride.id));
+  }
+  return c.json({ dispute: d }, 201);
+});
+
 
 /* ------------------------------------------------------------------ */
 /* Administration (mounted under /admin/mobility)                      */
@@ -974,6 +1094,101 @@ mobilityAdminRoutes.post("/rides/:id/refund", async (c) => {
   await audit(c, "ride.refunded", "ride", id, { reason, amountMinor: r.paidMinor, currency: r.currency });
   await notify(c.var.db, r.clientId, "wallet.refund", { fr: "Remboursement sur votre portefeuille", en: "Refund to your wallet" },
     { fr: reason, en: reason }, "/portefeuille");
+  return c.json({ ok: true });
+});
+
+/* ---------------- Payment disputes ---------------- */
+
+mobilityAdminRoutes.get("/disputes", async (c) => {
+  requirePermission(c, "finance.read");
+  const { status } = parseQuery(c, z.object({ status: z.enum(["open", "resolved"]).default("open") }));
+  const rows = await c.var.db.execute(sql`
+    SELECT d.id, d.reference, d.status, d.resolution, d.opener_role AS "openerRole", d.reason, d.created_at AS "createdAt", d.resolved_at AS "resolvedAt",
+           r.id AS "rideId", r.service, r.price_minor::float8 AS "priceMinor", r.currency_code AS "currencyCode", r.payment_method AS "paymentMethod",
+           r.payment_state AS "paymentState", cu.first_name || ' ' || cu.last_name AS "clientName", pu.first_name || ' ' || pu.last_name AS "proName"
+    FROM ride_disputes d JOIN rides r ON r.id = d.ride_id JOIN users cu ON cu.id = r.client_id
+    LEFT JOIN couriers co ON co.id = r.courier_id LEFT JOIN users pu ON pu.id = co.user_id
+    WHERE d.status = ${status} ORDER BY d.created_at ${status === "open" ? sql`ASC` : sql`DESC`} LIMIT 200`);
+  return c.json({ disputes: rows });
+});
+
+/** Everything needed to decide: both parties, the ride, the payment request history, the split and ledger lines, the evidence. */
+mobilityAdminRoutes.get("/disputes/:id", async (c) => {
+  requirePermission(c, "finance.read");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "dispute_not_found");
+  const db = c.var.db;
+  const [dispute] = (await db.execute(sql`SELECT d.*, u.first_name || ' ' || u.last_name AS "openedByName"
+    FROM ride_disputes d JOIN users u ON u.id = d.opened_by WHERE d.id = ${id}`)) as unknown as { ride_id: string }[];
+  if (!dispute) throw new ApiError(404, "dispute_not_found");
+  const rideId = dispute.ride_id;
+  const [[ride], settlement, ledger, files] = await Promise.all([
+    db.execute(sql`SELECT ${RIDE_COLUMNS}, r.client_id AS "clientId", cu.first_name || ' ' || cu.last_name AS "clientName", cu.phone AS "clientPhone",
+        cu.member_id AS "clientMemberId", pu.id AS "proUserId", pu.first_name || ' ' || pu.last_name AS "proName", pu.phone AS "proPhone",
+        pu.member_id AS "proMemberId", co.plate
+      FROM rides r JOIN cities ci ON ci.id = r.city_id JOIN users cu ON cu.id = r.client_id
+      LEFT JOIN couriers co ON co.id = r.courier_id LEFT JOIN users pu ON pu.id = co.user_id WHERE r.id = ${rideId}`),
+    db.execute(sql`SELECT * FROM ride_settlements WHERE ride_id = ${rideId}`),
+    db.execute(sql`SELECT t.id, t.kind, t.bucket, t.amount_minor::float8 AS "amountMinor", t.note, t.created_at AS "createdAt",
+        coalesce(u.first_name || ' ' || u.last_name, 'NOHIVO') AS holder
+      FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id LEFT JOIN users u ON u.id = w.user_id
+      WHERE t.ride_id = ${rideId} ORDER BY t.created_at`),
+    db.execute(sql`SELECT id, file_name AS "fileName", created_at AS "createdAt" FROM ride_dispute_files WHERE dispute_id = ${id} ORDER BY created_at`),
+  ]);
+  return c.json({ dispute, ride, settlement: settlement[0] ?? null, ledger, files });
+});
+
+mobilityAdminRoutes.get("/dispute-files/:id", async (c) => {
+  requirePermission(c, "finance.read");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "file_not_found");
+  const [f] = (await c.var.db.execute(sql`SELECT id, object_key AS "objectKey", file_name AS "fileName" FROM ride_dispute_files WHERE id = ${id}`)) as unknown as {
+    id: string; objectKey: string; fileName: string;
+  }[];
+  if (!f) throw new ApiError(404, "file_not_found");
+  const object = await getObject(c.env, c.var.db, f.objectKey);
+  if (!object) throw new ApiError(404, "file_missing");
+  await audit(c, "ride_dispute_file.viewed", "ride_dispute_file", f.id);
+  return new Response(object.body, {
+    headers: { "Content-Type": object.contentType, "Cache-Control": "private, no-store", "Content-Disposition": `inline; filename="${f.fileName.replace(/"/g, "")}"` },
+  });
+});
+
+/**
+ * Decision on a dispute. Wallet payment still held: "release" confirms it for the client (and splits it), "refund" gives it back.
+ * Cash: "cash_paid" or "cash_unpaid" records what was established. "dismissed" closes it with no money moved.
+ */
+mobilityAdminRoutes.post("/disputes/:id", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "dispute_not_found");
+  const input = await parseBody(c, z.object({
+    action: z.enum(["release", "refund", "cash_paid", "cash_unpaid", "dismissed"]),
+    note: z.string().trim().min(3).max(2000),
+  }));
+  const db = c.var.db;
+  const out = await db.transaction(async (tx) => {
+    const rows = await tx.execute(sql`UPDATE ride_disputes SET status = 'resolved', resolution = ${input.action}, decision_note = ${input.note},
+        resolved_by = ${actor.id}, resolved_at = now()
+      WHERE id = ${id} AND status = 'open' RETURNING ride_id AS "rideId", reference`);
+    const d = rows[0] as { rideId: string; reference: string } | undefined;
+    if (!d) throw new ApiError(409, "dispute_not_open");
+    const [ride] = (await tx.execute(sql`SELECT r.payment_method AS "paymentMethod", r.client_id AS "clientId", co.user_id AS "proUserId"
+      FROM rides r LEFT JOIN couriers co ON co.id = r.courier_id WHERE r.id = ${d.rideId}`)) as unknown as { paymentMethod: string; clientId: string; proUserId: string | null }[];
+    const cash = ride.paymentMethod === "cash";
+    if ((input.action === "release" || input.action === "refund") && cash) throw new ApiError(409, "dispute_action_invalid");
+    if ((input.action === "cash_paid" || input.action === "cash_unpaid") && !cash) throw new ApiError(409, "dispute_action_invalid");
+    if (input.action === "release" && !(await settleRide(tx, d.rideId, actor.id))) throw new ApiError(409, "payment_not_awaiting_confirmation");
+    if (input.action === "refund" && !(await refundRide(tx, d.rideId, actor.id, `Litige ${d.reference} : ${input.note}`.slice(0, 255)))) {
+      throw new ApiError(409, "ride_not_refundable");
+    }
+    return { ...d, ...ride };
+  });
+  await audit(c, "ride_dispute.resolved", "ride_dispute", id, { action: input.action, note: input.note, rideId: out.rideId });
+  for (const u of [out.clientId, out.proUserId]) {
+    if (u) await notify(db, u, "ride.dispute_resolved", { fr: `Litige ${out.reference} traité`, en: `Dispute ${out.reference} resolved` },
+      { fr: input.note, en: input.note }, rideLink(out.rideId));
+  }
   return c.json({ ok: true });
 });
 

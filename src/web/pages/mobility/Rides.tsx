@@ -71,10 +71,11 @@ export function RideDetailPage() {
 
   // Follow the ride while it is under way.
   useEffect(() => {
-    if (!ride || !isActive(ride.status)) return;
-    const t = setInterval(load, 15000);
+    const awaitingPayment = ride?.status === "completed" && ride.paymentMethod === "wallet" && ride.paymentState === "held";
+    if (!ride || !(isActive(ride.status) || awaitingPayment)) return;
+    const t = setInterval(load, awaitingPayment ? 8000 : 15000);
     return () => clearInterval(t);
-  }, [ride?.status, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ride?.status, ride?.paymentState, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <div className="mx-auto max-w-3xl px-4 py-16"><Alert>{error}</Alert></div>;
   if (!ride) return <Spinner />;
@@ -134,10 +135,9 @@ export function RideDetailPage() {
             {ride.paymentMethod === "wallet" ? (
               <p className="mt-1 text-xs text-slate-500">
                 {ride.paymentState === "refunded" ? l("Payé avec le portefeuille, remboursé.", "Paid from the wallet, refunded.")
-                  : isClient ? (ride.paymentState === "paid"
-                    ? l("Payé avec votre portefeuille. Votre bonus de 5 % est crédité sous 48 h.", "Paid from your wallet. Your 5 % bonus is credited within 48 h.")
-                    : l("Payé avec votre portefeuille. NOHIVO le garde jusqu'à la fin de la course ; annulation remboursée.", "Paid from your wallet. NOHIVO holds it until the end; a cancellation is refunded."))
-                  : l("Déjà payé par le client : versé sur votre portefeuille à la fin. Rien à encaisser.", "Already paid by the client: credited to your wallet at the end. Nothing to collect.")}
+                  : ride.paymentState === "paid" ? l("Payé avec le portefeuille NOHIVO.", "Paid with the NOHIVO wallet.")
+                  : isClient ? l("Réservé sur votre portefeuille. Vous confirmerez le paiement à l'arrivée.", "Reserved on your wallet. You confirm the payment on arrival.")
+                  : l("Réservé sur le portefeuille du client. Rien à encaisser.", "Reserved on the client's wallet. Nothing to collect.")}
               </p>
             ) : (
               <p className="mt-1 text-xs text-slate-500">{isClient ? (flash ? l("À payer au livreur.", "Paid to the rider.") : l("À payer au chauffeur.", "Paid to the driver.")) : l("À encaisser auprès du client.", "To collect from the client.")}</p>
@@ -179,6 +179,8 @@ export function RideDetailPage() {
           )}
 
           {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+
+          <PaymentBox ride={ride} busy={action.busy} act={act} />
 
           {/* Rider or driver actions */}
           {!isClient && ride.status === "accepted" && (
@@ -235,8 +237,84 @@ export function RideDetailPage() {
             </section>
           )}
           {ride.status === "cancelled" && ride.cancelReason && <Alert kind="info">{ride.cancelReason}</Alert>}
+          <DisputeBox ride={ride} busy={action.busy} act={act} />
         </div>
       </div>
     </div>
+  );
+}
+
+/** Payment of a completed wallet ride: the client confirms, the professional can ask again; either side can report a problem. */
+function PaymentBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const isClient = ride.role === "client";
+  const money = (v: number) => formatMoney(v, ride.currencyCode, lang);
+  const awaiting = ride.paymentMethod === "wallet" && ride.paymentState === "held" && ride.status === "completed";
+  if (ride.settlement) {
+    return (
+      <section className="card border-emerald-300 bg-emerald-50 p-5 text-sm">
+        <p className="font-semibold text-emerald-800">{l("Paiement confirmé", "Payment confirmed")} · {ride.settlement.reference}</p>
+        {isClient && ride.settlement.bonusMinor != null && ride.settlement.bonusMinor > 0 && (
+          <p className="mt-1 text-emerald-800">+{money(ride.settlement.bonusMinor)} {l("de bonus", "bonus")}</p>
+        )}
+        {!isClient && ride.settlement.earningMinor != null && <p className="mt-1 text-emerald-800">+{money(ride.settlement.earningMinor)}</p>}
+      </section>
+    );
+  }
+  if (!awaiting) return null;
+  if (isClient) {
+    return (
+      <section className="card space-y-3 border-gold-300 bg-gold-50 p-5">
+        <p className="text-sm font-semibold text-ink">{l("Confirmez le paiement", "Confirm the payment")}</p>
+        <p className="font-display text-3xl font-bold text-brand-800">{money(ride.priceMinor)}</p>
+        <button className="btn-primary w-full" disabled={busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/confirm-payment`), l("Paiement confirmé. Merci !", "Payment confirmed. Thank you!"))}>
+          {l("Confirmer le paiement", "Confirm the payment")}
+        </button>
+        {!ride.paymentDeclinedAt && (
+          <button className="btn-outline w-full" disabled={busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/decline-payment`, {}), l("Le paiement reste en attente.", "The payment stays pending."))}>
+            {l("Pas maintenant", "Not now")}
+          </button>
+        )}
+      </section>
+    );
+  }
+  return (
+    <section className="card space-y-3 p-5 text-sm">
+      <p className="font-semibold text-ink">{ride.paymentDeclinedAt ? l("Le client n'a pas confirmé le paiement.", "The client did not confirm the payment.") : l("En attente de la confirmation du client.", "Waiting for the client's confirmation.")}</p>
+      <button className="btn-primary w-full" disabled={busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/request-payment`), l("Paiement redemandé au client.", "Payment requested again."))}>
+        {l("Redemander le paiement", "Request the payment again")}
+      </button>
+    </section>
+  );
+}
+
+/** Report a payment problem to NOHIVO, with up to 3 photos or receipts. */
+function DisputeBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [files, setFiles] = useState<FileList | null>(null);
+  if (ride.status !== "completed") return null;
+  if (ride.dispute?.status === "open") {
+    return <Alert kind="info">{l("Litige en cours d'examen", "Dispute under review")} · {ride.dispute.reference}</Alert>;
+  }
+  if (!open) {
+    return <button className="w-full text-center text-sm text-slate-500 underline" onClick={() => setOpen(true)}>{l("Signaler un problème de paiement", "Report a payment problem")}</button>;
+  }
+  const send = () => {
+    const fd = new FormData();
+    fd.append("reason", reason.trim());
+    if (files) Array.from(files).slice(0, 3).forEach((f) => fd.append("files", f));
+    act(() => api.post(`/mobility/rides/${ride.id}/disputes`, fd), l("Signalement envoyé à NOHIVO.", "Report sent to NOHIVO."));
+  };
+  return (
+    <section className="card space-y-3 p-5">
+      <textarea className="input" rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)}
+        placeholder={l("Que s'est-il passé ?", "What happened?")} />
+      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple onChange={(e) => setFiles(e.target.files)} className="text-sm" />
+      <button className="btn-primary w-full" disabled={busy || reason.trim().length < 5} onClick={send}>{l("Envoyer", "Send")}</button>
+    </section>
   );
 }
