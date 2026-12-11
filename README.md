@@ -30,6 +30,7 @@ tests/identifiants.mjs Identifiants de membre, intermédiaire à l'inscription, 
 tests/care.mjs     NOHIVO CARE (candidature, vérifications, validation, placement, signalements)
 tests/noms-images.mjs Noms limités, photo de profil, bannière, contact WhatsApp, changement d'e-mail
 tests/abonnements.mjs Abonnements des professionnels (prix en USD convertis, rappels, expiration, renouvellement)
+tests/repartition.mjs Paiement par portefeuille confirmé par le client, répartition 3,5/3,5/13/80, espèces, retraits, litiges
 ```
 
 ## Développement local
@@ -175,6 +176,21 @@ PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/abonnements.mjs http://localhost:8787
+```
+
+### Paiement des courses et répartition
+
+- Avant de commander, le client choisit portefeuille ou espèces. Portefeuille : la commande n'est possible que si le solde couvre le prix ; le montant est réservé à la commande (annulation remboursée).
+- À l'arrivée, le paiement est demandé au client (application et notification push). Rien n'est réparti avant qu'il confirme. S'il ne confirme pas, le professionnel peut redemander (au plus une fois par minute), jusqu'à la confirmation.
+- À la confirmation, dans une seule transaction : client 3,5 % (bonus, utilisable pour payer, non retirable), parrain du professionnel 3,5 % (commission), NOHIVO 13 % (portefeuille NOHIVO), professionnel 80 % (disponible tout de suite). Montants entiers : chaque part est arrondie à l'unité inférieure, le professionnel reçoit le reste, le total fait toujours 100 %. Exemple : 5 000 F = 175 + 175 + 650 + 4 000.
+- Parrain du professionnel : son parrain chauffeur s'il en a un, sinon son intermédiaire. Sans parrain éligible, la part va à NOHIVO ou au professionnel selon le réglage.
+- Une répartition par course au plus (`ride_settlements`, référence `REP…`, lignes non modifiables). Un paiement confirmé est définitif ; le remboursement n'est possible que tant qu'il attend la confirmation.
+- Espèces : mode et montant enregistrés, aucune demande de paiement, aucune répartition, aucun bonus ni commission. Une recharge ne donne jamais de bonus ni de commission.
+- Litiges (`/admin/litiges-courses`) : le client ou le professionnel signale un problème de paiement avec photos ou reçus (référence `LIT…`) ; l'administration confirme le paiement, rembourse, constate les espèces payées ou non, ou classe sans suite. Décision tracée et envoyée aux deux parties.
+- Retraits des gains à partir de 10 USD, des commissions à partir de 30 USD, convertis au taux du jour. Répartition, règle sans parrain et minimums réglables dans `/admin/repartition` (total de 100 % exigé), avec journal d'audit.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/repartition.mjs http://localhost:8787
 ```
 ## Cours de langue
 

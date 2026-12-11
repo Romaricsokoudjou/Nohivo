@@ -3,14 +3,16 @@ import type { Database } from "../db/client";
 import { ApiError } from "./http";
 import { notify } from "./notify";
 import { move, walletId, type Bucket, type Executor, type TxKind } from "./wallet";
+import { convertMinor, getSetting, roundUpClear } from "./money";
 
 /**
  * Referral programmes, order bonuses and their payment into wallets.
  *
  * Rules (rates in basis points, 100 bp = 1 %):
  * - a driver or rider earns 5 % of every payment their directly referred partners make to NOHIVO (subscriptions);
- * - a user earns 3 % of every ride, delivery or shipment their referred users pay through the wallet;
- * - a user gets a 5 % bonus on every ride or delivery paid with the wallet (not on shipments, never on a top-up).
+ * - rides and deliveries paid with the wallet are split once the client confirms the payment (lib/settlement.ts):
+ *   the client's bonus and the professional's sponsor's commission are written here as rewards already credited;
+ * - a top-up never yields a bonus or a commission.
  * One level only: nobody earns on the people referred by their own referees.
  *
  * Every reward is a row of referral_rewards, unique per kind and source payment, so a payment can never pay twice.
@@ -197,84 +199,6 @@ export async function cancelRewardsFor(tx: Executor, sourceType: string, sourceI
 /* Triggers                                                            */
 /* ------------------------------------------------------------------ */
 
-interface PaidRide {
-  id: string;
-  service: string;
-  clientId: string;
-  courierUserId: string;
-  paidMinor: number;
-  bonusUsedMinor: number;
-  currency: string;
-  distanceM: number;
-  startedAt: string | Date | null;
-  completedAt: string | Date;
-}
-
-/** Fraud signals on a completed order paid with the wallet. */
-async function rideFlags(tx: Executor, ride: PaidRide, referrerId: string | null) {
-  const flags: string[] = [];
-  if (referrerId && referrerId === ride.courierUserId) flags.push("referrer_is_partner");
-  const started = ride.startedAt ? new Date(ride.startedAt).getTime() : null;
-  const minSeconds = Math.max(60, ride.distanceM / 25);
-  if (!started || (new Date(ride.completedAt).getTime() - started) / 1000 < minSeconds) flags.push("too_fast");
-  const [pair] = (await tx.execute(sql`SELECT count(*)::int AS n FROM rides r JOIN couriers co ON co.id = r.courier_id
-    WHERE r.client_id = ${ride.clientId} AND co.user_id = ${ride.courierUserId} AND r.payment_method = 'wallet'
-      AND r.status = 'completed' AND r.completed_at > now() - interval '24 hours'`)) as unknown as { n: number }[];
-  if (Number(pair?.n ?? 0) > 3) flags.push("repeat_pair");
-  return flags;
-}
-
-/**
- * A ride or delivery paid with the wallet is completed: the partner is paid, the client gets the 5 % bonus
- * on the part paid with real money (not on the part paid with earlier bonuses), and the client's sponsor gets 3 %.
- * Must run in the same transaction that marks the ride completed.
- */
-export async function onRideCompleted(tx: Executor, rideId: string, actorId: string | null) {
-  const rows = await tx.execute(sql`UPDATE rides r SET payment_state = 'paid'
-    FROM couriers co
-    WHERE r.id = ${rideId} AND co.id = r.courier_id AND r.payment_method = 'wallet' AND r.payment_state = 'held' AND r.status = 'completed'
-    RETURNING r.id, r.service, r.client_id AS "clientId", co.user_id AS "courierUserId", r.paid_minor::float8 AS "paidMinor",
-              r.bonus_used_minor::float8 AS "bonusUsedMinor", r.currency_code AS currency, r.distance_m AS "distanceM",
-              r.started_at AS "startedAt", r.completed_at AS "completedAt"`);
-  const ride = rows[0] as unknown as PaidRide | undefined;
-  if (!ride) return null;
-
-  const partnerWallet = await walletId(tx, ride.courierUserId, ride.currency);
-  await move(tx, partnerWallet, Number(ride.paidMinor), "ride_earning", { rideId, counterpartyId: ride.clientId, actorId });
-
-  const [ref] = (await tx.execute(sql`SELECT id, referrer_id AS "referrerId", flags FROM referrals
-    WHERE program = 'user' AND referee_id = ${ride.clientId} AND status = 'active'`)) as unknown as { id: string; referrerId: string; flags: string[] }[];
-  const flags = await rideFlags(tx, ride, ref?.referrerId ?? null);
-
-  const realMoney = Number(ride.paidMinor) - Number(ride.bonusUsedMinor);
-  await createReward(tx, {
-    kind: ride.service === "flash" ? "delivery_bonus" : "ride_bonus",
-    beneficiaryId: ride.clientId,
-    sourceType: "ride",
-    sourceId: rideId,
-    sourceUserId: ride.clientId,
-    baseMinor: realMoney,
-    currency: ride.currency,
-    holdHours: REWARD_HOLD_HOURS,
-    flags: flags.filter((f) => f !== "referrer_is_partner"),
-  });
-  if (ref) {
-    await createReward(tx, {
-      kind: "user_referral",
-      beneficiaryId: ref.referrerId,
-      referralId: ref.id,
-      sourceType: "ride",
-      sourceId: rideId,
-      sourceUserId: ride.clientId,
-      baseMinor: Number(ride.paidMinor),
-      currency: ride.currency,
-      holdHours: REWARD_HOLD_HOURS,
-      flags: [...flags, ...(ref.flags ?? []).map((f) => `referral_${f}`)],
-    });
-  }
-  return ride;
-}
-
 /**
  * A driver or rider paid a subscription (wallet, or cash received by NOHIVO): their direct sponsor earns 5 %.
  * The payment is already confirmed, so the commission is credited at once unless it needs a review.
@@ -304,21 +228,34 @@ export async function onSubscriptionPaid(tx: Executor, sub: { id: string; partne
 /* Withdrawal threshold                                                */
 /* ------------------------------------------------------------------ */
 
-/** 30 US dollars, in minor units of the given currency, from the daily exchange rates (base EUR). */
-export async function commissionThresholdMinor(db: Executor, currency: string) {
-  const rows = (await db.execute(sql`SELECT
-      (SELECT rate::float8 FROM exchange_rates WHERE base = 'EUR' AND quote = 'USD') AS usd,
-      (SELECT rate::float8 FROM exchange_rates WHERE base = 'EUR' AND quote = ${currency}) AS cur,
-      (SELECT minor_units FROM currencies WHERE code = ${currency}) AS units`)) as unknown as { usd: number | null; cur: number | null; units: number | null }[];
-  const { usd, cur, units } = rows[0] ?? { usd: null, cur: null, units: null };
-  const digits = Number(units ?? 2);
-  // Last known rate if the daily refresh has not run yet.
-  const usdPerEur = Number(usd ?? 1.08);
-  const major = currency === "USD" ? 30 : cur ? (30 / usdPerEur) * Number(cur) : 30;
-  // Round up to a clear amount: 100 for currencies without cents (FCFA...), one unit otherwise.
-  const step = digits === 0 ? 100 : 1;
-  return Math.ceil(major / step) * step * 10 ** digits;
+export interface WithdrawalMinimums {
+  earnings: { amountMinor: number; currency: string };
+  commission: { amountMinor: number; currency: string };
 }
+export const DEFAULT_WITHDRAWAL_MINIMUMS: WithdrawalMinimums = {
+  earnings: { amountMinor: 1000, currency: "USD" },
+  commission: { amountMinor: 3000, currency: "USD" },
+};
+
+/**
+ * Smallest withdrawal, in minor units of the given currency: by default 10 US dollars for earnings and 30 US dollars
+ * for referral commissions, set by the administration and converted at the stored rate, rounded up to a clear amount.
+ */
+export async function withdrawalMinimumMinor(db: Executor, currency: string, source: "earnings" | "commission") {
+  const mins = await getSetting<WithdrawalMinimums>(db, "withdrawal_minimums", DEFAULT_WITHDRAWAL_MINIMUMS);
+  const m = mins[source] ?? DEFAULT_WITHDRAWAL_MINIMUMS[source];
+  const converted = await convertMinor(db, m.amountMinor, m.currency, currency);
+  if (converted) return converted.amountMinor;
+  // No rate stored yet: last known order of magnitude (1 EUR = 1,08 USD), as before.
+  const [row] = (await db.execute(sql`SELECT (SELECT rate::float8 FROM exchange_rates WHERE base = 'EUR' AND quote = ${currency}) AS cur,
+      (SELECT minor_units FROM currencies WHERE code = ${currency}) AS units`)) as unknown as { cur: number | null; units: number | null }[];
+  const digits = Number(row?.units ?? 2);
+  const major = (m.amountMinor / 100 / 1.08) * Number(row?.cur ?? 1.08);
+  return roundUpClear(major * 10 ** digits, digits);
+}
+
+/** Smallest withdrawal of referral commissions (kept for the existing screens). */
+export const commissionThresholdMinor = (db: Executor, currency: string) => withdrawalMinimumMinor(db, currency, "commission");
 
 /** Withdrawal fee of a country, and the net amount the person receives. */
 export async function withdrawalFee(db: Executor, countryCode: string, amountMinor: number) {

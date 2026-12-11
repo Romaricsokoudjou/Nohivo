@@ -34,7 +34,8 @@ export type TxKind =
   | "delivery_bonus"
   | "driver_referral"
   | "user_referral"
-  | "reward_reversal";
+  | "reward_reversal"
+  | "platform_share";
 
 /**
  * Compartments of a wallet. "main" holds top-ups and earnings, "bonus" the 5 % order bonuses
@@ -46,6 +47,14 @@ const BUCKET_COLUMN: Record<Bucket, string> = { main: "balance_minor", bonus: "b
 export async function walletId(db: Executor, userId: string, currency: string) {
   const rows = await db.execute(sql`INSERT INTO wallets (user_id, currency_code) VALUES (${userId}, ${currency})
     ON CONFLICT (user_id, currency_code) DO UPDATE SET updated_at = wallets.updated_at
+    RETURNING id`);
+  return (rows[0] as { id: string }).id;
+}
+
+/** The NOHIVO wallet of a currency: it receives the platform's share of each wallet payment. */
+export async function platformWalletId(db: Executor, currency: string) {
+  const rows = await db.execute(sql`INSERT INTO wallets (user_id, owner, currency_code) VALUES (NULL, 'platform', ${currency})
+    ON CONFLICT (currency_code) WHERE owner = 'platform' DO UPDATE SET updated_at = wallets.updated_at
     RETURNING id`);
   return (rows[0] as { id: string }).id;
 }
