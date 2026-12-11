@@ -84,7 +84,7 @@ export function CarePage() {
       <section className="bg-gradient-to-br from-brand-800 to-brand-950 text-white">
         <div className="mx-auto max-w-7xl px-4 py-14">
           <p className="text-xs font-semibold uppercase tracking-wider text-gold-300">{l("Personnel à domicile", "Home staff")}</p>
-          <h1 className="mt-1 font-display text-4xl font-bold sm:text-5xl">NOHIVO <span className="text-gold-300">CARE</span></h1>
+          <h1 className="mt-1 font-display text-4xl font-bold text-white sm:text-5xl">NOHIVO <span className="text-gold-300">CARE</span></h1>
           <p className="mt-3 max-w-2xl text-brand-100">
             {l("Ménagères, baby-sitters, aides à domicile, agents d'entretien, déménageurs : NOHIVO recrute, vérifie et forme chaque professionnel avant de vous le présenter.",
               "Housekeepers, babysitters, home helps, cleaners, movers: NOHIVO recruits, checks and trains every professional before introducing them to you.")}
