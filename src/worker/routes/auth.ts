@@ -22,8 +22,8 @@ const registerSchema = z
     lastName: z.string().trim().min(1).max(80),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
     phone: phoneSchema.optional(),
-    /** WhatsApp contact, required. Also used as the login phone when no other phone is given and the number is free. */
-    whatsapp: phoneSchema,
+    /** WhatsApp contact, optional. Also used as the login phone when no other phone is given and the number is free. */
+    whatsapp: phoneSchema.optional(),
     password: z.string().min(8, "8 caractères minimum").max(200),
     countryCode: z.string().length(2).toUpperCase(),
     cityId: z.string().uuid().optional(),
@@ -113,8 +113,10 @@ authRoutes.post("/register", async (c) => {
     if (exists.length) throw new ApiError(409, "phone_taken");
   }
   // Without a separate phone, the WhatsApp number becomes the login phone, unless another account already logs in with it.
+  // Something to log in with is needed: an e-mail address or a phone number.
+  if (!input.email && !input.phone && !input.whatsapp) throw new ApiError(422, "email_or_phone_required");
   let loginPhone = input.phone ?? null;
-  if (!loginPhone) {
+  if (!loginPhone && input.whatsapp) {
     const used = await db.execute(sql`SELECT 1 FROM users WHERE phone = ${input.whatsapp}`);
     if (!used.length) loginPhone = input.whatsapp;
     else if (!input.email) throw new ApiError(409, "phone_taken");
@@ -133,7 +135,7 @@ authRoutes.post("/register", async (c) => {
       .values({
         email: input.email ?? null,
         phone,
-        whatsapp: input.whatsapp,
+        whatsapp: input.whatsapp ?? null,
         passwordHash,
         firstName: input.firstName,
         lastName: input.lastName,

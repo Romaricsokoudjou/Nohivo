@@ -10,14 +10,16 @@ import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
 import { photo, photoIds } from "../lib/photos";
+import { PhoneInput } from "../components/PhoneInput";
+import { WHATSAPP_REQUIRED } from "../lib/dialCodes";
 
 const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
-const normalizeMemberId = (v: string) => v.toUpperCase().replace(/\s+/g, "");
+export const normalizeMemberId = (v: string) => v.toUpperCase().replace(/\s+/g, "");
 
 type Lookup = { state: "idle" | "checking" | "none" | "busy" } | { state: "found"; memberId: string; name: string };
 
 /** Shows the name of the member whose identifier is typed, as soon as the identifier is complete. */
-function useIntermediary(value: string): Lookup {
+export function useIntermediary(value: string): Lookup {
   const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
   useEffect(() => {
     const id = normalizeMemberId(value);
@@ -214,7 +216,6 @@ export function RegisterPage() {
   const cities = useCities(form.countryCode);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const country = countries.find((c) => c.code === form.countryCode);
 
   useEffect(() => {
     if (cities.length && !cities.some((c) => c.id === form.cityId)) {
@@ -232,13 +233,12 @@ export function RegisterPage() {
     }
     setBusy(true);
     setError("");
-    const whatsapp = (country?.phonePrefix ?? "") + form.whatsapp.replace(/\D/g, "").replace(/^0+/, "");
     try {
       const { user } = await api.post<{ user: User }>("/auth/register", {
         firstName: form.firstName,
         lastName: form.lastName,
         email: form.email.trim() || undefined,
-        whatsapp,
+        whatsapp: form.whatsapp || undefined,
         password: form.password,
         countryCode: form.countryCode,
         cityId: form.cityId || undefined,
@@ -308,10 +308,7 @@ export function RegisterPage() {
         </div>
         <Field label={t("auth.email")}><input className="input" type="email" autoComplete="email" value={form.email} onChange={set("email")} /></Field>
         <Field label={t("auth.whatsapp")}>
-          <div className="flex gap-2">
-            <span className="input w-24 bg-slate-50 text-center">{country?.phonePrefix ?? "+"}</span>
-            <input className="input" type="tel" inputMode="tel" autoComplete="tel-national" required value={form.whatsapp} onChange={set("whatsapp")} placeholder="690000000" />
-          </div>
+          <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
         </Field>
         <Field label={t("auth.password")} hint={lang === "en" ? "8 characters minimum" : "8 caractères minimum"}>
           <PasswordInput minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
