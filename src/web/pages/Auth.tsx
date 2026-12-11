@@ -364,8 +364,7 @@ export function RegisterPage() {
     <AuthShell title={t("auth.registerTitle")}>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert>{error}</Alert>}
-        <Field label={lang === "en" ? "Intermediary" : "Intermédiaire"}
-          hint={lang === "en" ? "The identifier of the active NOHIVO member who invited you, for example UL00001." : "L'identifiant du membre NOHIVO actif qui vous a invité, par exemple UL00001."}>
+        <Field label={lang === "en" ? "Intermediary" : "Intermédiaire"}>
           <div className="flex items-center gap-3">
             <input className="input w-40 shrink-0 font-mono uppercase" required maxLength={12} autoComplete="off" spellCheck={false}
               value={form.intermediary} placeholder="UL00001" aria-describedby="intermediary-name"
@@ -378,11 +377,7 @@ export function RegisterPage() {
             </span>
           </div>
         </Field>
-        {!(params.get("type") === "pro" && !inApp) ? (
-          <p className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800">
-            {lang === "en" ? "Client account, for individuals and companies looking for professionals." : "Compte client, pour les particuliers et les entreprises qui recherchent des professionnels."}
-          </p>
-        ) : (
+        {params.get("type") === "pro" && !inApp && (
         <fieldset>
           <legend className="label">{t("auth.type")}</legend>
           <div className="grid grid-cols-2 gap-2">
@@ -411,17 +406,16 @@ export function RegisterPage() {
             </select>
           </Field>
         </div>
-        <Field label={t("auth.email")} hint={lang === "en" ? "You will receive a code to confirm it." : "Vous recevrez un code pour la confirmer."}>
+        <Field label={t("auth.email")}>
           <input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
         </Field>
         <Field label={t("auth.whatsapp")}>
           <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
         </Field>
-        <Field label={t("auth.password")} hint={lang === "en" ? "8 characters minimum" : "8 caractères minimum"}>
+        <Field label={t("auth.password")}>
           <PasswordInput minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
         </Field>
         <button className="btn-primary w-full" disabled={busy || intermediary.state !== "found"}>{t("auth.submitRegister")}</button>
-        <p className="text-center text-xs text-slate-500">{t("auth.free")}</p>
         <p className="text-center text-sm text-slate-600">
           {t("auth.haveAccount")} <Link to="/connexion" className="font-semibold text-brand-700">{t("nav.login")}</Link>
         </p>
