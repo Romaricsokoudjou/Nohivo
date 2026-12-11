@@ -22,6 +22,8 @@ const registerSchema = z
     lastName: z.string().trim().min(1).max(80),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
     phone: phoneSchema.optional(),
+    /** WhatsApp contact, required. Also used as the login phone when no other phone is given and the number is free. */
+    whatsapp: phoneSchema,
     password: z.string().min(8, "8 caractères minimum").max(200),
     countryCode: z.string().length(2).toUpperCase(),
     cityId: z.string().uuid().optional(),
@@ -29,8 +31,7 @@ const registerSchema = z
     accountType: z.enum(["client", "pro"]).default("client"),
     /** Identifier of the active member who introduces the new account (AD00001, PR00001, UL00001). */
     intermediary: z.string().trim().min(1, "Identifiant de l'intermédiaire requis").max(20),
-  })
-  .refine((v) => v.email || v.phone, { message: "E-mail ou téléphone requis", path: ["email"] });
+  });
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(254),
@@ -75,6 +76,14 @@ authRoutes.get("/intermediary/:memberId", async (c) => {
   return c.json({ memberId, name: shownName(member) });
 });
 
+/** Unique-constraint error on the login phone (users_phone_uq). */
+function isPhoneConflict(err: unknown) {
+  for (let e = err as { code?: string; constraint_name?: string; cause?: unknown } | undefined, i = 0; e && i < 4; e = e.cause as typeof e, i++) {
+    if (e.code === "23505" && (e.constraint_name ?? "").includes("phone")) return true;
+  }
+  return false;
+}
+
 authRoutes.post("/register", async (c) => {
   const input = await parseBody(c, registerSchema);
   // Professionals sign up on the website only; the mobile apps create client accounts.
@@ -103,6 +112,13 @@ authRoutes.post("/register", async (c) => {
     const exists = await db.execute(sql`SELECT 1 FROM users WHERE phone = ${input.phone}`);
     if (exists.length) throw new ApiError(409, "phone_taken");
   }
+  // Without a separate phone, the WhatsApp number becomes the login phone, unless another account already logs in with it.
+  let loginPhone = input.phone ?? null;
+  if (!loginPhone) {
+    const used = await db.execute(sql`SELECT 1 FROM users WHERE phone = ${input.whatsapp}`);
+    if (!used.length) loginPhone = input.whatsapp;
+    else if (!input.email) throw new ApiError(409, "phone_taken");
+  }
 
   // The intermediary must be an active member; an unknown or inactive identifier is refused before the account exists.
   const intermediary = normalizeCode(input.intermediary);
@@ -111,12 +127,13 @@ authRoutes.post("/register", async (c) => {
   const passwordHash = await hashPassword(input.password);
   const prefix = input.accountType === "pro" ? "PR" : "UL";
   // One transaction: the identifier number is only used if the whole sign-up succeeds, so numbers follow each other.
-  const user = await db.transaction(async (tx) => {
+  const createAccount = (phone: string | null) => db.transaction(async (tx) => {
     const [created] = await tx
       .insert(schema.users)
       .values({
         email: input.email ?? null,
-        phone: input.phone ?? null,
+        phone,
+        whatsapp: input.whatsapp,
         passwordHash,
         firstName: input.firstName,
         lastName: input.lastName,
@@ -133,6 +150,15 @@ authRoutes.post("/register", async (c) => {
     await linkReferral(tx, { program: "user", code: intermediary, refereeId: created.id, ip: c.req.header("cf-connecting-ip") ?? null });
     return created;
   });
+  let user: { id: string };
+  try {
+    user = await createAccount(loginPhone);
+  } catch (err) {
+    // Two sign-ups with the same number at the same moment: the second keeps its WhatsApp contact but logs in by e-mail.
+    if (!isPhoneConflict(err)) throw err;
+    if (input.phone || !input.email) throw new ApiError(409, "phone_taken");
+    user = await createAccount(null);
+  }
 
   await createSession(c, user.id);
   return c.json({ user: await loadUser(c, user.id) }, 201);

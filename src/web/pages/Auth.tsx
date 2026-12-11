@@ -127,7 +127,7 @@ export function RegisterPage() {
   // In the mobile apps only client accounts (individuals and companies) can be created.
   const inApp = isMobileApp();
   const [form, setForm] = useState({
-    firstName: "", lastName: "", email: "", phone: "", password: "",
+    firstName: "", lastName: "", email: "", whatsapp: "", password: "",
     countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : "client",
     intermediary: normalizeMemberId(params.get("parrain") ?? storedReferral()),
   });
@@ -153,13 +153,13 @@ export function RegisterPage() {
     }
     setBusy(true);
     setError("");
-    const phone = form.phone.trim() ? (country?.phonePrefix ?? "") + form.phone.replace(/\D/g, "").replace(/^0+/, "") : undefined;
+    const whatsapp = (country?.phonePrefix ?? "") + form.whatsapp.replace(/\D/g, "").replace(/^0+/, "");
     try {
       const { user } = await api.post<{ user: User }>("/auth/register", {
         firstName: form.firstName,
         lastName: form.lastName,
         email: form.email.trim() || undefined,
-        phone,
+        whatsapp,
         password: form.password,
         countryCode: form.countryCode,
         cityId: form.cityId || undefined,
@@ -228,10 +228,10 @@ export function RegisterPage() {
           </Field>
         </div>
         <Field label={t("auth.email")}><input className="input" type="email" autoComplete="email" value={form.email} onChange={set("email")} /></Field>
-        <Field label={t("auth.phone")}>
+        <Field label={t("auth.whatsapp")}>
           <div className="flex gap-2">
             <span className="input w-24 bg-slate-50 text-center">{country?.phonePrefix ?? "+"}</span>
-            <input className="input" type="tel" inputMode="tel" autoComplete="tel-national" value={form.phone} onChange={set("phone")} placeholder="690000000" />
+            <input className="input" type="tel" inputMode="tel" autoComplete="tel-national" required value={form.whatsapp} onChange={set("whatsapp")} placeholder="690000000" />
           </div>
         </Field>
         <Field label={t("auth.password")} hint={lang === "en" ? "8 characters minimum" : "8 caractères minimum"}>

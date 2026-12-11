@@ -197,6 +197,8 @@ export const users = pgTable(
     firstName: varchar("first_name", { length: 80 }).notNull(),
     lastName: varchar("last_name", { length: 80 }).notNull(),
     avatarKey: text("avatar_key"),
+    /** WhatsApp contact (E.164), asked at sign-up. Not a login identifier, and not unique. */
+    whatsapp: varchar("whatsapp", { length: 20 }),
     countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
     cityId: uuid("city_id").references(() => cities.id),
     language: varchar("language", { length: 8 }).notNull().references(() => languages.code),

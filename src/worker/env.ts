@@ -43,6 +43,8 @@ export interface SessionUser {
   emailVerifiedAt: Date | null;
   /** Profile photo (every account). */
   avatarKey: string | null;
+  /** WhatsApp contact (E.164); missing on accounts created before it was asked. */
+  whatsapp: string | null;
   /** Banner of the public profile (professionals and companies only). */
   bannerKey: string | null;
   roles: string[];

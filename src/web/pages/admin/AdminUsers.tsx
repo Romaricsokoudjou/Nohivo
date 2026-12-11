@@ -4,7 +4,7 @@ import { api, ApiRequestError, qs } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 
-interface Row { id: string; memberId: string; activated: boolean; firstName: string; lastName: string; email: string | null; phone: string | null; status: string; countryCode: string; createdAt: string; emailVerified: boolean; roles: string[] | null; adminRole: string | null; lastNameChangeAt: string | null; nameChangeResetAt: string | null }
+interface Row { id: string; memberId: string; activated: boolean; firstName: string; lastName: string; email: string | null; phone: string | null; whatsapp: string | null; status: string; countryCode: string; createdAt: string; emailVerified: boolean; roles: string[] | null; adminRole: string | null; lastNameChangeAt: string | null; nameChangeResetAt: string | null }
 const statusLabel: Record<string, string> = { active: "Actif", suspended: "Suspendu", disabled: "Désactivé" };
 const roleLabel: Record<string, string> = { client: "Client", pro: "Pro", company_member: "Entreprise" };
 
@@ -73,7 +73,7 @@ export function AdminUsers() {
                       <span className="block text-xs font-normal text-slate-500">Nom changé le {new Date(u.lastNameChangeAt).toLocaleDateString("fr-FR")}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-xs">{u.email}{u.emailVerified ? " (vérifié)" : ""}<br />{u.phone}</td>
+                  <td className="px-3 py-2 text-xs">{u.email}{u.emailVerified ? " (vérifié)" : ""}<br />{u.phone}{u.whatsapp && u.whatsapp !== u.phone ? <><br />WhatsApp {u.whatsapp}</> : null}</td>
                   <td className="px-3 py-2">{(u.roles ?? []).map((r) => roleLabel[r]).join(", ")}</td>
                   <td className="px-3 py-2">{u.countryCode}</td>
                   <td className="px-3 py-2">{statusLabel[u.status]}</td>

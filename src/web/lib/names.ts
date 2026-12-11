@@ -25,21 +25,9 @@ export function useNameRules() {
   return { rules, reload };
 }
 
-/** One line shown under a name field. */
+/** One short line under a name field, only when the name cannot be changed now. */
 export function nameHint(rule: NameRule | null | undefined, lang: string): string | undefined {
-  if (!rule) return undefined;
-  const en = lang === "en";
-  const date = rule.nextAllowedAt
-    ? new Date(rule.nextAllowedAt).toLocaleDateString(en ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric" })
-    : "";
-  if (rule.rule === "user") {
-    if (!rule.canChange) return en ? `Limit reached: you can change your name again on ${date}.` : `Limite atteinte : vous pourrez changer votre nom le ${date}.`;
-    return en
-      ? `You can change your name ${rule.remaining} more time${rule.remaining > 1 ? "s" : ""} over 30 days.`
-      : `Vous pouvez encore changer votre nom ${rule.remaining} fois sur 30 jours.`;
-  }
-  if (!rule.canChange) return en ? `Next change possible on ${date} (one change every 30 days).` : `Prochain changement possible le ${date} (un changement tous les 30 jours).`;
-  return en
-    ? "You can change this name once. After that, you will have to wait 30 days."
-    : "Vous pouvez changer ce nom une fois. Ensuite, il faudra attendre 30 jours.";
+  if (!rule || rule.canChange || !rule.nextAllowedAt) return undefined;
+  const date = new Date(rule.nextAllowedAt).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long" });
+  return lang === "en" ? `Can be changed again on ${date}.` : `Modifiable à nouveau le ${date}.`;
 }

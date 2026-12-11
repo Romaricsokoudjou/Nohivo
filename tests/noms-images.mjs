@@ -1,10 +1,13 @@
-// Changements de nom limités (utilisateur : 3 sur 30 jours ; professionnel et entreprise : une correction,
+// Contact WhatsApp obligatoire à l'inscription, changement d'adresse e-mail confirmé par code,
+// changements de nom limités (utilisateur : 3 sur 30 jours ; professionnel et entreprise : une correction,
 // puis un changement tous les 30 jours ; remise à zéro par l'administration), photo de profil et bannière.
 // Usage : PSQL_URL=postgresql://... node tests/noms-images.mjs http://localhost:8787
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 
 const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+// Contact WhatsApp, obligatoire à l'inscription (un numéro différent à chaque compte).
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
 if (!PSQL) throw new Error("PSQL_URL manquant");
@@ -33,7 +36,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const cities = await client()("GET", "/ref/countries/CM/cities");
 const douala = cities.data.cities.find((c) => c.slug === "douala");
 const register = (who, name, extra = {}) =>
-  who("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: name, lastName: "Test", email: `${name.toLowerCase()}.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, ...extra });
+  who("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: name, lastName: "Test", email: `${name.toLowerCase()}.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, ...extra });
 
 // Petites images valides (en-têtes réels).
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -229,4 +232,69 @@ file = await fetch(`${BASE}/files/${bannerKey}`);
 assert.equal(file.status, 404);
 step("professionnel : photo de profil et bannière, visible sur sa page publique, puis retirée");
 
-console.log("Noms, photos et bannières : tout est bon.");
+// ---------- Contact WhatsApp à l'inscription ----------
+const wa = WA();
+const wendy = client();
+r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Wendy", lastName: "Test", email: `wendy.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+assert.equal(r.status, 422);
+r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: "690000000", firstName: "Wendy", lastName: "Test", email: `wendy.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+assert.equal(r.status, 422);
+step("inscription refusée sans contact WhatsApp au format international");
+r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Wendy", lastName: "Test", password: "motdepasse1", countryCode: "CM" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal(r.data.user.whatsapp, wa);
+assert.equal(r.data.user.phone, wa);
+r = await client()("POST", "/auth/login", { identifier: wa, password: "motdepasse1" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+step("le numéro WhatsApp sert aussi à se connecter");
+r = await client()("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Sans", lastName: "Mail", password: "motdepasse1", countryCode: "CM" });
+assert.equal(r.status, 409);
+assert.equal(r.data.error, "phone_taken");
+r = await client()("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Frere", lastName: "Test", email: `frere.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal(r.data.user.whatsapp, wa);
+assert.equal(r.data.user.phone, null);
+step("numéro WhatsApp partagé : accepté avec une adresse e-mail, connexion par e-mail");
+const shared = WA();
+const pair = await Promise.all(["Duo1", "Duo2"].map((n) => client()("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: shared, firstName: n, lastName: "Test", email: `${n.toLowerCase()}.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" })));
+assert.deepEqual(pair.map((x) => x.status), [201, 201], JSON.stringify(pair.map((x) => x.data)));
+assert.equal(pair.filter((x) => x.data.user.phone === shared).length, 1);
+step("deux inscriptions simultanées avec le même numéro : les deux comptes créés");
+
+// Compte existant sans numéro : il le renseigne depuis son profil.
+sqlRun(`UPDATE users SET whatsapp = NULL WHERE id = '${anaId}'`);
+r = await ana("GET", "/auth/me");
+assert.equal(r.data.user.whatsapp, null);
+r = await ana("PATCH", "/me", { whatsapp: "pas un numéro" });
+assert.equal(r.status, 422);
+r = await ana("PATCH", "/me", { whatsapp: "+237677112233" });
+assert.equal(r.status, 200);
+assert.equal(r.data.user.whatsapp, "+237677112233");
+step("compte existant : contact WhatsApp ajouté depuis le profil");
+
+// ---------- Changement d'adresse e-mail confirmé par code ----------
+const newMail = `ana.nouvelle${stamp}@exemple.cm`;
+r = await ana("POST", "/me/email/request", { email: newMail, password: "mauvais" });
+assert.equal(r.data.error, "password_invalid");
+r = await ana("POST", "/me/email/request", { email: `paul.noms${stamp}@exemple.cm`, password: "motdepasse1" });
+assert.equal(r.status, 409);
+r = await ana("POST", "/me/email/request", { email: newMail, password: "motdepasse1" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.ok(r.data.devCode);
+const mailCode = r.data.devCode;
+r = await ana("GET", "/auth/me");
+assert.equal(r.data.user.email, `ana.noms${stamp}@exemple.cm`);
+step("l'adresse ne change pas avant la confirmation (mot de passe exigé, adresse prise refusée)");
+r = await ana("POST", "/me/email/confirm", { code: mailCode === "000000" ? "111111" : "000000" });
+assert.equal(r.data.error, "code_invalid");
+r = await ana("POST", "/me/email/confirm", { code: mailCode });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.data.user.email, newMail);
+assert.ok(r.data.user.emailVerifiedAt);
+r = await client()("POST", "/auth/login", { identifier: newMail, password: "motdepasse1" });
+assert.equal(r.status, 200);
+r = await ana("POST", "/me/email/confirm", { code: mailCode });
+assert.equal(r.data.error, "code_invalid");
+step("code reçu sur la nouvelle adresse : adresse changée et vérifiée, code à usage unique");
+
+console.log("Noms, photos, bannières, WhatsApp et e-mail : tout est bon.");

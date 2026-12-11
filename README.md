@@ -28,7 +28,7 @@ tests/lessons.mjs  Parcours des cours de langue (professeur, validation, réserv
 tests/shop.mjs     Boutique (appareils neufs vérifiés, photos fond blanc, garantie, commandes)
 tests/identifiants.mjs Identifiants de membre, intermédiaire à l'inscription, activation
 tests/care.mjs     NOHIVO CARE (candidature, vérifications, validation, placement, signalements)
-tests/noms-images.mjs Changements de nom limités, photo de profil et bannière
+tests/noms-images.mjs Noms limités, photo de profil, bannière, contact WhatsApp, changement d'e-mail
 ```
 
 ## Développement local
@@ -187,11 +187,15 @@ Recrutement, vérification, formation et placement de personnel à domicile (mé
 PSQL_URL=$DATABASE_URL node tests/care.mjs http://localhost:8787
 ```
 
-## Noms, photos de profil et bannières
+## Profil : noms, photos, bannières, WhatsApp et e-mail
+
+- **Profil en lecture** : sur Mon compte, les informations s'affichent sans pouvoir être modifiées ; le bouton **Modifier** ouvre le formulaire, les boutons de photo et de bannière.
+- **Contact WhatsApp** obligatoire à l'inscription (format international). Sans autre téléphone, il sert aussi à se connecter, sauf si un autre compte se connecte déjà avec ce numéro (l'adresse e-mail devient alors obligatoire). Les comptes plus anciens le renseignent en haut de Mon compte.
+- **Adresse e-mail** : se change avec le mot de passe et un code envoyé à la nouvelle adresse ; l'ancienne adresse est prévenue.
 
 - **Utilisateur simple** : 3 changements de nom au plus sur 30 jours glissants.
 - **Professionnel et entreprise** : après la saisie du nom, une correction est permise ; ensuite, un changement au plus tous les 30 jours. La règle couvre le nom de la personne, le nom affiché aux clients et le nom de l'entreprise (chacun a son compteur). Le nombre de corrections gratuites se règle dans `src/worker/lib/nameChanges.ts` (`PRO_FREE_CORRECTIONS`).
-- Enregistrer le même nom ne compte pas. Sous chaque champ de nom, l'appli indique ce qui reste possible, ou la date du prochain changement.
+- Enregistrer le même nom ne compte pas. Quand le nom est bloqué, le champ indique la date du prochain changement possible.
 - **Réinitialiser le nom** (administration > Utilisateurs, droit `users.manage`) : les changements passés ne comptent plus, le compte peut changer de nom tout de suite. L'action est inscrite au journal d'audit.
 - **Photo de profil** pour tous les comptes (Mon compte). **Bannière** pour les professionnels et les entreprises ayant un profil : elle s'affiche en haut de la page publique, nette en bas et assombrie avec un léger flou vers le haut, et sert aussi de couverture sur les cartes de recherche.
 - Images JPG, PNG ou WebP (contenu vérifié), photo 3 Mo et bannière 5 Mo au plus ; le navigateur les réduit avant l'envoi.

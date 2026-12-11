@@ -5,6 +5,8 @@ import { execSync } from "node:child_process";
 
 // Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
 const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+// Contact WhatsApp, obligatoire à l'inscription (un numéro différent à chaque compte).
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
@@ -29,7 +31,7 @@ const sql = (q) => execSync(`psql "${PSQL}" -q -t -A -c "${q}"`).toString().trim
 async function account(name, role) {
   const c = client();
   const email = `${name}${stamp}@exemple.cm`;
-  const r = await c("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: name, lastName: "Test", email, password: "motdepasse1", countryCode: "CM" });
+  const r = await c("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: name, lastName: "Test", email, password: "motdepasse1", countryCode: "CM" });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   if (role) sql(`UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = '${role}') WHERE lower(email) = lower('${email}')`);
   return { c, id: r.data.user.id };

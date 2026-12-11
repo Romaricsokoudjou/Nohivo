@@ -5,6 +5,8 @@ import { execSync } from "node:child_process";
 
 // Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
 const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+// Contact WhatsApp, obligatoire à l'inscription (un numéro différent à chaque compte).
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
@@ -66,7 +68,7 @@ step("véhicule non proposé et trajet hors zone refusés");
 
 // Comptes
 for (const [who, first, email] of [[cli, "Awa", `awa.m${stamp}`], [rider, "Rodrigue", `rodrigue${stamp}`], [driver, "Danielle", `danielle${stamp}`], [admin, "Admin", `admin.m${stamp}`]]) {
-  r = await who("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: first, lastName: "Test", email: `${email}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+  r = await who("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: first, lastName: "Test", email: `${email}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
   assert.equal(r.status, 201, JSON.stringify(r.data));
 }
 execSync(`psql "${PSQL}" -q -c "UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = 'admin.m${stamp}@exemple.cm'"`);

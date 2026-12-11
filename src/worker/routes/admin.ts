@@ -68,13 +68,13 @@ adminRoutes.get("/users", async (c) => {
   const filters = [sql`true`];
   if (p.q) {
     const term = `%${p.q}%`;
-    filters.push(sql`(u.email ILIKE ${term} OR u.phone ILIKE ${term} OR u.member_id ILIKE ${term} OR (u.first_name || ' ' || u.last_name) ILIKE ${term})`);
+    filters.push(sql`(u.email ILIKE ${term} OR u.phone ILIKE ${term} OR u.whatsapp ILIKE ${term} OR u.member_id ILIKE ${term} OR (u.first_name || ' ' || u.last_name) ILIKE ${term})`);
   }
   if (p.role) filters.push(sql`EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = ${p.role})`);
   if (p.status) filters.push(sql`u.status = ${p.status}`);
   const rows = await c.var.db.execute(sql`
     SELECT u.id, u.member_id AS "memberId", u.activated_at IS NOT NULL AS activated,
-           u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.status,
+           u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.whatsapp, u.status,
            u.country_code AS "countryCode", u.created_at AS "createdAt", u.last_login_at AS "lastLoginAt",
            u.email_verified_at IS NOT NULL AS "emailVerified",
            (SELECT max(nc.changed_at) FROM name_changes nc WHERE nc.user_id = u.id) AS "lastNameChangeAt",

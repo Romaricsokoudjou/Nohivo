@@ -1,5 +1,5 @@
 -- Changements de nom limités selon le type de compte, remise à zéro par l'administration,
--- et bannière des professionnels et entreprises.
+-- contact WhatsApp, et bannière des professionnels et entreprises.
 --
 -- Règles (appliquées par l'API, voir src/worker/lib/nameChanges.ts) :
 --   * Utilisateur simple : 3 changements de nom au plus sur 30 jours glissants.
@@ -25,6 +25,10 @@ CREATE INDEX IF NOT EXISTS "name_changes_user_idx" ON "name_changes" ("user_id",
 --> statement-breakpoint
 -- Date de la dernière remise à zéro par l'administration : les changements d'avant ne comptent plus.
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "name_change_reset_at" timestamp with time zone;
+--> statement-breakpoint
+-- Contact WhatsApp, demandé à l'inscription (au format international, +237...).
+-- Les comptes existants le renseignent depuis leur profil.
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "whatsapp" varchar(20);
 --> statement-breakpoint
 -- Bannière du profil public (professionnels et entreprises).
 ALTER TABLE "pro_profiles" ADD COLUMN IF NOT EXISTS "banner_key" text;
