@@ -135,11 +135,12 @@ export const adminPermissions = [
   ["audit.read", "Consulter le journal d'audit"],
   ["admins.manage", "Gérer les administrateurs et leurs rôles"],
   ["tasks.assign", "Confier des tâches à d'autres comptes administrateurs et suivre celles de l'équipe"],
+  ["care.manage", "Gérer NOHIVO CARE : candidats, documents, formations, placements et incidents"],
 ];
 
 export const adminRoles = [
   ["super_admin", "Super administrateur", "Accès complet à la plateforme", adminPermissions.map((p) => p[0])],
-  ["moderator", "Modérateur", "Vérification des pros, avis et signalements", ["users.read", "pros.verify", "moderation.manage", "bookings.read", "stats.read"]],
+  ["moderator", "Modérateur", "Vérification des pros, avis et signalements", ["users.read", "pros.verify", "moderation.manage", "bookings.read", "stats.read", "care.manage"]],
   ["finance", "Finance", "Commissions, paiements et revenus", ["users.read", "finance.read", "finance.manage", "bookings.read", "stats.read"]],
   ["support", "Support", "Assistance aux utilisateurs et litiges", ["users.read", "bookings.read", "disputes.manage", "moderation.manage"]],
   ["catalog_manager", "Gestion du catalogue", "Métiers, pays et villes", ["catalog.manage", "geo.manage", "stats.read"]],

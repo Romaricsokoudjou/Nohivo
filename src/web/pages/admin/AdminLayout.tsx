@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift } from "lucide-react";
+import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
@@ -8,6 +8,7 @@ const items = [
   { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
   { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
   { to: "/admin/boutique", label: "Boutique", icon: Smartphone, perm: "pros.verify" },
+  { to: "/admin/care", label: "NOHIVO CARE", icon: HeartHandshake, perm: "care.manage" },
   { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
   { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
   { to: "/admin/pays", label: "Pays, villes et lancement", icon: Globe, perm: "geo.manage" },
