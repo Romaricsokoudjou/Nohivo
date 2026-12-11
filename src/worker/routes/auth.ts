@@ -259,3 +259,101 @@ authRoutes.post("/verify-email/confirm", async (c) => {
   await db.update(schema.users).set({ emailVerifiedAt: new Date() }).where(eq(schema.users.id, user.id));
   return c.json({ ok: true });
 });
+
+/* ---------------- Forgotten password: a code sent to the account's e-mail address ---------------- */
+
+const RESET = "reset_password";
+const emailSchema = z.string().trim().toLowerCase().email().max(254);
+
+/** Active account with this e-mail address, or nothing. */
+async function accountByEmail(db: AppEnv["Variables"]["db"], email: string) {
+  const rows = await db.execute<{ id: string; firstName: string; language: string }>(sql`
+    SELECT id, first_name AS "firstName", language FROM users WHERE lower(email) = ${email} AND status = 'active'`);
+  return rows[0] ?? null;
+}
+
+authRoutes.post("/password/forgot", async (c) => {
+  const { email } = await parseBody(c, z.object({ email: emailSchema }));
+  const db = c.var.db;
+  const user = await accountByEmail(db, email);
+  // Same answer whether or not the address has an account, so that addresses cannot be tested one by one.
+  if (!user) return c.json({ ok: true });
+
+  const [recent] = await db.execute<{ lastMinute: number; lastHour: number }>(sql`
+    SELECT count(*) FILTER (WHERE created_at > now() - interval '60 seconds')::int AS "lastMinute",
+           count(*)::int AS "lastHour"
+    FROM verification_codes WHERE user_id = ${user.id} AND purpose = ${RESET} AND created_at > now() - interval '1 hour'`);
+  if (Number(recent?.lastMinute ?? 0) > 0 || Number(recent?.lastHour ?? 0) >= 5) throw new ApiError(429, "too_many_requests");
+
+  const code = randomDigits(6);
+  await db.insert(schema.verificationCodes).values({
+    userId: user.id,
+    purpose: RESET,
+    target: email,
+    codeHash: await sha256Hex(`${user.id}:${RESET}:${code}`),
+    expiresAt: new Date(Date.now() + 15 * 60_000),
+  });
+  const fr = user.language !== "en";
+  const sent = await sendMail(c.env, {
+    to: email,
+    subject: fr ? "Votre code NOHIVO pour changer de mot de passe" : "Your NOHIVO code to reset your password",
+    text: fr
+      ? `Bonjour ${user.firstName},\n\nVotre code est : ${code}\nIl est valable 15 minutes.\n\nSi vous n'avez rien demandé, ignorez ce message : votre mot de passe ne change pas.\n\nL'équipe NOHIVO`
+      : `Hello ${user.firstName},\n\nYour code is: ${code}\nIt is valid for 15 minutes.\n\nIf you did not ask for it, ignore this message: your password stays the same.\n\nThe NOHIVO team`,
+  });
+  if (!sent && c.env.APP_ENV !== "production") return c.json({ ok: true, devCode: code });
+  if (!sent) throw new ApiError(500, "mail_unavailable");
+  return c.json({ ok: true });
+});
+
+authRoutes.post("/password/reset", async (c) => {
+  const { email, code, password } = await parseBody(
+    c,
+    z.object({
+      email: emailSchema,
+      code: z.string().trim().regex(/^\d{6}$/),
+      password: z.string().min(8, "8 caractères minimum").max(200),
+    }),
+  );
+  const db = c.var.db;
+  const user = await accountByEmail(db, email);
+  if (!user) throw new ApiError(422, "code_invalid");
+  const [row] = await db
+    .select()
+    .from(schema.verificationCodes)
+    .where(
+      and(
+        eq(schema.verificationCodes.userId, user.id),
+        eq(schema.verificationCodes.purpose, RESET),
+        isNull(schema.verificationCodes.usedAt),
+        gt(schema.verificationCodes.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(schema.verificationCodes.createdAt))
+    .limit(1);
+  if (!row || row.attempts >= 5) throw new ApiError(422, "code_invalid");
+  if (row.codeHash !== (await sha256Hex(`${user.id}:${RESET}:${code}`))) {
+    await db.update(schema.verificationCodes).set({ attempts: row.attempts + 1 }).where(eq(schema.verificationCodes.id, row.id));
+    throw new ApiError(422, "code_invalid");
+  }
+
+  await db.update(schema.verificationCodes).set({ usedAt: new Date() }).where(eq(schema.verificationCodes.id, row.id));
+  // The code proves the address belongs to the person: it is marked as verified.
+  await db
+    .update(schema.users)
+    .set({ passwordHash: await hashPassword(password), emailVerifiedAt: sql`coalesce(${schema.users.emailVerifiedAt}, now())`, lastLoginAt: new Date(), updatedAt: new Date() })
+    .where(eq(schema.users.id, user.id));
+  // Every other open session is closed, in case someone else was using the old password.
+  await db.execute(sql`DELETE FROM sessions WHERE user_id = ${user.id}`);
+  await createSession(c, user.id);
+
+  const fr = user.language !== "en";
+  await sendMail(c.env, {
+    to: email,
+    subject: fr ? "Votre mot de passe NOHIVO a changé" : "Your NOHIVO password has changed",
+    text: fr
+      ? `Bonjour ${user.firstName},\n\nLe mot de passe de votre compte NOHIVO vient d'être changé. Si ce n'est pas vous, contactez-nous.\n\nL'équipe NOHIVO`
+      : `Hello ${user.firstName},\n\nThe password of your NOHIVO account has just been changed. If this was not you, contact us.\n\nThe NOHIVO team`,
+  }).catch(() => false);
+  return c.json({ user: await loadUser(c, user.id) });
+});

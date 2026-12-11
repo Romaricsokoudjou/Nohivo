@@ -192,6 +192,7 @@ PSQL_URL=$DATABASE_URL node tests/care.mjs http://localhost:8787
 - **Profil en lecture** : sur Mon compte, les informations s'affichent sans pouvoir être modifiées ; le bouton **Modifier** ouvre le formulaire, les boutons de photo et de bannière.
 - **Contact WhatsApp** obligatoire à l'inscription (format international). Sans autre téléphone, il sert aussi à se connecter, sauf si un autre compte se connecte déjà avec ce numéro (l'adresse e-mail devient alors obligatoire). Les comptes plus anciens le renseignent en haut de Mon compte.
 - **Adresse e-mail** : se change avec le mot de passe et un code envoyé à la nouvelle adresse ; l'ancienne adresse est prévenue.
+- **Mot de passe oublié** (`/mot-de-passe-oublie`, lien sur la page de connexion) : un code à 6 chiffres, valable 15 minutes, est envoyé à l'adresse e-mail du compte (une demande par minute, 5 par heure). Avec le code, la personne choisit un nouveau mot de passe ; ses autres sessions sont fermées et elle est prévenue par e-mail. La réponse est la même pour une adresse sans compte. Un compte sans adresse e-mail ne peut pas utiliser cette page.
 
 - **Utilisateur simple** : 3 changements de nom au plus sur 30 jours glissants.
 - **Professionnel et entreprise** : après la saisie du nom, une correction est permise ; ensuite, un changement au plus tous les 30 jours. La règle couvre le nom de la personne, le nom affiché aux clients et le nom de l'entreprise (chacun a son compteur). Le nombre de corrections gratuites se règle dans `src/worker/lib/nameChanges.ts` (`PRO_FREE_CORRECTIONS`).
@@ -203,4 +204,5 @@ PSQL_URL=$DATABASE_URL node tests/care.mjs http://localhost:8787
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/noms-images.mjs http://localhost:8787
+node tests/mot-de-passe.mjs http://localhost:8787
 ```

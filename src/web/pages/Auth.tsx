@@ -75,7 +75,7 @@ function describeError(e: unknown, errorText: (c: string) => string) {
 }
 
 export function LoginPage() {
-  const { t, errorText } = useI18n();
+  const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -109,11 +109,90 @@ export function LoginPage() {
         <Field label={t("auth.password")}>
           <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
+        <p className="-mt-2 text-right text-sm">
+          <Link to="/mot-de-passe-oublie" className="font-semibold text-brand-700">{lang === "en" ? "Forgot password?" : "Mot de passe oublié ?"}</Link>
+        </p>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitLogin")}</button>
         <p className="text-center text-sm text-slate-600">
           {t("auth.noAccount")} <Link to="/inscription" className="font-semibold text-brand-700">{t("nav.register")}</Link>
         </p>
       </form>
+    </AuthShell>
+  );
+}
+
+/** Forgotten password: a 6-digit code sent to the account's e-mail address, then the new password. */
+export function ForgotPasswordPage() {
+  const { t, lang, errorText } = useI18n();
+  const { setUser } = useAuth();
+  const navigate = useNavigate();
+  const en = lang === "en";
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const sendCode = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api.post("/auth/password/forgot", { email });
+      setStep("code");
+    } catch (err) {
+      setError(describeError(err, errorText));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const { user } = await api.post<{ user: User }>("/auth/password/reset", { email, code, password });
+      setUser(user);
+      navigate(user.adminRole ? "/admin" : user.roles.includes("pro") ? "/pro" : "/");
+    } catch (err) {
+      setError(describeError(err, errorText));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthShell title={en ? "Forgot password" : "Mot de passe oublié"}>
+      {step === "email" ? (
+        <form onSubmit={sendCode} className="space-y-4">
+          {error && <Alert>{error}</Alert>}
+          <Field label={en ? "E-mail address" : "Adresse e-mail"}>
+            <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <button className="btn-primary w-full" disabled={busy}>{en ? "Get a code" : "Recevoir un code"}</button>
+          <p className="text-center text-sm">
+            <Link to="/connexion" className="font-semibold text-brand-700">{t("nav.login")}</Link>
+          </p>
+        </form>
+      ) : (
+        <form onSubmit={reset} className="space-y-4">
+          {error && <Alert>{error}</Alert>}
+          <p className="text-center text-sm text-slate-600">{en ? `Code sent to ${email} if it has an account.` : `Code envoyé à ${email} s'il a un compte.`}</p>
+          <Field label="Code">
+            <input className="input text-center font-mono text-lg tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required
+              value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          </Field>
+          <Field label={en ? "New password" : "Nouveau mot de passe"} hint={en ? "8 characters minimum" : "8 caractères minimum"}>
+            <PasswordInput autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{en ? "Change my password" : "Changer mon mot de passe"}</button>
+          <p className="text-center text-sm">
+            <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={() => sendCode()}>{en ? "Send a new code" : "Renvoyer un code"}</button>
+          </p>
+        </form>
+      )}
     </AuthShell>
   );
 }

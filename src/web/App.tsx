@@ -10,7 +10,7 @@ import { ProOnboardingPage } from "./pages/pro/ProOnboarding";
 import { AppDownloadPage } from "./pages/info/AppDownload";
 import { SearchPage } from "./pages/Search";
 import { ProProfilePage } from "./pages/ProProfile";
-import { LoginPage, RegisterPage } from "./pages/Auth";
+import { ForgotPasswordPage, LoginPage, RegisterPage } from "./pages/Auth";
 import { AccountPage } from "./pages/Account";
 import { ProDashboard } from "./pages/pro/ProDashboard";
 import { AdminLayout } from "./pages/admin/AdminLayout";
@@ -101,6 +101,7 @@ export function App() {
         <Route path="care/demandes" element={<RequireAuth><MyCareRequestsPage /></RequireAuth>} />
         <Route path="care/candidater" element={<RequireAuth><CareCandidatePage /></RequireAuth>} />
         <Route path="connexion" element={<LoginPage />} />
+        <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="pro" element={<RequireAuth><ProDashboard /></RequireAuth>} />
