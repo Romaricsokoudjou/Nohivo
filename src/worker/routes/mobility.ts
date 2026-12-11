@@ -767,6 +767,67 @@ mobilityRoutes.post("/rides/:id/disputes", async (c) => {
 });
 
 
+/* ---------------- Reviews and complaints ---------------- */
+
+/** Latest reviews of the professional of a ride (for the client of that ride, and for the professional). */
+mobilityRoutes.get("/rides/:id/reviews", async (c) => {
+  const { ride } = await loadRide(c, c.req.param("id"));
+  if (!ride.courierId) return c.json({ reviews: [] });
+  const rows = await c.var.db.execute(sql`SELECT r.rating, r.rating_comment AS comment, r.completed_at AS "completedAt", r.service,
+      u.first_name || ' ' || left(u.last_name, 1) || '.' AS author
+    FROM rides r JOIN users u ON u.id = r.client_id
+    WHERE r.courier_id = ${ride.courierId} AND r.rating IS NOT NULL ORDER BY r.completed_at DESC LIMIT 20`);
+  return c.json({ reviews: rows });
+});
+
+const COMPLAINT_REASONS = ["behaviour", "fraud", "price", "driving", "harassment", "safety", "refusal", "other"] as const;
+
+/**
+ * "Porter plainte contre ce professionnel": the client of a ride sends a complaint to NOHIVO (multipart: reason,
+ * description, up to 3 photos or documents). One per ride. Nothing happens to the professional until NOHIVO has checked it.
+ */
+mobilityRoutes.post("/rides/:id/complaints", async (c) => {
+  const user = requireUser(c);
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "client") throw new ApiError(403, "forbidden");
+  if (!ride.courierId || (ride.status !== "completed" && ride.status !== "cancelled" && ride.status !== "in_progress")) throw new ApiError(409, "ride_status_invalid");
+  const form = await c.req.formData().catch(() => null);
+  const reason = z.enum(COMPLAINT_REASONS).safeParse(form?.get("reason"));
+  if (!reason.success) throw new ApiError(422, "complaint_reason_invalid");
+  const description = String(form?.get("description") ?? "").trim();
+  if (description.length < 10 || description.length > 4000) throw new ApiError(422, "description_required");
+  const files = (form?.getAll("files") ?? []).filter((f): f is File => typeof f !== "string").slice(0, 3);
+  for (const f of files) {
+    if (!EVIDENCE_TYPES[f.type]) throw new ApiError(422, "file_type_not_allowed");
+    if (f.size > 8 * 1024 * 1024) throw new ApiError(422, "file_too_large");
+  }
+  const db = c.var.db;
+  const rows = await db.execute(sql`INSERT INTO pro_complaints (ride_id, client_id, courier_id, reason, description)
+    VALUES (${ride.id}, ${user.id}, ${ride.courierId}, ${reason.data}, ${description})
+    ON CONFLICT (ride_id, client_id) DO NOTHING RETURNING id, reference, status, created_at AS "createdAt"`);
+  const complaint = rows[0] as { id: string; reference: string } | undefined;
+  if (!complaint) throw new ApiError(409, "complaint_already_sent");
+  await db.execute(sql`INSERT INTO pro_complaint_events (complaint_id, actor_id, status, note) VALUES (${complaint.id}, ${user.id}, 'received', NULL)`);
+  for (const f of files) {
+    const key = `private/complaints/${complaint.id}/${randomToken(16)}.${EVIDENCE_TYPES[f.type]}`;
+    await putObject(c.env, db, key, f);
+    await db.execute(sql`INSERT INTO pro_complaint_files (complaint_id, object_key, file_name) VALUES (${complaint.id}, ${key}, ${f.name.slice(0, 200) || "piece"})`);
+  }
+  await notify(db, user.id, "complaint.received", { fr: `Plainte reçue (${complaint.reference})`, en: `Complaint received (${complaint.reference})` },
+    { fr: "L'équipe NOHIVO l'examine et vous répondra ici.", en: "The NOHIVO team will review it and reply here." }, "/mes-plaintes");
+  return c.json({ complaint }, 201);
+});
+
+/** The client's complaints and their follow-up. */
+mobilityRoutes.get("/complaints", async (c) => {
+  const user = requireUser(c);
+  const rows = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.description, p.status, p.response, p.created_at AS "createdAt",
+      p.updated_at AS "updatedAt", p.ride_id AS "rideId", r.service, u.first_name || ' ' || left(u.last_name, 1) || '.' AS "proName"
+    FROM pro_complaints p JOIN rides r ON r.id = p.ride_id JOIN couriers co ON co.id = p.courier_id JOIN users u ON u.id = co.user_id
+    WHERE p.client_id = ${user.id} ORDER BY p.created_at DESC LIMIT 100`);
+  return c.json({ complaints: rows });
+});
+
 /* ------------------------------------------------------------------ */
 /* Administration (mounted under /admin/mobility)                      */
 /* ------------------------------------------------------------------ */
@@ -1188,6 +1249,96 @@ mobilityAdminRoutes.post("/disputes/:id", async (c) => {
   for (const u of [out.clientId, out.proUserId]) {
     if (u) await notify(db, u, "ride.dispute_resolved", { fr: `Litige ${out.reference} traité`, en: `Dispute ${out.reference} resolved` },
       { fr: input.note, en: input.note }, rideLink(out.rideId));
+  }
+  return c.json({ ok: true });
+});
+
+/* ---------------- Complaints against professionals ---------------- */
+
+mobilityAdminRoutes.get("/complaints", async (c) => {
+  requirePermission(c, "disputes.manage");
+  const { status } = parseQuery(c, z.object({ status: z.enum(["received", "in_review", "resolved", "unfounded", "open"]).default("open") }));
+  const rows = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.status, p.created_at AS "createdAt", p.updated_at AS "updatedAt",
+      cu.first_name || ' ' || cu.last_name AS "clientName", pu.first_name || ' ' || pu.last_name AS "proName", co.plate,
+      (SELECT count(*) FROM pro_complaints x WHERE x.courier_id = p.courier_id AND x.status = 'resolved')::int AS "proConfirmedComplaints"
+    FROM pro_complaints p JOIN users cu ON cu.id = p.client_id JOIN couriers co ON co.id = p.courier_id JOIN users pu ON pu.id = co.user_id
+    WHERE ${status === "open" ? sql`p.status IN ('received', 'in_review')` : sql`p.status = ${status}`}
+    ORDER BY p.created_at ${status === "open" ? sql`ASC` : sql`DESC`} LIMIT 200`);
+  return c.json({ complaints: rows });
+});
+
+mobilityAdminRoutes.get("/complaints/:id", async (c) => {
+  requirePermission(c, "disputes.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "complaint_not_found");
+  const db = c.var.db;
+  const [complaint] = (await db.execute(sql`SELECT p.*, cu.first_name || ' ' || cu.last_name AS "clientName", cu.member_id AS "clientMemberId",
+      cu.phone AS "clientPhone", cu.email AS "clientEmail", pu.first_name || ' ' || pu.last_name AS "proName", pu.member_id AS "proMemberId",
+      pu.phone AS "proPhone", co.plate, co.vehicle_label AS "vehicleLabel", co.rating_avg::float8 AS "proRating", co.rating_count AS "proRatingCount"
+    FROM pro_complaints p JOIN users cu ON cu.id = p.client_id JOIN couriers co ON co.id = p.courier_id JOIN users pu ON pu.id = co.user_id
+    WHERE p.id = ${id}`)) as unknown as { ride_id: string; courier_id: string }[];
+  if (!complaint) throw new ApiError(404, "complaint_not_found");
+  const [[ride], files, events, history] = await Promise.all([
+    db.execute(sql`SELECT ${RIDE_COLUMNS} FROM rides r JOIN cities ci ON ci.id = r.city_id WHERE r.id = ${complaint.ride_id}`),
+    db.execute(sql`SELECT id, file_name AS "fileName", created_at AS "createdAt" FROM pro_complaint_files WHERE complaint_id = ${id}`),
+    db.execute(sql`SELECT e.status, e.note, e.measures, e.created_at AS "createdAt", u.first_name || ' ' || u.last_name AS actor
+      FROM pro_complaint_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.complaint_id = ${id} ORDER BY e.created_at`),
+    db.execute(sql`SELECT reference, reason, status, created_at AS "createdAt" FROM pro_complaints
+      WHERE courier_id = ${complaint.courier_id} AND id <> ${id} ORDER BY created_at DESC LIMIT 20`),
+  ]);
+  return c.json({ complaint, ride: ride ?? null, files, events, history });
+});
+
+mobilityAdminRoutes.get("/complaint-files/:id", async (c) => {
+  requirePermission(c, "disputes.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "file_not_found");
+  const [f] = (await c.var.db.execute(sql`SELECT id, object_key AS "objectKey", file_name AS "fileName" FROM pro_complaint_files WHERE id = ${id}`)) as unknown as {
+    id: string; objectKey: string; fileName: string;
+  }[];
+  if (!f) throw new ApiError(404, "file_not_found");
+  const object = await getObject(c.env, c.var.db, f.objectKey);
+  if (!object) throw new ApiError(404, "file_missing");
+  await audit(c, "pro_complaint_file.viewed", "pro_complaint_file", f.id);
+  return new Response(object.body, {
+    headers: { "Content-Type": object.contentType, "Cache-Control": "private, no-store", "Content-Disposition": `inline; filename="${f.fileName.replace(/"/g, "")}"` },
+  });
+});
+
+/**
+ * Handling of a complaint: in review, resolved (founded) or unfounded, with a reply to the client and the measures taken.
+ * Nothing is applied to the professional automatically: a measure is a decision written here by a person, after checking.
+ */
+mobilityAdminRoutes.post("/complaints/:id", async (c) => {
+  const actor = requirePermission(c, "disputes.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "complaint_not_found");
+  const input = await parseBody(c, z.object({
+    status: z.enum(["in_review", "resolved", "unfounded"]),
+    response: z.string().trim().min(3).max(4000),
+    measures: z.string().trim().max(2000).optional(),
+    warnPro: z.boolean().optional(),
+  }));
+  const db = c.var.db;
+  const out = await db.transaction(async (tx) => {
+    const rows = await tx.execute(sql`UPDATE pro_complaints SET status = ${input.status}, response = ${input.response},
+        measures = coalesce(${input.measures ?? null}, measures), handled_by = ${actor.id}, updated_at = now()
+      WHERE id = ${id} AND status IN ('received', 'in_review')
+      RETURNING reference, client_id AS "clientId", courier_id AS "courierId", ride_id AS "rideId"`);
+    const p = rows[0] as { reference: string; clientId: string; courierId: string; rideId: string } | undefined;
+    if (!p) throw new ApiError(409, "complaint_closed");
+    await tx.execute(sql`INSERT INTO pro_complaint_events (complaint_id, actor_id, status, note, measures)
+      VALUES (${id}, ${actor.id}, ${input.status}, ${input.response}, ${input.measures ?? null})`);
+    return p;
+  });
+  await audit(c, "pro_complaint." + input.status, "pro_complaint", id, { measures: input.measures ?? null, warnPro: input.warnPro ?? false });
+  const label = { in_review: { fr: "en cours d'examen", en: "under review" }, resolved: { fr: "traitée", en: "resolved" }, unfounded: { fr: "classée non fondée", en: "closed as unfounded" } }[input.status];
+  await notify(db, out.clientId, "complaint.updated", { fr: `Plainte ${out.reference} ${label.fr}`, en: `Complaint ${out.reference} ${label.en}` },
+    { fr: input.response, en: input.response }, "/mes-plaintes");
+  if (input.status === "resolved" && input.warnPro) {
+    const [pro] = (await db.execute(sql`SELECT user_id AS "userId" FROM couriers WHERE id = ${out.courierId}`)) as unknown as { userId: string }[];
+    if (pro) await notify(db, pro.userId, "complaint.warning", { fr: "Avertissement de NOHIVO", en: "Warning from NOHIVO" },
+      { fr: input.measures || "Une plainte à votre sujet a été vérifiée et retenue.", en: input.measures || "A complaint about you was checked and upheld." }, "/partenaire");
   }
   return c.json({ ok: true });
 });

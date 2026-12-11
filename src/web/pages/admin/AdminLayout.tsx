@@ -22,6 +22,7 @@ const items = [
   { to: "/admin/abonnements-partenaires", label: "Abonnements des professionnels", icon: CalendarClock, perm: "finance.read" },
   { to: "/admin/repartition", label: "Répartition des paiements", icon: PieChart, perm: "finance.read" },
   { to: "/admin/litiges-courses", label: "Litiges de paiement", icon: Scale, perm: "finance.read" },
+  { to: "/admin/plaintes-professionnels", label: "Plaintes contre les professionnels", icon: ShieldAlert, perm: "disputes.manage" },
   { to: "/admin/encaissements", label: "Encaissements", icon: Coins, perm: "finance.read" },
   { to: "/admin/portefeuilles", label: "Portefeuilles et retraits", icon: Wallet, perm: "finance.read" },
   { to: "/admin/parrainage", label: "Parrainage et journal financier", icon: Gift, perm: "finance.read" },

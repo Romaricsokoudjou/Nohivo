@@ -223,3 +223,95 @@ function DisputeReview({ id, onDone }: { id: string; onDone: () => void }) {
     </div>
   );
 }
+
+/* ---------------- Complaints against professionals ---------------- */
+
+const REASONS: Record<string, string> = {
+  behaviour: "Mauvais comportement", fraud: "Arnaque ou tentative de fraude", price: "Non-respect du prix", driving: "Mauvaise conduite",
+  harassment: "Harcèlement", safety: "Problème de sécurité", refusal: "Refus injustifié de prestation", other: "Autre problème",
+};
+const STATUSES: Record<string, string> = { received: "Reçue", in_review: "En cours d'examen", resolved: "Fondée, traitée", unfounded: "Non fondée" };
+
+interface ComplaintRow { id: string; reference: string; reason: string; status: string; createdAt: string; clientName: string; proName: string; plate: string; proConfirmedComplaints: number }
+interface ComplaintDetail {
+  complaint: { reference: string; reason: string; description: string; status: string; response: string | null; measures: string | null; created_at: string;
+    clientName: string; clientMemberId: string; clientPhone: string | null; clientEmail: string | null; proName: string; proMemberId: string; proPhone: string | null;
+    plate: string; vehicleLabel: string; proRating: number; proRatingCount: number };
+  ride: { id: string; service: string; pickupAddress: string; dropoffAddress: string; priceMinor: number; currencyCode: string; paymentMethod: string; status: string; completedAt: string | null; rating: number | null; ratingComment: string | null } | null;
+  files: { id: string; fileName: string }[];
+  events: { status: string; note: string | null; measures: string | null; createdAt: string; actor: string | null }[];
+  history: { reference: string; reason: string; status: string; createdAt: string }[];
+}
+
+export function AdminProComplaints() {
+  const [status, setStatus] = useState("open");
+  const [rows, setRows] = useState<ComplaintRow[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(() => {
+    setRows(null);
+    api.get<{ complaints: ComplaintRow[] }>(`/admin/mobility/complaints?status=${status}`).then((r) => setRows(r.complaints));
+  }, [status]);
+  useEffect(load, [load]);
+  return (
+    <>
+      <PageTitle sub="Aucune mesure n'est appliquée automatiquement : chaque plainte est vérifiée avant toute décision.">Plaintes contre les professionnels</PageTitle>
+      <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
+        {[["open", "À traiter"], ["resolved", "Fondées"], ["unfounded", "Non fondées"]].map(([k, label]) => (
+          <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>{label}</button>
+        ))}
+      </div>
+      {!rows ? <Spinner /> : rows.length === 0 ? <div className="card p-6 text-slate-500">Aucune plainte.</div> : (
+        <ul className="space-y-3">
+          {rows.map((p) => (
+            <li key={p.id} className="card p-4">
+              <button className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={() => setOpen(open === p.id ? null : p.id)}>
+                <span><b>{p.reference}</b> · {REASONS[p.reason]} · {p.proName} ({p.plate})
+                  <span className="block text-xs text-slate-500">{p.clientName} · {formatDateTime(p.createdAt, "fr")} · {STATUSES[p.status]}{p.proConfirmedComplaints > 0 ? ` · ${p.proConfirmedComplaints} plainte(s) fondée(s) contre ce professionnel` : ""}</span></span>
+                <span className="text-sm text-brand-700 underline">{open === p.id ? "Fermer" : "Examiner"}</span>
+              </button>
+              {open === p.id && <ComplaintReview id={p.id} onDone={load} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function ComplaintReview({ id, onDone }: { id: string; onDone: () => void }) {
+  const [data, setData] = useState<ComplaintDetail | null>(null);
+  const [response, setResponse] = useState("");
+  const [measures, setMeasures] = useState("");
+  const [warn, setWarn] = useState(false);
+  const action = useAction();
+  useEffect(() => { api.get<ComplaintDetail>(`/admin/mobility/complaints/${id}`).then(setData); }, [id]);
+  if (!data) return <Spinner />;
+  const { complaint: p, ride } = data;
+  const decide = (status: string) => action.run(() => api.post(`/admin/mobility/complaints/${id}`, { status, response: response.trim(), measures: measures.trim() || undefined, warnPro: status === "resolved" && warn }),
+    "Décision enregistrée.").then((ok) => { if (ok) onDone(); });
+  const closed = p.status === "resolved" || p.status === "unfounded";
+  return (
+    <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">
+      <p className="rounded-lg bg-ivory p-3">{p.description}</p>
+      <p>Client : <b>{p.clientName}</b> ({p.clientMemberId}{p.clientPhone ? `, ${p.clientPhone}` : ""}{p.clientEmail ? `, ${p.clientEmail}` : ""})</p>
+      <p>Professionnel : <b>{p.proName}</b> ({p.proMemberId}{p.proPhone ? `, ${p.proPhone}` : ""}) · {p.vehicleLabel} {p.plate} · {p.proRatingCount > 0 ? `${p.proRating.toFixed(1)}/5 (${p.proRatingCount})` : "pas encore noté"}</p>
+      {ride && <p className="text-slate-600">Commande : {ride.pickupAddress} → {ride.dropoffAddress} · {formatMoney(ride.priceMinor, ride.currencyCode, "fr")} · {ride.paymentMethod === "cash" ? "espèces" : "portefeuille"} · {ride.status}{ride.rating ? ` · note du client ${ride.rating}/5` : ""}</p>}
+      {data.files.length > 0 && <p className="flex flex-wrap gap-2">{data.files.map((f) => <a key={f.id} className="text-brand-700 underline" href={`/api/v1/admin/mobility/complaint-files/${f.id}`} target="_blank" rel="noreferrer">{f.fileName}</a>)}</p>}
+      {data.history.length > 0 && <p className="text-xs text-slate-500">Autres plaintes : {data.history.map((h) => `${h.reference} (${STATUSES[h.status]})`).join(", ")}</p>}
+      <ul className="text-xs text-slate-600">{data.events.map((e, i) => <li key={i}>{formatDateTime(e.createdAt, "fr")} · {STATUSES[e.status]}{e.actor ? ` · ${e.actor}` : ""}{e.note ? ` · ${e.note}` : ""}{e.measures ? ` · mesures : ${e.measures}` : ""}</li>)}</ul>
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      {!closed && (
+        <div className="space-y-2">
+          <textarea className="input" rows={2} placeholder="Réponse au client" value={response} onChange={(e) => setResponse(e.target.value)} />
+          <textarea className="input" rows={2} placeholder="Mesures prises (facultatif)" value={measures} onChange={(e) => setMeasures(e.target.value)} />
+          <label className="flex items-center gap-2"><input type="checkbox" checked={warn} onChange={(e) => setWarn(e.target.checked)} />Envoyer un avertissement au professionnel si la plainte est fondée</label>
+          <div className="flex flex-wrap gap-2">
+            {p.status === "received" && <button className="btn-outline" disabled={action.busy || response.trim().length < 3} onClick={() => decide("in_review")}>Mettre en examen</button>}
+            <button className="btn-primary" disabled={action.busy || response.trim().length < 3} onClick={() => decide("resolved")}>Fondée, traitée</button>
+            <button className="btn-outline" disabled={action.busy || response.trim().length < 3} onClick={() => decide("unfounded")}>Non fondée</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

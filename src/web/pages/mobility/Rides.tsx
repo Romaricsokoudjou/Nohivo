@@ -236,6 +236,7 @@ export function RideDetailPage() {
               {ride.ratingComment && <p className="mt-2 text-slate-700">{ride.ratingComment}</p>}
             </section>
           )}
+          {isClient && <ReviewsAndComplaint ride={ride} busy={action.busy} act={act} />}
           {ride.status === "cancelled" && ride.cancelReason && <Alert kind="info">{ride.cancelReason}</Alert>}
           <DisputeBox ride={ride} busy={action.busy} act={act} />
         </div>
@@ -316,5 +317,102 @@ function DisputeBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act:
       <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple onChange={(e) => setFiles(e.target.files)} className="text-sm" />
       <button className="btn-primary w-full" disabled={busy || reason.trim().length < 5} onClick={send}>{l("Envoyer", "Send")}</button>
     </section>
+  );
+}
+
+const COMPLAINT_REASONS = ["behaviour", "fraud", "price", "driving", "harassment", "safety", "refusal", "other"] as const;
+export function complaintReasonLabel(r: string, lang: string) {
+  const l = L(lang);
+  return ({
+    behaviour: l("Mauvais comportement", "Bad behaviour"), fraud: l("Arnaque ou tentative de fraude", "Scam or fraud attempt"),
+    price: l("Non-respect du prix", "Price not respected"), driving: l("Mauvaise conduite", "Dangerous driving"),
+    harassment: l("Harcèlement", "Harassment"), safety: l("Problème de sécurité", "Safety issue"),
+    refusal: l("Refus injustifié de prestation", "Unjustified refusal"), other: l("Autre problème", "Other problem"),
+  } as Record<string, string>)[r] ?? r;
+}
+export function complaintStatusLabel(s: string, lang: string) {
+  const l = L(lang);
+  return ({ received: l("Reçue", "Received"), in_review: l("En cours d'examen", "Under review"), resolved: l("Traitée", "Resolved"), unfounded: l("Non fondée", "Unfounded") } as Record<string, string>)[s] ?? s;
+}
+
+/** Previous reviews of the professional, then the complaint form ("Porter plainte contre ce professionnel"). */
+function ReviewsAndComplaint({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<unknown> }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [reviews, setReviews] = useState<{ rating: number; comment: string | null; completedAt: string; author: string }[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<string>("behaviour");
+  const [description, setDescription] = useState("");
+  const [files, setFiles] = useState<FileList | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  if (!ride.courier || !(ride.status === "completed" || ride.status === "cancelled" || ride.status === "in_progress")) return null;
+  const send = async () => {
+    const fd = new FormData();
+    fd.append("reason", reason);
+    fd.append("description", description.trim());
+    if (files) Array.from(files).slice(0, 3).forEach((f) => fd.append("files", f));
+    let ref = "";
+    await act(async () => { const r = await api.post<{ complaint: { reference: string } }>(`/mobility/rides/${ride.id}/complaints`, fd); ref = r.complaint.reference; },
+      l("Plainte envoyée à NOHIVO.", "Complaint sent to NOHIVO."));
+    if (ref) { setSent(ref); setOpen(false); }
+  };
+  return (
+    <section className="space-y-3">
+      {reviews === null ? (
+        <button className="w-full text-center text-sm text-brand-700 underline"
+          onClick={() => api.get<{ reviews: { rating: number; comment: string | null; completedAt: string; author: string }[] }>(`/mobility/rides/${ride.id}/reviews`).then((r) => setReviews(r.reviews))}>
+          {l("Voir les avis précédents", "See previous reviews")}
+        </button>
+      ) : (
+        <div className="card divide-y divide-slate-100 p-4 text-sm">
+          {reviews.length === 0 && <p className="text-slate-500">{l("Aucun avis pour le moment.", "No reviews yet.")}</p>}
+          {reviews.map((r, i) => (
+            <div key={i} className="py-2"><Stars value={r.rating} /><p className="text-xs text-slate-500">{r.author} · {formatDateTime(r.completedAt, lang)}</p>{r.comment && <p className="mt-1">{r.comment}</p>}</div>
+          ))}
+        </div>
+      )}
+      {sent ? <Alert kind="success">{l("Plainte envoyée", "Complaint sent")} · {sent}. <Link className="underline" to="/mes-plaintes">{l("Suivre", "Follow")}</Link></Alert>
+        : !open ? (
+          <button className="w-full rounded-xl border-2 border-red-600 px-4 py-3 text-sm font-bold uppercase tracking-wide text-red-700" onClick={() => setOpen(true)}>
+            {l("Porter plainte contre ce professionnel", "File a complaint against this professional")}
+          </button>
+        ) : (
+          <div className="card space-y-3 border-red-200 p-5">
+            <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
+              {COMPLAINT_REASONS.map((r) => <option key={r} value={r}>{complaintReasonLabel(r, lang)}</option>)}
+            </select>
+            <textarea className="input" rows={4} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={l("Décrivez précisément le problème", "Describe the problem precisely")} />
+            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple className="text-sm" onChange={(e) => setFiles(e.target.files)} />
+            <button className="btn-primary w-full" disabled={busy || description.trim().length < 10} onClick={send}>{l("Envoyer à NOHIVO", "Send to NOHIVO")}</button>
+          </div>
+        )}
+    </section>
+  );
+}
+
+/** "Mes plaintes": reference, status and NOHIVO's reply for each complaint sent. */
+export function MyComplaintsPage() {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [rows, setRows] = useState<{ id: string; reference: string; reason: string; status: string; response: string | null; createdAt: string; rideId: string; proName: string }[] | null>(null);
+  useEffect(() => { api.get<{ complaints: NonNullable<typeof rows> }>("/mobility/complaints").then((r) => setRows(r.complaints)); }, []);
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-8">
+      <PageTitle>{l("Mes plaintes", "My complaints")}</PageTitle>
+      {!rows ? <Spinner /> : rows.length === 0 ? <p className="text-slate-500">{l("Aucune plainte.", "No complaints.")}</p> : (
+        <ul className="space-y-3">
+          {rows.map((p) => (
+            <li key={p.id} className="card p-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <b>{p.reference}</b>
+                <span className="badge bg-slate-100 text-slate-700">{complaintStatusLabel(p.status, lang)}</span>
+              </div>
+              <p className="mt-1 text-slate-600">{complaintReasonLabel(p.reason, lang)} · {p.proName} · {formatDateTime(p.createdAt, lang)} · <Link className="text-brand-700 underline" to={`/courses/${p.rideId}`}>{l("Course", "Ride")}</Link></p>
+              {p.response && <p className="mt-2 rounded-lg bg-ivory p-3">{p.response}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
