@@ -4,6 +4,7 @@ import { LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { InstallHint } from "./InstallHint";
+import { ScrollToTop } from "./ScrollToTop";
 import { isMobileApp } from "../lib/platform";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
@@ -89,6 +90,7 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <ScrollToTop />
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md" style={{ paddingTop: "env(safe-area-inset-top)" }}>
         <div className="mx-auto flex h-16 max-w-7xl md:h-[72px] items-center justify-between gap-4 px-4">
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
