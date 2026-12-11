@@ -74,8 +74,8 @@ export function Layout() {
       <NavLink to="/care" className={navCls} onClick={() => setOpen(false)}>CARE</NavLink>
       <NavLink to="/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/boutique" className={navCls} onClick={() => setOpen(false)}>{l("Boutique", "Shop")}</NavLink>
-      {user && !inMenu && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
-      {user && !inMenu && (
+      {user && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
+      {user && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`} onClick={() => setOpen(false)}>
           {l("Messages", "Messages")}
           {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
@@ -118,8 +118,9 @@ export function Layout() {
               </>
             )}
           </div>
-          <button className="md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
+          <button className="relative md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            {!open && unread > 0 && !user?.roles.includes("pro") && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
           </button>
         </div>
         {open && (
