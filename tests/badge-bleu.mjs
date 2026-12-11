@@ -1,4 +1,5 @@
 // Badge bleu : l'administration le donne ou le retire à n'importe quel compte, vérifié ou non.
+// Fiche du compte et suppression par l'administration.
 // Usage : PSQL_URL=postgresql://... node tests/badge-bleu.mjs http://localhost:8787
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
@@ -74,4 +75,28 @@ step("l'administration retire le badge bleu");
 r = await boss("POST", `/admin/users/00000000-0000-0000-0000-000000000000/blue-badge`, { on: true });
 assert.equal(r.status, 404);
 step("compte inconnu : 404");
+
+// ---------- Fiche du compte et suppression ----------
+r = await boss("GET", `/admin/users/${evaId}`);
+assert.equal(r.status, 200);
+assert.equal(r.data.user.firstName, "Eva");
+step("fiche du compte ouverte depuis la liste");
+
+const evaMember = sqlValue(`SELECT member_id FROM users WHERE id = '${evaId}'`);
+r = await boss("POST", `/admin/users/${evaId}/delete`, { confirm: "XX00000", reason: "Test" });
+assert.equal(r.status, 422);
+r = await eva("POST", `/admin/users/${evaId}/delete`, { confirm: evaMember, reason: "Test" });
+assert.equal(r.status, 403);
+r = await boss("POST", `/admin/users/${evaId}/delete`, { confirm: evaMember, reason: "Demande du membre" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(sqlValue(`SELECT status || '|' || coalesce(email, '-') || '|' || first_name || '|' || (deleted_at IS NOT NULL) FROM users WHERE id = '${evaId}'`), "disabled|-|Compte|true");
+assert.equal(sqlValue(`SELECT count(*) FROM sessions WHERE user_id = '${evaId}'`), "0");
+assert.equal(sqlValue(`SELECT count(*) FROM audit_logs WHERE action = 'user.deleted' AND entity_id = '${evaId}'`), "1");
+r = await boss("POST", `/admin/users/${evaId}/status`, { status: "active", reason: "Essai" });
+assert.equal(r.status, 422);
+step("suppression : identifiant retapé, données personnelles effacées, sessions fermées, réactivation impossible");
+
+r = await register(client(), "Eva");
+assert.equal(r.status, 201, JSON.stringify(r.data));
+step("la même adresse e-mail peut créer un nouveau compte");
 console.log("Badge bleu : OK");
