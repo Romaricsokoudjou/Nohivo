@@ -3,6 +3,9 @@
   "name": "nohivo",
   "workers_dev": true,
   "preview_urls": false,
+  "routes": [
+    { "pattern": "nohivo.space", "custom_domain": true }
+  ],
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
@@ -22,13 +25,13 @@
   },
   "vars": {
     "APP_ENV": "production",
-    "APP_URL": "https://nohivo.tonymc522.workers.dev",
+    "APP_URL": "https://nohivo.space",
     "MAIL_FROM": "NOHIVO <no-reply@nohivo.space>"
   },
   "previews": {
     "vars": {
       "APP_ENV": "production",
-      "APP_URL": "https://nohivo.tonymc522.workers.dev",
+      "APP_URL": "https://nohivo.space",
       "MAIL_FROM": "NOHIVO <no-reply@nohivo.space>"
     },
     "durable_objects": {

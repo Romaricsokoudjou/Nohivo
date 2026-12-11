@@ -3,7 +3,7 @@
 type CapacitorGlobal = { isNativePlatform?: () => boolean };
 
 /** Public address of the website, shown to professionals who must sign up there. */
-export const WEBSITE_URL = "https://nohivo.tonymc522.workers.dev";
+export const WEBSITE_URL = "https://nohivo.space";
 
 /** Android APK, rebuilt and republished at the same address on every release. */
 export const ANDROID_APK_URL = "https://github.com/Romaricsokoudjou/Nohivo/releases/download/android/nohivo.apk";

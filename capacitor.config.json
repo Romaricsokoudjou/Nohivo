@@ -3,7 +3,7 @@
   "appName": "NOHIVO",
   "webDir": "dist",
   "server": {
-    "url": "https://nohivo.tonymc522.workers.dev",
+    "url": "https://nohivo.space",
     "androidScheme": "https",
     "cleartext": false
   },
