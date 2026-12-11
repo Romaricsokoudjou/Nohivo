@@ -81,7 +81,7 @@ proRoutes.get("/search", async (c) => {
 
   const rows = await db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.headline, pp.kind,
-           pp.verification_status = 'approved' AS verified,
+           pp.verification_status = 'approved' AS verified, u.blue_badge_at IS NOT NULL AS "blueBadge",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
            pp.offers_home_service AS "offersHome", pp.offers_workshop_service AS "offersWorkshop",
            (pp.boosted_until > now()) AS boosted, (pp.premium_until > now()) AS premium,
@@ -126,7 +126,7 @@ proRoutes.get("/:slug", async (c) => {
            pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress",
            pp.travel_radius_km AS "travelRadiusKm", pp.offers_home_service AS "offersHome",
            pp.offers_workshop_service AS "offersWorkshop", pp.public_phone AS "publicPhone",
-           pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt",
+           pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt", u.blue_badge_at IS NOT NULL AS "blueBadge",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
            pp.published, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
            ci.id AS "cityId", ci.name AS city, co.code AS "countryCode",
@@ -151,7 +151,7 @@ proRoutes.get("/:slug", async (c) => {
     db.execute(sql`SELECT id, label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${pro.id} ORDER BY created_at`),
     db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${pro.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt",
-      u.first_name || ' ' || left(u.last_name, 1) || '.' AS author
+      u.first_name || ' ' || left(u.last_name, 1) || '.' AS author, u.blue_badge_at IS NOT NULL AS "authorBlueBadge"
       FROM reviews r JOIN users u ON u.id = r.client_id WHERE r.pro_id = ${pro.id} AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 20`),
     db.execute(sql`SELECT b.id, b.name, ci.name AS city, b.address, b.phone, b.is_workshop AS "isWorkshop",
       ST_Y(b.location::geometry) AS lat, ST_X(b.location::geometry) AS lng

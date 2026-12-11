@@ -32,6 +32,22 @@ export function VerifiedBadge({ large = false }: { large?: boolean }) {
   );
 }
 
+/** Blue check shown right after the name of an account the administration gave the blue badge. */
+export function BlueCheck({ className = "h-5 w-5" }: { className?: string }) {
+  const { t } = useI18n();
+  return (
+    <BadgeCheck className={`${className} shrink-0 fill-[#1d9bf0] text-white`} role="img" aria-label={t("pro.blueBadge")}>
+      <title>{t("pro.blueBadge")}</title>
+    </BadgeCheck>
+  );
+}
+
+/** Blue line under the name: « Professionnel vérifié ». */
+export function BlueBadgeLabel({ onDark = false, small = false }: { onDark?: boolean; small?: boolean }) {
+  const { t } = useI18n();
+  return <p className={`font-semibold ${small ? "text-xs" : "text-sm"} ${onDark ? "text-sky-300" : "text-[#1d9bf0]"}`}>{t("pro.blueBadge")}</p>;
+}
+
 export function Rating({ value, count }: { value: number; count: number }) {
   const { t } = useI18n();
   if (!count) return <span className="text-xs text-slate-500">{t("pro.noReviews")}</span>;

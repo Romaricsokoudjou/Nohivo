@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, PageTitle, Spinner } from "../../components/ui";
+import { Alert, BlueCheck, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, qs } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 
-interface Row { id: string; memberId: string; activated: boolean; firstName: string; lastName: string; email: string | null; phone: string | null; whatsapp: string | null; status: string; countryCode: string; createdAt: string; emailVerified: boolean; roles: string[] | null; adminRole: string | null; lastNameChangeAt: string | null; nameChangeResetAt: string | null }
+interface Row { id: string; memberId: string; activated: boolean; firstName: string; lastName: string; email: string | null; phone: string | null; whatsapp: string | null; status: string; countryCode: string; createdAt: string; emailVerified: boolean; roles: string[] | null; adminRole: string | null; lastNameChangeAt: string | null; nameChangeResetAt: string | null; blueBadge: boolean }
 const statusLabel: Record<string, string> = { active: "Actif", suspended: "Suspendu", disabled: "Désactivé" };
 const roleLabel: Record<string, string> = { client: "Client", pro: "Pro", company_member: "Entreprise" };
 
@@ -40,6 +40,14 @@ export function AdminUsers() {
     try { await api.post(`/admin/users/${u.id}/name-reset`); setMsg({ kind: "success", text: "Changements de nom réinitialisés." }); load(); }
     catch (e) { setMsg({ kind: "error", text: errorText((e as ApiRequestError).code) }); }
   };
+  /** Blue badge: the administration grants it to any account, verified or not. */
+  const toggleBlueBadge = async (u: Row) => {
+    const on = !u.blueBadge;
+    if (!window.confirm(`${on ? "Donner" : "Retirer"} le badge bleu ${on ? "à" : "de"} ${u.firstName} ${u.lastName} ?`)) return;
+    setMsg(null);
+    try { await api.post(`/admin/users/${u.id}/blue-badge`, { on }); setMsg({ kind: "success", text: on ? "Badge bleu donné." : "Badge bleu retiré." }); load(); }
+    catch (e) { setMsg({ kind: "error", text: errorText((e as ApiRequestError).code) }); }
+  };
   const changeAdminRole = async (u: Row, role: string) => {
     setMsg(null);
     try { await api.post(`/admin/users/${u.id}/admin-role`, { role: role || null }); setMsg({ kind: "success", text: "Rôle mis à jour." }); load(); }
@@ -68,7 +76,7 @@ export function AdminUsers() {
                 <tr key={u.id} className="border-t border-slate-100">
                   <td className="px-3 py-2 font-mono text-xs">{u.memberId}<br /><span className={u.activated ? "text-emerald-700" : "text-amber-700"}>{u.activated ? "Actif" : "En attente d'activation"}</span></td>
                   <td className="px-3 py-2 font-medium">
-                    {u.firstName} {u.lastName}
+                    <span className="inline-flex items-center gap-1">{u.firstName} {u.lastName}{u.blueBadge && <BlueCheck className="h-4 w-4" />}</span>
                     {u.lastNameChangeAt && (!u.nameChangeResetAt || u.lastNameChangeAt > u.nameChangeResetAt) && (
                       <span className="block text-xs font-normal text-slate-500">Nom changé le {new Date(u.lastNameChangeAt).toLocaleDateString("fr-FR")}</span>
                     )}
@@ -89,6 +97,7 @@ export function AdminUsers() {
                       {u.id !== user?.id && u.status !== "active" && <button className="text-brand-700 underline" onClick={() => changeStatus(u, "active")}>Réactiver</button>}
                       {u.id !== user?.id && u.status === "active" && <button className="text-amber-700 underline" onClick={() => changeStatus(u, "suspended")}>Suspendre</button>}
                       {u.id !== user?.id && u.status !== "disabled" && <button className="text-red-700 underline" onClick={() => changeStatus(u, "disabled")}>Désactiver</button>}
+                      <button className="text-[#1d9bf0] underline" onClick={() => toggleBlueBadge(u)}>{u.blueBadge ? "Retirer le badge bleu" : "Donner le badge bleu"}</button>
                       <button className="text-brand-700 underline" title="Le compte pourra changer de nom tout de suite" onClick={() => resetName(u)}>Réinitialiser le nom</button>
                     </td>
                   )}
