@@ -84,7 +84,7 @@ export function SiteLinks() {
           <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/flash">{l("NOHIVO LIVRAISON", "NOHIVO DELIVERY")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/go">NOHIVO GO · {l("transport", "transport")}</Link></li>
-          <li><Link className="hover:text-brand-700" to="/care">NOHIVO CARE · {l("personnel à domicile", "home staff")}</Link></li>
+          <li><Link className="hover:text-brand-700" to="/care">{l("NOHIVO DOMICILE", "NOHIVO HOME")}</Link></li>
           {user && <li><Link className="hover:text-brand-700" to="/courses">{l("Mes courses", "My rides")}</Link></li>}
           <li><Link className="hover:text-brand-700" to="/application">{l("Télécharger l'application", "Download the app")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/portefeuille">{l("Portefeuille", "Wallet")}</Link></li>

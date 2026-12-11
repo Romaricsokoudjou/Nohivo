@@ -24,8 +24,8 @@ export function HomeMagazine() {
   const stories = [
     { to: "/flash", tag: l("LIVRAISON", "DELIVERY"), img: magazinePhotos.flash, title: l("Livré avant votre café", "Delivered before your coffee"), sub: l("Colis, repas, courses", "Parcels, meals, shopping") },
     { to: "/go", tag: "GO", img: magazinePhotos.go, title: l("Arrivez à l'heure, serein", "Arrive on time, relaxed"), sub: l("Prix affiché avant de partir", "Price shown before you go") },
-    { to: "/care", tag: "CARE", img: magazinePhotos.care, title: l("Une maison qui respire", "A home that breathes"), sub: l("Ménage, garde, aide à domicile", "Cleaning, childcare, home help") },
-    { to: "/recherche", tag: "PROS", img: magazinePhotos.pros, title: l("Le bon pro, tout de suite", "The right pro, right away"), sub: l("Vérifiés et notés", "Checked and rated") },
+    { to: "/care", tag: l("DOMICILE", "HOME"), img: magazinePhotos.care, title: l("Une maison qui respire", "A home that breathes"), sub: l("Ménage, garde, aide à domicile", "Cleaning, childcare, home help") },
+    { to: "/recherche", tag: l("TRAVAILLEUR", "WORKER"), img: magazinePhotos.pros, title: l("Le bon pro, tout de suite", "The right pro, right away"), sub: l("Vérifiés et notés", "Checked and rated") },
   ];
 
   const tops = categories

@@ -11,12 +11,12 @@ export const OPEN_GO_EVENT = "nohivo:open-go";
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
-/** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
-const FAN: { to: string; label: string; en?: string; icon: LucideIcon; x: number; y: number }[] = [
+/** Options that spring out of the GO button, in an arc above it. COURSE only orders rides. */
+const FAN: { to: string; label: string; en: string; icon: LucideIcon; x: number; y: number }[] = [
   { to: "/flash", label: "LIVRAISON", en: "DELIVERY", icon: Zap, x: -118, y: -50 },
-  { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
-  { to: "/recherche", label: "PROS", icon: Wrench, x: 42, y: -114 },
-  { to: "/care", label: "CARE", icon: HandHeart, x: 118, y: -50 },
+  { to: "/go", label: "COURSE", en: "RIDE", icon: Car, x: -42, y: -114 },
+  { to: "/recherche", label: "TRAVAILLEUR", en: "WORKER", icon: Wrench, x: 42, y: -114 },
+  { to: "/care", label: "DOMICILE", en: "HOME", icon: HandHeart, x: 118, y: -50 },
 ];
 
 function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
@@ -133,13 +133,13 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
                   tabIndex={open ? 0 : -1}
                   aria-hidden={!open}
                   onClick={() => { buzz(); setOpen(false); }}
-                  className="go-fan-opt absolute -left-[42px] -top-9 flex w-[84px] flex-col items-center gap-1.5 text-[12px] font-bold tracking-wide text-white"
+                  className="go-fan-opt absolute -left-[50px] -top-9 flex w-[100px] flex-col items-center gap-1.5 whitespace-nowrap text-[12px] font-bold tracking-normal text-white"
                   style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms`, "--r": `${(FAN.length - 1 - i) * 40}ms` } as CSSProperties}
                 >
                   <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">
                     <o.icon className="h-7 w-7" strokeWidth={2.1} aria-hidden="true" />
                   </span>
-                  {o.en ? l(o.label, o.en) : o.label}
+                  {l(o.label, o.en)}
                 </NavLink>
               ))}
             </div>
