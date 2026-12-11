@@ -1,6 +1,6 @@
 // Génère db/seed/seed.sql à partir des données de référence et du catalogue.
 // Le script SQL produit est idempotent : il peut être rejoué sans créer de doublons.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { catalog, regulatedTrades } from "../db/seed/catalog.mjs";
 import * as ref from "../db/seed/reference.mjs";
@@ -85,6 +85,22 @@ WHERE NOT EXISTS (SELECT 1 FROM mobility_tariffs t WHERE t.country_code = 'CM' A
 stmt(`INSERT INTO partner_plan_prices (country_code, plan, price_minor, currency_code)
 SELECT 'CM', v.plan::partner_plan, v.price, 'XAF' FROM (VALUES\n${rows(ref.partnerPlanPricesCM)}) v(plan, price)
 WHERE NOT EXISTS (SELECT 1 FROM partner_plan_prices p WHERE p.country_code = 'CM')`);
+
+// Données posées par des migrations qui dépendent du catalogue ou des pays : sur une base neuve, les migrations
+// passent avant ces données et n'insèrent rien. On rejoue ici les mêmes instructions (sans effet si déjà présentes).
+const fromMigrations = [
+  ["0008_boutique.sql", ['INSERT INTO "trades"', 'INSERT INTO "trade_translations"']],
+  ["0012_nohivo_care.sql", ['INSERT INTO "care_terms"']],
+];
+for (const [file, starts] of fromMigrations) {
+  const sql = readFileSync(fileURLToPath(new URL(`../db/migrations/${file}`, import.meta.url)), "utf8");
+  const found = sql
+    .split("--> statement-breakpoint")
+    .map((s) => s.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").trim().replace(/;$/, ""))
+    .filter((s) => starts.some((start) => s.startsWith(start)));
+  if (found.length !== starts.length) throw new Error(`${file} : ${found.length} instruction(s) trouvée(s) sur ${starts.length}`);
+  found.forEach((s) => stmt(s));
+}
 
 const target = fileURLToPath(new URL("../db/seed/seed.sql", import.meta.url));
 writeFileSync(target, "-- Fichier généré par scripts/build-seed.mjs. Ne pas modifier à la main.\n" + out.join("\n\n") + "\n");
