@@ -9,6 +9,8 @@ import { AVATAR_MAX, BANNER_MAX_H, BANNER_MAX_W, shrinkImage } from "../lib/imag
 import { nameHint, useNameRules, type NameRules } from "../lib/names";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
+import { PhoneInput } from "../components/PhoneInput";
+import { WHATSAPP_REQUIRED } from "../lib/dialCodes";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
@@ -126,11 +128,6 @@ function ProVerificationStatus() {
 type Msg = { kind: "error" | "success"; text: string } | null;
 
 /** Builds an international number from the country prefix and what the person typed (leading 0 dropped). */
-function toInternational(prefix: string, typed: string) {
-  const t = typed.trim();
-  if (t.startsWith("+")) return "+" + t.replace(/\D/g, "");
-  return prefix + t.replace(/\D/g, "").replace(/^0+/, "");
-}
 
 /** Header of the profile: banner (professionals and companies), photo and name. The image buttons appear only while editing. */
 function ProfileHeader({ user, isPro, hasProProfile, editing, onEdit }: { user: User; isPro: boolean; hasProProfile: boolean; editing: boolean; onEdit: () => void }) {
@@ -214,15 +211,13 @@ function RemoveButton({ label, onClick, disabled }: { label: string; onClick: ()
 function WhatsAppPrompt({ user }: { user: User }) {
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
-  const countries = useCountries();
-  const prefix = countries.find((c) => c.code === user.countryCode)?.phonePrefix ?? "+";
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     try {
-      const r = await api.patch<{ user: User }>("/me", { whatsapp: toInternational(prefix, value) });
+      const r = await api.patch<{ user: User }>("/me", { whatsapp: value });
       setUser(r.user);
     } catch (err) {
       const x = err as ApiRequestError;
@@ -233,9 +228,8 @@ function WhatsAppPrompt({ user }: { user: User }) {
     <form onSubmit={save} className="card space-y-3 border-gold-300 p-5">
       {error && <Alert>{error}</Alert>}
       <Field label={t("auth.whatsapp")}>
-        <div className="flex gap-2">
-          <span className="input w-24 bg-slate-50 text-center">{prefix}</span>
-          <input className="input" type="tel" inputMode="tel" autoComplete="tel-national" required value={value} onChange={(e) => setValue(e.target.value)} placeholder="690000000" />
+        <div className="space-y-2">
+          <PhoneInput value={value} onChange={setValue} country={user.countryCode} required />
           <button className="btn-primary">{t("common.save")}</button>
         </div>
       </Field>
@@ -332,14 +326,13 @@ function AccountDetails({ user, rules, editing, onDone }: { user: User; rules: N
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (editing) { setForm(initial()); setMsg(null); } }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const prefix = countries.find((c) => c.code === form.countryCode)?.phonePrefix ?? "+";
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg(null);
     setBusy(true);
     try {
       const body: Record<string, unknown> = { firstName: form.firstName, lastName: form.lastName, countryCode: form.countryCode, cityId: form.cityId || null };
-      if (form.whatsapp.trim()) body.whatsapp = toInternational(prefix, form.whatsapp);
+      if (form.whatsapp) body.whatsapp = form.whatsapp;
       const r = await api.patch<{ user: User }>("/me", body);
       setUser(r.user);
       onDone();
@@ -386,7 +379,7 @@ function AccountDetails({ user, rules, editing, onDone }: { user: User; rules: N
             <input className="input" required disabled={!!lockedHint} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
           </Field>
           <Field label={t("auth.whatsapp")}>
-            <input className="input" type="tel" inputMode="tel" required value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} placeholder={`${prefix} 690000000`} />
+            <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
           </Field>
           <Field label={t("auth.country")}>
             <select className="input" value={form.countryCode} onChange={(e) => setForm({ ...form, countryCode: e.target.value, cityId: "" })}>
@@ -436,7 +429,7 @@ export function AccountPage() {
     <div className="mx-auto max-w-3xl px-4 py-10">
       <PageTitle sub={user!.email ?? user!.phone}>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
-        {!user!.whatsapp && !editing && <WhatsAppPrompt user={user!} />}
+        {WHATSAPP_REQUIRED && !user!.whatsapp && !editing && <WhatsAppPrompt user={user!} />}
         <ProfileHeader user={user!} isPro={isPro} hasProProfile={!!rules?.pro} editing={editing} onEdit={startEdit} />
         <AccountDetails user={user!} rules={rules} editing={editing} onDone={stopEdit} />
         <MemberIdCard user={user!} />

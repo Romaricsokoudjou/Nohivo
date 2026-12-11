@@ -235,11 +235,9 @@ step("professionnel : photo de profil et bannière, visible sur sa page publique
 // ---------- Contact WhatsApp à l'inscription ----------
 const wa = WA();
 const wendy = client();
-r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Wendy", lastName: "Test", email: `wendy.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+r = await client()("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: "690000000", firstName: "Wendy", lastName: "Test", email: `wendy.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 assert.equal(r.status, 422);
-r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: "690000000", firstName: "Wendy", lastName: "Test", email: `wendy.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
-assert.equal(r.status, 422);
-step("inscription refusée sans contact WhatsApp au format international");
+step("contact WhatsApp refusé s'il n'est pas au format international");
 r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Wendy", lastName: "Test", password: "motdepasse1", countryCode: "CM" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.user.whatsapp, wa);
