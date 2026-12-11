@@ -317,7 +317,7 @@ const SECTIONS: SectionId[] = ["profil", "email", "whatsapp", "pays", "langue", 
 
 /** Every change to the account in one place. */
 export function SettingsPage() {
-  const { t, lang } = useI18n();
+  const { lang } = useI18n();
   const { user } = useAuth();
   const { hash } = useLocation();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
