@@ -1,10 +1,11 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Bell, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Zap } from "lucide-react";
+import { Activity, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, Search, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { WorkerIcon } from "./WorkerIcon";
+import { useActivity } from "../lib/activity";
 
 /** Asks the bottom bar to open the GO options, as if GO had been tapped. */
 export const OPEN_GO_EVENT = "nohivo:open-go";
@@ -13,10 +14,11 @@ type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?:
 
 /** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
 const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; x: number; y: number }[] = [
-  { to: "/flash", label: "DELIVERY", icon: Zap, x: -118, y: -50 },
-  { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
-  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 42, y: -114 },
-  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
+  { to: "/flash", label: "DELIVERY", icon: Zap, x: -124, y: -34 },
+  { to: "/chercher", label: "SEARCH", icon: Search, x: -86, y: -104 },
+  { to: "/go", label: "RIDE", icon: Car, x: 0, y: -136 },
+  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 86, y: -104 },
+  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 124, y: -34 },
 ];
 
 function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
@@ -50,13 +52,16 @@ function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
 }
 
 /** Bottom navigation shown on phones, as in a native app. */
-export function MobileTabBar({ unread, notifications }: { unread: number; notifications: number }) {
+export function MobileTabBar({ unread }: { unread: number }) {
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [open, setOpen] = useState(false);
   const [boing, setBoing] = useState(0);
+  // Count of things under way, shown on Activité; reloaded when the page is opened or left.
+  const activity = useActivity(pathname === "/activite" ? "on" : "off");
+  const activeCount = activity?.filter((i) => i.active).length ?? 0;
 
   // Any navigation folds the options back in.
   useEffect(() => setOpen(false), [pathname]);
@@ -83,15 +88,15 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
   const account: Tab = user
     ? { to: "/compte", label: l("Compte", "Account"), icon: UserRound }
     : { to: "/connexion", label: l("Compte", "Account"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] };
-  const notifTab: Tab = { to: "/notifications", label: l("Notifications", "Notifications"), icon: Bell, badge: notifications };
+  const activityTab: Tab = { to: "/activite", label: l("Activité", "Activity"), icon: Activity, badge: activeCount };
 
-  // Professionals keep their own bar; their wallet stays in the menu so notifications fit.
+  // Professionals keep their own bar; notifications sit in the header and the wallet in the menu.
   if (user?.roles.includes("pro")) {
     const tabs: Tab[] = [
       { to: "/pro", label: l("Espace pro", "Pro"), icon: BriefcaseBusiness, end: true },
       { to: "/demandes?vue=pro", label: l("Demandes", "Requests"), icon: ClipboardList, end: true },
       { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
-      notifTab,
+      activityTab,
       account,
     ];
     return (
@@ -105,9 +110,9 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
 
   const left: Tab[] = [
     { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
-    { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
+    { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
   ];
-  const right: Tab[] = [notifTab, account];
+  const right: Tab[] = [activityTab, account];
 
   return (
     <>

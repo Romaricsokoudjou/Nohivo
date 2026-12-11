@@ -57,6 +57,8 @@ export function Layout() {
 
   // Phones: sign-in pages show only their frame, with no header or bottom bar.
   const bare = AUTH_PATHS.includes(location.pathname);
+  // SEARCH keeps its own pill at the bottom, so the bottom bar steps aside there.
+  const noBar = bare || location.pathname === "/chercher";
 
   // Professionals only see their professional space; everyone else sees the consumer side.
   const isPro = !!user?.roles.includes("pro");
@@ -176,10 +178,22 @@ export function Layout() {
               </>
             )}
           </div>
-          <button className="relative md:hidden" onClick={openMenu} aria-label="Menu" aria-expanded={open}>
-            <Menu className="h-6 w-6" />
-            {unread > 0 && !user?.roles.includes("pro") && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
-          </button>
+          <div className="flex items-center gap-1 md:hidden">
+            {user && (
+              <Link to="/notifications" className="relative rounded-full p-2 text-ink" aria-label="Notifications">
+                <Bell className="h-6 w-6" aria-hidden="true" />
+                {notifUnread > 0 && (
+                  <span className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white">
+                    {notifUnread > 99 ? "99+" : notifUnread}
+                  </span>
+                )}
+              </Link>
+            )}
+            <button className="relative p-1" onClick={openMenu} aria-label="Menu" aria-expanded={open}>
+              <Menu className="h-6 w-6" />
+              {unread > 0 && !user?.roles.includes("pro") && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -193,7 +207,7 @@ export function Layout() {
         onLogout={async () => { leaveMenu(); await logout(); navigate("/", { replace: true }); }}
       />
 
-      <main className={`flex-1 ${bare ? "" : "max-md:pb-[calc(env(safe-area-inset-bottom)+88px)]"}`}>
+      <main className={`flex-1 ${noBar ? "" : "max-md:pb-[calc(env(safe-area-inset-bottom)+88px)]"}`}>
         <Outlet />
       </main>
 
@@ -202,8 +216,8 @@ export function Layout() {
         <SiteLinks />
       </footer>
 
-      {!bare && <MobileTabBar unread={unread} notifications={notifUnread} />}
-      {!bare && <InstallHint />}
+      {!noBar && <MobileTabBar unread={unread} />}
+      {!noBar && <InstallHint />}
     </div>
   );
 }
