@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, Bell, ChevronRight, HandCoins, Settings, Share2 } from "lucide-react";
+import { BadgeCheck, Bell, ChevronRight, HandCoins, Share2 } from "lucide-react";
 import { BlueBadgeLabel, BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
@@ -101,10 +101,8 @@ function ProVerificationStatus() {
   );
 }
 
-/** Header of the profile: banner (professionals and companies), photo and name, with the way to the settings. */
+/** Header of the profile: banner (professionals and companies), photo and name. */
 function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
-  const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const name = `${user.firstName} ${user.lastName}`;
   return (
     <section className="card overflow-hidden">
@@ -115,9 +113,6 @@ function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
           <p className="flex items-center gap-1 font-display text-lg font-bold text-ink">{name}{user.blueBadge && <BlueCheck />}</p>
           {user.blueBadge && <BlueBadgeLabel />}
         </div>
-        <Link to="/parametres" className="btn-outline inline-flex items-center gap-1 text-sm">
-          <Settings className="h-4 w-4" aria-hidden="true" />{l("Paramètres", "Settings")}
-        </Link>
       </div>
     </section>
   );
