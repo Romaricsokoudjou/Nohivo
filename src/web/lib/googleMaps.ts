@@ -1,6 +1,5 @@
 import { api } from "./api";
 import type { Point } from "./mobility";
-import { pick } from "./lang";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** The Google Maps JavaScript API (loaded at run time, so typed loosely). */

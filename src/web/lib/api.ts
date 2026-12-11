@@ -1,5 +1,5 @@
 import { isMobileApp } from "./platform";
-import { localeOf, pick } from "./lang";
+import { localeOf } from "./lang";
 
 export class ApiRequestError extends Error {
   constructor(public status: number, public code: string, public issues?: { path: string; message: string }[], public data?: Record<string, unknown>) {

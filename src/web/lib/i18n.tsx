@@ -685,17 +685,17 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const value = useMemo<I18n>(
     () => ({
       lang: shown,
-      setLang: (l) => {
+      setLang: (l: Lang) => {
         if (!isLang(l)) return;
         localStorage.setItem("nohivo.lang", l);
         setLangState(l);
       },
-      t: (key, vars) => {
+      t: (key: Key, vars?: Record<string, string | number>) => {
         let s = pick(shown, fr[key] ?? key, en[key] ?? fr[key] ?? key);
         if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
         return s;
       },
-      errorText: (code) =>
+      errorText: (code: string) =>
         errorsFr[code] ? pick(shown, errorsFr[code], errorsEn[code] ?? errorsFr[code]) : pick(shown, "Une erreur est survenue.", "An error occurred."),
     }),
     [shown],

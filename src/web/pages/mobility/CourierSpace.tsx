@@ -10,7 +10,7 @@ import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities } from "../../lib/ref";
 import { clearReferral, ShareCode, storedReferral } from "../../lib/referral";
 import { formatKm, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
-import { localeOf, pick } from "../../lib/lang";
+import { localeOf } from "../../lib/lang";
 
 interface Courier {
   id: string; cityId: string; cityName: string; countryCode: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;

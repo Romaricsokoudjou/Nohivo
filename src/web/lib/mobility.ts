@@ -1,5 +1,5 @@
 import { L } from "./jobs";
-import { localeOf, pick } from "./lang";
+import { localeOf } from "./lang";
 
 export type Service = "flash" | "go";
 export type Vehicle = "moto" | "car" | "tricycle" | "van";
