@@ -17,6 +17,8 @@ import { useCalls } from "../lib/calls";
 import { realtime } from "../lib/realtime";
 import { NOTIFICATIONS_READ_EVENT } from "../pages/Notifications";
 
+const AUTH_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie"];
+
 export function Layout() {
   const { t, lang } = useI18n();
   const { user, logout } = useAuth();
@@ -52,6 +54,9 @@ export function Layout() {
     window.addEventListener(NOTIFICATIONS_READ_EVENT, onRead);
     return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(NOTIFICATIONS_READ_EVENT, onRead); };
   }, [user, location.pathname, notifyIncoming]);
+
+  // Phones: sign-in pages show only their frame, with no header or bottom bar.
+  const bare = AUTH_PATHS.includes(location.pathname);
 
   // Professionals only see their professional space; everyone else sees the consumer side.
   const isPro = !!user?.roles.includes("pro");
@@ -141,7 +146,7 @@ export function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <ScrollToTop />
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+      <header className={`sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md ${bare ? "max-md:hidden" : ""}`} style={{ paddingTop: "env(safe-area-inset-top)" }}>
         <div className="mx-auto flex h-16 max-w-7xl md:h-[72px] items-center justify-between gap-4 px-4">
           <Link to="/" aria-label="NOHIVO"><Logo /></Link>
           <nav className="hidden items-center gap-7 text-[15px] font-medium text-slate-600 md:flex">{links()}</nav>
@@ -184,7 +189,7 @@ export function Layout() {
         onLogout={async () => { leaveMenu(); await logout(); navigate("/", { replace: true }); }}
       />
 
-      <main className="flex-1 max-md:pb-[calc(env(safe-area-inset-bottom)+88px)]">
+      <main className={`flex-1 ${bare ? "" : "max-md:pb-[calc(env(safe-area-inset-bottom)+88px)]"}`}>
         <Outlet />
       </main>
 
@@ -193,8 +198,8 @@ export function Layout() {
         <SiteLinks />
       </footer>
 
-      <MobileTabBar unread={unread} notifications={notifUnread} />
-      <InstallHint />
+      {!bare && <MobileTabBar unread={unread} notifications={notifUnread} />}
+      {!bare && <InstallHint />}
     </div>
   );
 }
