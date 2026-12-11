@@ -43,7 +43,7 @@ export function CareCandidatePage() {
     <div className="mx-auto max-w-3xl px-4 py-8">
       <PageTitle sub={l("NOHIVO recrute, vérifie et forme ses professionnels à domicile. Votre profil n'est visible des familles qu'après la validation finale.",
         "NOHIVO recruits, checks and trains its home professionals. Your profile is shown to families only after final validation.")}>
-        {l("Devenir professionnel NOHIVO CARE", "Become a NOHIVO CARE professional")}
+        {l("Devenir professionnel NOHIVO DOMICILE", "Become a NOHIVO DOMICILE professional")}
       </PageTitle>
       {cand && (
         <div className="card mb-6 p-5">
@@ -121,7 +121,7 @@ export function CareCandidatePage() {
           </ul>
         </section>
       )}
-      <p className="mt-8 text-sm text-slate-600"><Link className="text-brand-700 underline" to="/care">← NOHIVO CARE</Link></p>
+      <p className="mt-8 text-sm text-slate-600"><Link className="text-brand-700 underline" to="/care">← NOHIVO DOMICILE</Link></p>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import {
   AVAILABILITIES, availabilityLabel, placementStatusLabel, requestStatusLabel, tradeName, useCareTerms, useCareTrades, type CarePro,
 } from "../../lib/care";
 
-/** Badge shown on professionals who passed every NOHIVO CARE check. */
+/** Badge shown on professionals who passed every NOHIVO DOMICILE check. */
 export function CareBadge({ child = false }: { child?: boolean }) {
   const { lang } = useI18n();
   const l = L(lang);
@@ -84,7 +84,7 @@ export function CarePage() {
       <section className="bg-gradient-to-br from-brand-800 to-brand-950 text-white">
         <div className="mx-auto max-w-7xl px-4 py-14">
           <p className="text-xs font-semibold uppercase tracking-wider text-gold-300">{l("Personnel à domicile", "Home staff")}</p>
-          <h1 className="mt-1 font-display text-4xl font-bold text-white sm:text-5xl">NOHIVO <span className="text-gold-300">CARE</span></h1>
+          <h1 className="mt-1 font-display text-4xl font-bold text-white sm:text-5xl">NOHIVO <span className="text-gold-300">DOMICILE</span></h1>
           <p className="mt-3 max-w-2xl text-brand-100">
             {l("Ménagères, baby-sitters, aides à domicile, agents d'entretien, déménageurs : NOHIVO recrute, vérifie et forme chaque professionnel avant de vous le présenter.",
               "Housekeepers, babysitters, home helps, cleaners, movers: NOHIVO recruits, checks and trains every professional before introducing them to you.")}
@@ -101,10 +101,10 @@ export function CarePage() {
               {l("Faire une demande", "Make a request")}<ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link to="/care/demandes" className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">
-              {l("Mes demandes CARE", "My CARE requests")}
+              {l("Mes demandes DOMICILE", "My DOMICILE requests")}
             </Link>
             <Link to="/care/candidater" className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">
-              {l("Devenir professionnel CARE", "Become a CARE professional")}
+              {l("Travailler à domicile avec NOHIVO", "Work in homes with NOHIVO")}
             </Link>
           </div>
         </div>
@@ -153,7 +153,7 @@ export function CareProPage() {
   const { pro, reviews } = data;
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <Link to="/care" className="text-sm text-brand-700 underline">← NOHIVO CARE</Link>
+      <Link to="/care" className="text-sm text-brand-700 underline">← NOHIVO DOMICILE</Link>
       <div className="card mt-4 p-6">
         <div className="flex flex-wrap items-center gap-4">
           <Avatar name={pro.displayName} src={fileUrl(pro.photoKey)} size="h-20 w-20" />
@@ -226,7 +226,7 @@ export function CareRequestPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <PageTitle sub={l("Décrivez vos besoins. Notre équipe étudie votre demande et vous propose un professionnel validé.",
-        "Describe what you need. Our team reviews your request and proposes a validated professional.")}>{l("Demande NOHIVO CARE", "NOHIVO CARE request")}</PageTitle>
+        "Describe what you need. Our team reviews your request and proposes a validated professional.")}>{l("Demande NOHIVO DOMICILE", "NOHIVO DOMICILE request")}</PageTitle>
       {preferred && <Alert kind="info">{l("Le profil que vous avez choisi est joint à votre demande.", "The profile you chose is attached to your request.")}</Alert>}
       <form onSubmit={submit} className="card mt-4 space-y-4 p-6">
         <Field label={l("Métier", "Trade")}>
@@ -290,7 +290,7 @@ export function MyCareRequestsPage() {
   if (!data) return <Spinner />;
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <PageTitle sub={<Link className="text-brand-700 underline" to="/care/demande">{l("Nouvelle demande", "New request")}</Link>}>{l("Mes demandes CARE", "My CARE requests")}</PageTitle>
+      <PageTitle sub={<Link className="text-brand-700 underline" to="/care/demande">{l("Nouvelle demande", "New request")}</Link>}>{l("Mes demandes DOMICILE", "My DOMICILE requests")}</PageTitle>
       {params.get("envoyee") && <Alert kind="success">{l("Demande envoyée. Notre équipe l'étudie et revient vers vous.", "Request sent. Our team is reviewing it and will get back to you.")}</Alert>}
       {action.msg && <div className="mt-3"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
       {data.requests.length === 0 ? <div className="card mt-4 p-6 text-slate-600">{l("Aucune demande pour le moment.", "No request yet.")}</div> : (
@@ -406,7 +406,7 @@ export function CareTermsPage() {
   if (terms === undefined) return <Spinner />;
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <PageTitle>{l("Conditions NOHIVO CARE", "NOHIVO CARE terms")}</PageTitle>
+      <PageTitle>{l("Conditions NOHIVO DOMICILE", "NOHIVO DOMICILE terms")}</PageTitle>
       {!terms ? <div className="card p-6 text-slate-600">{l("Les conditions de ce pays vous sont communiquées par notre équipe.", "The terms for this country are given by our team.")}</div> : (
         <div className="space-y-6">
           <section className="card p-6">

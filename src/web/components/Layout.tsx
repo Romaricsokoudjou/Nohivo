@@ -94,7 +94,7 @@ export function Layout() {
     : ([
         { to: "/flash", label: "LIVRAISON", icon: Zap },
         { to: "/go", label: "GO", icon: Car },
-        { to: "/care", label: "CARE", icon: HandHeart },
+        { to: "/care", label: "DOMICILE", icon: HandHeart },
         { to: "/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
         { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
         user && { to: "/demandes", label: l("Mes demandes", "My requests"), icon: ClipboardList, end: true },
@@ -126,7 +126,7 @@ export function Layout() {
       <NavLink to="/recherche" className={navCls}>{t("nav.search")}</NavLink>
       <NavLink to="/flash" className={navCls}>LIVRAISON</NavLink>
       <NavLink to="/go" className={navCls}>GO</NavLink>
-      <NavLink to="/care" className={navCls}>CARE</NavLink>
+      <NavLink to="/care" className={navCls}>DOMICILE</NavLink>
       <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/boutique" className={navCls}>{l("Boutique", "Shop")}</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
