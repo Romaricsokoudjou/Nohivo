@@ -33,7 +33,7 @@ export function PhoneInput({ value, onChange, country, required, id }: {
   return (
     <div className="flex gap-2">
       {/* Only the flag and the code show in the field; the list keeps the country names to choose from. */}
-      <div className="relative w-28 shrink-0 rounded-lg focus-within:ring-4 focus-within:ring-brand-100">
+      <div className="relative w-32 shrink-0 rounded-lg focus-within:ring-4 focus-within:ring-brand-100">
         <div className="input pointer-events-none flex items-center gap-1.5 px-2.5" aria-hidden="true">
           <span className="text-lg leading-none">{flag(iso)}</span>
           <span>+{dialCodeOf(iso)}</span>
