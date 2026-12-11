@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, NavLink } from "react-router";
-import { ChevronRight, LogOut, UserRound, X } from "lucide-react";
+import { LogOut, UserRound, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "./Logo";
 import { ThemeSwitcher } from "./ThemeSwitcher";
@@ -46,7 +46,7 @@ export function MobileMenu({
 
   const row = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3.5 rounded-xl px-3 py-3 text-[15px] font-medium transition active:scale-[0.99] ${
-      isActive ? "bg-slate-100 text-brand-700" : "text-ink hover:bg-slate-50"
+      isActive ? "bg-slate-500/10 text-brand-700" : "text-ink hover:bg-slate-500/5"
     }`;
 
   return (
@@ -59,13 +59,13 @@ export function MobileMenu({
         tabIndex={-1}
         aria-label={l("Fermer le menu", "Close menu")}
         onClick={onClose}
-        className={`absolute inset-0 bg-black/50 transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`}
+        className={`absolute inset-0 bg-black/30 transition-opacity duration-300 ${open ? "opacity-100" : "opacity-0"}`}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
-        className={`absolute inset-y-0 left-0 flex w-[84%] max-w-[340px] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${
+        className={`absolute inset-y-0 left-0 flex w-[68%] max-w-[280px] flex-col bg-white/80 shadow-2xl backdrop-blur-md transition-transform duration-300 ease-out ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
         style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -85,17 +85,15 @@ export function MobileMenu({
               {!!badge && badge > 0 && (
                 <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{badge > 99 ? "99+" : badge}</span>
               )}
-              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
             </NavLink>
           ))}
 
-          <div className="mx-1 mt-3 border-t border-slate-200 pt-3">
+          <div className="mx-1 mt-3 border-t border-slate-200/70 pt-3">
             {signedIn ? (
               <>
                 <NavLink to="/compte" replace className={row} onClick={onLeave}>
                   <UserRound className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
                   <span className="flex-1">{t("nav.account")}</span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                 </NavLink>
                 <button type="button" className={`${row({ isActive: false })} w-full text-left`} onClick={onLogout}>
                   <LogOut className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
