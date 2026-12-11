@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { isMobileApp } from "../lib/platform";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { storedReferral } from "../lib/referral";
@@ -46,9 +47,21 @@ export function useIntermediary(value: string): Lookup {
 }
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const navigate = useNavigate();
+  // Back to the previous page of the site, or to the home page when the page was opened directly.
+  const back = () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate("/"));
   return (
-    <div className="grid min-h-[calc(100vh-72px)] bg-ivory lg:grid-cols-[1fr_1.05fr]">
+    <div className="relative grid min-h-[100dvh] md:min-h-[calc(100vh-72px)] md:bg-ivory lg:grid-cols-[1fr_1.05fr]">
+      {/* Phones: the photo fills the screen behind a see-through frame. */}
+      <div className="fixed inset-0 z-0 md:hidden" aria-hidden="true">
+        <img src={photo(photoIds.signIn, 900)} alt="" className="h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-b from-brand-950/75 via-brand-950/30 to-brand-950/85" />
+      </div>
+      <button type="button" onClick={back} aria-label={lang === "en" ? "Back" : "Retour"}
+        className="absolute left-4 top-[calc(env(safe-area-inset-top)+14px)] z-20 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/30 text-white backdrop-blur-md md:hidden">
+        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+      </button>
       <div className="relative hidden overflow-hidden lg:block">
         <img src={photo(photoIds.hero, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover object-[65%_30%]" />
         <div className="absolute inset-0 bg-gradient-to-t from-brand-950/90 via-brand-900/45 to-brand-900/20" aria-hidden="true" />
@@ -56,8 +69,8 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
           <p className="max-w-md text-3xl font-bold leading-tight text-white">{t("slogan")}</p>
         </div>
       </div>
-      <div className="flex items-start justify-center px-4 py-12">
-        <div className="card w-full max-w-lg p-8">
+      <div className="relative z-10 flex items-center justify-center px-4 pb-10 pt-[calc(env(safe-area-inset-top)+72px)] md:items-start md:py-12">
+        <div className="card auth-glass w-full max-w-lg p-7 md:p-8">
           <LogoMark className="mx-auto h-12 w-12" />
           <h1 className="mt-4 text-center font-display font-bold text-3xl text-ink">{title}</h1>
           <div className="mt-6">{children}</div>

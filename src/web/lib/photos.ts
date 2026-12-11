@@ -24,6 +24,8 @@ export const photoIds = {
   hero: "photo-1787672357497-9d9e025f01b3",
   team: "photo-1773844389459-110d2b5e18e2",
   workshop: "photo-1631396328075-9c65a7406f09",
+  // Sign-in pages on phones: a city at night crossed by light trails (Pawel Nolbert, Unsplash).
+  signIn: "photo-1498036882173-b41c28a8ba34",
 };
 
 export function photo(id: string, w = 800, h?: number) {
