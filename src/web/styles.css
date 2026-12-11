@@ -119,6 +119,7 @@ html.dark {
 
 /* Surfaces blanches */
 html.dark :is(.bg-white, .card, .input, .btn-outline) { background-color: var(--nv-surface); }
+html.dark .bg-white\/80 { background-color: rgb(17 28 24 / 0.8); }
 html.dark .bg-white\/90 { background-color: rgb(17 28 24 / 0.9); }
 html.dark .bg-white\/95 { background-color: rgb(17 28 24 / 0.95); }
 html.dark .hover\:bg-white:hover { background-color: var(--nv-surface-raised); }
