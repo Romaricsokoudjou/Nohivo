@@ -194,7 +194,8 @@ html.dark .go-btn { box-shadow: 0 0 0 5px rgb(17 28 24), 0 12px 26px -8px rgb(0 
   opacity: 0;
   pointer-events: none;
   transform: translate(0, 40px) scale(0.2);
-  transition: transform 0.3s cubic-bezier(0.5, 0, 0.75, 0), opacity 0.2s;
+  /* Folding back: a small stretch outward, then an elastic snap into GO. */
+  transition: transform 0.5s cubic-bezier(0.6, -0.7, 0.7, 0) var(--r, 0ms), opacity 0.14s linear calc(var(--r, 0ms) + 0.36s);
 }
 .go-open .go-fan-opt {
   opacity: 1;

@@ -133,7 +133,7 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
                   aria-hidden={!open}
                   onClick={() => { buzz(); setOpen(false); }}
                   className="go-fan-opt absolute -left-9 -top-9 flex w-[72px] flex-col items-center gap-1.5 text-[12px] font-bold tracking-wide text-white"
-                  style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms` } as CSSProperties}
+                  style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms`, "--r": `${(FAN.length - 1 - i) * 40}ms` } as CSSProperties}
                 >
                   <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">
                     <o.icon className="h-7 w-7" strokeWidth={2.1} aria-hidden="true" />
