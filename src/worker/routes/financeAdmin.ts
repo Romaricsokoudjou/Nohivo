@@ -8,6 +8,7 @@ import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
 import { move, walletId } from "../lib/wallet";
 import { RATES_BP, releaseReward } from "../lib/referrals";
+import { getSetting, setSetting } from "../lib/money";
 
 /**
  * Administration of referrals, bonuses and the financial ledger (mounted under /admin/finance).
@@ -255,5 +256,77 @@ financeAdminRoutes.put("/withdrawal-fees/:code", async (c) => {
     WHERE code = ${code} RETURNING code`);
   if (!rows.length) throw new ApiError(404, "country_not_found");
   await audit(c, "finance.withdrawal_fee_updated", "country", code, input);
+  return c.json({ ok: true });
+});
+
+/* ---------------- Exchange rates ---------------- */
+
+/** Rates of the active currencies against the euro, refreshed daily unless fixed by hand. */
+financeAdminRoutes.get("/exchange-rates", async (c) => {
+  requirePermission(c, "finance.read");
+  const rows = await c.var.db.execute(sql`SELECT cu.code, cu.name, r.rate::float8 AS rate, r.source, r.manual, r.fetched_at AS "updatedAt",
+      (SELECT r2.rate::float8 / nullif(r.rate::float8, 0) FROM exchange_rates r2 WHERE r2.base = 'EUR' AND r2.quote = 'USD') AS "usdPerUnit"
+    FROM currencies cu LEFT JOIN exchange_rates r ON r.base = 'EUR' AND r.quote = cu.code
+    WHERE cu.active ORDER BY (r.rate IS NULL), cu.code`);
+  return c.json({ rates: rows });
+});
+
+/**
+ * Fixes the rate of a currency by hand (units of the currency for 1 euro), which the daily refresh then keeps,
+ * or gives it back to the daily refresh (rate null).
+ */
+financeAdminRoutes.put("/exchange-rates/:code", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const code = c.req.param("code").toUpperCase();
+  const { rate } = await parseBody(c, z.object({ rate: z.number().positive().max(1e9).nullable() }));
+  const db = c.var.db;
+  const cur = await db.execute(sql`SELECT 1 FROM currencies WHERE code = ${code}`);
+  if (!cur.length || code === "EUR") throw new ApiError(404, "currency_not_found");
+  const [before] = await db.execute(sql`SELECT rate::float8 AS rate, manual FROM exchange_rates WHERE base = 'EUR' AND quote = ${code}`);
+  if (rate == null) {
+    await db.execute(sql`UPDATE exchange_rates SET manual = false, set_by = ${actor.id} WHERE base = 'EUR' AND quote = ${code}`);
+  } else {
+    await db.execute(sql`INSERT INTO exchange_rates (base, quote, rate, source, fetched_at, manual, set_by)
+      VALUES ('EUR', ${code}, ${rate}, 'manual', now(), true, ${actor.id})
+      ON CONFLICT (base, quote) DO UPDATE SET rate = EXCLUDED.rate, source = 'manual', fetched_at = now(), manual = true, set_by = EXCLUDED.set_by`);
+  }
+  await audit(c, "finance.exchange_rate_updated", "currency", code, { before: before ?? null, rate });
+  return c.json({ ok: true });
+});
+
+/* ---------------- Platform settings ---------------- */
+
+/** Settings the administration changes without code, with their rules. */
+export const SETTINGS = {
+  /** Hours before the end of a subscription at which the partner is reminded. */
+  subscription_reminder_hours: {
+    schema: z.array(z.number().int().min(1).max(24 * 14)).max(5),
+    fallback: [48, 24] as unknown,
+  },
+} as const;
+
+financeAdminRoutes.get("/settings", async (c) => {
+  requirePermission(c, "finance.read");
+  const rows = (await c.var.db.execute(sql`SELECT key, value, updated_at AS "updatedAt" FROM platform_settings`)) as unknown as {
+    key: string; value: unknown; updatedAt: string;
+  }[];
+  const stored = Object.fromEntries(rows.map((r) => [r.key, r]));
+  const settings = Object.fromEntries(Object.entries(SETTINGS).map(([key, def]) => [key, {
+    value: stored[key]?.value ?? def.fallback,
+    updatedAt: stored[key]?.updatedAt ?? null,
+  }]));
+  return c.json({ settings });
+});
+
+financeAdminRoutes.put("/settings/:key", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const key = c.req.param("key") as keyof typeof SETTINGS;
+  const def = SETTINGS[key];
+  if (!def) throw new ApiError(404, "setting_not_found");
+  const { value } = await parseBody(c, z.object({ value: def.schema }));
+  const db = c.var.db;
+  const before = await getSetting<unknown>(db, key, def.fallback);
+  await setSetting(db, key, value, actor.id);
+  await audit(c, "finance.setting_updated", "setting", key, { before, after: value });
   return c.json({ ok: true });
 });

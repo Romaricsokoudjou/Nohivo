@@ -19,7 +19,7 @@ const items = [
   { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: "pros.verify" },
   { to: "/admin/courses", label: "Courses FLASH et GO", icon: RouteIcon, perm: "bookings.read" },
   { to: "/admin/tarifs-courses", label: "Tarifs FLASH et GO", icon: Tags, perm: "finance.read" },
-  { to: "/admin/abonnements-partenaires", label: "Abonnements chauffeurs et livreurs", icon: CalendarClock, perm: "finance.read" },
+  { to: "/admin/abonnements-partenaires", label: "Abonnements des professionnels", icon: CalendarClock, perm: "finance.read" },
   { to: "/admin/encaissements", label: "Encaissements", icon: Coins, perm: "finance.read" },
   { to: "/admin/portefeuilles", label: "Portefeuilles et retraits", icon: Wallet, perm: "finance.read" },
   { to: "/admin/parrainage", label: "Parrainage et journal financier", icon: Gift, perm: "finance.read" },

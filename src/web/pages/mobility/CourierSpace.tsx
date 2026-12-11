@@ -23,13 +23,13 @@ type Plan = "driver_car" | "driver_moto" | "delivery";
 
 interface Subscription {
   plan: Plan; required: boolean; priceMinor: number | null; currencyCode: string | null; durationDays: number;
-  active: boolean; paidUntil: string | null; walletBalanceMinor: number;
+  active: boolean; paidUntil: string | null; walletBalanceMinor: number; status: "active" | "inactive"; badge: "green" | "red";
   history: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string }[];
 }
 
 function planLabel(plan: Plan, lang: string) {
   const l = L(lang);
-  return { driver_car: l("Chauffeur de voiture", "Car driver"), driver_moto: l("Chauffeur de moto", "Motorbike driver"), delivery: l("Livreur", "Delivery rider") }[plan];
+  return { driver_car: l("Chauffeur de voiture", "Car driver"), driver_moto: l("Chauffeur de moto", "Motorbike driver"), delivery: l("Livraison", "Delivery") }[plan];
 }
 
 interface Offer {
@@ -215,6 +215,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
           <p className="flex items-center gap-2 text-lg font-semibold text-ink">
             {vehicleLabel(courier.vehicleType, lang)} · {courier.vehicleLabel} · {courier.plate}
             {approved && <span className="badge bg-brand-50 text-brand-700 ring-1 ring-brand-200"><BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />{l("Vérifié", "Verified")}</span>}
+            {approved && <StatusBadge status={sub.status} />}
           </p>
           <p className="mt-1 text-sm text-slate-600">
             <MapPin className="mr-1 inline h-4 w-4" aria-hidden="true" />{courier.cityName} · {[courier.offersFlash && "NOHIVO FLASH", courier.offersGo && "NOHIVO GO"].filter(Boolean).join(" · ")}
@@ -339,6 +340,15 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
   );
 }
 
+/** Green: receives orders. Red: subscription to pay or renew. */
+function StatusBadge({ status }: { status: "active" | "inactive" }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  return status === "active"
+    ? <span className="badge bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />{l("ACTIF", "ACTIVE")}</span>
+    : <span className="badge bg-red-50 text-red-700 ring-1 ring-red-300"><span className="h-2 w-2 rounded-full bg-red-500" aria-hidden="true" />{l("INACTIF", "INACTIVE")}</span>;
+}
+
 function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; approved: boolean; busy: boolean; onPay: () => void }) {
   const { lang } = useI18n();
   const l = L(lang);
@@ -346,8 +356,8 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
   const price = formatMoney(sub.priceMinor ?? 0, currency, lang);
   const until = sub.paidUntil ? new Date(sub.paidUntil) : null;
   const daysLeft = until ? Math.ceil((until.getTime() - Date.now()) / 86_400_000) : 0;
-  // Renewal opens during the last 3 days of a period, or at any time once it has run out.
-  const canPay = approved && (!sub.active || daysLeft <= 3);
+  // A partner may pay ahead while at most one period remains: no paid day is lost.
+  const canPay = approved && (!sub.active || daysLeft <= sub.durationDays) && sub.priceMinor != null;
   const enough = sub.walletBalanceMinor >= (sub.priceMinor ?? 0);
   return (
     <section className={`card space-y-3 p-5 ${sub.active ? "" : "border-gold-300"}`}>
@@ -355,19 +365,18 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
         <h2 className="flex items-center gap-2 font-display text-lg font-bold">
           <CalendarClock className="h-5 w-5 text-brand-700" aria-hidden="true" />{l("Abonnement", "Subscription")} · {planLabel(sub.plan, lang)}
         </h2>
-        <span className={`badge ${sub.active ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200" : "bg-amber-50 text-amber-800"}`}>
-          {sub.active ? l("Actif", "Active") : l("Non actif", "Not active")}
-        </span>
+        <StatusBadge status={sub.status} />
       </div>
       <p className="text-sm text-slate-700">
-        <b>{price}</b> {l(`pour ${sub.durationDays} jours`, `for ${sub.durationDays} days`)}.{" "}
-        {l("Aucune part n'est prélevée sur vos courses : vous gardez tout ce que le client vous paie.", "Nothing is taken from your rides: you keep everything the client pays you.")}
+        <b>{sub.priceMinor == null ? "…" : price}</b> {l(`pour ${sub.durationDays} jours`, `for ${sub.durationDays} days`)}.
       </p>
       {sub.active && until && <p className="text-sm text-slate-600">{l("Valable jusqu'au", "Valid until")} <b>{formatDateTime(until.toISOString(), lang)}</b></p>}
       {!sub.active && (
         <p className="text-sm text-slate-600">
           {approved
-            ? l("Réglez votre abonnement pour passer en ligne et recevoir des courses.", "Pay your subscription to go online and receive rides.")
+            ? (sub.paidUntil
+              ? l("Abonnement expiré : vous ne recevez plus de commandes. Votre compte, vos avis et votre portefeuille restent.", "Subscription expired: you no longer receive orders. Your account, reviews and wallet stay.")
+              : l("Réglez votre abonnement pour passer en ligne et recevoir des courses.", "Pay your subscription to go online and receive rides."))
             : l("Vous pourrez régler votre abonnement dès que votre dossier sera vérifié.", "You can pay your subscription once your file is verified.")}
         </p>
       )}

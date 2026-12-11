@@ -29,6 +29,7 @@ tests/shop.mjs     Boutique (appareils neufs vérifiés, photos fond blanc, gara
 tests/identifiants.mjs Identifiants de membre, intermédiaire à l'inscription, activation
 tests/care.mjs     NOHIVO CARE (candidature, vérifications, validation, placement, signalements)
 tests/noms-images.mjs Noms limités, photo de profil, bannière, contact WhatsApp, changement d'e-mail
+tests/abonnements.mjs Abonnements des professionnels (prix en USD convertis, rappels, expiration, renouvellement)
 ```
 
 ## Développement local
@@ -161,6 +162,19 @@ Une publication sur l'App Store pourra se faire plus tard en enveloppant ce mêm
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
+```
+
+### Abonnements des professionnels
+
+- Trois formules de 30 jours : chauffeur de voiture (25 USD), conducteur de moto (15 USD), livraison (25 USD, tous les partenaires FLASH). Prix de base et durée réglables dans `/admin/abonnements-partenaires`, convertis dans la monnaie du pays au taux du jour (mis à jour chaque matin) ou au taux fixé à la main, arrondis à 100 F près pour le FCFA. Un pays peut avoir son propre prix (0 = gratuit).
+- Une formule supérieure couvre les inférieures (moto < livraison < voiture) ; un partenaire qui propose plusieurs services paie la plus chère d'entre elles.
+- La période commence à la minute du paiement (portefeuille, ou espèces enregistrées par l'équipe). Renouveler avant l'échéance ajoute la période à la suite (une seule d'avance).
+- À la seconde de l'échéance : plus aucune commande proposée ni acceptable, passage hors ligne, statut INACTIF et badge rouge. Le compte, l'historique, les avis, les documents et le portefeuille restent, retraits compris.
+- Tâche planifiée toutes les 10 minutes : rappels 48 h et 24 h avant l'échéance (réglables), puis avis d'expiration, dans l'application, par notification push et par e-mail, une seule fois chacun.
+- Chaque changement de prix, de taux ou de réglage est inscrit au journal d'audit.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/abonnements.mjs http://localhost:8787
 ```
 ## Cours de langue
 

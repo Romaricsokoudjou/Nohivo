@@ -165,8 +165,8 @@ export async function encryptPayload(payload: Uint8Array, p256dh: string, auth: 
 /* ---------------- Sending ---------------- */
 
 export interface PushMessage {
-  /** "call" rings, "call.missed" replaces it, "call.close" removes it, "test" checks the setup. */
-  kind: "call" | "call.missed" | "call.close" | "test";
+  /** "call" rings, "call.missed" replaces it, "call.close" removes it, "test" checks the setup, "notice" is an ordinary alert. */
+  kind: "call" | "call.missed" | "call.close" | "test" | "notice";
   title: string;
   body: string;
   /** Notifications sharing a tag replace each other (one per call). */
