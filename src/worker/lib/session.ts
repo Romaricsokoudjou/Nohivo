@@ -57,12 +57,16 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     member_id: string;
     activated_at: Date | null;
     email_verified_at: Date | null;
+    avatar_key: string | null;
+    whatsapp: string | null;
+    banner_key: string | null;
     roles: string[] | null;
     admin_role: string | null;
     permissions: string[] | null;
   }>(sql`
     SELECT u.id, u.email, u.phone, u.first_name, u.last_name, u.country_code, u.city_id, u.language,
-           u.status, u.member_id, u.activated_at, u.email_verified_at,
+           u.status, u.member_id, u.activated_at, u.email_verified_at, u.avatar_key, u.whatsapp,
+           (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id) AS banner_key,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS admin_role,
            (SELECT array_agg(p.permission) FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id) AS permissions
@@ -85,6 +89,9 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     memberId: r.member_id,
     activatedAt: r.activated_at,
     emailVerifiedAt: r.email_verified_at,
+    avatarKey: r.avatar_key,
+    whatsapp: r.whatsapp,
+    bannerKey: r.banner_key,
     roles: r.roles ?? [],
     adminRole: r.admin_role,
     permissions: r.permissions ?? [],

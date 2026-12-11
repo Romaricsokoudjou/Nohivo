@@ -28,8 +28,10 @@ const sqlRun = (q) => execSync(`psql "${PSQL}" -q -v ON_ERROR_STOP=1 -c "${q}"`,
 const sqlValue = (q) => execSync(`psql "${PSQL}" -At -c "${q}"`).toString().trim();
 const num = (id) => Number(id.slice(2));
 
+// Contact WhatsApp, obligatoire à l'inscription (un numéro différent à chaque compte).
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 const person = (first, extra = {}) => ({
-  firstName: first, lastName: "Kamga", email: `${first.toLowerCase()}.id${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", ...extra,
+  whatsapp: WA(), firstName: first, lastName: "Kamga", email: `${first.toLowerCase()}.id${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", ...extra,
 });
 
 let r;

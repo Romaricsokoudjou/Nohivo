@@ -6,6 +6,8 @@ import { execSync } from "node:child_process";
 
 // Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
 const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+// Contact WhatsApp, obligatoire à l'inscription (un numéro différent à chaque compte).
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
@@ -43,7 +45,7 @@ const d2 = client(); // chauffeur filleul de d1
 const d3 = client(); // chauffeur filleul de d2 (petit-filleul de d1)
 
 async function register(who, first, extra = {}) {
-  const r = await who("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: first, lastName: "Test", email: `${first.toLowerCase()}.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, ...extra });
+  const r = await who("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: first, lastName: "Test", email: `${first.toLowerCase()}.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, ...extra });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   return r.data.user;
 }
@@ -62,7 +64,7 @@ assert.match(sponsorCode, /^UL\d{5,}$/);
 assert.equal(r.data.referral.referees, 0);
 step(`code personnel = identifiant de membre : ${sponsorCode}`);
 
-const fabrice = { firstName: "Fabrice", lastName: "Test", email: `fabrice.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id };
+const fabrice = { whatsapp: WA(), firstName: "Fabrice", lastName: "Test", email: `fabrice.p${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id };
 r = await friend("POST", "/auth/register", { ...fabrice, intermediary: "UL99998" });
 assert.equal(r.data.error, "intermediary_invalid");
 // Tant que Sandrine n'a pas payé de première commande, son identifiant ne peut pas servir d'intermédiaire.

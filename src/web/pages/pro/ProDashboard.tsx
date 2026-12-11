@@ -7,6 +7,7 @@ import { BadgeCheck, Eye, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner, VerifiedBadge } from "../../components/ui";
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
+import { nameHint, useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries } from "../../lib/ref";
 import { CallRingingCard } from "../../components/CallRingingCard";
 
@@ -83,6 +84,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
     publicPhone: p?.publicPhone ?? "",
   });
   const { msg, run } = useMsg();
+  const { rules: nameRules, reload: reloadNameRules } = useNameRules();
 
   useEffect(() => {
     if (cities.length && !cities.some((c) => c.id === form.cityId)) {
@@ -104,7 +106,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
         workshopAddress: form.workshopAddress || null,
         publicPhone: form.publicPhone.replace(/\s+/g, "") || null,
         travelRadiusKm: Number(form.travelRadiusKm),
-      });
+      }).finally(reloadNameRules);
       onSaved();
     });
   };
@@ -114,7 +116,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
   return (
     <Section title={lang === "en" ? "My professional profile" : "Mon profil professionnel"} msg={msg}>
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-        <Field label={lang === "en" ? "Public name" : "Nom affiché"}>
+        <Field label={lang === "en" ? "Public name" : "Nom affiché"} hint={nameHint(nameRules?.pro, lang)}>
           <input className="input" required minLength={2} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
         </Field>
         <Field label={lang === "en" ? "Type" : "Type de professionnel"}>

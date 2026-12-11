@@ -5,6 +5,8 @@ import { execSync } from "node:child_process";
 
 // Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
 const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+// Contact WhatsApp, obligatoire à l'inscription (un numéro différent à chaque compte).
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
@@ -55,7 +57,7 @@ assert.deepEqual(r.data.requiredPhotos, ["front", "back", "box"]);
 step("marques Apple et Samsung, garantie minimale 12 mois, photos obligatoires");
 
 // Vendeur
-r = await seller("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Paul", lastName: "Ngando", email: `vendeur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
+r = await seller("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Paul", lastName: "Ngando", email: `vendeur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await seller("GET", "/me/shop");
 assert.equal(r.data.profile, false);
@@ -133,7 +135,7 @@ assert.equal(r.data.total, 0);
 step("conditions de vente enregistrées, appareil envoyé, invisible avant validation");
 
 // Administration
-await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Admin", lastName: "Boutique", email: `adminshop${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Admin", lastName: "Boutique", email: `adminshop${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 execSync(`psql "${PSQL}" -q -c "UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = 'adminshop${stamp}@exemple.cm'"`);
 r = await admin("GET", "/admin/shop/products?status=pending");
 assert.ok(r.data.products.some((p) => p.id === productId));
@@ -164,7 +166,7 @@ assert.ok(r.data.terms.saleTerms.startsWith("Appareils neufs"));
 step("visible dans la boutique avec garantie et conditions du vendeur, sans IMEI");
 
 // Commande
-r = await buyer("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Alice", lastName: "Ewane", email: `acheteur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+r = await buyer("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Alice", lastName: "Ewane", email: `acheteur${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
 assert.equal(r.status, 201);
 r = await buyer("POST", "/shop/orders", { productId, quantity: 4, mode: "pickup", phone: "+237 690 00 00 00" });
 assert.equal(r.data.error, "out_of_stock");

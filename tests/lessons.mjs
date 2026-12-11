@@ -5,6 +5,8 @@ import { execSync } from "node:child_process";
 
 // Identifiant d'un membre actif, obligatoire à l'inscription (l'administrateur principal créé par npm run admin:create).
 const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+// Contact WhatsApp, obligatoire à l'inscription (un numéro différent à chaque compte).
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 const BASE = process.argv[2] ?? "http://localhost:8787";
 const PSQL = process.env.PSQL_URL;
@@ -51,7 +53,7 @@ assert.ok(!r.data.languages.some((l) => l.code === "dua"));
 step(`${r.data.languages.length} langues proposées`);
 
 // Professeur natif d'anglais
-r = await teacher("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Grace", lastName: "Mbah", email: `grace${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
+r = await teacher("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Grace", lastName: "Mbah", email: `grace${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 r = await teacher("GET", "/me/lessons/offers");
 assert.equal(r.data.profile, false);
@@ -116,7 +118,7 @@ assert.ok(!r.data.results.some((o) => o.id === offerId));
 step("non visible des clients avant validation");
 
 // Professeur non natif : certificat obligatoire
-r = await teacher2("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Paul", lastName: "Etoa", email: `paul${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: yaounde.id, accountType: "pro" });
+r = await teacher2("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Paul", lastName: "Etoa", email: `paul${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: yaounde.id, accountType: "pro" });
 await teacher2("PUT", "/me/pro", { displayName: `Paul Deutsch ${stamp}`, kind: "independent", cityId: yaounde.id, offersHomeService: true, offersWorkshopService: false });
 r = await teacher2("POST", "/me/lessons/offers", { languageCode: "de", isNative: false, level: "C1", hourlyRateMinor: 4000, online: true, atStudent: false, atTeacher: true, levelsTaught: ["beginner"] });
 const offer2 = r.data.offer.id;
@@ -135,7 +137,7 @@ assert.equal(r.status, 200);
 step("non natif : certificat de langue exigé");
 
 // Validation par l'administration
-await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Admin", lastName: "Langues", email: `admin${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
+await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Admin", lastName: "Langues", email: `admin${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 execSync(`psql "${PSQL}" -q -c "UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = 'admin${stamp}@exemple.cm'"`);
 r = await admin("GET", "/admin/lessons/offers?status=pending");
 assert.ok(r.data.offers.some((o) => o.id === offerId));
@@ -174,7 +176,7 @@ assert.ok(r.data.results.some((p) => p.slug === teacherSlug), "présent dans le 
 step(`visible : natif, 5 000 FCFA / h (≈ ${card.convertedRateMinor / 100} EUR)`);
 
 // Réservation à l'heure par un client
-r = await learner("POST", "/auth/register", { intermediary: INTERMEDIARY, firstName: "Alice", lastName: "Kamga", email: `alice${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+r = await learner("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Alice", lastName: "Kamga", email: `alice${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
 assert.equal(r.status, 201);
 r = await learner("POST", "/lessons/requests", { offerId, format: "at_teacher", hours: 3, learnerLevel: "beginner", goal: "Préparer un entretien en anglais." });
 assert.equal(r.data.error, "location_not_offered");
