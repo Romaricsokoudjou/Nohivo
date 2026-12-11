@@ -343,7 +343,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <ShopShowcase />
+      <div className="max-md:hidden"><ShopShowcase /></div>
 
       {/* Language lessons */}
       <section className="mx-auto max-w-7xl px-4 pt-20 max-md:hidden">
@@ -393,7 +393,7 @@ function VerifiedPros() {
   }, [lang]);
   if (!pros?.length) return null;
   return (
-    <section className="mx-auto max-w-7xl px-4 pb-20 max-md:pb-8 max-md:pt-8">
+    <section className="mx-auto max-w-7xl px-4 pb-20 max-md:hidden">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">{l("Confiance", "Trust")}</p>
