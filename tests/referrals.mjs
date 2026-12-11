@@ -26,6 +26,13 @@ function client(ip = `10.20.${Math.floor(stamp / 1000) % 250}.${ipCounter++}`) {
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
     const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+    // Sign-up waits for the e-mail code: outside production the code comes back in devCode and is confirmed straight away.
+    if (method === "POST" && path === "/auth/register" && res.status === 201 && data?.devCode) {
+      const done = await fetch(BASE + "/api/v1/auth/verify-email/complete", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ identifier: data.email, code: data.devCode }) });
+      const set2 = done.headers.get("set-cookie");
+      if (set2) cookie = set2.split(";")[0];
+      return { status: 201, data: { ...data, ...(await done.json()) } };
+    }
     return { status: res.status, data };
   };
 }

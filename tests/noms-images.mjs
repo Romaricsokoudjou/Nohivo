@@ -27,6 +27,13 @@ function client() {
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
     const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+    // Sign-up waits for the e-mail code: outside production the code comes back in devCode and is confirmed straight away.
+    if (method === "POST" && path === "/auth/register" && res.status === 201 && data?.devCode) {
+      const done = await fetch(BASE + "/api/v1/auth/verify-email/complete", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ identifier: data.email, code: data.devCode }) });
+      const set2 = done.headers.get("set-cookie");
+      if (set2) cookie = set2.split(";")[0];
+      return { status: 201, data: { ...data, ...(await done.json()) } };
+    }
     return { status: res.status, data };
   };
 }
@@ -238,7 +245,7 @@ const wendy = client();
 r = await client()("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: "690000000", firstName: "Wendy", lastName: "Test", email: `wendy.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 assert.equal(r.status, 422);
 step("contact WhatsApp refusé s'il n'est pas au format international");
-r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Wendy", lastName: "Test", password: "motdepasse1", countryCode: "CM" });
+r = await wendy("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Wendy", lastName: "Test", email: `wendy2.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.user.whatsapp, wa);
 assert.equal(r.data.user.phone, wa);
@@ -246,8 +253,7 @@ r = await client()("POST", "/auth/login", { identifier: wa, password: "motdepass
 assert.equal(r.status, 200, JSON.stringify(r.data));
 step("le numéro WhatsApp sert aussi à se connecter");
 r = await client()("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Sans", lastName: "Mail", password: "motdepasse1", countryCode: "CM" });
-assert.equal(r.status, 409);
-assert.equal(r.data.error, "phone_taken");
+assert.equal(r.status, 422, "adresse e-mail obligatoire");
 r = await client()("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: wa, firstName: "Frere", lastName: "Test", email: `frere.noms${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });
 assert.equal(r.status, 201, JSON.stringify(r.data));
 assert.equal(r.data.user.whatsapp, wa);

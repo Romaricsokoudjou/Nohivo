@@ -76,6 +76,74 @@ function describeError(e: unknown, errorText: (c: string) => string) {
   return errorText("unknown");
 }
 
+/** Where a new or unconfirmed account stands: a code was sent to its e-mail address. */
+export type PendingCheck = { identifier: string; email: string; mailSent?: boolean; devCode?: string };
+
+/** Code sent by e-mail: the account opens only once it is typed. */
+export function EmailCodeStep({ pending, onVerified, onCancel }: { pending: PendingCheck; onVerified: (user: User) => void; onCancel?: () => void }) {
+  const { lang, errorText } = useI18n();
+  const en = lang === "en";
+  const [code, setCode] = useState("");
+  const [devCode, setDevCode] = useState(pending.devCode);
+  const [error, setError] = useState(pending.mailSent === false && !pending.devCode ? errorText("mail_unavailable") : "");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const confirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const { user } = await api.post<{ user: User }>("/auth/verify-email/complete", { identifier: pending.identifier, code });
+      onVerified(user);
+    } catch (err) {
+      setError(describeError(err, errorText));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const r = await api.post<{ devCode?: string }>("/auth/verify-email/send", { identifier: pending.identifier });
+      setDevCode(r.devCode);
+      setNote(en ? "A new code is on its way." : "Un nouveau code est en route.");
+    } catch (err) {
+      setError(describeError(err, errorText));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={confirm} className="space-y-4">
+      <p className="text-center text-slate-700">
+        {en ? "Enter the 6-digit code sent to " : "Entrez le code à 6 chiffres envoyé à "}<strong className="break-all">{pending.email}</strong>.
+      </p>
+      {error && <Alert>{error}</Alert>}
+      {note && <p className="rounded-xl bg-brand-50 p-3 text-center text-sm font-medium text-brand-800" role="status">{note}</p>}
+      {devCode && <p className="rounded-xl bg-gold-50 p-3 text-center text-sm text-slate-700">{en ? "Test code: " : "Code de test : "}<span className="font-mono font-semibold">{devCode}</span></p>}
+      <Field label="Code">
+        <input className="input text-center font-mono text-lg tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required autoFocus
+          value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+      </Field>
+      <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{en ? "Confirm" : "Confirmer"}</button>
+      <p className="text-center text-sm text-slate-600">
+        {en ? "Nothing received? Check your spam folder, or " : "Rien reçu ? Regardez dans les spams, ou "}
+        <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={resend}>{en ? "send a new code" : "renvoyez un code"}</button>.
+      </p>
+      {onCancel && (
+        <p className="text-center text-sm">
+          <button type="button" className="font-semibold text-slate-500" disabled={busy} onClick={onCancel}>{en ? "Back" : "Retour"}</button>
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function LoginPage() {
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
@@ -85,6 +153,12 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingCheck | null>(null);
+
+  const enter = (user: User) => {
+    setUser(user);
+    navigate(params.get("next") ?? (user.adminRole ? "/admin" : user.roles.includes("pro") ? "/pro" : "/"));
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,14 +166,25 @@ export function LoginPage() {
     setError("");
     try {
       const { user } = await api.post<{ user: User }>("/auth/login", { identifier, password });
-      setUser(user);
-      navigate(params.get("next") ?? (user.adminRole ? "/admin" : user.roles.includes("pro") ? "/pro" : "/"));
+      enter(user);
     } catch (err) {
-      setError(describeError(err, errorText));
+      // E-mail address not confirmed yet: a code has just been sent to it.
+      if (err instanceof ApiRequestError && err.code === "email_not_verified") {
+        const d = err.data as { email?: string; mailSent?: boolean; devCode?: string } | undefined;
+        setPending({ identifier, email: d?.email ?? identifier, mailSent: d?.mailSent, devCode: d?.devCode });
+      } else setError(describeError(err, errorText));
     } finally {
       setBusy(false);
     }
   };
+
+  if (pending) {
+    return (
+      <AuthShell title={lang === "en" ? "Confirm your e-mail" : "Confirmez votre e-mail"}>
+        <EmailCodeStep pending={pending} onVerified={enter} onCancel={() => setPending(null)} />
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell title={t("auth.loginTitle")}>
@@ -216,6 +301,7 @@ export function RegisterPage() {
   const cities = useCities(form.countryCode);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingCheck | null>(null);
 
   useEffect(() => {
     if (cities.length && !cities.some((c) => c.id === form.cityId)) {
@@ -234,10 +320,10 @@ export function RegisterPage() {
     setBusy(true);
     setError("");
     try {
-      const { user } = await api.post<{ user: User }>("/auth/register", {
+      const r = await api.post<{ email: string; mailSent: boolean; devCode?: string }>("/auth/register", {
         firstName: form.firstName,
         lastName: form.lastName,
-        email: form.email.trim() || undefined,
+        email: form.email.trim(),
         whatsapp: form.whatsapp || undefined,
         password: form.password,
         countryCode: form.countryCode,
@@ -246,14 +332,21 @@ export function RegisterPage() {
         accountType: form.accountType,
         intermediary: normalizeMemberId(form.intermediary),
       });
-      setUser(user);
-      navigate(form.accountType === "pro" ? "/pro" : "/compte");
+      setPending({ identifier: r.email, email: r.email, mailSent: r.mailSent, devCode: r.devCode });
     } catch (err) {
       setError(describeError(err, errorText));
     } finally {
       setBusy(false);
     }
   };
+
+  if (pending) {
+    return (
+      <AuthShell title={lang === "en" ? "Confirm your e-mail" : "Confirmez votre e-mail"}>
+        <EmailCodeStep pending={pending} onVerified={(user) => { setUser(user); navigate(form.accountType === "pro" ? "/pro" : "/compte"); }} />
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell title={t("auth.registerTitle")}>
@@ -306,7 +399,9 @@ export function RegisterPage() {
             </select>
           </Field>
         </div>
-        <Field label={t("auth.email")}><input className="input" type="email" autoComplete="email" value={form.email} onChange={set("email")} /></Field>
+        <Field label={t("auth.email")} hint={lang === "en" ? "You will receive a code to confirm it." : "Vous recevrez un code pour la confirmer."}>
+          <input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} />
+        </Field>
         <Field label={t("auth.whatsapp")}>
           <PhoneInput value={form.whatsapp} onChange={(whatsapp) => setForm((f) => ({ ...f, whatsapp }))} country={form.countryCode} required={WHATSAPP_REQUIRED} />
         </Field>

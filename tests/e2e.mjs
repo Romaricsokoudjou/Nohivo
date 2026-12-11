@@ -24,6 +24,13 @@ function client() {
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
     const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+    // Sign-up waits for the e-mail code: outside production the code comes back in devCode and is confirmed straight away.
+    if (method === "POST" && path === "/auth/register" && res.status === 201 && data?.devCode) {
+      const done = await fetch(BASE + "/api/v1/auth/verify-email/complete", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ identifier: data.email, code: data.devCode }) });
+      const set2 = done.headers.get("set-cookie");
+      if (set2) cookie = set2.split(";")[0];
+      return { status: 201, data: { ...data, ...(await done.json()) } };
+    }
     return { status: res.status, data, headers: res.headers };
   };
 }
@@ -55,15 +62,13 @@ r = await pro("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: 
 assert.equal(r.status, 409);
 step("e-mail en double refusé");
 
-// Vérification e-mail (code renvoyé en développement)
-r = await pro("POST", "/auth/verify-email/request");
-assert.equal(r.status, 200);
-assert.ok(r.data.devCode);
-r = await pro("POST", "/auth/verify-email/confirm", { code: r.data.devCode });
-assert.equal(r.status, 200);
+// L'adresse est confirmée à l'inscription (code renvoyé en développement et confirmé par le client de test).
 r = await pro("GET", "/auth/me");
 assert.ok(r.data.user.emailVerifiedAt);
-step("e-mail vérifié");
+r = await pro("POST", "/auth/verify-email/request");
+assert.equal(r.status, 200);
+assert.equal(r.data.alreadyVerified, true);
+step("e-mail vérifié à l'inscription");
 
 // Profil
 r = await pro("PUT", "/me/pro", { displayName: "Paul Électricité", kind: "artisan", headline: "Dépannage électrique 7j/7", bio: "10 ans d'expérience en installation et dépannage électrique.", yearsExperience: 10, cityId: douala.id, lat: 4.0483, lng: 9.7043, travelRadiusKm: 15, offersHomeService: true, offersWorkshopService: true, workshopAddress: "Akwa, rue Joss", publicPhone: "+237690000001" });

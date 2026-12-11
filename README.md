@@ -206,4 +206,11 @@ PSQL_URL=$DATABASE_URL node tests/care.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/noms-images.mjs http://localhost:8787
 node tests/mot-de-passe.mjs http://localhost:8787
 node tests/indicatifs.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/verification-email.mjs http://localhost:8787
 ```
+
+## Vérification de l'adresse e-mail
+
+- L'adresse e-mail est obligatoire à l'inscription. Le compte ne s'ouvre qu'une fois le code à 6 chiffres reçu par e-mail saisi (valable 15 minutes, 5 essais, un nouveau code par minute et 5 par heure au plus).
+- Un compte dont l'adresse n'est pas encore confirmée (créé avant ce changement) ne peut plus utiliser sa session : à la connexion, un code est envoyé et le compte s'ouvre une fois le code saisi. Les administrateurs ne sont pas concernés.
+- La clé Resend doit être enregistrée dans Cloudflare comme **Secret** (`RESEND_API_KEY`), pas comme variable de build. `keep_vars` évite qu'un déploiement efface les variables ajoutées dans le tableau de bord.
