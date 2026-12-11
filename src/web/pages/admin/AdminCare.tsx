@@ -32,7 +32,7 @@ export function AdminCare() {
   const count = (s: string) => overview?.statuses.find((x) => x.status === s)?.n ?? 0;
   return (
     <>
-      <PageTitle sub="Recrutement, vérification, formation et placement de personnel à domicile. Un candidat n'apparaît dans l'appli qu'après la validation finale.">NOHIVO DOMICILE</PageTitle>
+      <PageTitle sub="Recrutement, vérification, formation et placement de personnel à domicile. Un candidat n'apparaît dans l'appli qu'après la validation finale.">NOHIVO HOME SERVICES</PageTitle>
       {overview && (
         <div className="mb-5 grid gap-3 sm:grid-cols-4">
           <Stat label="À vérifier" value={count("verifying") + count("training") + count("awaiting_validation")} />
@@ -138,7 +138,7 @@ export function AdminCareCandidate() {
 
   return (
     <>
-      <Link to="/admin/care" className="text-sm text-brand-700 underline">← NOHIVO DOMICILE</Link>
+      <Link to="/admin/care" className="text-sm text-brand-700 underline">← NOHIVO HOME SERVICES</Link>
       <div className="card mt-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-display text-2xl font-bold">{c.firstName} {c.lastName}</h1>
@@ -374,7 +374,7 @@ export function AdminCareRequest() {
   const open = ["new", "in_review", "proposed"].includes(r.status);
   return (
     <>
-      <Link to="/admin/care?onglet=demandes" className="text-sm text-brand-700 underline">← Demandes DOMICILE</Link>
+      <Link to="/admin/care?onglet=demandes" className="text-sm text-brand-700 underline">← Demandes HOME SERVICES</Link>
       <div className="card mt-3 p-5 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-display text-2xl font-bold">{r.trade}</h1>
@@ -522,7 +522,7 @@ function SettingsTab() {
   return (
     <>
       {action.msg && <div className="mb-3"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
-      <Section title="Métiers DOMICILE">
+      <Section title="Métiers HOME SERVICES">
         <p className="mb-2 text-xs text-slate-500">Un métier « garde d'enfants » impose les 3 contrôles renforcés. Le cocher renvoie en validation les professionnels déjà validés qui ne les ont pas.</p>
         <ul className="space-y-2 text-sm">
           {trades.map((t) => (

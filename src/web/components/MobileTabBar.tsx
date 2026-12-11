@@ -10,12 +10,12 @@ export const OPEN_GO_EVENT = "nohivo:open-go";
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
-/** Options that spring out of the GO button, in an arc above it. COURSE only orders rides. */
+/** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
 const FAN: { to: string; label: string; icon: LucideIcon; x: number; y: number }[] = [
-  { to: "/flash", label: "LIVRAISON", icon: Zap, x: -118, y: -50 },
-  { to: "/go", label: "COURSE", icon: Car, x: -42, y: -114 },
-  { to: "/recherche", label: "TRAVAILLEUR", icon: Wrench, x: 42, y: -114 },
-  { to: "/care", label: "DOMICILE", icon: HandHeart, x: 118, y: -50 },
+  { to: "/flash", label: "DELIVERY", icon: Zap, x: -118, y: -50 },
+  { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
+  { to: "/recherche", label: "WORKERS", icon: Wrench, x: 42, y: -114 },
+  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
 ];
 
 function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
@@ -132,7 +132,7 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
                   tabIndex={open ? 0 : -1}
                   aria-hidden={!open}
                   onClick={() => { buzz(); setOpen(false); }}
-                  className="go-fan-opt absolute -left-[50px] -top-9 flex w-[100px] flex-col items-center gap-1.5 whitespace-nowrap text-[12px] font-bold tracking-normal text-white"
+                  className="go-fan-opt absolute -left-[50px] -top-9 flex w-[100px] flex-col items-center gap-1.5 text-center text-[12px] font-bold leading-tight tracking-normal text-white"
                   style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms`, "--r": `${(FAN.length - 1 - i) * 40}ms` } as CSSProperties}
                 >
                   <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">

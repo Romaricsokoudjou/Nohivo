@@ -35,7 +35,7 @@ export interface RideDetail extends Ride {
   dispute?: { reference: string; status: "open" | "resolved"; resolution: string | null; openerRole: "client" | "courier"; createdAt: string } | null;
 }
 
-export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO LIVRAISON" : "NOHIVO GO");
+export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO DELIVERY" : "NOHIVO GO");
 
 export function vehicleLabel(v: Vehicle, lang: string) {
   const l = L(lang);
