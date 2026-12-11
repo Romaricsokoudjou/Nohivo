@@ -9,7 +9,7 @@ import { randomToken } from "../lib/crypto";
 import { deleteObject, getObject, putObject } from "../lib/storage";
 import { notify } from "../lib/notify";
 import { audit } from "../lib/audit";
-import { contentLang, langSchema } from "../lib/lang";
+import { contentLang, langSchema, tr } from "../lib/lang";
 
 /**
  * Language lessons.
@@ -216,8 +216,7 @@ lessonRoutes.post("/requests", async (c) => {
   if (Number((recent[0] as { n: number }).n) >= 10) throw new ApiError(429, "too_many_service_requests");
 
   const total = Math.round(Number(offer.rate) * input.hours);
-  const name = user.language === "fr" ? offer.nameFr : offer.nameEn;
-  const title = user.language !== "fr" ? `${name} lessons · ${input.hours} h` : `Cours de ${name.toLowerCase()} · ${input.hours} h`;
+  const title = tr(user.language, "Cours de {0} · {1} h", "{0} lessons · {1} h", [{ fr: offer.nameFr.toLowerCase(), en: offer.nameEn }, input.hours]);
   const created = await db.transaction(async (tx) => {
     const req = await tx.execute<{ id: string }>(sql`
       INSERT INTO service_requests (client_id, trade_id, pro_id, city_id, location, address, title, description, wants_quote,
@@ -237,8 +236,8 @@ lessonRoutes.post("/requests", async (c) => {
     return requestId;
   });
   await notify(db, offer.proUserId, "lesson.new",
-    { fr: `Nouvelle demande de cours de ${offer.nameFr.toLowerCase()}`, en: `New ${offer.nameEn} lesson request` },
-    { fr: `${input.hours} h demandée(s)`, en: `${input.hours} h requested` }, `/demandes/${created}`);
+    { fr: "Nouvelle demande de cours de {0}", en: "New {0} lesson request", vars: [{ fr: offer.nameFr.toLowerCase(), en: offer.nameEn }] },
+    { fr: "{0} h demandée(s)", en: "{0} h requested", vars: [input.hours] }, `/demandes/${created}`);
   return c.json({ request: { id: created, totalMinor: total, currency: offer.currency } }, 201);
 });
 
@@ -630,8 +629,8 @@ adminLessonRoutes.post("/offers/:id/decision", async (c) => {
   }
   await notify(db, offer.userId, "lesson.offer_" + decision,
     decision === "approved"
-      ? { fr: `Cours de ${offer.nameFr.toLowerCase()} : dossier validé`, en: `${offer.nameEn} lessons: file approved` }
-      : { fr: `Cours de ${offer.nameFr.toLowerCase()} : dossier refusé`, en: `${offer.nameEn} lessons: file declined` },
+      ? { fr: "Cours de {0} : dossier validé", en: "{0} lessons: file approved", vars: [{ fr: offer.nameFr.toLowerCase(), en: offer.nameEn }] }
+      : { fr: "Cours de {0} : dossier refusé", en: "{0} lessons: file declined", vars: [{ fr: offer.nameFr.toLowerCase(), en: offer.nameEn }] },
     decision === "approved"
       ? { fr: "Les clients peuvent maintenant vous choisir pour cette langue.", en: "Clients can now choose you for this language." }
       : { fr: note!, en: note! },

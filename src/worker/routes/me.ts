@@ -11,7 +11,7 @@ import { deleteObject, putObject } from "../lib/storage";
 import { randomDigits, randomToken, sha256Hex } from "../lib/crypto";
 import { verifyPassword } from "../lib/password";
 import { sendMail } from "../lib/mailer";
-import { langSchema } from "../lib/lang";
+import { langSchema, tr } from "../lib/lang";
 
 export const meRoutes = new Hono<AppEnv>();
 
@@ -178,13 +178,10 @@ meRoutes.post("/email/request", async (c) => {
     codeHash: await sha256Hex(`${user.id}:${EMAIL_CHANGE}:${code}`),
     expiresAt: new Date(Date.now() + 15 * 60_000),
   });
-  const fr = user.language === "fr";
   const sent = await sendMail(c.env, {
     to: email,
-    subject: fr ? "Votre code NOHIVO pour changer d'adresse e-mail" : "Your NOHIVO code to change your e-mail address",
-    text: fr
-      ? `Bonjour ${user.firstName},\n\nVotre code est : ${code}\nIl est valable 15 minutes.\n\nSi vous n'avez rien demandé, ignorez ce message.\n\nL'équipe NOHIVO`
-      : `Hello ${user.firstName},\n\nYour code is: ${code}\nIt is valid for 15 minutes.\n\nIf you did not ask for it, ignore this message.\n\nThe NOHIVO team`,
+    subject: tr(user.language, "Votre code NOHIVO pour changer d'adresse e-mail", "Your NOHIVO code to change your e-mail address"),
+    text: tr(user.language, "Bonjour {0},\n\nVotre code est : {1}\nIl est valable 15 minutes.\n\nSi vous n'avez rien demandé, ignorez ce message.\n\nL'équipe NOHIVO", "Hello {0},\n\nYour code is: {1}\nIt is valid for 15 minutes.\n\nIf you did not ask for it, ignore this message.\n\nThe NOHIVO team", [user.firstName, code]),
   });
   if (!sent && c.env.APP_ENV !== "production") return c.json({ ok: true, devCode: code });
   if (!sent) throw new ApiError(500, "mail_unavailable");
@@ -221,13 +218,10 @@ meRoutes.post("/email/confirm", async (c) => {
   await db.update(schema.users).set({ email: row.target, emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   // The former address is told, so that a change made by someone else does not go unnoticed.
   if (previous) {
-    const fr = user.language === "fr";
     await sendMail(c.env, {
       to: previous,
-      subject: fr ? "Votre adresse e-mail NOHIVO a changé" : "Your NOHIVO e-mail address has changed",
-      text: fr
-        ? `Bonjour ${user.firstName},\n\nL'adresse e-mail de votre compte NOHIVO vient d'être changée. Si ce n'est pas vous, contactez-nous.\n\nL'équipe NOHIVO`
-        : `Hello ${user.firstName},\n\nThe e-mail address of your NOHIVO account has just been changed. If this was not you, contact us.\n\nThe NOHIVO team`,
+      subject: tr(user.language, "Votre adresse e-mail NOHIVO a changé", "Your NOHIVO e-mail address has changed"),
+      text: tr(user.language, "Bonjour {0},\n\nL'adresse e-mail de votre compte NOHIVO vient d'être changée. Si ce n'est pas vous, contactez-nous.\n\nL'équipe NOHIVO", "Hello {0},\n\nThe e-mail address of your NOHIVO account has just been changed. If this was not you, contact us.\n\nThe NOHIVO team", [user.firstName]),
     }).catch(() => false);
   }
   return c.json({ user: await loadUser(c, user.id) });

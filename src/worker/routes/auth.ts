@@ -10,7 +10,7 @@ import { createSession, destroySession, loadUser, requireUser } from "../lib/ses
 import { randomDigits, sha256Hex } from "../lib/crypto";
 import { sendMail } from "../lib/mailer";
 import { linkReferral, normalizeCode } from "../lib/referrals";
-import { langSchema } from "../lib/lang";
+import { langSchema, tr } from "../lib/lang";
 
 const phoneSchema = z
   .string()
@@ -251,15 +251,12 @@ async function sendVerificationCode(
     codeHash: await sha256Hex(`${user.id}:${code}`),
     expiresAt: new Date(Date.now() + 15 * 60_000),
   });
-  const fr = user.language === "fr";
   let sent = false;
   try {
     sent = await sendMail(c.env, {
       to: user.email,
-      subject: fr ? `${code} est votre code NOHIVO` : `${code} is your NOHIVO code`,
-      text: fr
-        ? `Bonjour ${user.firstName},\n\nVotre code pour confirmer votre adresse e-mail est : ${code}\nIl est valable 15 minutes.\n\nSi vous n'avez pas créé de compte NOHIVO, ignorez ce message.\n\nL'équipe NOHIVO`
-        : `Hello ${user.firstName},\n\nYour code to confirm your e-mail address is: ${code}\nIt is valid for 15 minutes.\n\nIf you did not create a NOHIVO account, ignore this message.\n\nThe NOHIVO team`,
+      subject: tr(user.language, "{0} est votre code NOHIVO", "{0} is your NOHIVO code", [code]),
+      text: tr(user.language, "Bonjour {0},\n\nVotre code pour confirmer votre adresse e-mail est : {1}\nIl est valable 15 minutes.\n\nSi vous n'avez pas créé de compte NOHIVO, ignorez ce message.\n\nL'équipe NOHIVO", "Hello {0},\n\nYour code to confirm your e-mail address is: {1}\nIt is valid for 15 minutes.\n\nIf you did not create a NOHIVO account, ignore this message.\n\nThe NOHIVO team", [user.firstName, code]),
     });
   } catch {
     sent = false;
@@ -336,13 +333,10 @@ authRoutes.post("/verify-email/request", async (c) => {
     expiresAt: new Date(Date.now() + 15 * 60_000),
   });
 
-  const fr = user.language === "fr";
   const sent = await sendMail(c.env, {
     to: user.email,
-    subject: fr ? "Votre code de vérification NOHIVO" : "Your NOHIVO verification code",
-    text: fr
-      ? `Bonjour ${user.firstName},\n\nVotre code de vérification est : ${code}\nIl est valable 15 minutes.\n\nL'équipe NOHIVO`
-      : `Hello ${user.firstName},\n\nYour verification code is: ${code}\nIt is valid for 15 minutes.\n\nThe NOHIVO team`,
+    subject: tr(user.language, "Votre code de vérification NOHIVO", "Your NOHIVO verification code"),
+    text: tr(user.language, "Bonjour {0},\n\nVotre code de vérification est : {1}\nIl est valable 15 minutes.\n\nL'équipe NOHIVO", "Hello {0},\n\nYour verification code is: {1}\nIt is valid for 15 minutes.\n\nThe NOHIVO team", [user.firstName, code]),
   });
 
   // Without a mail provider, the code is only returned outside production.
@@ -416,13 +410,10 @@ authRoutes.post("/password/forgot", async (c) => {
     codeHash: await sha256Hex(`${user.id}:${RESET}:${code}`),
     expiresAt: new Date(Date.now() + 15 * 60_000),
   });
-  const fr = user.language === "fr";
   const sent = await sendMail(c.env, {
     to: email,
-    subject: fr ? "Votre code NOHIVO pour changer de mot de passe" : "Your NOHIVO code to reset your password",
-    text: fr
-      ? `Bonjour ${user.firstName},\n\nVotre code est : ${code}\nIl est valable 15 minutes.\n\nSi vous n'avez rien demandé, ignorez ce message : votre mot de passe ne change pas.\n\nL'équipe NOHIVO`
-      : `Hello ${user.firstName},\n\nYour code is: ${code}\nIt is valid for 15 minutes.\n\nIf you did not ask for it, ignore this message: your password stays the same.\n\nThe NOHIVO team`,
+    subject: tr(user.language, "Votre code NOHIVO pour changer de mot de passe", "Your NOHIVO code to reset your password"),
+    text: tr(user.language, "Bonjour {0},\n\nVotre code est : {1}\nIl est valable 15 minutes.\n\nSi vous n'avez rien demandé, ignorez ce message : votre mot de passe ne change pas.\n\nL'équipe NOHIVO", "Hello {0},\n\nYour code is: {1}\nIt is valid for 15 minutes.\n\nIf you did not ask for it, ignore this message: your password stays the same.\n\nThe NOHIVO team", [user.firstName, code]),
   });
   if (!sent && c.env.APP_ENV !== "production") return c.json({ ok: true, devCode: code });
   if (!sent) throw new ApiError(500, "mail_unavailable");
@@ -470,13 +461,10 @@ authRoutes.post("/password/reset", async (c) => {
   await db.execute(sql`DELETE FROM sessions WHERE user_id = ${user.id}`);
   await createSession(c, user.id);
 
-  const fr = user.language === "fr";
   await sendMail(c.env, {
     to: email,
-    subject: fr ? "Votre mot de passe NOHIVO a changé" : "Your NOHIVO password has changed",
-    text: fr
-      ? `Bonjour ${user.firstName},\n\nLe mot de passe de votre compte NOHIVO vient d'être changé. Si ce n'est pas vous, contactez-nous.\n\nL'équipe NOHIVO`
-      : `Hello ${user.firstName},\n\nThe password of your NOHIVO account has just been changed. If this was not you, contact us.\n\nThe NOHIVO team`,
+    subject: tr(user.language, "Votre mot de passe NOHIVO a changé", "Your NOHIVO password has changed"),
+    text: tr(user.language, "Bonjour {0},\n\nLe mot de passe de votre compte NOHIVO vient d'être changé. Si ce n'est pas vous, contactez-nous.\n\nL'équipe NOHIVO", "Hello {0},\n\nThe password of your NOHIVO account has just been changed. If this was not you, contact us.\n\nThe NOHIVO team", [user.firstName]),
   }).catch(() => false);
   return c.json({ user: await loadUser(c, user.id) });
 });

@@ -266,7 +266,7 @@ adminOverviewRoutes.post("/tasks", async (c) => {
     await notify(
       c.var.db, assignee.id, "admin_task_assigned",
       { fr: "Nouvelle tâche confiée", en: "New task assigned to you" },
-      { fr: `${user.firstName} ${user.lastName} : ${body.title}`, en: `${user.firstName} ${user.lastName}: ${body.title}` },
+      { fr: "{0} {1} : {2}", en: "{0} {1}: {2}", vars: [user.firstName, user.lastName, body.title] },
       `/admin/taches/${task.id}`,
     );
   }
@@ -304,7 +304,7 @@ adminOverviewRoutes.post("/tasks/:id/status", async (c) => {
     await notify(
       c.var.db, task.createdBy, "admin_task_done",
       { fr: "Tâche terminée", en: "Task completed" },
-      { fr: `${user.firstName} ${user.lastName} a terminé : ${task.title}`, en: `${user.firstName} ${user.lastName} completed: ${task.title}` },
+      { fr: "{0} {1} a terminé : {2}", en: "{0} {1} completed: {2}", vars: [user.firstName, user.lastName, task.title] },
       `/admin/taches/${task.id}`,
     );
   }
@@ -323,7 +323,7 @@ adminOverviewRoutes.post("/tasks/:id/reassign", async (c) => {
     await notify(
       c.var.db, assignee.id, "admin_task_assigned",
       { fr: "Nouvelle tâche confiée", en: "New task assigned to you" },
-      { fr: `${user.firstName} ${user.lastName} : ${task.title}`, en: `${user.firstName} ${user.lastName}: ${task.title}` },
+      { fr: "{0} {1} : {2}", en: "{0} {1}: {2}", vars: [user.firstName, user.lastName, task.title] },
       `/admin/taches/${task.id}`,
     );
   }

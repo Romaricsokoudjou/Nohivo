@@ -505,7 +505,7 @@ walletAdminRoutes.post("/withdrawals/:id", async (c) => {
   });
   await notify(c.var.db, w.userId, "wallet.withdrawal_" + input.action,
     input.action === "paid" ? { fr: "Retrait envoyé", en: "Withdrawal sent" } : { fr: "Retrait refusé, montant recrédité", en: "Withdrawal rejected, amount credited back" },
-    input.action === "paid" ? { fr: `Référence : ${input.reference}`, en: `Reference: ${input.reference}` } : { fr: input.note!, en: input.note! },
+    input.action === "paid" ? { fr: "Référence : {0}", en: "Reference: {0}", vars: [input.reference] } : { fr: input.note!, en: input.note! },
     "/portefeuille");
   await audit(c, "wallet.withdrawal_" + input.action, "withdrawal", id, { reference: input.reference, note: input.note });
   return c.json({ ok: true });

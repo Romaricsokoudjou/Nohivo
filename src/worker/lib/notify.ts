@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "../db/client";
-
-type Text = { fr: string; en: string };
+import { text, type Text } from "./lang";
 
 /**
  * Creates an in-app notification in the recipient's language.
@@ -15,11 +14,14 @@ export async function notify(
   body: Text | null,
   link: string | null,
 ) {
+  const b = (lang: string) => (body ? text(lang, body) : null);
   await db.execute(sql`
     INSERT INTO notifications (user_id, type, title, body, link)
     SELECT u.id, ${type},
-           CASE WHEN u.language = 'fr' THEN ${title.fr} ELSE ${title.en} END,
-           CASE WHEN u.language = 'fr' THEN ${body?.fr ?? null}::text ELSE ${body?.en ?? null}::text END,
+           CASE u.language WHEN 'fr' THEN ${text("fr", title)} WHEN 'es' THEN ${text("es", title)} WHEN 'de' THEN ${text("de", title)}
+             WHEN 'pt' THEN ${text("pt", title)} WHEN 'ar' THEN ${text("ar", title)} ELSE ${text("en", title)} END,
+           CASE u.language WHEN 'fr' THEN ${b("fr")}::text WHEN 'es' THEN ${b("es")}::text WHEN 'de' THEN ${b("de")}::text
+             WHEN 'pt' THEN ${b("pt")}::text WHEN 'ar' THEN ${b("ar")}::text ELSE ${b("en")}::text END,
            ${link}
     FROM users u WHERE u.id = ${userId}`);
 }

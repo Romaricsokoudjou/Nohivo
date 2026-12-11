@@ -8,6 +8,7 @@ import { convertMinor, getSetting } from "./money";
 import { notify } from "./notify";
 import { sendPushToUser } from "./webpush";
 import { sendMail } from "./mailer";
+import { localeOf, text } from "./lang";
 
 /**
  * 30-day subscriptions of NOHIVO professionals: car drivers, motorbike drivers and delivery partners.
@@ -197,7 +198,7 @@ export async function addSubscription(
 const DEFAULT_REMINDER_HOURS = [48, 24];
 
 function fmtDate(d: Date, lang: string) {
-  return d.toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Douala" });
+  return d.toLocaleString(localeOf(lang), { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Douala" });
 }
 
 /**
@@ -234,13 +235,12 @@ export async function sendSubscriptionNotices(env: Env, db: Database) {
       : { fr: "Votre abonnement se termine bientôt", en: "Your subscription ends soon" };
     const body = expired
       ? { fr: "Vous ne recevez plus de commandes. Renouvelez pour revenir en ligne.", en: "You no longer receive orders. Renew to go back online." }
-      : { fr: `Fin le ${when}. Renouvelez pour continuer à recevoir des commandes.`, en: `Ends on ${when}. Renew to keep receiving orders.` };
+      : { fr: "Fin le {0}. Renouvelez pour continuer à recevoir des commandes.", en: "Ends on {0}. Renew to keep receiving orders.", vars: [when] };
     await notify(db, r.userId, expired ? "courier.subscription_expired" : "courier.subscription_reminder", title, body, "/partenaire");
-    const en = r.language !== "fr";
-    await sendPushToUser(env, db, r.userId, { kind: "notice", title: en ? title.en : title.fr, body: en ? body.en : body.fr,
+    await sendPushToUser(env, db, r.userId, { kind: "notice", title: text(r.language, title), body: text(r.language, body),
       tag: `subscription-${r.id}`, url: "/partenaire" }, { ttl: 86_400, urgency: "normal" }).catch(() => 0);
     if (r.email) {
-      await sendMail(env, { to: r.email, subject: `NOHIVO : ${en ? title.en : title.fr}`, text: `${en ? body.en : body.fr}\n\nhttps://nohivo.space/partenaire` })
+      await sendMail(env, { to: r.email, subject: `NOHIVO : ${text(r.language, title)}`, text: `${text(r.language, body)}\n\nhttps://nohivo.space/partenaire` })
         .catch((e) => console.error("subscription mail failed", e));
     }
   }

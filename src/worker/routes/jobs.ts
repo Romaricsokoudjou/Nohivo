@@ -296,7 +296,7 @@ jobsRoutes.post("/requests/:id/decline", async (c) => {
   if (!rows.length) throw new ApiError(409, "request_not_open");
   await c.var.db.execute(sql`UPDATE quotes SET status = 'withdrawn' WHERE request_id = ${req.id} AND status = 'sent'`);
   await notify(c.var.db, req.clientId, "request.declined",
-    { fr: `${req.proName} ne peut pas donner suite`, en: `${req.proName} cannot take this request` },
+    { fr: "{0} ne peut pas donner suite", en: "{0} cannot take this request", vars: [req.proName] },
     reason ? { fr: reason, en: reason } : null, link(req.id));
   return c.json({ ok: true });
 });
@@ -319,7 +319,7 @@ jobsRoutes.post("/requests/:id/quotes", async (c) => {
     VALUES (${req.id}, ${req.proId}, ${input.amountMinor}, ${req.currencyCode}, ${input.message ?? null}, ${input.validUntil ?? null})
     RETURNING id`);
   await c.var.db.execute(sql`UPDATE service_requests SET status = 'quoted', updated_at = now() WHERE id = ${req.id}`);
-  await notify(c.var.db, req.clientId, "quote.new", { fr: `Devis reçu de ${req.proName}`, en: `Quote received from ${req.proName}` },
+  await notify(c.var.db, req.clientId, "quote.new", { fr: "Devis reçu de {0}", en: "Quote received from {0}", vars: [req.proName] },
     { fr: req.title, en: req.title }, link(req.id));
   return c.json({ quote: rows[0] }, 201);
 });
@@ -410,7 +410,7 @@ jobsRoutes.post("/requests/:id/accept", async (c) => {
   const lesson = input.priceMinor ? null : await lessonForRequest(c.var.db, req.id, "fr");
   await createBooking(c.var.db, req, at, input.priceMinor ?? (lesson ? Number(lesson.totalMinor) : null), null, user.id);
   await notify(c.var.db, req.clientId, "booking.accepted",
-    { fr: `${req.proName} a accepté votre demande`, en: `${req.proName} accepted your request` },
+    { fr: "{0} a accepté votre demande", en: "{0} accepted your request", vars: [req.proName] },
     { fr: "Rendez-vous fixé : " + at.toISOString(), en: "Appointment set: " + at.toISOString() }, link(req.id));
   return c.json({ ok: true });
 });
@@ -540,7 +540,7 @@ jobsRoutes.post("/bookings/:id/review", async (c) => {
     ON CONFLICT (booking_id) DO NOTHING RETURNING id`);
   if (!rows.length) throw new ApiError(409, "already_reviewed");
   await refreshRating(db, req.proId);
-  await notify(db, req.proUserId, "review.new", { fr: `Nouvel avis : ${input.rating}/5`, en: `New review: ${input.rating}/5` },
+  await notify(db, req.proUserId, "review.new", { fr: "Nouvel avis : {0}/5", en: "New review: {0}/5", vars: [input.rating] },
     input.comment ? { fr: input.comment.slice(0, 200), en: input.comment.slice(0, 200) } : null, link(req.id));
   return c.json({ review: rows[0] }, 201);
 });

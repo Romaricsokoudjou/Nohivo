@@ -10,6 +10,7 @@ import { getObject, putObject } from "../lib/storage";
 import { pushToUser } from "../realtime";
 import { sendPushToUser } from "../lib/webpush";
 import { isLessonPair, maskContacts } from "./lessons";
+import { tr } from "../lib/lang";
 
 /** Client and professional messaging. One conversation per client and professional pair. */
 export const messageRoutes = new Hono<AppEnv>();
@@ -216,7 +217,7 @@ messageRoutes.post("/conversations/:id/messages", async (c) => {
 function previewText(kind: string, body: string | null, name: string | null): { fr: string; en: string } {
   if (kind === "audio") return { fr: "Message vocal", en: "Voice message" };
   if (kind === "image" && !body) return { fr: "Photo", en: "Photo" };
-  if (kind === "file" && !body) return { fr: `Fichier : ${name ?? ""}`, en: `File: ${name ?? ""}` };
+  if (kind === "file" && !body) return { fr: "Fichier : {0}", en: "File: {0}", vars: [name ?? ""] };
   const text = (body ?? "").slice(0, 140);
   return { fr: text, en: text };
 }
@@ -227,7 +228,7 @@ async function notifyMessage(c: Ctx, conversationId: string, otherId: string, fr
   const link = `/messages/${conversationId}`;
   const pending = await c.var.db.execute(sql`SELECT 1 FROM notifications WHERE user_id = ${otherId} AND link = ${link} AND read_at IS NULL`);
   if (!pending.length) {
-    await notify(c.var.db, otherId, "message.new", { fr: `Nouveau message de ${from}`, en: `New message from ${from}` }, preview, link);
+    await notify(c.var.db, otherId, "message.new", { fr: "Nouveau message de {0}", en: "New message from {0}", vars: [from] }, preview, link);
   }
 }
 
@@ -331,7 +332,7 @@ async function logCall(c: Ctx, call: CallRow, status: string, durationSec: numbe
       FROM conversations cv JOIN pro_profiles pp ON pp.id = cv.pro_id JOIN users u ON u.id = cv.client_id WHERE cv.id = ${call.conversationId}`);
     const name = (rows[0] as { name: string }).name;
     const what = call.video ? { fr: "Appel vidéo manqué", en: "Missed video call" } : { fr: "Appel manqué", en: "Missed call" };
-    await notify(c.var.db, call.calleeId, "call.missed", { fr: `${what.fr} de ${name}`, en: `${what.en} from ${name}` },
+    await notify(c.var.db, call.calleeId, "call.missed", { fr: "{0} de {1}", en: "{0} from {1}", vars: [what, name] },
       { fr: "Rappelez ou laissez un message vocal.", en: "Call back or leave a voice message." }, `/messages/${call.conversationId}`);
   }
   c.executionCtx.waitUntil(pushToUser(c.env, call.callerId, { type: "message", conversationId: call.conversationId }));
@@ -342,21 +343,21 @@ async function logCall(c: Ctx, call: CallRow, status: string, durationSec: numbe
 async function pushCall(c: Ctx, call: { id: string; conversationId: string; calleeId: string; video: boolean },
   kind: "call" | "call.missed" | "call.close", callerName: string) {
   const rows = await c.var.db.execute(sql`SELECT language FROM users WHERE id = ${call.calleeId}`);
-  const en = (rows[0] as { language?: string } | undefined)?.language !== "fr";
+  const lang = (rows[0] as { language?: string } | undefined)?.language;
   const url = `/messages/${call.conversationId}?appel=${call.id}`;
   const tag = `call-${call.id}`;
   if (kind === "call") {
     return sendPushToUser(c.env, c.var.db, call.calleeId, {
       kind, tag, url, callId: call.id, video: call.video,
-      title: en ? `${call.video ? "Video call" : "Call"} from ${callerName}` : `${call.video ? "Appel vidéo" : "Appel"} de ${callerName}`,
-      body: en ? "NOHIVO: tap to answer" : "NOHIVO : touchez pour répondre",
+      title: call.video ? tr(lang, "Appel vidéo de {0}", "Video call from {0}", [callerName]) : tr(lang, "Appel de {0}", "Call from {0}", [callerName]),
+      body: tr(lang, "NOHIVO : touchez pour répondre", "NOHIVO: tap to answer"),
     }, { ttl: RING_SECONDS, urgency: "high" });
   }
   if (kind === "call.missed") {
     return sendPushToUser(c.env, c.var.db, call.calleeId, {
       kind, tag, url: `/messages/${call.conversationId}`, callId: call.id, video: call.video,
-      title: en ? `Missed ${call.video ? "video call" : "call"} from ${callerName}` : `${call.video ? "Appel vidéo manqué" : "Appel manqué"} de ${callerName}`,
-      body: en ? "Call back or leave a voice message." : "Rappelez ou laissez un message vocal.",
+      title: call.video ? tr(lang, "Appel vidéo manqué de {0}", "Missed video call from {0}", [callerName]) : tr(lang, "Appel manqué de {0}", "Missed call from {0}", [callerName]),
+      body: tr(lang, "Rappelez ou laissez un message vocal.", "Call back or leave a voice message."),
     }, { ttl: 3600, urgency: "normal" });
   }
   // Answered or declined on another device: the ringing notification is removed (not sent to Apple, which must show every push).
