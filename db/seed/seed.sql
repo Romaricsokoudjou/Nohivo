@@ -634,3 +634,23 @@ SELECT 'CM', v.plan::partner_plan, v.price, 'XAF' FROM (VALUES
 ('driver_moto',5000),
 ('delivery',2500)) v(plan, price)
 WHERE NOT EXISTS (SELECT 1 FROM partner_plan_prices p WHERE p.country_code = 'CM');
+
+INSERT INTO "trades" ("category_id", "slug", "sort_order")
+SELECT id, 'vente-appareils-neufs', 90 FROM "categories" WHERE slug = 'telephonie-electronique'
+ON CONFLICT ("slug") DO NOTHING;
+
+INSERT INTO "trade_translations" ("trade_id", "language", "name", "keywords")
+SELECT t.id, v.lang, v.name, v.kw FROM "trades" t, (VALUES
+  ('fr', 'Vente de téléphones et ordinateurs neufs', 'vente boutique iphone samsung mac macbook ipad ordinateur téléphone neuf accessoires garantie'),
+  ('en', 'New phones and computers for sale', 'shop store iphone samsung mac macbook ipad computer phone new accessories warranty')) AS v(lang, name, kw)
+WHERE t.slug = 'vente-appareils-neufs'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO "care_terms" ("country_code", "pricing_fr", "pricing_en", "contract_fr", "contract_en")
+SELECT 'CM',
+	'Les tarifs de NOHIVO CARE vous sont communiqués par notre équipe après l''étude de votre demande, selon le métier, les horaires et la durée du placement.',
+	'NOHIVO CARE prices are given by our team once your request has been reviewed, depending on the trade, the hours and the length of the placement.',
+	E'BROUILLON - À FAIRE RELIRE PAR UN JURISTE AVANT PUBLICATION\n\n1. Rôle de NOHIVO. NOHIVO sélectionne, vérifie et forme les professionnels avant de les présenter. [À préciser : étendue exacte de la responsabilité de NOHIVO.]\n2. Engagements du client. [À compléter.]\n3. Engagements du professionnel. [À compléter.]\n4. Période d''essai et remplacement. [À compléter.]\n5. Incidents et réclamations. Tout incident se signale dans l''application. Un signalement grave entraîne la suspension immédiate du professionnel pendant l''enquête. [À compléter.]\n6. Données personnelles. Les pièces des professionnels ne sont jamais publiées. [À compléter.]',
+	E'DRAFT - TO BE REVIEWED BY A LAWYER BEFORE PUBLICATION\n\n1. NOHIVO''s role. NOHIVO selects, checks and trains professionals before presenting them. [To specify: exact extent of NOHIVO''s liability.]\n2. Client commitments. [To complete.]\n3. Professional commitments. [To complete.]\n4. Trial period and replacement. [To complete.]\n5. Incidents and complaints. Any incident is reported in the app. A serious report suspends the professional immediately during the investigation. [To complete.]\n6. Personal data. Professionals'' documents are never published. [To complete.]'
+WHERE EXISTS (SELECT 1 FROM "countries" WHERE "code" = 'CM')
+ON CONFLICT ("country_code") DO NOTHING;
