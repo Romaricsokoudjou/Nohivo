@@ -33,6 +33,8 @@ import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
 import { WalletPage } from "./pages/Wallet";
+import { ActivityPage } from "./pages/Activity";
+import { GlobalSearchPage } from "./pages/GlobalSearch";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
@@ -115,6 +117,8 @@ export function App() {
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="a-propos" element={<AboutPage />} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+        <Route path="activite" element={<RequireAuth><ActivityPage /></RequireAuth>} />
+        <Route path="chercher" element={<GlobalSearchPage />} />
         <Route path="pro" element={<RequireAuth><ProDashboard /></RequireAuth>} />
         <Route path="entreprise" element={<RequireAuth><CompanySpacePage /></RequireAuth>} />
         <Route path="pro/revenus" element={<RequireAuth><EarningsPage /></RequireAuth>} />
