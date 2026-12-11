@@ -71,6 +71,7 @@ export function Layout() {
       {!inMenu && <NavLink to="/recherche" className={navCls} onClick={() => setOpen(false)}>{t("nav.search")}</NavLink>}
       <NavLink to="/flash" className={navCls} onClick={() => setOpen(false)}>FLASH</NavLink>
       <NavLink to="/go" className={navCls} onClick={() => setOpen(false)}>GO</NavLink>
+      <NavLink to="/care" className={navCls} onClick={() => setOpen(false)}>CARE</NavLink>
       <NavLink to="/langues" className={navCls} onClick={() => setOpen(false)}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/boutique" className={navCls} onClick={() => setOpen(false)}>{l("Boutique", "Shop")}</NavLink>
       {user && !inMenu && <NavLink to="/demandes" end className={navCls} onClick={() => setOpen(false)}>{l("Mes demandes", "My requests")}</NavLink>}
@@ -218,6 +219,7 @@ export function Layout() {
                 <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/flash">NOHIVO FLASH · {l("livraison", "delivery")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/go">NOHIVO GO · {l("transport", "transport")}</Link></li>
+                <li><Link className="hover:text-brand-700" to="/care">NOHIVO CARE · {l("personnel à domicile", "home staff")}</Link></li>
                 {user && <li><Link className="hover:text-brand-700" to="/courses">{l("Mes courses", "My rides")}</Link></li>}
                 <li><Link className="hover:text-brand-700" to="/application">{l("Télécharger l'application", "Download the app")}</Link></li>
                 <li><Link className="hover:text-brand-700" to="/portefeuille">{l("Portefeuille", "Wallet")}</Link></li>

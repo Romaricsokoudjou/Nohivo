@@ -48,6 +48,9 @@ import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/ad
 import { MyOrdersPage, ProductPage, ShopPage } from "./pages/shop/Shop";
 import { SellerSpacePage } from "./pages/shop/SellerSpace";
 import { AdminShop, AdminShopBrands, AdminShopDetail } from "./pages/admin/AdminShop";
+import { CarePage, CareProPage, CareRequestPage, CareTermsPage, MyCareRequestsPage } from "./pages/care/Care";
+import { CareCandidatePage } from "./pages/care/CareCandidate";
+import { AdminCare, AdminCareCandidate, AdminCareRequest } from "./pages/admin/AdminCare";
 
 function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
@@ -91,6 +94,12 @@ export function App() {
         <Route path="boutique/commandes" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
         <Route path="boutique/:id" element={<ProductPage />} />
         <Route path="pro/boutique" element={<RequireAuth><SellerSpacePage /></RequireAuth>} />
+        <Route path="care" element={<CarePage />} />
+        <Route path="care/profil/:id" element={<CareProPage />} />
+        <Route path="care/conditions" element={<CareTermsPage />} />
+        <Route path="care/demande" element={<RequireAuth><CareRequestPage /></RequireAuth>} />
+        <Route path="care/demandes" element={<RequireAuth><MyCareRequestsPage /></RequireAuth>} />
+        <Route path="care/candidater" element={<RequireAuth><CareCandidatePage /></RequireAuth>} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
@@ -119,6 +128,9 @@ export function App() {
           <Route path="boutique" element={<AdminShop />} />
           <Route path="boutique/marques" element={<AdminShopBrands />} />
           <Route path="boutique/:productId" element={<AdminShopDetail />} />
+          <Route path="care" element={<AdminCare />} />
+          <Route path="care/candidats/:id" element={<AdminCareCandidate />} />
+          <Route path="care/demandes/:id" element={<AdminCareRequest />} />
           <Route path="utilisateurs" element={<AdminUsers />} />
           <Route path="pays" element={<AdminCountries />} />
           <Route path="commissions" element={<AdminCommissions />} />

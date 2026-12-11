@@ -27,6 +27,7 @@ tests/mobility.mjs Tests NOHIVO FLASH (livraison) et NOHIVO GO (transport)
 tests/lessons.mjs  Parcours des cours de langue (professeur, validation, réservation à l'heure)
 tests/shop.mjs     Boutique (appareils neufs vérifiés, photos fond blanc, garantie, commandes)
 tests/identifiants.mjs Identifiants de membre, intermédiaire à l'inscription, activation
+tests/care.mjs     NOHIVO CARE (candidature, vérifications, validation, placement, signalements)
 ```
 
 ## Développement local
@@ -168,3 +169,19 @@ PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
 - Une langue n'est visible des clients qu'après validation par l'administration (`/admin/langues`), avec le badge Natif ou Niveau.
 - Le client choisit son professeur sur `/langues`, le format et le nombre d'heures : total = heures x tarif. La demande suit ensuite le parcours habituel (acceptation, cours terminés, confirmation, avis, commission).
 - Migration `0006_cours_de_langue.sql`.
+
+## NOHIVO CARE
+
+Recrutement, vérification, formation et placement de personnel à domicile (ménagères, baby-sitters, aides à domicile, agents d'entretien, déménageurs, personnel polyvalent). NOHIVO agit comme une agence : le client fait une demande à NOHIVO, qui lui propose un professionnel validé.
+
+- **Candidat** (`/care/candidater`) : profil, métiers, photo, pièces (stockées sous `private/care/`), références, puis envoi du dossier. Statuts : Candidat, En vérification, En formation, En attente de validation, Validé, Refusé, Suspendu.
+- **Étapes obligatoires** : identité, justificatifs, références (au moins 2 confirmées), entretien, comportement, compétences, formation, puis validation finale. Pour un métier de garde d'enfants : extrait de casier judiciaire, 2 références en garde d'enfants confirmées et formation sécurité de l'enfant et premiers secours. Le serveur refuse la validation tant qu'une étape manque, et chaque étape exige ce sur quoi elle repose (pièce validée, entretien concluant, formation réussie).
+- **Clients** (`/care`) : profils validés seulement, filtres par métier, ville et disponibilité. Jamais de nom de famille, téléphone, e-mail, adresse ni pièce. Les coordonnées sont échangées seulement quand le client accepte la proposition (période d'essai ou en poste). Avis après l'intervention, signalement d'un problème.
+- **Sécurité** : un signalement « sécurité » du client d'un placement confirmé suspend aussitôt le professionnel (retiré de l'appli). L'équipe peut suspendre à tout moment ; une réintégration repasse par la validation finale. Une étape échouée retire la validation.
+- **Administration** (`/admin/care`, droit `care.manage`, donné au super administrateur et au modérateur) : candidats, pièces (chaque ouverture est inscrite au journal d'audit), références, entretiens, formations, étapes, décision, demandes, placements, réclamations et incidents, métiers et conditions par pays.
+- **Conditions** : les tarifs et les conditions de service se règlent par pays. Le texte de responsabilité livré est un **brouillon à faire relire par un juriste** ; tant qu'il commence par « BROUILLON », il n'est pas affiché aux clients.
+- Migration `0012_nohivo_care.sql`.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/care.mjs http://localhost:8787
+```

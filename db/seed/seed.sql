@@ -540,7 +540,8 @@ INSERT INTO admin_permissions (key, description) VALUES
 ('stats.read','Consulter les statistiques'),
 ('audit.read','Consulter le journal d''audit'),
 ('admins.manage','Gérer les administrateurs et leurs rôles'),
-('tasks.assign','Confier des tâches à d''autres comptes administrateurs et suivre celles de l''équipe')
+('tasks.assign','Confier des tâches à d''autres comptes administrateurs et suivre celles de l''équipe'),
+('care.manage','Gérer NOHIVO CARE : candidats, documents, formations, placements et incidents')
 ON CONFLICT (key) DO UPDATE SET description = EXCLUDED.description;
 
 INSERT INTO admin_roles (key, name, description) VALUES
@@ -567,11 +568,13 @@ SELECT r.id, v.perm FROM (VALUES
 ('super_admin','audit.read'),
 ('super_admin','admins.manage'),
 ('super_admin','tasks.assign'),
+('super_admin','care.manage'),
 ('moderator','users.read'),
 ('moderator','pros.verify'),
 ('moderator','moderation.manage'),
 ('moderator','bookings.read'),
 ('moderator','stats.read'),
+('moderator','care.manage'),
 ('finance','users.read'),
 ('finance','finance.read'),
 ('finance','finance.manage'),
