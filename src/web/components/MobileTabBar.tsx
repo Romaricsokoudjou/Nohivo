@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import { Bell, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wrench, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
@@ -53,7 +53,6 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [open, setOpen] = useState(false);
   const [boing, setBoing] = useState(0);
@@ -76,9 +75,8 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
   const tapGo = () => {
     buzz();
     setBoing((n) => n + 1);
-    // First tap opens the options; a second tap on GO orders a ride.
-    if (open) navigate("/go");
-    else setOpen(true);
+    // GO only opens and folds the options; each ride goes through its bubble.
+    setOpen((o) => !o);
   };
 
   const account: Tab = user
@@ -149,7 +147,7 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
                 key={boing}
                 type="button"
                 onClick={tapGo}
-                aria-label={open ? l("Commander une course GO", "Book a GO ride") : "GO"}
+                aria-label="GO"
                 aria-expanded={open}
                 className={`go-btn flex h-[66px] w-[66px] items-center justify-center rounded-full font-display text-xl font-extrabold tracking-wide text-gold-300 ${boing ? "go-boing" : ""}`}
               >
