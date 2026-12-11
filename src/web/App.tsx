@@ -12,6 +12,7 @@ import { SearchPage } from "./pages/Search";
 import { ProProfilePage } from "./pages/ProProfile";
 import { ForgotPasswordPage, LoginPage, RegisterPage } from "./pages/Auth";
 import { AccountPage } from "./pages/Account";
+import { SettingsPage } from "./pages/Settings";
 import { NotificationsPage } from "./pages/Notifications";
 import { AboutPage } from "./pages/About";
 import { ProDashboard } from "./pages/pro/ProDashboard";
@@ -111,6 +112,7 @@ export function App() {
         <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
+        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="a-propos" element={<AboutPage />} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="pro" element={<RequireAuth><ProDashboard /></RequireAuth>} />
