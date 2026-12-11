@@ -8,7 +8,7 @@ import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities } from "../../lib/ref";
 import { clearReferral, ShareCode, storedReferral } from "../../lib/referral";
-import { formatKm, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+import { formatKm, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 interface Courier {
   id: string; cityId: string; cityName: string; countryCode: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
@@ -36,6 +36,7 @@ interface Offer {
   id: string; service: Service; vehicleType: Vehicle; pickupAddress: string; dropoffAddress: string; distanceM: number;
   priceMinor: number; feeMinor: number; currencyCode: string; scheduledAt: string | null; passengers: number | null;
   packageDescription: string | null; note: string | null; createdAt: string;
+  billing?: "distance" | "duration"; hours?: number | null;
 }
 
 const DOC_KINDS = ["identity", "driving_license", "vehicle_registration", "insurance", "other"] as const;
@@ -260,10 +261,10 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {offers?.map((o) => (
               <li key={o.id} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-brand-800">{serviceName(o.service)} · {formatKm(o.distanceM, lang)}</span>
+                  <span className="font-semibold text-brand-800">{serviceName(o.service)} · {o.billing === "duration" ? `${l("À la durée", "By the hour")} ${o.hours} h` : formatKm(o.distanceM, lang)}</span>
                   <span className="font-display text-xl font-bold text-ink">{formatMoney(o.priceMinor, o.currencyCode, lang)}</span>
                 </div>
-                <p className="mt-1 text-sm text-slate-700"><b>A</b> {o.pickupAddress} → <b>B</b> {o.dropoffAddress}</p>
+                <p className="mt-1 text-sm text-slate-700"><b>A</b> {o.pickupAddress}{o.dropoffAddress && <> → <b>B</b> {o.dropoffAddress}</>}</p>
                 <p className="mt-1 text-xs text-slate-500">
                   {o.scheduledAt ? `${l("Prévue le", "Scheduled")} ${formatDateTime(o.scheduledAt, lang)}` : l("Dès que possible", "As soon as possible")}
                   {o.packageDescription ? ` · ${o.packageDescription}` : ""}{o.passengers ? ` · ${o.passengers} ${l("passager(s)", "passenger(s)")}` : ""}
@@ -327,7 +328,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {rides.map((r) => (
               <li key={r.id}>
                 <Link to={`/courses/${r.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-brand-700">
-                  <span>{serviceName(r.service)} · {r.pickupAddress} → {r.dropoffAddress}</span>
+                  <span>{serviceName(r.service)} · {rideRoute(r)}</span>
                   <span className="flex items-center gap-2">
                     <span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, lang)}</span>
                     <b>{formatMoney(r.priceMinor, r.currencyCode, lang)}</b>

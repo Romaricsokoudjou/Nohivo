@@ -59,25 +59,37 @@ interface Tariff {
   baseMinor: number;
   perKmMinor: number;
   minMinor: number;
+  perHourMinor: number | null;
   feeBp: number;
   currencyCode: string;
+}
+
+/** Cash-friendly amounts: FCFA rounded up to the next 50, other currencies to the unit; then the platform fee. */
+function finishPrice(t: Tariff, raw: number) {
+  const step = ["XAF", "XOF"].includes(t.currencyCode) ? 50 : 1;
+  const price = Math.ceil(raw / step) * step;
+  const fee = Math.floor((price * Number(t.feeBp)) / 10000);
+  return { priceMinor: price, feeMinor: fee };
 }
 
 /** Price and platform fee for a distance, from a tariff. */
 export function priceFor(t: Tariff, distanceM: number) {
   const raw = Number(t.baseMinor) + Math.round((Number(t.perKmMinor) * distanceM) / 1000);
-  let price = Math.max(raw, Number(t.minMinor));
-  // Cash-friendly amounts: round FCFA up to the next 50, other currencies to the unit.
-  const step = ["XAF", "XOF"].includes(t.currencyCode) ? 50 : 1;
-  price = Math.ceil(price / step) * step;
-  const fee = Math.floor((price * Number(t.feeBp)) / 10000);
-  return { priceMinor: price, feeMinor: fee };
+  return finishPrice(t, Math.max(raw, Number(t.minMinor)));
 }
+
+/** Price of a GO ride "à la durée": the hours booked times the hourly price. */
+export function priceForHours(t: Tariff, hours: number) {
+  return finishPrice(t, Number(t.perHourMinor) * hours);
+}
+
+/** Hours that can be booked for a ride "à la durée". */
+export const MAX_HOURS = 12;
 
 async function findTariff(db: Database, cityId: string, service: string, vehicle: string) {
   const rows = await db.execute(sql`
     SELECT t.id, t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
-           t.fee_bp AS "feeBp", t.currency_code AS "currencyCode"
+           t.per_hour_minor::float8 AS "perHourMinor", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode"
     FROM cities ci
     JOIN mobility_tariffs t ON t.country_code = ci.country_code AND (t.city_id = ci.id OR t.city_id IS NULL)
     WHERE ci.id = ${cityId} AND ci.active AND t.active AND t.service = ${service}::mobility_service AND t.vehicle_type = ${vehicle}::vehicle_type
@@ -91,26 +103,35 @@ const tripSchema = z.object({
   cityId: z.string().uuid(),
   vehicleType: z.enum(VEHICLES),
   pickup: point,
-  dropoff: point,
+  /** Required "à la distance"; optional "à la durée". */
+  dropoff: point.optional(),
+  /** GO only: "duration" books a driver for a number of hours. */
+  billing: z.enum(["distance", "duration"]).default("distance"),
+  hours: z.number().int().min(1).max(MAX_HOURS).optional(),
 });
 
 /** Checks the trip, then returns its distance, tariff and price. */
 async function quoteTrip(db: Database, input: z.infer<typeof tripSchema>) {
+  const byHours = input.billing === "duration";
+  if (byHours && input.service !== "go") throw new ApiError(422, "duration_not_available");
+  if (byHours && !input.hours) throw new ApiError(422, "hours_required");
+  if (!byHours && !input.dropoff) throw new ApiError(422, "dropoff_required");
   await requireLaunchedCity(db, input.cityId);
   const tariff = await findTariff(db, input.cityId, input.service, input.vehicleType);
   if (!tariff) throw new ApiError(422, "service_not_available");
+  if (byHours && !(Number(tariff.perHourMinor) > 0)) throw new ApiError(422, "duration_not_available");
   const [centre] = (await db.execute(sql`
     SELECT ST_Y(location::geometry)::float8 AS lat, ST_X(location::geometry)::float8 AS lng FROM cities WHERE id = ${input.cityId}`)) as unknown as {
     lat: number;
     lng: number;
   }[];
-  if (haversineM(centre, input.pickup) > MAX_CITY_RADIUS_M || haversineM(centre, input.dropoff) > MAX_CITY_RADIUS_M) {
+  if (haversineM(centre, input.pickup) > MAX_CITY_RADIUS_M || (input.dropoff && haversineM(centre, input.dropoff) > MAX_CITY_RADIUS_M)) {
     throw new ApiError(422, "outside_service_area");
   }
-  const straight = haversineM(input.pickup, input.dropoff);
-  if (straight < 100) throw new ApiError(422, "trip_too_short");
+  const straight = input.dropoff ? haversineM(input.pickup, input.dropoff) : 0;
+  if (!byHours && straight < 100) throw new ApiError(422, "trip_too_short");
   const distanceM = Math.round(straight * ROAD_FACTOR);
-  return { tariff, distanceM, ...priceFor(tariff, distanceM) };
+  return { tariff, distanceM, ...(byHours ? priceForHours(tariff, input.hours!) : priceFor(tariff, distanceM)) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -122,7 +143,8 @@ mobilityRoutes.get("/tariffs", async (c) => {
   const { country } = parseQuery(c, z.object({ country: z.string().length(2).toUpperCase() }));
   const rows = await c.var.db.execute(sql`
     SELECT id, city_id AS "cityId", service, vehicle_type AS "vehicleType", base_minor::float8 AS "baseMinor",
-           per_km_minor::float8 AS "perKmMinor", min_minor::float8 AS "minMinor", currency_code AS "currencyCode"
+           per_km_minor::float8 AS "perKmMinor", min_minor::float8 AS "minMinor", per_hour_minor::float8 AS "perHourMinor",
+           currency_code AS "currencyCode"
     FROM mobility_tariffs WHERE country_code = ${country} AND active
     ORDER BY service, base_minor`);
   return c.json({ tariffs: rows });
@@ -142,7 +164,8 @@ const phone = z.string().trim().regex(/^\+?[0-9 ]{6,20}$/);
 
 const createRideSchema = tripSchema.extend({
   pickupAddress: z.string().trim().min(3).max(255),
-  dropoffAddress: z.string().trim().min(3).max(255),
+  /** Required with a drop-off point. */
+  dropoffAddress: z.string().trim().min(3).max(255).optional(),
   scheduledAt: z.string().datetime({ offset: true }).optional(),
   passengers: z.number().int().min(1).max(6).optional(),
   packageDescription: z.string().trim().min(2).max(255).optional(),
@@ -197,9 +220,12 @@ mobilityRoutes.post("/rides", async (c) => {
   if (input.service === "flash") {
     if (!input.packageDescription) throw new ApiError(422, "package_description_required");
     if (!input.recipientName || !input.recipientPhone) throw new ApiError(422, "recipient_required");
-  } else if (input.vehicleType === "moto" && (input.passengers ?? 1) > 1) {
-    throw new ApiError(422, "too_many_passengers");
+  } else {
+    if (input.vehicleType === "moto" && (input.passengers ?? 1) > 1) throw new ApiError(422, "too_many_passengers");
+    // GO ordered for someone else: their name and phone, both or neither.
+    if (!input.recipientName !== !input.recipientPhone) throw new ApiError(422, "recipient_required");
   }
+  if (input.dropoff && !input.dropoffAddress) throw new ApiError(422, "dropoff_required");
   let scheduledAt: Date | null = null;
   if (input.scheduledAt) {
     scheduledAt = new Date(input.scheduledAt);
@@ -213,16 +239,22 @@ mobilityRoutes.post("/rides", async (c) => {
 
   const q = await quoteTrip(db, input);
   const code = input.service === "flash" ? String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)) : null;
+  const byHours = input.billing === "duration";
+  // "À la durée" without a destination: the drop-off columns repeat the pickup point and the address stays empty.
+  const dropoff = input.dropoff ?? input.pickup;
+  const dropoffAddress = input.dropoff ? input.dropoffAddress! : "";
   const id = await db.transaction(async (tx) => {
     const rows = await tx.execute(sql`
       INSERT INTO rides (service, client_id, city_id, vehicle_type, pickup_address, pickup_lat, pickup_lng,
                          dropoff_address, dropoff_lat, dropoff_lng, distance_m, tariff_id, price_minor, fee_minor, currency_code,
-                         scheduled_at, passengers, package_description, recipient_name, recipient_phone, delivery_code, note, payment_method)
+                         scheduled_at, passengers, package_description, recipient_name, recipient_phone, delivery_code, note, payment_method,
+                         billing, hours)
       VALUES (${input.service}, ${user.id}, ${input.cityId}, ${input.vehicleType}, ${input.pickupAddress}, ${input.pickup.lat}, ${input.pickup.lng},
-              ${input.dropoffAddress}, ${input.dropoff.lat}, ${input.dropoff.lng}, ${q.distanceM}, ${q.tariff.id}, ${q.priceMinor}, ${q.feeMinor},
+              ${dropoffAddress}, ${dropoff.lat}, ${dropoff.lng}, ${q.distanceM}, ${q.tariff.id}, ${q.priceMinor}, ${q.feeMinor},
               ${q.tariff.currencyCode}, ${scheduledAt}, ${input.service === "go" ? (input.passengers ?? 1) : null},
-              ${input.service === "flash" ? input.packageDescription! : null}, ${input.service === "flash" ? input.recipientName! : null},
-              ${input.service === "flash" ? input.recipientPhone! : null}, ${code}, ${input.note ?? null}, ${input.paymentMethod})
+              ${input.service === "flash" ? input.packageDescription! : null}, ${input.recipientName ?? null},
+              ${input.recipientPhone ?? null}, ${code}, ${input.note ?? null}, ${input.paymentMethod},
+              ${byHours ? "duration" : "distance"}, ${byHours ? input.hours! : null})
       RETURNING id`);
     const rideId = (rows[0] as { id: string }).id;
     if (input.paymentMethod === "wallet") {
@@ -245,7 +277,9 @@ mobilityRoutes.post("/rides", async (c) => {
       r.userId,
       "ride.offer",
       input.service === "flash" ? { fr: "Nouvelle livraison disponible", en: "New delivery available" } : { fr: "Nouvelle course disponible", en: "New ride available" },
-      { fr: `${input.pickupAddress} > ${input.dropoffAddress}`, en: `${input.pickupAddress} > ${input.dropoffAddress}` },
+      byHours
+        ? { fr: `${input.pickupAddress} · ${input.hours} h`, en: `${input.pickupAddress} · ${input.hours} h` }
+        : { fr: `${input.pickupAddress} > ${dropoffAddress}`, en: `${input.pickupAddress} > ${dropoffAddress}` },
       "/partenaire",
     );
   }
@@ -257,7 +291,7 @@ const RIDE_COLUMNS = sql`
   r.pickup_address AS "pickupAddress", r.pickup_lat::float8 AS "pickupLat", r.pickup_lng::float8 AS "pickupLng",
   r.dropoff_address AS "dropoffAddress", r.dropoff_lat::float8 AS "dropoffLat", r.dropoff_lng::float8 AS "dropoffLng",
   r.distance_m AS "distanceM", r.price_minor::float8 AS "priceMinor", r.currency_code AS "currencyCode",
-  r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription",
+  r.billing, r.hours, r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription",
   r.recipient_name AS "recipientName", r.recipient_phone AS "recipientPhone", r.note,
   r.accepted_at AS "acceptedAt", r.started_at AS "startedAt", r.completed_at AS "completedAt",
   r.cancelled_at AS "cancelledAt", r.cancel_reason AS "cancelReason", r.rating, r.rating_comment AS "ratingComment",
@@ -586,7 +620,8 @@ mobilityRoutes.get("/courier/offers", async (c) => {
     SELECT r.id, r.service, r.vehicle_type AS "vehicleType", r.pickup_address AS "pickupAddress", r.dropoff_address AS "dropoffAddress",
            r.pickup_lat::float8 AS "pickupLat", r.pickup_lng::float8 AS "pickupLng", r.dropoff_lat::float8 AS "dropoffLat", r.dropoff_lng::float8 AS "dropoffLng",
            r.distance_m AS "distanceM", r.price_minor::float8 AS "priceMinor", r.fee_minor::float8 AS "feeMinor", r.currency_code AS "currencyCode",
-           r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription", r.note, r.created_at AS "createdAt"
+           r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription", r.note, r.created_at AS "createdAt",
+           r.billing, r.hours
     FROM rides r
     WHERE r.status = 'requested' AND r.city_id = ${courier.cityId} AND r.vehicle_type = ${courier.vehicleType}::vehicle_type
       AND r.service::text IN (${sql.join(services.map((s) => sql`${s}`), sql`, `)})
@@ -1058,7 +1093,7 @@ mobilityAdminRoutes.get("/tariffs", async (c) => {
   const rows = await c.var.db.execute(sql`
     SELECT t.id, t.city_id AS "cityId", ci.name AS "cityName", t.service, t.vehicle_type AS "vehicleType",
            t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
-           t.fee_bp AS "feeBp", t.currency_code AS "currencyCode", t.active
+           t.per_hour_minor::float8 AS "perHourMinor", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode", t.active
     FROM mobility_tariffs t LEFT JOIN cities ci ON ci.id = t.city_id
     WHERE t.country_code = ${country} ORDER BY t.service, t.vehicle_type, ci.name NULLS FIRST`);
   return c.json({ tariffs: rows });
@@ -1076,6 +1111,8 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
     baseMinor: money,
     perKmMinor: money,
     minMinor: money,
+    /** GO "à la durée". Null or absent: not offered. */
+    perHourMinor: money.nullable().optional(),
     feeBp: z.number().int().min(0).max(5000),
   }));
   const db = c.var.db;
@@ -1089,9 +1126,10 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
   await db.execute(sql`UPDATE mobility_tariffs SET active = false WHERE country_code = ${input.countryCode}
     AND city_id IS NOT DISTINCT FROM ${input.cityId ?? null}::uuid AND service = ${input.service}::mobility_service
     AND vehicle_type = ${input.vehicleType}::vehicle_type AND active`);
-  const [row] = await db.execute(sql`INSERT INTO mobility_tariffs (country_code, city_id, service, vehicle_type, base_minor, per_km_minor, min_minor, fee_bp, currency_code)
+  const [row] = await db.execute(sql`INSERT INTO mobility_tariffs (country_code, city_id, service, vehicle_type, base_minor, per_km_minor, min_minor,
+                                                                   per_hour_minor, fee_bp, currency_code)
     VALUES (${input.countryCode}, ${input.cityId ?? null}, ${input.service}, ${input.vehicleType}, ${input.baseMinor}, ${input.perKmMinor},
-            ${input.minMinor}, ${input.feeBp}, ${country.currencyCode}) RETURNING id`);
+            ${input.minMinor}, ${input.service === "go" && input.perHourMinor ? input.perHourMinor : null}, ${input.feeBp}, ${country.currencyCode}) RETURNING id`);
   await audit(c, "mobility_tariff.created", "mobility_tariff", (row as { id: string }).id, input);
   return c.json({ tariff: row }, 201);
 });
@@ -1100,8 +1138,13 @@ mobilityAdminRoutes.patch("/tariffs/:id", async (c) => {
   requirePermission(c, "finance.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "tariff_not_found");
-  const input = await parseBody(c, z.object({ active: z.boolean() }));
-  const rows = await c.var.db.execute(sql`UPDATE mobility_tariffs SET active = ${input.active} WHERE id = ${id} RETURNING id`);
+  // Either switch the tariff on or off, or set its hourly price (GO only; 0 or null removes it).
+  const input = await parseBody(c, z.object({ active: z.boolean().optional(), perHourMinor: money.nullable().optional() })
+    .refine((v) => v.active !== undefined || v.perHourMinor !== undefined));
+  const rows = input.active !== undefined
+    ? await c.var.db.execute(sql`UPDATE mobility_tariffs SET active = ${input.active} WHERE id = ${id} RETURNING id`)
+    : await c.var.db.execute(sql`UPDATE mobility_tariffs SET per_hour_minor = ${input.perHourMinor || null}
+        WHERE id = ${id} AND service = 'go' RETURNING id`);
   if (!rows.length) throw new ApiError(404, "tariff_not_found");
   await audit(c, "mobility_tariff.updated", "mobility_tariff", id, input);
   return c.json({ ok: true });

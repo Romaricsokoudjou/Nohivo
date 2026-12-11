@@ -36,6 +36,7 @@ import { captureReferral } from "./lib/referral";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
+const GoOrderPage = lazy(() => import("./pages/mobility/GoOrder").then((m) => ({ default: m.GoOrderPage })));
 const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyRidesPage })));
 const MyComplaintsPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyComplaintsPage })));
 const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
@@ -117,7 +118,7 @@ export function App() {
         <Route path="messages" element={<RequireAuth><ConversationsPage /></RequireAuth>} />
         <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
         <Route path="flash" element={<Lazy><OrderRidePage key="flash" service="flash" /></Lazy>} />
-        <Route path="go" element={<Lazy><OrderRidePage key="go" service="go" /></Lazy>} />
+        <Route path="go" element={<Lazy><GoOrderPage /></Lazy>} />
         <Route path="courses" element={<RequireAuth><Lazy><MyRidesPage /></Lazy></RequireAuth>} />
         <Route path="courses/:id" element={<RequireAuth><Lazy><RideDetailPage /></Lazy></RequireAuth>} />
         <Route path="mes-plaintes" element={<RequireAuth><Lazy><MyComplaintsPage /></Lazy></RequireAuth>} />

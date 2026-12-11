@@ -17,6 +17,13 @@ const pin = (color: string, letter: string) =>
 
 const pickupIcon = pin("#144535", "A");
 const dropoffIcon = pin("#bb9043", "B");
+/** The phone's current position. */
+const meIcon = Leaflet.divIcon({
+  className: "",
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+  html: `<span style="display:block;width:22px;height:22px;border-radius:9999px;background:rgb(42 108 83 / .25)"><span style="position:absolute;left:5px;top:5px;width:12px;height:12px;border-radius:9999px;background:#2a6c53;border:2px solid #fff;box-shadow:0 1px 3px rgb(0 0 0 / .3)"></span></span>`,
+});
 
 interface Props {
   center: Point;
@@ -26,19 +33,28 @@ interface Props {
   target?: "pickup" | "dropoff" | null;
   onPick?: (which: "pickup" | "dropoff", p: Point) => void;
   className?: string;
+  /** Without rounded corners and border (full-screen maps). */
+  bare?: boolean;
+  zoomControl?: boolean;
+  /** The phone's position, shown as a dot. */
+  me?: Point | null;
+  /** False: the parent moves the map itself (see onReady). */
+  autoFit?: boolean;
+  /** Gives the Leaflet map to the parent, e.g. to read its centre or move it. */
+  onReady?: (map: Leaflet.Map) => void;
 }
 
 /** OpenStreetMap map with the pickup (A) and drop-off (B) points. */
-export function RideMap({ center, pickup, dropoff, target = null, onPick, className = "h-72" }: Props) {
+export function RideMap({ center, pickup, dropoff, target = null, onPick, className = "h-72", bare = false, zoomControl = true, me = null, autoFit = true, onReady }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
-  const markers = useRef<{ a?: Leaflet.Marker; b?: Leaflet.Marker; line?: Leaflet.Polyline }>({});
+  const markers = useRef<{ a?: Leaflet.Marker; b?: Leaflet.Marker; line?: Leaflet.Polyline; me?: Leaflet.Marker }>({});
   const pickRef = useRef({ target, onPick });
   pickRef.current = { target, onPick };
 
   useEffect(() => {
     if (!el.current) return;
-    const m = Leaflet.map(el.current, { zoomControl: true, attributionControl: true }).setView([center.lat, center.lng], 13);
+    const m = Leaflet.map(el.current, { zoomControl, attributionControl: true }).setView([center.lat, center.lng], 13);
     Leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -48,6 +64,7 @@ export function RideMap({ center, pickup, dropoff, target = null, onPick, classN
       if (target && onPick) onPick(target, { lat: e.latlng.lat, lng: e.latlng.lng });
     });
     map.current = m;
+    onReady?.(m);
     return () => {
       m.remove();
       map.current = null;
@@ -56,8 +73,15 @@ export function RideMap({ center, pickup, dropoff, target = null, onPick, classN
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!pickup && !dropoff) map.current?.setView([center.lat, center.lng], 13);
+    if (!pickup && !dropoff && autoFit) map.current?.setView([center.lat, center.lng], 13);
   }, [center.lat, center.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    markers.current.me?.remove();
+    markers.current.me = me ? Leaflet.marker([me.lat, me.lng], { icon: meIcon, interactive: false, zIndexOffset: -100 }).addTo(m) : undefined;
+  }, [me?.lat, me?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const m = map.current;
@@ -70,12 +94,12 @@ export function RideMap({ center, pickup, dropoff, target = null, onPick, classN
     mk.b = dropoff ? Leaflet.marker([dropoff.lat, dropoff.lng], { icon: dropoffIcon }).addTo(m) : undefined;
     if (pickup && dropoff) {
       mk.line = Leaflet.polyline([[pickup.lat, pickup.lng], [dropoff.lat, dropoff.lng]], { color: "#144535", weight: 3, dashArray: "6 8" }).addTo(m);
-      m.fitBounds(Leaflet.latLngBounds([pickup.lat, pickup.lng], [dropoff.lat, dropoff.lng]), { padding: [40, 40], maxZoom: 16 });
-    } else if (pickup || dropoff) {
+      if (autoFit) m.fitBounds(Leaflet.latLngBounds([pickup.lat, pickup.lng], [dropoff.lat, dropoff.lng]), { padding: [40, 40], maxZoom: 16 });
+    } else if ((pickup || dropoff) && autoFit) {
       const p = (pickup ?? dropoff)!;
       m.setView([p.lat, p.lng], Math.max(m.getZoom(), 14));
     }
   }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={el} className={`z-0 w-full overflow-hidden rounded-xl border border-slate-200 ${target ? "cursor-crosshair" : ""} ${className}`} />;
+  return <div ref={el} className={`z-0 w-full overflow-hidden ${bare ? "" : "rounded-xl border border-slate-200"} ${target ? "cursor-crosshair" : ""} ${className}`} />;
 }

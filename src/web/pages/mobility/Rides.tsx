@@ -7,7 +7,7 @@ import { api, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import {
-  directionsUrl, formatKm, isActive, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
+  directionsUrl, formatKm, isActive, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
 } from "../../lib/mobility";
 
 export function MyRidesPage() {
@@ -39,7 +39,7 @@ export function MyRidesPage() {
                   <span className="font-semibold text-brand-800">{serviceName(r.service)}</span>
                   <span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, lang)}</span>
                 </div>
-                <p className="mt-1 truncate text-sm text-slate-600">{r.pickupAddress} → {r.dropoffAddress}</p>
+                <p className="mt-1 truncate text-sm text-slate-600">{rideRoute(r)}</p>
                 <p className="mt-1 text-xs text-slate-500">{formatDateTime(r.scheduledAt ?? r.createdAt, lang)} · {formatMoney(r.priceMinor, r.currencyCode, lang)}</p>
               </div>
               <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
@@ -84,6 +84,9 @@ export function RideDetailPage() {
   const flash = ride.service === "flash";
   const pickup = { lat: ride.pickupLat, lng: ride.pickupLng };
   const dropoff = { lat: ride.dropoffLat, lng: ride.dropoffLng };
+  const byHours = ride.billing === "duration";
+  // By the hour without a destination: no point B.
+  const hasDropoff = !byHours || !!ride.dropoffAddress;
   const isClient = ride.role === "client";
   const stepIndex = STEPS.indexOf(ride.status as (typeof STEPS)[number]);
 
@@ -109,19 +112,20 @@ export function RideDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-3">
-          <RideMap center={pickup} pickup={pickup} dropoff={dropoff} className="h-80" />
+          <RideMap center={pickup} pickup={pickup} dropoff={hasDropoff ? dropoff : null} className="h-80" />
           <div className="card space-y-3 p-5 text-sm">
             <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" /><span><b>A</b> · {ride.pickupAddress}</span></p>
-            <p className="flex items-start gap-2"><Navigation className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" /><span><b>B</b> · {ride.dropoffAddress}</span></p>
+            {ride.dropoffAddress && <p className="flex items-start gap-2"><Navigation className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" /><span><b>B</b> · {ride.dropoffAddress}</span></p>}
             <p className="text-slate-600">
-              {formatKm(ride.distanceM, lang)} · {vehicleLabel(ride.vehicleType, lang)} · {ride.cityName}
+              {byHours ? `${l("À la durée", "By the hour")} · ${ride.hours} h` : formatKm(ride.distanceM, lang)} · {vehicleLabel(ride.vehicleType, lang)} · {ride.cityName}
               {ride.passengers ? ` · ${ride.passengers} ${l("passager(s)", "passenger(s)")}` : ""}
             </p>
             <p className="text-slate-600">{ride.scheduledAt ? `${l("Prévue le", "Scheduled for")} ${formatDateTime(ride.scheduledAt, lang)}` : `${l("Commandée le", "Ordered on")} ${formatDateTime(ride.createdAt, lang)}`}</p>
+            {!flash && ride.recipientName && <p><b>{l("Passager", "Passenger")} :</b> {ride.recipientName} · <a className="text-brand-700 underline" href={`tel:${ride.recipientPhone}`}>{ride.recipientPhone}</a></p>}
             {flash && <p><b>{l("Colis", "Parcel")} :</b> {ride.packageDescription}<br /><b>{l("Destinataire", "Recipient")} :</b> {ride.recipientName} · <a className="text-brand-700 underline" href={`tel:${ride.recipientPhone}`}>{ride.recipientPhone}</a></p>}
             {ride.note && <p className="rounded-lg bg-ivory p-3 text-slate-700">{ride.note}</p>}
             {!isClient && isActive(ride.status) && (
-              <a className="btn-outline w-full" href={directionsUrl(ride.status === "in_progress" ? dropoff : pickup)} target="_blank" rel="noopener noreferrer">
+              <a className="btn-outline w-full" href={directionsUrl(ride.status === "in_progress" && hasDropoff ? dropoff : pickup)} target="_blank" rel="noopener noreferrer">
                 <Navigation className="h-4 w-4" aria-hidden="true" />{ride.status === "in_progress" ? l("Itinéraire vers B", "Directions to B") : l("Itinéraire vers A", "Directions to A")}
               </a>
             )}
