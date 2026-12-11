@@ -32,6 +32,7 @@ tests/noms-images.mjs Noms limités, photo de profil, bannière, contact WhatsAp
 tests/abonnements.mjs Abonnements des professionnels (prix en USD convertis, rappels, expiration, renouvellement)
 tests/repartition.mjs Paiement par portefeuille confirmé par le client, répartition 3,5/3,5/13/80, espèces, retraits, litiges
 tests/avis-plaintes.mjs Évaluation des professionnels et plaintes contre un professionnel
+tests/performances.mjs Passagers, classements, récompenses mensuelles, tableau de bord du modèle
 ```
 
 ## Développement local
@@ -202,6 +203,18 @@ PSQL_URL=$DATABASE_URL node tests/repartition.mjs http://localhost:8787
 
 ```bash
 PSQL_URL=$DATABASE_URL node tests/avis-plaintes.mjs http://localhost:8787
+```
+
+### Performances, classements et récompenses
+
+- Ne comptent que les courses terminées payées en espèces, ou payées par portefeuille et confirmées par le client. Passagers = nombre de personnes de chaque course GO (1 si non précisé) ; une livraison compte comme course, sans passager.
+- Objectif journalier réglable (10 passagers par défaut) : un jour où il est atteint compte pour les récompenses. Jours comptés à l'heure locale de la ville.
+- Espace du professionnel : passagers du jour sur l'objectif, rang du jour, de la semaine et du mois dans son pays, satisfaction, récompenses reçues.
+- Administration (`/admin/performances`) : classements, programmes de récompenses mensuelles (conditions : jours à l'objectif, passagers, courses, jours travaillés, note, nombre d'avis, plaintes fondées ; nombre de gagnants ; récompense en texte et montant facultatif), désignation des gagnants parmi les éligibles une fois le mois terminé, versement facultatif depuis le portefeuille NOHIVO. Aucun montant n'est fixé dans le code.
+- Tableau de bord du modèle (`/admin/modele`) : abonnements actifs par formule, expirés, à renouveler, renouvellements et revenus ; paiements électroniques et en espèces, bonus, commissions, revenus NOHIVO, sommes versées aux professionnels, retraits ; liste des professionnels avec badge, disponibilité, courses, passagers, note, plaintes et gains.
+
+```bash
+PSQL_URL=$DATABASE_URL node tests/performances.mjs http://localhost:8787
 ```
 ## Cours de langue
 
