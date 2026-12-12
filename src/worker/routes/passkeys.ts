@@ -1,15 +1,7 @@
 import { Hono, type Context } from "hono";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
-import {
-  generateAuthenticationOptions,
-  generateRegistrationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
-  type AuthenticationResponseJSON,
-  type RegistrationResponseJSON,
-} from "@simplewebauthn/server";
-import { isoBase64URL } from "@simplewebauthn/server/helpers";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody } from "../lib/http";
@@ -22,6 +14,10 @@ import { audit } from "../lib/audit";
  */
 
 const CHALLENGE_MINUTES = 5;
+
+/** Loaded on demand, so that the rest of the API never depends on the WebAuthn library. */
+const webauthn = () => import("@simplewebauthn/server");
+const helpers = () => import("@simplewebauthn/server/helpers");
 const MAX_PASSKEYS = 10;
 
 function relyingParty(c: Context<AppEnv>) {
@@ -75,6 +71,7 @@ myPasskeyRoutes.post("/options", async (c) => {
     .from(schema.passkeys)
     .where(eq(schema.passkeys.userId, user.id));
   if (existing.length >= MAX_PASSKEYS) throw new ApiError(422, "passkey_limit");
+  const { generateRegistrationOptions } = await webauthn();
   const options = await generateRegistrationOptions({
     rpName: "NOHIVO",
     rpID,
@@ -104,6 +101,8 @@ myPasskeyRoutes.post("/", async (c) => {
     ),
   );
   const { rpID, origin } = relyingParty(c);
+  const { verifyRegistrationResponse } = await webauthn();
+  const { isoBase64URL } = await helpers();
   let verification: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
   try {
     verification = await verifyRegistrationResponse({
@@ -152,6 +151,7 @@ export const passkeyAuthRoutes = new Hono<AppEnv>();
 
 passkeyAuthRoutes.post("/options", async (c) => {
   const { rpID } = relyingParty(c);
+  const { generateAuthenticationOptions } = await webauthn();
   const options = await generateAuthenticationOptions({ rpID, userVerification: "required" });
   const challengeId = await saveChallenge(c, "login", options.challenge, null);
   return c.json({ options, challengeId });
@@ -176,6 +176,8 @@ passkeyAuthRoutes.post("/", async (c) => {
   const [key] = await db.select().from(schema.passkeys).where(eq(schema.passkeys.credentialId, answer.id)).limit(1);
   if (!key) throw new ApiError(401, "passkey_unknown");
   const { rpID, origin } = relyingParty(c);
+  const { verifyAuthenticationResponse } = await webauthn();
+  const { isoBase64URL } = await helpers();
   let verification: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
   try {
     verification = await verifyAuthenticationResponse({
