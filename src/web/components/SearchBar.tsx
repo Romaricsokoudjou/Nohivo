@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { LocateFixed, MapPin, Search } from "lucide-react";
+import { ChevronDown, LocateFixed, MapPin, Search } from "lucide-react";
 import { api, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
-import { useCities, useCountries, useSearchCountry } from "../lib/ref";
+import { flag, useCities, useCountries, useSearchCountry } from "../lib/ref";
 
 interface Suggestion { id: string; slug: string; name: string }
 
@@ -112,9 +112,13 @@ export function SearchBar({ compact = false, initial }: { compact?: boolean; ini
       </div>
       <div className="flex items-center gap-1 rounded-xl md:border-l md:border-slate-200 md:pl-2">
         <MapPin className="h-5 w-5 shrink-0 text-gold-500" aria-hidden="true" />
-        <select aria-label={t("auth.country")} className="input w-24 border-0 px-1 focus:ring-0" value={country} onChange={(e) => { setCountry(e.target.value); setCityId(""); setCoords(null); }}>
-          {countries.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
-        </select>
+        <span className="relative inline-flex h-11 shrink-0 items-center gap-1 rounded-lg px-1.5 text-2xl leading-none">
+          <span aria-hidden="true">{flag(country)}</span>
+          <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
+          <select aria-label={t("auth.country")} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={country} onChange={(e) => { setCountry(e.target.value); setCityId(""); setCoords(null); }}>
+            {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
+          </select>
+        </span>
         <select aria-label={t("search.city")} className="input border-0 px-1 focus:ring-0" value={cityId} onChange={(e) => { setCityId(e.target.value); setCoords(null); }}>
           {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>

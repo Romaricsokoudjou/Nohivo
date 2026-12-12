@@ -41,3 +41,8 @@ export function useSearchCountry(): [string, (c: string) => void] {
     },
   ];
 }
+
+/** The country's flag as an emoji, built from its two-letter code (CM gives the Cameroon flag). */
+export function flag(code: string): string {
+  return /^[A-Za-z]{2}$/.test(code) ? code.toUpperCase().replace(/./g, (ch) => String.fromCodePoint(127397 + ch.charCodeAt(0))) : "";
+}

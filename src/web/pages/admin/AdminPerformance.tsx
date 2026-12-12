@@ -4,7 +4,7 @@ import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
-import { useCountries } from "../../lib/ref";
+import { useCountries, flag } from "../../lib/ref";
 
 interface Row {
   courierId: string; name: string; plate: string; vehicleType: string; city: string; rides: number; passengers: number; deliveries: number;
@@ -82,7 +82,7 @@ export function AdminPerformance() {
       <PageTitle sub="Seules comptent les courses terminées payées en espèces ou dont le client a confirmé le paiement par portefeuille.">Performances et récompenses</PageTitle>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <select className="input w-56" value={country} onChange={(e) => setCountry(e.target.value)}>{countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select>
+        <select className="input w-56" value={country} onChange={(e) => setCountry(e.target.value)}>{countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}</select>
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
           {([["day", "Jour"], ["week", "Semaine"], ["month", "Mois"]] as const).map(([k, label]) => (
             <button key={k} className={`rounded-lg px-3 py-1.5 ${period === k ? "bg-brand-700 text-white" : ""}`} onClick={() => setPeriod(k)}>{label}</button>
@@ -206,7 +206,7 @@ export function AdminModelDashboard() {
   return (
     <>
       <PageTitle sub="Abonnements, flux d'argent et professionnels sur les 30 derniers jours.">Tableau de bord du modèle</PageTitle>
-      <select className="input mb-4 w-56" value={country} onChange={(e) => setCountry(e.target.value)}>{countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select>
+      <select className="input mb-4 w-56" value={country} onChange={(e) => setCountry(e.target.value)}>{countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}</select>
       {!data ? <Spinner /> : (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

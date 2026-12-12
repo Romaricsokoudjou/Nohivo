@@ -9,7 +9,7 @@ import { Alert, Field, PageTitle, Spinner, VerifiedBadge } from "../../component
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
-import { useCatalog, useCities, useCountries } from "../../lib/ref";
+import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { CallRingingCard } from "../../components/CallRingingCard";
 
 interface ProfileData {
@@ -143,7 +143,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
         </Field>
         <Field label={t("auth.country")}>
           <select className="input" value={country} onChange={(e) => { setCountry(e.target.value); setForm({ ...form, cityId: "" }); }}>
-            {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
           </select>
         </Field>
         <Field label={t("auth.city")}>

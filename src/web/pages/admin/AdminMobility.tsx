@@ -3,7 +3,7 @@ import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
-import { useCities, useCountries } from "../../lib/ref";
+import { useCities, useCountries, flag } from "../../lib/ref";
 import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 const docLabels: Record<string, string> = {
@@ -278,7 +278,7 @@ export function AdminPartnerSubscriptions() {
           </div>
 
           <select className="input w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
-            {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
           </select>
 
           <div className="card overflow-x-auto">
@@ -461,7 +461,7 @@ export function AdminMobilityTariffs() {
     <>
       <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du prix minimum. Une course plus courte que la distance minimale est refusée. GO à la durée : heures × prix par heure ; l'option s'active dès qu'un prix par heure est saisi. Un tarif propre à une ville remplace le tarif national.">Tarifs DELIVERY et GO</PageTitle>
       <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
-        {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+        {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
       </select>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
       {!rows ? <Spinner /> : (
