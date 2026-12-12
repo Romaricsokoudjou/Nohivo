@@ -1,42 +1,29 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useLocation } from "react-router";
-import { BadgeCheck, BellRing, Camera, ChevronDown, ImagePlus, Languages, Mail, MapPin, MessageCircle, Trash2, UserRound } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router";
+import {
+  ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, Fingerprint, Globe, ImagePlus, KeyRound, LogOut, Mail,
+  MapPin, MessageCircle, Monitor, Moon, Sun, Trash2, UserRound, UserX,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Alert, Field, PageTitle } from "../components/ui";
+import { Alert, Field, PageTitle, PasswordInput } from "../components/ui";
 import { api, ApiRequestError, fileUrl } from "../lib/api";
 import { AVATAR_MAX, BANNER_MAX_H, BANNER_MAX_W, shrinkImage } from "../lib/images";
 import { nameHint, useNameRules } from "../lib/names";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
 import { PhoneInput } from "../components/PhoneInput";
-import { ThemeSwitcher } from "../components/ThemeSwitcher";
-import { LanguageMenu } from "../components/LanguageMenu";
+import { LANGUAGES } from "../components/LanguageMenu";
 import { CallRingingCard } from "../components/CallRingingCard";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
+import { useTheme, type ThemeChoice } from "../lib/theme";
 import { useCities, useCountries } from "../lib/ref";
+import { addPasskey, passkeyCancelled, passkeysAvailable } from "../lib/passkeys";
 import type { User } from "../lib/types";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
-type SectionId = "profil" | "email" | "whatsapp" | "pays" | "langue" | "appels";
-
-/** One row of the settings list; it opens in place, one at a time. */
-function Section({ id, icon: Icon, title, value, open, onToggle, children }: {
-  id: SectionId; icon: LucideIcon; title: string; value?: ReactNode; open: boolean; onToggle: (id: SectionId) => void; children: ReactNode;
-}) {
-  return (
-    <section id={id} className="scroll-mt-20">
-      <button type="button" aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => onToggle(id)}
-        className="flex w-full items-center gap-3 px-4 py-4 text-left hover:bg-slate-50">
-        <Icon className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
-        <span className="flex-1 font-semibold text-ink">{title}</span>
-        {value && <span className="max-w-[45%] truncate text-sm text-slate-500">{value}</span>}
-        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-      </button>
-      {open && <div id={`${id}-panel`} className="space-y-4 px-4 pb-5">{children}</div>}
-    </section>
-  );
-}
+type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "langue" | "apparence" | "notifications" | "supprimer";
+const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "langue", "apparence", "notifications", "supprimer"];
 
 function useSave() {
   const { errorText } = useI18n();
@@ -313,24 +300,248 @@ function PlaceSettings({ user }: { user: User }) {
   );
 }
 
-const SECTIONS: SectionId[] = ["profil", "email", "whatsapp", "pays", "langue", "appels"];
+/** New password after the current one; the account's other devices are signed out. */
+function PasswordSettings() {
+  const { t, lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const { busy, msg, run } = useSave();
+  const longEnough = next.length >= 8;
+  const same = next.length > 0 && next === again;
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      await api.post("/me/password", { current, next });
+      setCurrent(""); setNext(""); setAgain("");
+    }, l("Mot de passe changé.", "Password changed."));
+  };
+  const rule = (ok: boolean, text: string) => (
+    <li className={`flex items-center gap-2 text-sm ${ok ? "text-brand-700" : "text-slate-500"}`}>
+      {ok
+        ? <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white"><Check className="h-3 w-3" aria-hidden="true" /></span>
+        : <span className="h-5 w-5 rounded-full border-2 border-slate-300" aria-hidden="true" />}
+      {text}
+    </li>
+  );
+  return (
+    <form onSubmit={save} className="space-y-4">
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <Field label={l("Mot de passe actuel", "Current password")}>
+        <PasswordInput autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+      </Field>
+      <Field label={l("Nouveau mot de passe", "New password")}>
+        <PasswordInput autoComplete="new-password" required maxLength={200} value={next} onChange={(e) => setNext(e.target.value)} />
+      </Field>
+      <Field label={l("Confirmer", "Confirm")}>
+        <PasswordInput autoComplete="new-password" required maxLength={200} value={again} onChange={(e) => setAgain(e.target.value)} />
+      </Field>
+      <ul className="space-y-2">
+        {rule(longEnough, l("8 caractères minimum", "At least 8 characters"))}
+        {rule(same, l("Les deux mots de passe sont identiques", "Both passwords match"))}
+      </ul>
+      <button className="btn-primary w-full" disabled={busy || !current || !longEnough || !same}>{t("common.save")}</button>
+      <p className="text-center text-xs text-slate-500">{l("Vos autres appareils seront déconnectés.", "Your other devices will be signed out.")}</p>
+    </form>
+  );
+}
 
-/** Every change to the account in one place. */
+interface PasskeyRow { id: string; deviceName: string | null; createdAt: string; lastUsedAt: string | null }
+
+/** Fingerprint or face sign-in on this device (passkeys), and the list of devices that have it. */
+function BiometricSettings() {
+  const { lang, errorText } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [keys, setKeys] = useState<PasskeyRow[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const load = () => api.get<{ passkeys: PasskeyRow[] }>("/me/passkeys").then((r) => setKeys(r.passkeys)).catch(() => setKeys([]));
+  useEffect(() => { void passkeysAvailable().then(setAvailable); void load(); }, []);
+
+  const add = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await addPasskey();
+      await load();
+      setMsg({ kind: "success", text: l("Activée sur cet appareil.", "Turned on for this device.") });
+    } catch (e) {
+      if (!passkeyCancelled(e)) setMsg({ kind: "error", text: e instanceof ApiRequestError ? errorText(e.code) : l("L'appareil a refusé. Réessayez.", "The device refused. Try again.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (id: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.del(`/me/passkeys/${id}`);
+      await load();
+    } catch (e) {
+      setMsg({ kind: "error", text: errorText((e as ApiRequestError).code) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <div className="space-y-4">
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <div className="flex items-center gap-3 rounded-xl bg-brand-50 p-4">
+        <Fingerprint className="h-7 w-7 shrink-0 text-brand-700" aria-hidden="true" />
+        <p className="text-sm text-slate-700">{l("Connectez-vous avec votre empreinte ou votre visage, sans mot de passe.", "Sign in with your fingerprint or face, without a password.")}</p>
+      </div>
+      {available === false ? (
+        <p className="text-sm text-slate-600">{l("Pas disponible sur cet appareil. Ouvrez nohivo.space dans le navigateur de votre téléphone.", "Not available on this device. Open nohivo.space in your phone's browser.")}</p>
+      ) : (
+        <button type="button" className="btn-primary w-full" disabled={busy || available === null} onClick={add}>
+          <Fingerprint className="h-4 w-4" aria-hidden="true" />{l("Activer sur cet appareil", "Turn on for this device")}
+        </button>
+      )}
+      {!!keys?.length && (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+          {keys.map((k) => (
+            <li key={k.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <span>
+                <span className="block font-medium text-slate-800">{k.deviceName ?? l("Appareil", "Device")}</span>
+                <span className="text-xs text-slate-500">{date(k.lastUsedAt ?? k.createdAt)}</span>
+              </span>
+              <button type="button" className="text-sm font-medium text-red-700" disabled={busy} onClick={() => remove(k.id)}>{l("Retirer", "Remove")}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ChoiceList<T extends string>({ items, value, onPick }: { items: { id: T; label: string; icon?: LucideIcon }[]; value: T; onPick: (id: T) => void }) {
+  return (
+    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+      {items.map(({ id, label, icon: Icon }) => (
+        <li key={id}>
+          <button type="button" aria-pressed={value === id} onClick={() => onPick(id)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left">
+            {Icon && <Icon className="h-5 w-5 text-slate-500" aria-hidden="true" />}
+            <span className={`flex-1 ${value === id ? "font-semibold text-brand-800" : "text-slate-700"}`}>{label}</span>
+            {value === id && <Check className="h-5 w-5 text-brand-700" aria-hidden="true" />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LanguageSettings() {
+  const { lang, setLang } = useI18n();
+  const { user, setUser } = useAuth();
+  const pick = async (code: (typeof LANGUAGES)[number]["code"]) => {
+    if (code === lang) return;
+    setLang(code);
+    if (user) {
+      const r = await api.patch<{ user: User }>("/me", { language: code }).catch(() => null);
+      if (r?.user) setUser(r.user);
+    }
+  };
+  return <ChoiceList items={LANGUAGES.map((x) => ({ id: x.code, label: x.name }))} value={lang as (typeof LANGUAGES)[number]["code"]} onPick={pick} />;
+}
+
+function themeLabels(l: (fr: string, en: string) => string): Record<ThemeChoice, string> {
+  return { system: l("Comme le téléphone", "Same as the device"), light: l("Clair", "Light"), dark: l("Sombre", "Dark") };
+}
+
+function AppearanceSettings() {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const { choice, setChoice } = useTheme();
+  const labels = themeLabels(l);
+  return (
+    <ChoiceList
+      items={[
+        { id: "system" as ThemeChoice, label: labels.system, icon: Monitor },
+        { id: "light" as ThemeChoice, label: labels.light, icon: Sun },
+        { id: "dark" as ThemeChoice, label: labels.dark, icon: Moon },
+      ]}
+      value={choice}
+      onPick={setChoice}
+    />
+  );
+}
+
+/** Deletion of the account by its owner: identifier retyped and password. */
+function DeleteSettings({ user }: { user: User }) {
+  const { lang } = useI18n();
+  const { setUser } = useAuth();
+  const navigate = useNavigate();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
+  const { busy, msg, run } = useSave();
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      await api.post("/me/delete", { confirm, password });
+      setUser(null);
+      navigate("/", { replace: true });
+    });
+  };
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="rounded-xl bg-red-50 p-4 text-red-900">
+        <p className="font-bold">{l("Définitif", "Permanent")}</p>
+        <p className="text-sm">{l("Nom, e-mail, WhatsApp et photo sont effacés. Vous ne pourrez plus vous connecter.", "Name, e-mail, WhatsApp and photo are erased. You will no longer be able to sign in.")}</p>
+      </div>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <Field label={l(`Tapez votre identifiant ${user.memberId}`, `Type your identifier ${user.memberId}`)}>
+        <input className="input font-mono uppercase" required autoComplete="off" maxLength={12} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+      </Field>
+      <Field label={l("Mot de passe", "Password")}>
+        <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      <button className="btn w-full bg-red-700 text-white hover:bg-red-800" disabled={busy || confirm.trim().toUpperCase() !== user.memberId.toUpperCase() || !password}>
+        {l("Supprimer mon compte", "Delete my account")}
+      </button>
+      <Link to="/parametres" className="block text-center text-sm font-semibold text-brand-700">{l("Annuler", "Cancel")}</Link>
+    </form>
+  );
+}
+
+function Row({ to, icon: Icon, label, value, danger, onClick }: { to?: string; icon: LucideIcon; label: string; value?: ReactNode; danger?: boolean; onClick?: () => void }) {
+  const inner = (
+    <>
+      <Icon className={`h-5 w-5 shrink-0 ${danger ? "text-red-700" : "text-brand-700"}`} aria-hidden="true" />
+      <span className={`flex-1 font-semibold ${danger ? "text-red-700" : "text-ink"}`}>{label}</span>
+      {value && <span className="max-w-[45%] truncate text-sm text-slate-500">{value}</span>}
+      {to && !danger && <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />}
+    </>
+  );
+  const cls = "flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-slate-50";
+  return to ? <Link to={to} className={cls}>{inner}</Link> : <button type="button" className={cls} onClick={onClick}>{inner}</button>;
+}
+
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section>
+      {title && <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-slate-500">{title}</h2>}
+      <div className="card divide-y divide-slate-100 overflow-hidden">{children}</div>
+    </section>
+  );
+}
+
+/** Every change to the account in one place: a list, each row opening its own screen. */
 export function SettingsPage() {
   const { lang } = useI18n();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const { choice } = useTheme();
   const { hash } = useLocation();
+  const navigate = useNavigate();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const fromHash = (h: string) => (SECTIONS.includes(h.slice(1) as SectionId) ? (h.slice(1) as SectionId) : null);
-  const [open, setOpen] = useState<SectionId | null>(() => fromHash(hash));
-  useEffect(() => {
-    const id = fromHash(hash);
-    if (!id) return;
-    setOpen(id);
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
-  }, [hash]);
-  const toggle = (id: SectionId) => setOpen((o) => (o === id ? null : id));
   const countries = useCountries();
+  const id = hash.slice(1) as ScreenId;
+  const screen = SCREENS.includes(id) ? id : null;
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   const u = user!;
 
   const missing = <span className="font-medium text-gold-700">{l("À ajouter", "Add")}</span>;
@@ -338,32 +549,66 @@ export function SettingsPage() {
     ? <span className="inline-flex items-center gap-1 text-brand-700"><BadgeCheck className="h-4 w-4" aria-hidden="true" />{l("Vérifié", "Verified")}</span>
     : <span className="font-medium text-gold-700">{l("À vérifier", "To verify")}</span>;
 
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <PageTitle>{l("Paramètres", "Settings")}</PageTitle>
-      <div className="card divide-y divide-slate-100">
-        <Section id="profil" icon={UserRound} title={l("Profil", "Profile")} value={`${u.firstName} ${u.lastName}`} open={open === "profil"} onToggle={toggle}>
-          <ProfileSettings user={u} />
-        </Section>
-        <Section id="email" icon={Mail} title="E-mail" value={emailValue} open={open === "email"} onToggle={toggle}>
-          <EmailSettings user={u} />
-        </Section>
-        <Section id="whatsapp" icon={MessageCircle} title="WhatsApp" value={u.whatsapp ?? missing} open={open === "whatsapp"} onToggle={toggle}>
-          <WhatsAppSettings user={u} />
-        </Section>
-        <Section id="pays" icon={MapPin} title={l("Pays et ville", "Country and city")} value={countries.find((c) => c.code === u.countryCode)?.name ?? u.countryCode} open={open === "pays"} onToggle={toggle}>
-          <PlaceSettings user={u} />
-        </Section>
-        <Section id="langue" icon={Languages} title={l("Langue et apparence", "Language and appearance")} open={open === "langue"} onToggle={toggle}>
-          <div className="grid grid-cols-2 gap-2">
-            <LanguageMenu full />
-            <ThemeSwitcher full />
-          </div>
-        </Section>
-        <Section id="appels" icon={BellRing} title={l("Appels", "Calls")} open={open === "appels"} onToggle={toggle}>
-          <CallRingingCard />
-        </Section>
+  const titles: Record<ScreenId, string> = {
+    profil: l("Profil", "Profile"),
+    email: "E-mail",
+    whatsapp: "WhatsApp",
+    pays: l("Pays et ville", "Country and city"),
+    "mot-de-passe": l("Mot de passe", "Password"),
+    biometrie: l("Empreinte ou visage", "Fingerprint or face"),
+    langue: l("Langue", "Language"),
+    apparence: l("Apparence", "Appearance"),
+    notifications: "Notifications",
+    supprimer: l("Supprimer le compte", "Delete the account"),
+  };
+
+  if (screen) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-6">
+        <div className="mb-5 flex items-center gap-2">
+          <Link to="/parametres" aria-label={l("Retour", "Back")} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-slate-100">
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          <h1 className="font-display text-2xl font-bold text-ink">{titles[screen]}</h1>
+        </div>
+        <div className="card space-y-4 p-5">
+          {screen === "profil" && <ProfileSettings user={u} />}
+          {screen === "email" && <EmailSettings user={u} />}
+          {screen === "whatsapp" && <WhatsAppSettings user={u} />}
+          {screen === "pays" && <PlaceSettings user={u} />}
+          {screen === "mot-de-passe" && <PasswordSettings />}
+          {screen === "biometrie" && <BiometricSettings />}
+          {screen === "langue" && <LanguageSettings />}
+          {screen === "apparence" && <AppearanceSettings />}
+          {screen === "notifications" && <CallRingingCard />}
+          {screen === "supprimer" && <DeleteSettings user={u} />}
+        </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-xl space-y-6 px-4 py-8">
+      <PageTitle>{l("Paramètres", "Settings")}</PageTitle>
+      <Group title={l("Compte", "Account")}>
+        <Row to="#profil" icon={UserRound} label={titles.profil} value={`${u.firstName} ${u.lastName}`} />
+        <Row to="#email" icon={Mail} label="E-mail" value={emailValue} />
+        <Row to="#whatsapp" icon={MessageCircle} label="WhatsApp" value={u.whatsapp ?? missing} />
+        <Row to="#pays" icon={MapPin} label={titles.pays} value={countries.find((c) => c.code === u.countryCode)?.name ?? u.countryCode} />
+      </Group>
+      <Group title={l("Sécurité", "Security")}>
+        <Row to="#mot-de-passe" icon={KeyRound} label={titles["mot-de-passe"]} />
+        <Row to="#biometrie" icon={Fingerprint} label={titles.biometrie} />
+      </Group>
+      <Group title={l("Préférences", "Preferences")}>
+        <Row to="#langue" icon={Globe} label={titles.langue} value={LANGUAGES.find((x) => x.code === lang)?.name} />
+        <Row to="#apparence" icon={Sun} label={titles.apparence} value={themeLabels(l)[choice]} />
+        <Row to="#notifications" icon={Bell} label="Notifications" />
+      </Group>
+      <Group>
+        <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate("/"); }} />
+        <Row to="#supprimer" icon={UserX} label={titles.supprimer} danger />
+      </Group>
     </div>
   );
 }

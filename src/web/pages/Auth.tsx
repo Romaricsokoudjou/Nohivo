@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Fingerprint } from "lucide-react";
 import { isMobileApp } from "../lib/platform";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { storedReferral } from "../lib/referral";
@@ -10,6 +10,7 @@ import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
+import { passkeyCancelled, passkeysAvailable, signInWithPasskey } from "../lib/passkeys";
 import { photo, photoIds } from "../lib/photos";
 
 const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
@@ -169,6 +170,21 @@ export function LoginPage() {
     setUser(user);
     navigate(params.get("next") ?? (user.adminRole ? "/admin" : user.roles.includes("pro") ? "/pro" : "/"));
   };
+  const [canPasskey, setCanPasskey] = useState(false);
+  useEffect(() => { void passkeysAvailable().then(setCanPasskey); }, []);
+  const passkeyLogin = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      enter(await signInWithPasskey());
+    } catch (err) {
+      if (!passkeyCancelled(err)) {
+        setError(err instanceof ApiRequestError ? describeError(err, errorText) : lang === "en" ? "Fingerprint or face not recognised on this device." : "Empreinte ou visage non reconnu sur cet appareil.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,6 +226,11 @@ export function LoginPage() {
           <Link to="/mot-de-passe-oublie" className="font-semibold text-brand-700">{lang === "en" ? "Forgot password?" : "Mot de passe oublié ?"}</Link>
         </p>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitLogin")}</button>
+        {canPasskey && (
+          <button type="button" className="btn-outline w-full" disabled={busy} onClick={passkeyLogin}>
+            <Fingerprint className="h-4 w-4" aria-hidden="true" />{lang === "en" ? "Fingerprint or face" : "Empreinte ou visage"}
+          </button>
+        )}
         <p className="text-center text-sm text-slate-600">
           {t("auth.noAccount")} <Link to="/inscription" className="font-semibold text-brand-700">{t("nav.register")}</Link>
         </p>

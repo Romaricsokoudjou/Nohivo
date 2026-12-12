@@ -4,7 +4,7 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 
-const LANGUAGES = [
+export const LANGUAGES = [
   { code: "fr", short: "FR", name: "Français" },
   { code: "en", short: "EN", name: "English" },
 ] as const;

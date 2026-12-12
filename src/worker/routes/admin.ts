@@ -7,6 +7,7 @@ import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
+import { eraseAccount } from "../lib/accountDeletion";
 import { refundBooking, releaseBooking } from "../lib/wallet";
 import { createCommission } from "../lib/commissions";
 import { notify } from "../lib/notify";
@@ -158,31 +159,7 @@ adminRoutes.post("/users/:id/delete", async (c) => {
   if (confirm.toUpperCase() !== target.memberId.toUpperCase()) throw new ApiError(422, "confirm_mismatch");
   // Removing another administrator needs the right to manage administrators.
   if (target.adminRoleId && !actor.permissions.includes("admins.manage")) throw new ApiError(403, "forbidden");
-  const unusable = `deleted:${crypto.randomUUID()}`;
-  await c.var.db.transaction(async (tx) => {
-    await tx
-      .update(schema.users)
-      .set({
-        status: "disabled",
-        firstName: "Compte",
-        lastName: "supprimé",
-        email: null,
-        phone: null,
-        whatsapp: null,
-        avatarKey: null,
-        passwordHash: unusable,
-        adminRoleId: null,
-        blueBadgeAt: null,
-        blueBadgeBy: null,
-        deletedAt: new Date(),
-        deletedBy: actor.id,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.users.id, id));
-    await tx.delete(schema.sessions).where(eq(schema.sessions.userId, id));
-    await tx.execute(sql`UPDATE pro_profiles SET published = false, public_phone = NULL, banner_key = NULL WHERE user_id = ${id}`);
-    await tx.execute(sql`UPDATE couriers SET available = false WHERE user_id = ${id}`);
-  });
+  await eraseAccount(c.var.db, id, actor.id);
   await audit(c, "user.deleted", "user", id, { memberId: target.memberId, reason });
   return c.json({ ok: true });
 });

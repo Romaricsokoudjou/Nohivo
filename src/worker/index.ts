@@ -17,6 +17,7 @@ import { referenceRoutes } from "./routes/reference";
 import { myProRoutes, proRoutes } from "./routes/pros";
 import { adminRoutes } from "./routes/admin";
 import { meRoutes } from "./routes/me";
+import { myPasskeyRoutes, passkeyAuthRoutes } from "./routes/passkeys";
 import { jobsRoutes } from "./routes/jobs";
 import { messageRoutes } from "./routes/messages";
 import { pushRoutes } from "./routes/push";
@@ -62,6 +63,7 @@ api.use(async (c, next) => {
 api.use(sessionMiddleware);
 
 api.get("/health", (c) => c.json({ ok: true }));
+api.route("/auth/passkey", passkeyAuthRoutes);
 api.route("/auth", authRoutes);
 api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
@@ -83,6 +85,7 @@ api.route("/food", foodRoutes);
 api.route("/care", careRoutes);
 api.route("/admin/care", careAdminRoutes);
 api.route("/me/push", pushRoutes);
+api.route("/me/passkeys", myPasskeyRoutes);
 api.route("/me/performance", performanceRoutes);
 api.route("/me", meRoutes);
 api.route("/admin/wallet", walletAdminRoutes);
