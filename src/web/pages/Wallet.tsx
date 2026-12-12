@@ -189,10 +189,10 @@ function WalletActions({ panel, onPick }: { panel: "topup" | "withdraw" | null; 
   const button = (key: "topup" | "withdraw", label: string, Badge: typeof Plus) => (
     <button type="button" onClick={() => onPick(key)} aria-expanded={panel === key} aria-controls="panneau-portefeuille"
       className="group flex flex-col items-center gap-2 text-sm font-semibold text-ink">
-      <span className={`relative flex h-16 w-16 items-center justify-center rounded-full bg-slate-900 shadow-md transition group-hover:scale-105 sm:h-20 sm:w-20 ${panel === key ? "ring-4 ring-sky-300" : ""}`}>
-        <CreditCard className="h-8 w-8 text-sky-400 sm:h-9 sm:w-9" strokeWidth={2.2} aria-hidden="true" />
-        <span className="absolute bottom-3 right-3 flex h-6 w-6 items-center justify-center rounded-full bg-sky-500 ring-2 ring-slate-900 sm:bottom-4 sm:right-4">
-          <Badge className="h-4 w-4 text-slate-900" strokeWidth={3} aria-hidden="true" />
+      <span className={`relative flex h-16 w-16 items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,var(--color-brand-500),var(--color-brand-800)_70%)] shadow-[0_12px_24px_-10px_rgba(6,26,20,0.7)] ring-2 transition group-hover:scale-105 sm:h-20 sm:w-20 ${panel === key ? "ring-gold-300" : "ring-gold-400/70"}`}>
+        <CreditCard className="h-8 w-8 text-gold-300 sm:h-9 sm:w-9" strokeWidth={2.2} aria-hidden="true" />
+        <span className="absolute bottom-3 right-3 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 ring-2 ring-brand-800 sm:bottom-4 sm:right-4">
+          <Badge className="h-4 w-4 text-brand-900" strokeWidth={3} aria-hidden="true" />
         </span>
       </span>
       {label}
