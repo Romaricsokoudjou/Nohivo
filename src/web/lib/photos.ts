@@ -60,4 +60,7 @@ export const magazinePhotos = {
   go: "photo-1536139414673-1b479272ea38",
   care: "photo-1758273705438-2bb9e0eb21b7",
   pros: "photo-1787672357497-9d9e025f01b3",
+  restaurants: "photo-1674762734613-071186dae644", // cook with her dishes (Peter Kalonji)
+  rental: "photo-1793368083835-3e895d2b9def", // woman opening her car door (Sevadis)
+  realEstate: "photo-1709787627975-9cb37bbeca60", // family on their front steps (Jennifer Kalenberg)
 };
