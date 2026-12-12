@@ -4,8 +4,8 @@ import { ArrowRight, TrendingUp } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
-import { CategoryIcon } from "./Icon";
 import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
+import { homeBanners } from "../lib/banners";
 
 const COVER_MS = 120_000;
 const SLIDE_MS = 5_000;
@@ -78,6 +78,61 @@ function useRotatingCover(list: string[]) {
   return state;
 }
 
+const BANNER_MS = 3_000;
+
+/** Full-width advertising banners that move on by themselves every three seconds and loop; a touch pauses them for a while. */
+function PromoBanners({ title, pick }: { title: string; pick: (fr: string, en: string) => string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let pausedUntil = 0;
+    const pause = () => { pausedUntil = Date.now() + 6_000; };
+    const onScroll = () => setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+    const events = ["pointerdown", "touchstart", "wheel"] as const;
+    events.forEach((e) => el.addEventListener(e, pause, { passive: true }));
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const t = still ? 0 : window.setInterval(() => {
+      if (document.hidden || Date.now() < pausedUntil) return;
+      const next = (Math.round(el.scrollLeft / el.clientWidth) + 1) % homeBanners.length;
+      el.scrollTo({ left: next * el.clientWidth, behavior: next === 0 ? "auto" : "smooth" });
+    }, BANNER_MS);
+    return () => {
+      if (t) window.clearInterval(t);
+      events.forEach((e) => el.removeEventListener(e, pause));
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+  return (
+    <section className="mt-8">
+      <h2 className="mx-4 font-display text-[23px] font-bold">{title}</h2>
+      <div ref={ref} className="no-scrollbar mt-3 flex snap-x snap-mandatory overflow-x-auto">
+        {homeBanners.map((b, i) => (
+          <Link key={b.id} to={b.to} className="w-full shrink-0 snap-center px-3">
+            <span className="relative block h-[190px] overflow-hidden rounded-[24px] bg-brand-900 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)]">
+              <img src={photo(b.photo, 900, 400)} alt="" loading={i < 2 ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />
+              <span className="absolute inset-0 bg-gradient-to-r from-brand-950/90 via-brand-950/55 to-transparent" aria-hidden="true" />
+              <span className="absolute inset-y-0 left-0 flex max-w-[72%] flex-col justify-center gap-1.5 px-5">
+                <span className="w-fit rounded-full bg-gold-300 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-brand-950">{pick(b.tag[0], b.tag[1])}</span>
+                <span className="font-display text-[22px] font-extrabold leading-tight text-white">{pick(b.title[0], b.title[1])}</span>
+                <span className="text-sm leading-snug text-brand-50/90">{pick(b.sub[0], b.sub[1])}</span>
+                <span className="mt-1 inline-flex w-fit items-center gap-1 text-sm font-bold text-gold-200">{pick("Découvrir", "Discover")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
+              </span>
+            </span>
+          </Link>
+        ))}
+      </div>
+      <div className="mt-3 flex justify-center gap-1.5" aria-hidden="true">
+        {homeBanners.map((b, i) => (
+          <span key={b.id} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-brand-700" : "w-1.5 bg-slate-300"}`} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Phone home page laid out like a magazine: one cover, a row of stories, the most asked services. */
 export function HomeMagazine() {
   const { lang } = useI18n();
@@ -113,10 +168,6 @@ export function HomeMagazine() {
   const storiesRef = useRef<HTMLDivElement>(null);
   useAutoSlide(storiesRef);
 
-  const tops = categories
-    .filter((c) => c.trades.length)
-    .slice(0, 8)
-    .map((c) => ({ key: c.id, icon: c.icon, name: c.trades[0].name, to: `/recherche?trade=${c.trades[0].slug}&label=${encodeURIComponent(c.trades[0].name)}` }));
 
   return (
     <div className="bg-ivory pb-4 pt-4 md:hidden">
@@ -161,25 +212,8 @@ export function HomeMagazine() {
         ))}
       </div>
 
-      {/* Most asked */}
-      {tops.length > 0 && (
-        <>
-          <div className="mx-4 mt-8 flex items-baseline justify-between">
-            <h2 className="font-display text-[23px] font-bold">{l("Les plus demandés", "Most asked for")}</h2>
-            <Link to="/recherche" className="text-sm font-semibold text-brand-700">{l("Tout voir", "See all")}</Link>
-          </div>
-          <div className="mt-3 grid grid-cols-4 gap-x-2 gap-y-4 px-3">
-            {tops.map((t) => (
-              <Link key={t.key} to={t.to} className="flex flex-col items-center gap-1.5 text-center text-[13px] font-semibold leading-tight text-ink">
-                <span className="flex h-[62px] w-[62px] items-center justify-center rounded-[20px] border border-slate-200/80 bg-white text-brand-600">
-                  <CategoryIcon name={t.icon} className="h-6 w-6" />
-                </span>
-                <span className="line-clamp-2">{t.name}</span>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
+      {/* Advertising banners */}
+      <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} />
 
       {/* Partners */}
       <section className="mx-3 mt-8 grid grid-cols-[minmax(0,1fr)_88px] items-center gap-3 overflow-hidden rounded-[26px] bg-brand-800 p-5 text-white">
