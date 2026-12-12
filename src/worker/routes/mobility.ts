@@ -267,7 +267,7 @@ export async function createDeliveryRide(db: Database, a: {
 }
 
 const rideLink = (id: string) => `/courses/${id}`;
-const serviceName = (s: string) => (s === "flash" ? { fr: "NOHIVO LIVRAISON", en: "NOHIVO DELIVERY" } : { fr: "NOHIVO GO", en: "NOHIVO GO" });
+const serviceName = (s: string) => (s === "flash" ? { fr: "NOHIVO DELIVERY", en: "NOHIVO DELIVERY" } : { fr: "NOHIVO GO", en: "NOHIVO GO" });
 
 mobilityRoutes.post("/rides", async (c) => {
   const user = requireUser(c);
