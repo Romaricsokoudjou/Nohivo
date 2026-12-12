@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { businessSpace, isBusinessKind } from "../../lib/business";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Building2, Camera, Check, Circle, Clock, ExternalLink, FileText, Hammer, MapPin,
@@ -383,6 +384,8 @@ function Wizard() {
     return p;
   };
   const set = <K extends keyof ProfileForm>(k: K, v: ProfileForm[K]) => setForm((f) => f && { ...f, [k]: v });
+  // Rental companies, real estate agencies and restaurants skip trades and prices: they publish listings or a menu.
+  const business = isBusinessKind(form?.kind ?? data?.profile?.kind);
   const needsProfile = step !== "bienvenue" && step !== "compte" && step !== "activite";
   const waiting = user && step !== "bienvenue" && (!data || !form || (needsProfile && !data.profile));
 
@@ -407,7 +410,7 @@ function Wizard() {
               icon={Briefcase}
               title={l("Devenir professionnel sur NOHIVO", "Become a professional on NOHIVO")}
               intro={l("Nous allons vous poser quelques questions, une à la fois. Comptez environ 10 minutes.", "We will ask you a few questions, one at a time. It takes about 10 minutes.")}
-              onNext={() => go(user ? (data?.profile ? "metiers" : "activite") : "compte")}
+              onNext={() => go(user ? (data?.profile ? (business ? "experience" : "metiers") : "activite") : "compte")}
               nextLabel={l("Commencer", "Start")}
             >
               <ol className="space-y-3 text-sm text-slate-700">
@@ -447,7 +450,7 @@ function Wizard() {
               onNext={() => {
                 if (form.displayName.trim().length < 2) return setError(l("Indiquez le nom affiché aux clients.", "Enter the name shown to clients."));
                 if (!form.headline.trim()) return setError(l("Écrivez une courte accroche.", "Write a short headline."));
-                saveProfile("metiers");
+                saveProfile(isBusinessKind(form.kind) ? "experience" : "metiers");
               }}
             >
               <div className="grid gap-3 sm:grid-cols-2">
@@ -456,11 +459,14 @@ function Wizard() {
                   ["artisan", l("Artisan", "Craftsperson")],
                   ["technician", l("Technicien", "Technician")],
                   ["company", l("Entreprise de services", "Service company")],
+                  ["car_rental", l("Location de véhicules", "Vehicle rental")],
+                  ["real_estate", l("Agence immobilière", "Real estate agency")],
+                  ["restaurant", l("Restaurant", "Restaurant")],
                 ] as const).map(([k, label]) => (
                   <Choice key={k} checked={form.kind === k} onClick={() => set("kind", k)}>{label}</Choice>
                 ))}
               </div>
-              <Field label={form.kind === "company" ? l("Nom de l'entreprise", "Company name") : l("Nom affiché aux clients", "Name shown to clients")} hint={data?.profile ? nameHint(nameRules?.pro, lang) : undefined}>
+              <Field label={form.kind === "restaurant" ? l("Nom du restaurant", "Restaurant name") : form.kind === "company" || isBusinessKind(form.kind) ? l("Nom de l'entreprise", "Company name") : l("Nom affiché aux clients", "Name shown to clients")} hint={data?.profile ? nameHint(nameRules?.pro, lang) : undefined}>
                 <input className="input" maxLength={160} value={form.displayName} onChange={(e) => set("displayName", e.target.value)} />
               </Field>
               <Field label={l("Votre accroche, en une phrase", "Your headline, in one sentence")}>
@@ -492,7 +498,7 @@ function Wizard() {
               icon={Hammer}
               title={l("Parlez-nous de votre expérience", "Tell us about your experience")}
               intro={l("Les clients lisent ce texte avant de vous contacter.", "Clients read this before contacting you.")}
-              onBack={() => go("metiers")}
+              onBack={() => go(business ? "activite" : "metiers")}
               busy={busy}
               error={error}
               onNext={() => {
@@ -567,7 +573,7 @@ function Wizard() {
             <HoursStep initial={data.availability ?? []} busy={busy} error={error} onBack={() => go("lieu")}
               onSave={(slots) => {
                 if (!slots.length) return setError(l("Choisissez au moins un jour de travail.", "Choose at least one working day."));
-                run(() => api.put("/me/pro/availability", { slots }), "tarifs");
+                run(() => api.put("/me/pro/availability", { slots }), business ? "photos" : "tarifs");
               }} />
           )}
 
@@ -588,7 +594,7 @@ function Wizard() {
               icon={Camera}
               title={l("Vos photos", "Your photos")}
               intro={l("Une photo de profil nette, où l'on voit votre visage ou le logo de votre entreprise. Puis quelques photos de vos réalisations.", "A clear profile photo showing your face or your company logo. Then a few photos of your work.")}
-              onBack={() => go("tarifs")}
+              onBack={() => go(business ? "horaires" : "tarifs")}
               onNext={() => {
                 if (!checklist?.avatarKey) return setError(l("Ajoutez votre photo de profil pour continuer, ou passez cette étape.", "Add your profile photo to continue, or skip this step."));
                 go("documents");
@@ -639,7 +645,7 @@ function Wizard() {
           )}
 
           {step === "fin" && data?.profile && checklist && (
-            <FinishStep data={data} checklist={checklist} reload={load} go={go} onDone={() => navigate("/pro")} />
+            <FinishStep data={data} checklist={checklist} reload={load} go={go} onDone={() => navigate(isBusinessKind(data.profile?.kind) ? businessSpace(data.profile!.kind) : "/pro")} />
           )}
         </>
       )}
@@ -838,7 +844,7 @@ function DocumentsStep({ kind, documents, busy, error, onBack, onUpload, onNext 
   const { l } = useL();
   const wanted: { kind: string; title: string; hint: string; required: boolean }[] = [
     { kind: "identity", required: true, title: l("Pièce d'identité", "Identity document"), hint: l("Carte nationale d'identité, passeport ou titre de séjour, recto et verso lisibles.", "National ID card, passport or residence permit, both sides readable.") },
-    ...(kind === "company" ? [{ kind: "business_registration", required: true, title: l("Registre de commerce ou patente", "Business registration"), hint: l("Document officiel de votre entreprise.", "Official document of your company.") }] : []),
+    ...(kind === "company" || isBusinessKind(kind) ? [{ kind: "business_registration", required: true, title: l("Registre de commerce ou patente", "Business registration"), hint: l("Document officiel de votre entreprise.", "Official document of your company.") }] : []),
     { kind: "certificate", required: false, title: l("Diplôme ou certificat (facultatif)", "Diploma or certificate (optional)"), hint: l("Il renforce la confiance des clients.", "It builds clients' trust.") },
   ];
   const status: Record<string, [string, string]> = { pending: [l("Envoyé, en attente de contrôle", "Sent, awaiting review"), "bg-amber-50 text-amber-800"], approved: [l("Validé", "Approved"), "bg-emerald-50 text-emerald-700"], rejected: [l("Refusé", "Rejected"), "bg-red-50 text-red-700"] };

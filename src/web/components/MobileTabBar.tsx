@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Activity, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, Search, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, BriefcaseBusiness, Building2, Car, ClipboardList, HandHeart, House, KeyRound, MessageCircle, Search, UserRound, UtensilsCrossed, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -14,11 +14,14 @@ type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?:
 
 /** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
 const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; x: number; y: number }[] = [
-  { to: "/flash", label: "DELIVERY", icon: Zap, x: -124, y: -34 },
-  { to: "/chercher", label: "SEARCH", icon: Search, x: -86, y: -104 },
-  { to: "/go", label: "RIDE", icon: Car, x: 0, y: -136 },
-  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 86, y: -104 },
-  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 124, y: -34 },
+  { to: "/flash", label: "DELIVERY", icon: Zap, x: -147, y: -31 },
+  { to: "/restaurants", label: "RESTAURANTS", icon: UtensilsCrossed, x: -124, y: -85 },
+  { to: "/chercher", label: "SEARCH", icon: Search, x: -83, y: -125 },
+  { to: "/go", label: "RIDE", icon: Car, x: -29, y: -147 },
+  { to: "/location", label: "CAR RENTAL", icon: KeyRound, x: 29, y: -147 },
+  { to: "/immobilier", label: "REAL ESTATE", icon: Building2, x: 83, y: -125 },
+  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 124, y: -85 },
+  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 147, y: -31 },
 ];
 
 function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
@@ -140,11 +143,11 @@ export function MobileTabBar({ unread }: { unread: number }) {
                   aria-label={o.label}
                   title={o.label}
                   onClick={() => { buzz(); setOpen(false); }}
-                  className="go-fan-opt absolute -left-[50px] -top-9 flex w-[100px] flex-col items-center gap-1.5 text-center text-[12px] font-bold leading-tight tracking-normal text-white"
+                  className="go-fan-opt absolute -left-[30px] -top-9 flex w-[60px] flex-col items-center gap-1.5 text-center text-[12px] font-bold leading-tight tracking-normal text-white"
                   style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms`, "--r": `${(FAN.length - 1 - i) * 40}ms` } as CSSProperties}
                 >
-                  <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">
-                    <o.icon className="h-7 w-7" strokeWidth={2.1} aria-hidden="true" />
+                  <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-2 ring-white/15">
+                    <o.icon className="h-6 w-6" strokeWidth={2.1} aria-hidden="true" />
                   </span>
                   <span className="sr-only">{o.label}</span>
                 </NavLink>

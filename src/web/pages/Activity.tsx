@@ -1,6 +1,6 @@
 import { useState, type ComponentType, type SVGProps } from "react";
 import { Link } from "react-router";
-import { Car, ChevronRight, HandHeart, ShoppingBag, Zap } from "lucide-react";
+import { Building2, Car, ChevronRight, HandHeart, KeyRound, ShoppingBag, UtensilsCrossed, Zap } from "lucide-react";
 import { Spinner } from "../components/ui";
 import { WorkerIcon } from "../components/WorkerIcon";
 import { useI18n } from "../lib/i18n";
@@ -13,6 +13,9 @@ const KIND: Record<ActivityKind, { icon: IconCmp; tag: string }> = {
   workers: { icon: WorkerIcon, tag: "WORKERS" },
   home: { icon: HandHeart as IconCmp, tag: "HOME SERVICES" },
   shop: { icon: ShoppingBag as IconCmp, tag: "SHOP" },
+  restaurants: { icon: UtensilsCrossed as IconCmp, tag: "RESTAURANTS" },
+  rental: { icon: KeyRound as IconCmp, tag: "CAR RENTAL" },
+  realestate: { icon: Building2 as IconCmp, tag: "REAL ESTATE" },
 };
 
 /** Everything under way for the account, then what is finished. */

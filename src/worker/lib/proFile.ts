@@ -31,6 +31,10 @@ export interface ProFileStatus {
 
 const MIN_BIO = 30;
 
+/** Business models that publish listings or a menu instead of trades. Like a company, they show a business registration. */
+export const BUSINESS_KINDS: string[] = ["car_rental", "real_estate", "restaurant"];
+const needsRegistration = (kind: string) => kind === "company" || BUSINESS_KINDS.includes(kind);
+
 /** Computes the checklist for one professional profile. */
 export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatus> {
   const [row] = (await db.execute(sql`
@@ -54,13 +58,13 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
 
   const items: ProFileItem[] = [
     { key: "profile", required: true, done: !!row.headline?.trim() && (row.bio?.trim().length ?? 0) >= MIN_BIO && row.yearsExperience != null },
-    { key: "trades", required: true, done: row.trades + row.offers > 0 },
+    { key: "trades", required: !BUSINESS_KINDS.includes(row.kind), done: row.trades + row.offers > 0 || BUSINESS_KINDS.includes(row.kind) },
     { key: "location", required: true, done: row.home || (row.workshop && !!row.workshopAddress?.trim()) },
     { key: "hours", required: true, done: row.slots > 0 },
     { key: "avatar", required: true, done: !!row.avatarKey },
     { key: "identity", required: true, done: row.identity },
   ];
-  if (row.kind === "company") items.push({ key: "business_registration", required: true, done: row.registration });
+  if (needsRegistration(row.kind)) items.push({ key: "business_registration", required: true, done: row.registration });
   items.push({ key: "work_photos", required: false, done: row.photos > 0 });
   items.push({ key: "prices", required: false, done: row.prices > 0 });
 
@@ -78,6 +82,6 @@ export async function missingApprovedDocuments(db: Db, proId: string): Promise<s
   if (!row) return [];
   const missing: string[] = [];
   if (!row.identity) missing.push("identity");
-  if (row.kind === "company" && !row.registration) missing.push("business_registration");
+  if (needsRegistration(row.kind) && !row.registration) missing.push("business_registration");
   return missing;
 }

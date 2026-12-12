@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { businessSpace, isBusinessKind } from "../../lib/business";
 import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
@@ -111,7 +112,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
     });
   };
 
-  const kinds = ["independent", "artisan", "technician", "company"] as const;
+  const kinds = ["independent", "artisan", "technician", "company", "car_rental", "real_estate", "restaurant"] as const;
 
   return (
     <Section title={lang === "en" ? "My professional profile" : "Mon profil professionnel"} msg={msg}>
@@ -472,6 +473,11 @@ export function ProDashboard() {
       {data.profile && <StatusBar data={data} checklist={checklist} onSaved={load} />}
       {data.profile && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {isBusinessKind(data.profile.kind) && (
+            <Link to={businessSpace(data.profile.kind)} className="card border-gold-400 bg-gold-50 p-4 font-semibold text-brand-900 hover:border-gold-500">
+              {data.profile.kind === "restaurant" ? (lang === "en" ? "Orders and menu" : "Commandes et menu") : lang === "en" ? "Listings and requests" : "Annonces et demandes"}
+            </Link>
+          )}
           <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Incoming requests" : "Demandes reçues"}</Link>
           <Link to="/messages" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Messages" : "Messages"}</Link>
           <Link to="/pro/revenus" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Earnings and commissions" : "Revenus et commissions"}</Link>
@@ -483,9 +489,9 @@ export function ProDashboard() {
       <ProfileForm key={data.profile?.id ?? "new"} data={data} onSaved={load} />
       {data.profile ? (
         <>
-          <TradesForm data={data} onSaved={load} />
+          {!isBusinessKind(data.profile.kind) && <TradesForm data={data} onSaved={load} />}
           <ZonesAndHours data={data} onSaved={load} />
-          <PricesForm data={data} currency={currency} onSaved={load} />
+          {!isBusinessKind(data.profile.kind) && <PricesForm data={data} currency={currency} onSaved={load} />}
           <Uploads data={data} onSaved={load} />
         </>
       ) : (

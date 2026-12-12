@@ -28,6 +28,8 @@ import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/w
 export { SignalHub } from "./realtime";
 import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lessons";
 import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
+import { adminListingRoutes, listingRoutes, myListingRequestRoutes, myListingRoutes } from "./routes/listings";
+import { foodRoutes, myRestaurantRoutes } from "./routes/food";
 import { careAdminRoutes, careRoutes } from "./routes/care";
 
 const api = new Hono<AppEnv>();
@@ -72,6 +74,12 @@ api.route("/admin/lessons", adminLessonRoutes);
 api.route("/me/shop", myShopRoutes);
 api.route("/shop", shopRoutes);
 api.route("/admin/shop", adminShopRoutes);
+api.route("/me/listing-requests", myListingRequestRoutes);
+api.route("/me/listings", myListingRoutes);
+api.route("/listings", listingRoutes);
+api.route("/admin/listings", adminListingRoutes);
+api.route("/me/restaurant", myRestaurantRoutes);
+api.route("/food", foodRoutes);
 api.route("/care", careRoutes);
 api.route("/admin/care", careAdminRoutes);
 api.route("/me/push", pushRoutes);

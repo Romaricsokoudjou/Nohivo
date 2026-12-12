@@ -16,6 +16,7 @@ import { settleRide } from "../lib/settlement";
 import { sendPushToUser } from "../lib/webpush";
 import { move, walletId, type Executor } from "../lib/wallet";
 import { proposeFromRide } from "./places";
+import { onDeliveryRide } from "../lib/food";
 
 /**
  * NOHIVO FLASH (parcel delivery) and NOHIVO GO (passenger transport).
@@ -219,6 +220,52 @@ export async function refundRide(tx: Executor, rideId: string, actorId: string |
   return r;
 }
 
+/** Price of a NOHIVO DELIVERY run by motorbike between two points of a city (used by restaurant orders). */
+export async function estimateDelivery(db: Database, cityId: string, pickup: { lat: number; lng: number }, dropoff: { lat: number; lng: number }) {
+  const q = await quoteTrip(db, { service: "flash", cityId, vehicleType: "moto", pickup, dropoff, billing: "distance" });
+  return { priceMinor: q.priceMinor, currency: q.tariff.currencyCode, distanceM: q.distanceM };
+}
+
+/**
+ * Creates a NOHIVO DELIVERY run for an order prepared elsewhere (a restaurant order) and tells the riders online.
+ * With the wallet, `beforePay` runs in the same transaction just before the client pays the run.
+ */
+export async function createDeliveryRide(db: Database, a: {
+  clientId: string; cityId: string; pickup: { lat: number; lng: number }; pickupAddress: string;
+  dropoff: { lat: number; lng: number }; dropoffAddress: string; packageDescription: string; recipientName: string; recipientPhone: string;
+  note: string | null; paymentMethod: "cash" | "wallet"; beforePay?: (tx: Executor) => Promise<void>;
+}) {
+  const q = await quoteTrip(db, { service: "flash", cityId: a.cityId, vehicleType: "moto", pickup: a.pickup, dropoff: a.dropoff, billing: "distance" });
+  const code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
+  const id = await db.transaction(async (tx) => {
+    const rows = await tx.execute(sql`
+      INSERT INTO rides (service, client_id, city_id, vehicle_type, pickup_address, pickup_lat, pickup_lng,
+                         dropoff_address, dropoff_lat, dropoff_lng, distance_m, tariff_id, price_minor, fee_minor, currency_code,
+                         package_description, recipient_name, recipient_phone, delivery_code, note, payment_method, billing)
+      VALUES ('flash', ${a.clientId}, ${a.cityId}, 'moto', ${a.pickupAddress}, ${a.pickup.lat}, ${a.pickup.lng},
+              ${a.dropoffAddress}, ${a.dropoff.lat}, ${a.dropoff.lng}, ${q.distanceM}, ${q.tariff.id}, ${q.priceMinor}, ${q.feeMinor},
+              ${q.tariff.currencyCode}, ${a.packageDescription.slice(0, 255)}, ${a.recipientName.slice(0, 120)}, ${a.recipientPhone}, ${code},
+              ${a.note}, ${a.paymentMethod}, 'distance')
+      RETURNING id`);
+    const rideId = (rows[0] as { id: string }).id;
+    if (a.paymentMethod === "wallet") {
+      if (a.beforePay) await a.beforePay(tx);
+      await payRideFromWallet(tx, { id: rideId, service: "flash", clientId: a.clientId, priceMinor: q.priceMinor, currency: q.tariff.currencyCode });
+    }
+    return rideId;
+  });
+  const couriers = await db.execute(sql`
+    SELECT co.user_id AS "userId" FROM couriers co JOIN cities ci ON ci.id = co.city_id
+    WHERE co.city_id = ${a.cityId} AND co.verification_status = 'approved' AND co.available AND co.vehicle_type = 'moto'
+      AND co.offers_flash AND ${coveredSql()} LIMIT 50`);
+  for (const r of couriers as unknown as { userId: string }[]) {
+    if (r.userId === a.clientId) continue;
+    await notify(db, r.userId, "ride.offer", { fr: "Nouvelle livraison disponible", en: "New delivery available" },
+      { fr: `${a.pickupAddress} > ${a.dropoffAddress}`, en: `${a.pickupAddress} > ${a.dropoffAddress}` }, "/partenaire");
+  }
+  return { id, priceMinor: q.priceMinor, currency: q.tariff.currencyCode };
+}
+
 const rideLink = (id: string) => `/courses/${id}`;
 const serviceName = (s: string) => (s === "flash" ? "NOHIVO FLASH" : "NOHIVO GO");
 
@@ -400,6 +447,7 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
     const rows = await db.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, updated_at = now()
       WHERE id = ${ride.id} AND status = 'accepted' RETURNING id`);
     if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+    await onDeliveryRide(db, ride.id, "released");
     await notify(db, ride.clientId, "ride.released",
       { fr: `${serviceName(ride.service)} : recherche d'un autre partenaire`, en: `${serviceName(ride.service)}: looking for another partner` },
       null, rideLink(ride.id));
@@ -415,6 +463,7 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
     return true;
   });
   if (!cancelled) throw new ApiError(409, "ride_status_invalid");
+  await onDeliveryRide(db, ride.id, "cancelled");
   if (ride.courierUserId) {
     await notify(db, ride.courierUserId, "ride.cancelled", { fr: "Course annulée par le client", en: "Ride cancelled by the client" }, null, "/partenaire");
   }
@@ -692,6 +741,7 @@ mobilityRoutes.post("/rides/:id/start", async (c) => {
   const rows = await c.var.db.execute(sql`UPDATE rides SET status = 'in_progress', started_at = now(), updated_at = now()
     WHERE id = ${ride.id} AND status = 'accepted' RETURNING id`);
   if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+  await onDeliveryRide(c.var.db, ride.id, "started");
   await notify(c.var.db, ride.clientId, "ride.started",
     ride.service === "flash" ? { fr: "Votre colis est en route", en: "Your parcel is on its way" } : { fr: "Votre course a commencé", en: "Your ride has started" },
     null, rideLink(ride.id));
@@ -714,6 +764,7 @@ mobilityRoutes.post("/rides/:id/complete", async (c) => {
     return true;
   });
   if (!done) throw new ApiError(409, "ride_status_invalid");
+  await onDeliveryRide(c.var.db, ride.id, "completed");
   if (ride.paymentMethod === "wallet" && ride.paymentState === "held") {
     await askClientToPay(c, ride);
   } else {
