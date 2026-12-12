@@ -27,6 +27,29 @@
     <title>NOHIVO - Le bon professionnel, partout dans le monde</title>
   </head>
   <body>
+    <!-- Opening screen: the dot circles the name while gold fills it like water; removed once the app is up. -->
+    <div id="nh-splash" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 80% at 50% 40%,#0f362a,#061a14);transition:opacity .35s ease">
+      <svg viewBox="0 0 300 120" width="260" style="max-width:72vw;height:auto" aria-hidden="true">
+        <defs>
+          <clipPath id="nh-txt"><text x="150" y="80" text-anchor="middle" font-size="66" font-weight="800" letter-spacing="-2" font-family="Figtree,'Helvetica Neue',Arial,sans-serif">nohivo</text></clipPath>
+          <linearGradient id="nh-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecd49b"/><stop offset="1" stop-color="#bb9043"/></linearGradient>
+        </defs>
+        <text x="150" y="80" text-anchor="middle" font-size="66" font-weight="800" letter-spacing="-2" font-family="Figtree,'Helvetica Neue',Arial,sans-serif" fill="rgba(255,255,255,.07)" stroke="rgba(221,192,126,.45)" stroke-width="1.1">nohivo</text>
+        <g clip-path="url(#nh-txt)">
+          <g>
+            <animateTransform attributeName="transform" type="translate" from="0 62" to="0 -4" dur="1.8s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".45 .05 .35 1"/>
+            <g>
+              <animateTransform attributeName="transform" type="translate" from="-100 0" to="0 0" dur=".9s" repeatCount="indefinite"/>
+              <path fill="url(#nh-water)" d="M-200 30 q25 -9 50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 t50 0 V140 H-200 Z"/>
+            </g>
+          </g>
+        </g>
+        <circle r="5.5" fill="#ddc07e">
+          <animateMotion dur="1.2s" repeatCount="indefinite" path="M150,14 A128,48 0 1,1 149.9,14 Z"/>
+        </circle>
+      </svg>
+    </div>
+    <script>window.__nhSplashAt = Date.now();</script>
     <div id="root"></div>
     <script type="module" src="/src/web/main.tsx"></script>
   </body>
