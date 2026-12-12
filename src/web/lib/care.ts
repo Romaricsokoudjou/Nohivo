@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useI18n } from "./i18n";
+import { L, pick } from "./lang";
 
 /** NOHIVO HOME SERVICES: home staff recruited, checked and trained by NOHIVO. */
 
@@ -18,7 +19,7 @@ export const AVAILABILITIES: CareAvailability[] = ["full_time", "part_time", "oc
 export type CareStatus = "candidate" | "verifying" | "training" | "awaiting_validation" | "validated" | "rejected" | "suspended";
 export const CARE_STATUSES: CareStatus[] = ["candidate", "verifying", "training", "awaiting_validation", "validated", "rejected", "suspended"];
 
-const T = (lang: string) => (fr: string, en: string) => (lang === "en" ? en : fr);
+const T = L;
 
 export function availabilityLabel(a: string, lang: string) {
   const l = T(lang);
@@ -106,7 +107,7 @@ export function placementStatusLabel(s: string, lang: string) {
   } as Record<string, string>)[s] ?? s;
 }
 
-export const tradeName = (t: { nameFr: string; nameEn: string }, lang: string) => (lang === "en" ? t.nameEn : t.nameFr);
+export const tradeName = (t: { nameFr: string; nameEn: string }, lang: string) => pick(lang, t.nameFr, t.nameEn);
 
 export function useCareTrades() {
   const [trades, setTrades] = useState<CareTrade[] | null>(null);
@@ -119,7 +120,7 @@ export function useCareTerms(country: string) {
   const [terms, setTerms] = useState<{ pricing: string | null; contract: string | null } | null | undefined>(undefined);
   useEffect(() => {
     api.get<{ terms: { pricingFr: string | null; pricingEn: string | null; contractFr: string | null; contractEn: string | null } | null }>(`/care/terms?country=${country}`)
-      .then((r) => setTerms(r.terms ? { pricing: (lang === "en" ? r.terms.pricingEn : r.terms.pricingFr) ?? r.terms.pricingFr, contract: (lang === "en" ? r.terms.contractEn : r.terms.contractFr) ?? r.terms.contractFr } : null))
+      .then((r) => setTerms(r.terms ? { pricing: r.terms.pricingFr ? pick(lang, r.terms.pricingFr, r.terms.pricingEn ?? r.terms.pricingFr) : r.terms.pricingFr, contract: r.terms.contractFr ? pick(lang, r.terms.contractFr, r.terms.contractEn ?? r.terms.contractFr) : r.terms.contractFr } : null))
       .catch(() => setTerms(null));
   }, [country, lang]);
   return terms;

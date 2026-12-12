@@ -174,7 +174,7 @@ export function RestaurantPage() {
               </div>
               <div className="relative shrink-0">
                 <Plate photoKey={d.photoKey} className="h-20 w-24 rounded-2xl" />
-                <button type="button" aria-label={l(`Ajouter ${d.name}`, `Add ${d.name}`)} disabled={!r.isOpen}
+                <button type="button" aria-label={l("Ajouter {0}", "Add {0}", [d.name])} disabled={!r.isOpen}
                   onClick={() => (d.options.length ? setChoosing(d) : add(d, null))}
                   className="absolute -bottom-1.5 -right-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-white shadow disabled:opacity-40">
                   <Plus className="h-5 w-5" aria-hidden="true" />
@@ -201,7 +201,7 @@ export function RestaurantPage() {
       {count > 0 && (
         <div className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+16px)] z-40 mx-auto max-w-2xl">
           <button type="button" onClick={() => setCheckout(true)} className="flex h-14 w-full items-center justify-between rounded-2xl bg-brand-950 px-5 font-bold text-white shadow-lg">
-            <span>{l(`${count} article(s)`, `${count} item(s)`)}</span>
+            <span>{l("{0} article(s)", "{0} item(s)", [count])}</span>
             <span>{l("Voir le panier", "View cart")} · <span className="text-gold-300">{formatMoney(subtotal, r.currency, lang)}</span></span>
           </button>
         </div>
@@ -277,7 +277,7 @@ function Checkout({ restaurant: r, cart, setCart, onBack }: { restaurant: Restau
         </ul>
         <h2 className="font-display font-extrabold">{l("Réception", "Receiving")}</h2>
         {r.delivery && <Radio on={mode === "delivery"} title={l("Livraison NOHIVO DELIVERY", "NOHIVO DELIVERY")} sub={place ? place.address : l("Choisir l'adresse", "Choose the address")} onClick={() => { setMode("delivery"); if (!place) setSearching(true); }} />}
-        {r.takeaway && <Radio on={mode === "takeaway"} title={l("À emporter", "Takeaway")} sub={l(`Prête dans environ ${r.prepMinutes} min`, `Ready in about ${r.prepMinutes} min`)} onClick={() => setMode("takeaway")} />}
+        {r.takeaway && <Radio on={mode === "takeaway"} title={l("À emporter", "Takeaway")} sub={l("Prête dans environ {0} min", "Ready in about {0} min", [r.prepMinutes])} onClick={() => setMode("takeaway")} />}
         {mode === "delivery" && (
           <>
             {place && <button type="button" onClick={() => setSearching(true)} className="flex items-center gap-1 text-sm font-semibold text-brand-700"><MapPin className="h-4 w-4" aria-hidden="true" />{l("Changer l'adresse", "Change address")}</button>}
@@ -343,7 +343,7 @@ export function FoodOrderPage() {
         <div>
           <div className="text-[13px] text-slate-600">{o.restaurantName} · n° {o.number}</div>
           <h1 className="font-display text-2xl font-extrabold">{foodStatusLabel(o.status, o.mode, lang)}</h1>
-          {o.status === "accepted" && o.prepMinutes && <div className="text-sm text-slate-600">{l(`Prête dans environ ${o.prepMinutes} min`, `Ready in about ${o.prepMinutes} min`)}</div>}
+          {o.status === "accepted" && o.prepMinutes && <div className="text-sm text-slate-600">{l("Prête dans environ {0} min", "Ready in about {0} min", [o.prepMinutes])}</div>}
         </div>
         {stopped ? (
           <Alert kind="info">{o.refuseReason || (o.status === "refused" ? l("Le restaurant ne peut pas préparer cette commande.", "The restaurant cannot prepare this order.") : l("Commande annulée.", "Order cancelled."))}

@@ -12,6 +12,7 @@ import { createCommission } from "../lib/commissions";
 import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
 import { lessonForRequest } from "./lessons";
 import { requireLaunchedCity } from "../lib/launch";
+import { contentLang } from "../lib/lang";
 
 /**
  * Service requests, quotes, bookings, reviews, disputes and reports.
@@ -134,7 +135,7 @@ jobsRoutes.post("/requests", async (c) => {
     input.wantsQuote
       ? { fr: "Nouvelle demande de devis", en: "New quote request" }
       : { fr: "Nouvelle demande d'intervention", en: "New service request" },
-    { fr: input.title, en: input.title },
+    { fr: "{0}", en: "{0}", vars: [input.title] },
     link(id),
   );
   return c.json({ request: { id } }, 201);
@@ -145,7 +146,7 @@ const listSchema = z.object({ as: z.enum(["client", "pro"]).default("client") })
 jobsRoutes.get("/requests", async (c) => {
   const user = requireUser(c);
   const { as } = parseQuery(c, listSchema);
-  const lang = user.language === "en" ? "en" : "fr";
+  const lang = contentLang(user.language);
   const who = as === "client"
     ? sql`r.client_id = ${user.id}`
     : sql`(pp.user_id = ${user.id}
@@ -172,7 +173,7 @@ jobsRoutes.get("/requests", async (c) => {
 jobsRoutes.get("/requests/:id", async (c) => {
   const { req, role } = await loadRequest(c, c.req.param("id"));
   const user = requireUser(c);
-  const lang = user.language === "en" ? "en" : "fr";
+  const lang = contentLang(user.language);
   const db = c.var.db;
   const [detail] = await db.execute(sql`
     SELECT r.id, r.title, r.description, r.status, r.location, r.address, r.wants_quote AS "wantsQuote",
@@ -282,7 +283,7 @@ jobsRoutes.post("/requests/:id/cancel", async (c) => {
   if (!rows.length) throw new ApiError(409, "request_not_cancellable");
   await c.var.db.execute(sql`UPDATE quotes SET status = 'declined' WHERE request_id = ${req.id} AND status = 'sent'`);
   await notify(c.var.db, req.proUserId, "request.cancelled", { fr: "Demande annulée par le client", en: "Request cancelled by the client" },
-    { fr: req.title, en: req.title }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -295,8 +296,8 @@ jobsRoutes.post("/requests/:id/decline", async (c) => {
   if (!rows.length) throw new ApiError(409, "request_not_open");
   await c.var.db.execute(sql`UPDATE quotes SET status = 'withdrawn' WHERE request_id = ${req.id} AND status = 'sent'`);
   await notify(c.var.db, req.clientId, "request.declined",
-    { fr: `${req.proName} ne peut pas donner suite`, en: `${req.proName} cannot take this request` },
-    reason ? { fr: reason, en: reason } : null, link(req.id));
+    { fr: "{0} ne peut pas donner suite", en: "{0} cannot take this request", vars: [req.proName] },
+    reason ? { fr: "{0}", en: "{0}", vars: [reason] } : null, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -318,8 +319,8 @@ jobsRoutes.post("/requests/:id/quotes", async (c) => {
     VALUES (${req.id}, ${req.proId}, ${input.amountMinor}, ${req.currencyCode}, ${input.message ?? null}, ${input.validUntil ?? null})
     RETURNING id`);
   await c.var.db.execute(sql`UPDATE service_requests SET status = 'quoted', updated_at = now() WHERE id = ${req.id}`);
-  await notify(c.var.db, req.clientId, "quote.new", { fr: `Devis reçu de ${req.proName}`, en: `Quote received from ${req.proName}` },
-    { fr: req.title, en: req.title }, link(req.id));
+  await notify(c.var.db, req.clientId, "quote.new", { fr: "Devis reçu de {0}", en: "Quote received from {0}", vars: [req.proName] },
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ quote: rows[0] }, 201);
 });
 
@@ -370,7 +371,7 @@ jobsRoutes.post("/quotes/:id/accept", async (c) => {
     WHERE request_id = ${req.id} AND status = 'sent'`);
   await createBooking(db, req, at, Number(quote.amountMinor), quote.id, user.id);
   await notify(db, req.proUserId, "quote.accepted", { fr: "Devis accepté : intervention réservée", en: "Quote accepted: job booked" },
-    { fr: req.title, en: req.title }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -382,7 +383,7 @@ jobsRoutes.post("/quotes/:id/decline", async (c) => {
   await c.var.db.execute(sql`UPDATE service_requests SET status = 'open', updated_at = now()
     WHERE id = ${req.id} AND status = 'quoted' AND NOT EXISTS (SELECT 1 FROM quotes WHERE request_id = ${req.id} AND status = 'sent')`);
   await notify(c.var.db, req.proUserId, "quote.declined", { fr: "Devis refusé par le client", en: "Quote declined by the client" },
-    { fr: req.title, en: req.title }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -409,7 +410,7 @@ jobsRoutes.post("/requests/:id/accept", async (c) => {
   const lesson = input.priceMinor ? null : await lessonForRequest(c.var.db, req.id, "fr");
   await createBooking(c.var.db, req, at, input.priceMinor ?? (lesson ? Number(lesson.totalMinor) : null), null, user.id);
   await notify(c.var.db, req.clientId, "booking.accepted",
-    { fr: `${req.proName} a accepté votre demande`, en: `${req.proName} accepted your request` },
+    { fr: "{0} a accepté votre demande", en: "{0} accepted your request", vars: [req.proName] },
     { fr: "Rendez-vous fixé : " + at.toISOString(), en: "Appointment set: " + at.toISOString() }, link(req.id));
   return c.json({ ok: true });
 });
@@ -453,7 +454,7 @@ jobsRoutes.post("/bookings/:id/start", async (c) => {
   requireRole(role, "pro");
   await transition(c, booking, ["accepted"], "in_progress");
   await notify(c.var.db, req.clientId, "booking.in_progress", { fr: "Intervention commencée", en: "Job started" },
-    { fr: req.title, en: req.title }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -468,7 +469,7 @@ jobsRoutes.post("/bookings/:id/complete", async (c) => {
   await transition(c, booking, ["accepted", "in_progress"], "completed", sql`, completed_at = now(), price_minor = ${price}`);
   await notify(c.var.db, req.clientId, "booking.completed",
     { fr: "Intervention terminée : merci de confirmer", en: "Job finished: please confirm" },
-    { fr: req.title, en: req.title }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -480,7 +481,7 @@ jobsRoutes.post("/bookings/:id/confirm", async (c) => {
   await createCommission(c.var.db, booking.id);
   await releaseBooking(c.var.db, booking.id, requireUser(c).id);
   await notify(c.var.db, req.proUserId, "booking.confirmed", { fr: "Intervention confirmée par le client", en: "Job confirmed by the client" },
-    { fr: req.title, en: req.title }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -492,7 +493,7 @@ jobsRoutes.post("/bookings/:id/cancel", async (c) => {
   await refundBooking(c.var.db, booking.id, requireUser(c).id);
   const other = role === "client" ? req.proUserId : req.clientId;
   await notify(c.var.db, other, "booking.cancelled", { fr: "Rendez-vous annulé", en: "Appointment cancelled" },
-    { fr: reason, en: reason }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [reason] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -519,7 +520,7 @@ jobsRoutes.post("/bookings/:id/reschedule", async (c) => {
     VALUES (${booking.id}, 'accepted', 'accepted', ${user.id}, ${"reschedule:" + at.toISOString()})`);
   const other = role === "client" ? req.proUserId : req.clientId;
   await notify(c.var.db, other, "booking.rescheduled", { fr: "Rendez-vous déplacé", en: "Appointment rescheduled" },
-    { fr: req.title, en: req.title }, link(req.id));
+    { fr: "{0}", en: "{0}", vars: [req.title] }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -539,7 +540,7 @@ jobsRoutes.post("/bookings/:id/review", async (c) => {
     ON CONFLICT (booking_id) DO NOTHING RETURNING id`);
   if (!rows.length) throw new ApiError(409, "already_reviewed");
   await refreshRating(db, req.proId);
-  await notify(db, req.proUserId, "review.new", { fr: `Nouvel avis : ${input.rating}/5`, en: `New review: ${input.rating}/5` },
+  await notify(db, req.proUserId, "review.new", { fr: "Nouvel avis : {0}/5", en: "New review: {0}/5", vars: [input.rating] },
     input.comment ? { fr: input.comment.slice(0, 200), en: input.comment.slice(0, 200) } : null, link(req.id));
   return c.json({ review: rows[0] }, 201);
 });

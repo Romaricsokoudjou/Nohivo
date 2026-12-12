@@ -1,6 +1,7 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useTheme, type ThemeChoice } from "../lib/theme";
+import { pick } from "../lib/lang";
 
 const ORDER: ThemeChoice[] = ["system", "light", "dark"];
 
@@ -11,7 +12,7 @@ const ORDER: ThemeChoice[] = ["system", "light", "dark"];
 export function ThemeSwitcher({ className = "", full = false, compact = false }: { className?: string; full?: boolean; compact?: boolean }) {
   const { lang } = useI18n();
   const { choice, setChoice } = useTheme();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const labels: Record<ThemeChoice, string> = {
     system: l("Système", "System"),
     light: l("Clair", "Light"),

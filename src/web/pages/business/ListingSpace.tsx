@@ -10,6 +10,7 @@ import {
   vehicleCategories, whatsappLink, type ListingRequest, type Property, type Vehicle,
 } from "../../lib/business";
 import { SectionHeader, Segmented } from "./Listings";
+import { localeOf } from "../../lib/lang";
 
 type Kind = "vehicle" | "property";
 const API = { vehicle: "vehicles", property: "properties" } as const;
@@ -89,7 +90,7 @@ export function ListingSpacePage({ kind }: { kind: Kind }) {
                         : <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold">{requestStatusLabel(r.status, lang)}</span>}</div>
                     <div className="text-sm text-slate-600">{r.listingName} · {r.kind === "vehicle"
                       ? `${r.startDate} → ${r.endDate}${r.withDriver ? l(" · avec chauffeur", " · with driver") : ""}`
-                      : r.visitAt ? new Date(r.visitAt).toLocaleString(lang === "en" ? "en-GB" : "fr-FR") : l("Visite", "Visit")}</div>
+                      : r.visitAt ? new Date(r.visitAt).toLocaleString(localeOf(lang)) : l("Visite", "Visit")}</div>
                     {r.message && <p className="text-sm">{r.message}</p>}
                     {r.status === "pending" ? (
                       <div className="flex gap-2">
@@ -334,7 +335,7 @@ function ListingEditor({ kind, currency, listing, onClose, onSaved }: { kind: Ki
           {(status === "draft" || status === "rejected") && (
             <button type="button" className="btn-gold h-12 flex-1" disabled={busy}
               onClick={() => {
-                if (photos.length < MIN_PHOTOS[kind]) return setMsg({ kind: "error", text: l(`Ajoutez au moins ${MIN_PHOTOS[kind]} photos.`, `Add at least ${MIN_PHOTOS[kind]} photos.`) });
+                if (photos.length < MIN_PHOTOS[kind]) return setMsg({ kind: "error", text: l("Ajoutez au moins {0} photos.", "Add at least {0} photos.", [MIN_PHOTOS[kind]]) });
                 run(submit, l("Envoyée pour vérification.", "Sent for review."));
               }}>
               <Send className="h-4 w-4" aria-hidden="true" />{l("Envoyer pour vérification", "Send for review")}

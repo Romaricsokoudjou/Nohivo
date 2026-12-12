@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Share, SquarePlus, X } from "lucide-react";
 import { useI18n } from "../lib/i18n";
+import { pick } from "../lib/lang";
 
 const KEY = "nohivo.installHint.dismissed";
 
@@ -18,7 +19,7 @@ export function isStandalone() {
 /** Explains to iPhone users how to add NOHIVO to their home screen. Safari has no install prompt of its own. */
 export function InstallHint() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [show, setShow] = useState(false);
 
   useEffect(() => {

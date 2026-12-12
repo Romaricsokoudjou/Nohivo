@@ -16,6 +16,7 @@ import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
+import { pick } from "../../lib/lang";
 
 interface ProData {
   profile: null | {
@@ -39,7 +40,7 @@ type ProfileForm = {
 
 function useL() {
   const { lang } = useI18n();
-  return { lang, l: (fr: string, en: string) => (lang === "en" ? en : fr) };
+  return { lang, l: (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars) };
 }
 
 function useErrors() {
@@ -813,7 +814,7 @@ function PricesStep({ initial, currency, busy, error, onBack, onSkip, onSave }: 
   };
   return (
     <StepFrame icon={Briefcase} title={l("Vos tarifs", "Your prices")}
-      intro={l(`Facultatif. Indiquez quelques prix en ${currency} pour rassurer vos clients, ou travaillez sur devis.`, `Optional. Show a few prices in ${currency} to reassure clients, or work on quotes.`)}
+      intro={l("Facultatif. Indiquez quelques prix en {0} pour rassurer vos clients, ou travaillez sur devis.", "Optional. Show a few prices in {0} to reassure clients, or work on quotes.", [currency])}
       onBack={onBack} onNext={save} busy={busy} error={localError || error} skip={{ label: l("Je travaille sur devis, passer", "I work on quotes, skip"), onClick: onSkip }}>
       {rows.map((r, i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-[1fr_140px_130px_auto]">

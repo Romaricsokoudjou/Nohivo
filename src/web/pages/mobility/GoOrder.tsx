@@ -10,6 +10,7 @@ import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { defaultLocalInput, L, localInputToIso } from "../../lib/jobs";
+import { localeOf } from "../../lib/lang";
 import { useCities, useSearchCountry } from "../../lib/ref";
 import { haversineKm, vehicleLabel, type Point, type Ride, type Tariff, type Vehicle } from "../../lib/mobility";
 import { vehicleIcons } from "./Order";
@@ -157,7 +158,7 @@ export function GoOrderPage() {
             ...all,
             [v.vehicleType]: {
               error: e.code === "trip_below_min_distance" && v.minDistanceM
-                ? `${(v.minDistanceM / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km minimum`
+                ? `${(v.minDistanceM / 1000).toLocaleString(localeOf(lang), { maximumFractionDigits: 1 })} km minimum`
                 : errorText(e.code),
             },
           })));
@@ -520,7 +521,7 @@ export function GoOrderPage() {
                     </div>
                   )}
 
-                  {city?.launched === false && <Alert kind="info">{l(`NOHIVO n'est pas encore lancé à ${city.name}.`, `NOHIVO has not launched in ${city.name} yet.`)}</Alert>}
+                  {city?.launched === false && <Alert kind="info">{l("NOHIVO n'est pas encore lancé à {0}.", "NOHIVO has not launched in {0} yet.", [city.name])}</Alert>}
 
                   {ready && (
                     <>
@@ -541,7 +542,7 @@ export function GoOrderPage() {
                                   {[
                                     byHours
                                       ? `${formatMoney(t.perHourMinor, t.currencyCode, lang)} / h`
-                                      : q && "distanceM" in q ? `${(q.distanceM / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km` : "",
+                                      : q && "distanceM" in q ? `${(q.distanceM / 1000).toLocaleString(localeOf(lang), { maximumFractionDigits: 1 })} km` : "",
                                     t.vehicleType === "car" ? l("4 places", "4 seats") : t.vehicleType === "moto" ? l("1 place", "1 seat") : "",
                                   ].filter(Boolean).join(" · ")}
                                 </span>
@@ -562,7 +563,7 @@ export function GoOrderPage() {
                         {vehicle !== "moto" && (
                           <span className="flex items-center gap-2 rounded-full border border-slate-200 px-2 py-0.5">
                             <button type="button" aria-label={l("Moins de passagers", "Fewer passengers")} onClick={() => setPassengers((n) => Math.max(1, n - 1))} className="p-1"><Minus className="h-3.5 w-3.5" aria-hidden="true" /></button>
-                            <span>{passengers} {l(passengers > 1 ? "passagers" : "passager", passengers > 1 ? "passengers" : "passenger")}</span>
+                            <span>{passengers} {passengers > 1 ? l("passagers", "passengers") : l("passager", "passenger")}</span>
                             <button type="button" aria-label={l("Plus de passagers", "More passengers")} onClick={() => setPassengers((n) => Math.min(4, n + 1))} className="p-1"><Plus className="h-3.5 w-3.5" aria-hidden="true" /></button>
                           </span>
                         )}

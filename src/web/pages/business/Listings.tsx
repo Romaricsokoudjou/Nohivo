@@ -11,6 +11,7 @@ import {
   fuels, labelOf, periodLabel, propertyOffers, propertyTypes, requestStatusLabel, vehicleCategories, whatsappLink,
   type ListingRequest, type Property, type Vehicle,
 } from "../../lib/business";
+import { localeOf } from "../../lib/lang";
 
 type Kind = "vehicle" | "property";
 const PATH: Record<Kind, string> = { vehicle: "/location", property: "/immobilier" };
@@ -136,7 +137,7 @@ export function RentalListPage() {
                 <span className="whitespace-nowrap font-extrabold text-brand-700">{formatMoney(v.priceDayMinor, v.currency, lang)}<span className="text-xs font-medium text-slate-500">{l("/jour", "/day")}</span></span>
               </div>
               <div className="text-[13px] text-slate-600">
-                {[v.transmission === "automatic" ? l("Automatique", "Automatic") : l("Manuelle", "Manual"), l(`${v.seats} places`, `${v.seats} seats`), v.airConditioning ? l("Clim", "A/C") : null, v.city].filter(Boolean).join(" · ")}
+                {[v.transmission === "automatic" ? l("Automatique", "Automatic") : l("Manuelle", "Manual"), l("{0} places", "{0} seats", [v.seats]), v.airConditioning ? l("Clim", "A/C") : null, v.city].filter(Boolean).join(" · ")}
               </div>
               <Company name={v.companyName} verified={v.companyVerified} rating={v.ratingAvg} count={v.ratingCount} />
             </div>
@@ -191,7 +192,7 @@ export function RealEstateListPage() {
               </div>
               <div className="flex items-center gap-1 text-[13px] text-slate-600">
                 <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {[`${p.district}, ${p.city}`, p.bedrooms ? l(`${p.bedrooms} ch.`, `${p.bedrooms} bd`) : null, p.surfaceM2 ? `${p.surfaceM2} m²` : null].filter(Boolean).join(" · ")}
+                {[`${p.district}, ${p.city}`, p.bedrooms ? l("{0} ch.", "{0} bd", [p.bedrooms]) : null, p.surfaceM2 ? `${p.surfaceM2} m²` : null].filter(Boolean).join(" · ")}
               </div>
               <Company name={p.companyName} verified={p.companyVerified} rating={p.ratingAvg} count={p.ratingCount} />
             </div>
@@ -296,7 +297,7 @@ export function VehiclePage() {
         </div>
         <div className="grid grid-cols-4 gap-2">
           <Fact icon={Settings2}>{v.transmission === "automatic" ? l("Automatique", "Automatic") : l("Manuelle", "Manual")}</Fact>
-          <Fact icon={Users}>{l(`${v.seats} places`, `${v.seats} seats`)}</Fact>
+          <Fact icon={Users}>{l("{0} places", "{0} seats", [v.seats])}</Fact>
           <Fact icon={Fuel}>{labelOf(fuels(lang), v.fuel)}</Fact>
           <Fact icon={Snowflake}>{v.airConditioning ? l("Clim", "A/C") : l("Sans clim", "No A/C")}</Fact>
         </div>
@@ -306,7 +307,7 @@ export function VehiclePage() {
           {v.priceMonthMinor && <Row a={l("Mois", "Month")} b={formatMoney(v.priceMonthMinor, v.currency, lang)} />}
           {v.withDriver && <Row a={l("Chauffeur", "Driver")} b={`+ ${formatMoney(v.driverDayMinor ?? 0, v.currency, lang)} ${l("/ jour", "/ day")}`} />}
           {v.depositMinor != null && <Row a={l("Caution", "Deposit")} b={formatMoney(v.depositMinor, v.currency, lang)} />}
-          <Row a={l("Kilométrage", "Mileage")} b={v.kmPerDay ? l(`${v.kmPerDay} km / jour`, `${v.kmPerDay} km / day`) : l("Illimité", "Unlimited")} />
+          <Row a={l("Kilométrage", "Mileage")} b={v.kmPerDay ? l("{0} km / jour", "{0} km / day", [v.kmPerDay]) : l("Illimité", "Unlimited")} />
         </div>
         {v.conditions && <div className="rounded-2xl border border-slate-200 bg-white p-3.5 text-sm text-slate-700">{v.conditions}</div>}
         <div className="flex items-center gap-1 text-sm text-slate-600"><MapPin className="h-4 w-4" aria-hidden="true" />{v.city}</div>
@@ -325,7 +326,7 @@ export function VehiclePage() {
               {v.withDriver && (
                 <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={driver} onChange={(e) => setDriver(e.target.checked)} className="h-5 w-5 accent-brand-700" />{l("Avec chauffeur", "With driver")}</label>
               )}
-              <div className="flex justify-between text-sm"><span className="text-slate-600">{l(`${days} jour(s)`, `${days} day(s)`)}</span><span className="font-extrabold">{formatMoney(total, v.currency, lang)}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-slate-600">{l("{0} jour(s)", "{0} day(s)", [days])}</span><span className="font-extrabold">{formatMoney(total, v.currency, lang)}</span></div>
               {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
               <button type="button" className="btn-gold h-12 w-full" disabled={busy} onClick={send}>{l("Demander la réservation", "Request booking")}</button>
             </>
@@ -367,8 +368,8 @@ export function PropertyPage() {
           <div className="mt-1.5 font-display text-xl font-extrabold text-brand-700">{formatMoney(p.priceMinor, p.currency, lang)} <span className="text-sm font-medium text-slate-500">{periodLabel(p.period, lang)}</span></div>
         </div>
         <div className="grid grid-cols-4 gap-2">
-          {p.bedrooms != null && <Fact icon={BedDouble}>{l(`${p.bedrooms} chambres`, `${p.bedrooms} bedrooms`)}</Fact>}
-          {p.bathrooms != null && <Fact icon={Bath}>{l(`${p.bathrooms} sdb`, `${p.bathrooms} baths`)}</Fact>}
+          {p.bedrooms != null && <Fact icon={BedDouble}>{l("{0} chambres", "{0} bedrooms", [p.bedrooms])}</Fact>}
+          {p.bathrooms != null && <Fact icon={Bath}>{l("{0} sdb", "{0} baths", [p.bathrooms])}</Fact>}
           {p.surfaceM2 != null && <Fact icon={Ruler}>{p.surfaceM2} m²</Fact>}
           {p.type !== "land" && <Fact icon={Sofa}>{p.furnished ? l("Meublé", "Furnished") : l("Non meublé", "Unfurnished")}</Fact>}
         </div>
@@ -427,7 +428,7 @@ export function MyListingRequestsPage() {
                   <div className="h-12 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-100">{r.photoKey && <img src={fileUrl(r.photoKey)!} alt="" className="h-full w-full object-cover" />}</div>
                   <div className="min-w-0 flex-1">
                     <Link to={r.kind === "vehicle" ? `${PATH.vehicle}/${r.vehicleId}` : `${PATH.property}/${r.propertyId}`} className="block truncate font-semibold">{r.listingName}</Link>
-                    <span className="block text-xs text-slate-600">{r.companyName} · {r.kind === "vehicle" ? `${r.startDate} → ${r.endDate}` : r.visitAt ? new Date(r.visitAt).toLocaleString(lang === "en" ? "en-GB" : "fr-FR") : l("Visite", "Visit")}</span>
+                    <span className="block text-xs text-slate-600">{r.companyName} · {r.kind === "vehicle" ? `${r.startDate} → ${r.endDate}` : r.visitAt ? new Date(r.visitAt).toLocaleString(localeOf(lang)) : l("Visite", "Visit")}</span>
                   </div>
                   <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold">{requestStatusLabel(r.status, lang)}</span>
                 </div>

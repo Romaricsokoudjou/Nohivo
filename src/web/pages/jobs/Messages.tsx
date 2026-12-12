@@ -7,6 +7,7 @@ import { useI18n } from "../../lib/i18n";
 import { L, useAction } from "../../lib/jobs";
 import { useCalls } from "../../lib/calls";
 import { realtime } from "../../lib/realtime";
+import { localeOf, pick } from "../../lib/lang";
 
 interface ConversationRow {
   id: string; lastMessageAt: string; otherName: string; role: string; preview: string | null; unread: number;
@@ -21,7 +22,7 @@ interface Message {
 const timeFmt = (v: string, lang: string) => {
   const d = new Date(v);
   const sameDay = d.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", sameDay ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" }).format(d);
+  return new Intl.DateTimeFormat(localeOf(lang), sameDay ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" }).format(d);
 };
 
 function previewLabel(c: ConversationRow, l: (fr: string, en: string) => string) {
@@ -139,7 +140,7 @@ function VoicePlayer({ id, duration, mine }: { id: string; duration: number | nu
     <div className="flex min-w-48 items-center gap-3 py-1">
       <button type="button" onClick={toggle} disabled={loading}
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${mine ? "bg-white text-brand-700" : "bg-brand-700 text-white"}`}
-        aria-label={playing ? "Pause" : lang === "en" ? "Play" : "Écouter"}>
+        aria-label={playing ? "Pause" : pick(lang, "Écouter", "Play")}>
         {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
           : playing ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
       </button>
@@ -148,7 +149,7 @@ function VoicePlayer({ id, duration, mine }: { id: string; duration: number | nu
           <div className={`h-1.5 rounded-full ${mine ? "bg-gold-300" : "bg-brand-700"}`} style={{ width: `${pct}%` }} />
         </div>
         <p className={`mt-1 text-[11px] ${mine ? "text-brand-100" : "text-slate-500"}`}>
-          {failed ? (lang === "en" ? "Cannot play" : "Lecture impossible") : clock(playing || pos ? pos : total)}
+          {failed ? (pick(lang, "Lecture impossible", "Cannot play")) : clock(playing || pos ? pos : total)}
         </p>
       </div>
       <Mic className={`h-4 w-4 shrink-0 ${mine ? "text-gold-300" : "text-brand-700"}`} aria-hidden="true" />

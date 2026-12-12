@@ -12,18 +12,19 @@ import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
+import { pick } from "../lib/lang";
 
 /** The member identifier, to give to the people one invites, and whether the account is active yet. */
 function MemberIdCard({ user }: { user: User }) {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const active = !!user.activatedAt;
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const link = `${window.location.origin}/inscription?parrain=${user.memberId}`;
 
   const share = async () => {
-    const text = l(`Rejoins NOHIVO avec mon identifiant ${user.memberId}`, `Join NOHIVO with my identifier ${user.memberId}`);
+    const text = l("Rejoins NOHIVO avec mon identifiant {0}", "Join NOHIVO with my identifier {0}", [user.memberId]);
     try {
       if (navigator.share) return await navigator.share({ title: "NOHIVO", text, url: link });
       await navigator.clipboard.writeText(`${text} : ${link}`);
@@ -72,7 +73,7 @@ function MemberIdCard({ user }: { user: User }) {
 /** Verification state of the professional profile, with the green badge once approved. */
 function ProVerificationStatus() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [c, setC] = useState<ProFileChecklist | null>(null);
   useEffect(() => { api.get<ProFileChecklist>("/me/pro/checklist").then(setC).catch(() => setC(null)); }, []);
   if (!c?.status) return null;
@@ -122,7 +123,7 @@ function AccountDetails({ user }: { user: User }) {
   const cities = useCities(user.countryCode);
   const rows: [string, React.ReactNode][] = [
     [t("auth.email"), user.email ? (
-      <span className="inline-flex items-center gap-1">{user.email}{user.emailVerifiedAt && <BadgeCheck className="h-4 w-4 text-brand-700" aria-label={lang === "en" ? "Verified" : "Vérifié"} />}</span>
+      <span className="inline-flex items-center gap-1">{user.email}{user.emailVerifiedAt && <BadgeCheck className="h-4 w-4 text-brand-700" aria-label={pick(lang, "Vérifié", "Verified")} />}</span>
     ) : "-"],
     ["WhatsApp", user.whatsapp ?? "-"],
     [t("auth.country"), countries.find((c) => c.code === user.countryCode)?.name ?? user.countryCode],
@@ -158,7 +159,7 @@ export function AccountPage() {
         {user!.roles.includes("pro") && <ProVerificationStatus />}
         <div className="grid gap-3 sm:grid-cols-2">
           <Link to="/courses" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
-            {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
+            {pick(lang, "Mes livraisons et trajets", "My deliveries and rides")}
             <span className="block text-sm font-normal text-slate-600">NOHIVO DELIVERY · NOHIVO GO</span>
           </Link>
         </div>

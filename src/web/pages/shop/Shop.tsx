@@ -11,6 +11,7 @@ import {
   orderColor, shopLabel, specSummary, specValue, useShopMeta,
   type ProductCard, type SellerTerms, type ShopCategory, type ShopMeta, type ShopOrder,
 } from "../../lib/shop";
+import { pick } from "../../lib/lang";
 
 /* ---------------- Shared pieces ---------------- */
 
@@ -27,7 +28,7 @@ export function ProductTile({ p, meta }: { p: ProductCard; meta: ShopMeta | null
         )}
         <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-brand-800 px-2.5 py-1 text-[11px] font-semibold text-gold-100">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          {l(`Garantie ${p.warrantyMonths} mois`, `${p.warrantyMonths}-month warranty`)}
+          {l("Garantie {0} mois", "{0}-month warranty", [p.warrantyMonths])}
         </span>
         {p.stock <= 0 && <span className="absolute right-3 top-3 rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-white">{l("Épuisé", "Sold out")}</span>}
       </div>
@@ -59,7 +60,7 @@ export function SellerTermsBox({ terms }: { terms: SellerTerms }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <h3 className="font-semibold text-ink">{l("Retours", "Returns")}</h3>
-          <p className="mt-1">{terms.returnDays > 0 ? l(`${terms.returnDays} jours pour changer d'avis.`, `${terms.returnDays} days to change your mind.`) : l("Pas de retour après achat.", "No returns after purchase.")}</p>
+          <p className="mt-1">{terms.returnDays > 0 ? l("{0} jours pour changer d'avis.", "{0} days to change your mind.", [terms.returnDays]) : l("Pas de retour après achat.", "No returns after purchase.")}</p>
           <p className="mt-1 whitespace-pre-line">{terms.returnPolicy}</p>
         </div>
         <div>
@@ -151,7 +152,7 @@ export function ShopPage() {
         </div>
       ) : (
         <>
-          <p className="mt-6 text-sm text-slate-500">{l(`${data.total} appareil(s)`, `${data.total} device(s)`)}</p>
+          <p className="mt-6 text-sm text-slate-500">{l("{0} appareil(s)", "{0} device(s)", [data.total])}</p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {data.results.map((p) => <ProductTile key={p.id} p={p} meta={meta} />)}
           </div>
@@ -215,12 +216,12 @@ export function ProductPage() {
           <p className="mt-1 text-slate-600">{specSummary(meta, p, lang)}</p>
           <p className="mt-4 text-3xl font-bold text-brand-800">{formatMoney(p.priceMinor, p.currency, lang)}</p>
           <p className={`mt-1 text-sm font-semibold ${p.stock > 0 ? "text-brand-700" : "text-slate-500"}`}>
-            {p.stock > 0 ? l(`En stock (${p.stock})`, `In stock (${p.stock})`) : l("Épuisé pour le moment", "Sold out for now")}
+            {p.stock > 0 ? l("En stock ({0})", "In stock ({0})", [p.stock]) : l("Épuisé pour le moment", "Sold out for now")}
           </p>
 
           <div className="mt-5 rounded-2xl border border-gold-200 bg-gold-50 p-4">
             <p className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck className="h-5 w-5 text-gold-600" aria-hidden="true" />
-              {l(`${shopLabel(p.warrantyType, lang)} de ${p.warrantyMonths} mois`, `${p.warrantyMonths}-month ${shopLabel(p.warrantyType, lang).toLowerCase()}`)}
+              {l("{0} de {1} mois", "{1}-month {2}", [shopLabel(p.warrantyType, lang), p.warrantyMonths, shopLabel(p.warrantyType, lang).toLowerCase()])}
             </p>
             <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{p.warrantyTerms}</p>
             <p className="mt-2 text-xs text-slate-500">{l("La garantie démarre le jour où vous confirmez la réception dans NOHIVO.", "The warranty starts on the day you confirm receipt in NOHIVO.")}</p>
@@ -250,7 +251,7 @@ export function ProductPage() {
             <div className="flex justify-between gap-4 py-2"><dt className="text-slate-500">{l("Modèle", "Model")}</dt><dd className="font-medium text-ink">{p.model}</dd></div>
             {fields.map((f) => (
               <div key={f.key} className="flex justify-between gap-4 py-2">
-                <dt className="text-slate-500">{lang === "en" ? f.en : f.fr}</dt>
+                <dt className="text-slate-500">{pick(lang, f.fr, f.en)}</dt>
                 <dd className="text-right font-medium text-ink">{specValue(f, p.specs[f.key], lang)}</dd>
               </div>
             ))}
@@ -394,7 +395,7 @@ export function MyOrdersPage() {
                 {o.warrantyUntil && (
                   <p className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
                     <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                    {l(`Garantie jusqu'au ${formatDate(o.warrantyUntil, lang)}`, `Warranty until ${formatDate(o.warrantyUntil, lang)}`)}
+                    {l("Garantie jusqu'au {0}", "Warranty until {0}", [formatDate(o.warrantyUntil, lang)])}
                   </p>
                 )}
               </div>

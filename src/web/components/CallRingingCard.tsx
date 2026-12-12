@@ -4,6 +4,7 @@ import { useI18n } from "../lib/i18n";
 import { disablePush, enablePush, isAndroidApp, pushStatus, testPush, type PushStatus } from "../lib/push";
 import { WEBSITE_URL } from "../lib/platform";
 import { Alert } from "./ui";
+import { pick } from "../lib/lang";
 
 /**
  * Lets a user make incoming calls ring on this device even when NOHIVO is closed
@@ -12,7 +13,7 @@ import { Alert } from "./ui";
  */
 export function CallRingingCard({ compact = false }: { compact?: boolean }) {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "success" | "error" | "info"; text: string } | null>(null);
@@ -68,7 +69,7 @@ export function CallRingingCard({ compact = false }: { compact?: boolean }) {
             {status === "denied" && l("Les notifications de NOHIVO sont bloquées sur cet appareil : autorisez-les dans les réglages, puis touchez Activer.", "NOHIVO notifications are blocked on this device: allow them in settings, then tap Turn on.")}
             {status === "needs_install" && l("Sur iPhone, ajoutez d'abord NOHIVO à l'écran d'accueil (Safari, Partager, Sur l'écran d'accueil), ouvrez-le depuis l'icône, puis revenez ici pour activer la sonnerie.", "On iPhone, first add NOHIVO to your home screen (Safari, Share, Add to Home Screen), open it from the icon, then come back here to turn ringing on.")}
             {status === "unsupported" && (isAndroidApp()
-              ? l(`Dans l'application Android, les appels sonnent quand l'application est ouverte. Pour qu'ils sonnent aussi application fermée, ouvrez ${WEBSITE_URL} dans Chrome, installez le site et activez la sonnerie.`, `In the Android app, calls ring while the app is open. To make them ring when it is closed too, open ${WEBSITE_URL} in Chrome, install the site and turn ringing on.`)
+              ? l("Dans l'application Android, les appels sonnent quand l'application est ouverte. Pour qu'ils sonnent aussi application fermée, ouvrez {0} dans Chrome, installez le site et activez la sonnerie.", "In the Android app, calls ring while the app is open. To make them ring when it is closed too, open {0} in Chrome, install the site and turn ringing on.", [WEBSITE_URL])
               : l("Ce navigateur ne permet pas de faire sonner les appels quand NOHIVO est fermé. Utilisez Chrome, Edge, Firefox ou Safari récent.", "This browser cannot ring for calls when NOHIVO is closed. Use Chrome, Edge, Firefox or a recent Safari."))}
           </p>
         </div>

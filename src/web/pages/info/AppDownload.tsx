@@ -1,11 +1,12 @@
 import { ChevronDown, Download, Share, Smartphone, SquarePlus } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { ANDROID_APK_URL, isMobileApp } from "../../lib/platform";
+import { pick } from "../../lib/lang";
 
 /** How to install the NOHIVO apps, and answers to common questions. */
 export function AppDownloadPage() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const inApp = isMobileApp();
 
   const faq = [

@@ -176,7 +176,7 @@ function Team({ data, onChange }: { data: CompanyData; onChange: () => void }) {
           <li key={m.id} className="flex flex-wrap items-center gap-3 py-3">
             <div className="min-w-48 flex-1">
               <p className="font-semibold">{m.name}</p>
-              <p className="text-xs text-slate-500">{m.email ?? m.phone} · {l(`${m.activeJobs} intervention(s) en cours`, `${m.activeJobs} active job(s)`)}</p>
+              <p className="text-xs text-slate-500">{m.email ?? m.phone} · {l("{0} intervention(s) en cours", "{0} active job(s)", [m.activeJobs])}</p>
             </div>
             {m.role === "owner" || !owner ? <span className="badge bg-brand-50 text-brand-700">{roleText(m.role, lang)}</span> : (
               <select className="input w-auto py-1.5" value={m.role} disabled={busy} aria-label={l("Rôle", "Role")}

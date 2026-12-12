@@ -20,6 +20,7 @@ import { useTheme, type ThemeChoice } from "../lib/theme";
 import { useCities, useCountries, flag } from "../lib/ref";
 import { addPasskey, passkeyCancelled, passkeysAvailable } from "../lib/passkeys";
 import type { User } from "../lib/types";
+import { localeOf, pick } from "../lib/lang";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
 type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "langue" | "apparence" | "notifications" | "supprimer";
@@ -69,7 +70,7 @@ function RemoveButton({ label, onClick, disabled }: { label: string; onClick: ()
 function ProfileSettings({ user }: { user: User }) {
   const { t, lang } = useI18n();
   const { refresh, setUser } = useAuth();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const { rules, reload } = useNameRules();
   const isPro = rules?.rule === "pro";
   const images = useSave();
@@ -138,7 +139,7 @@ function ProfileSettings({ user }: { user: User }) {
 function EmailSettings({ user }: { user: User }) {
   const { t, lang } = useI18n();
   const { refresh, setUser } = useAuth();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const verify = useSave();
   const change = useSave();
   const [verifySent, setVerifySent] = useState(false);
@@ -228,7 +229,7 @@ function EmailSettings({ user }: { user: User }) {
             </form>
           ) : (
             <form onSubmit={confirmChange} className="space-y-2">
-              <p className="break-all text-sm text-slate-700">{l(`Code envoyé à ${email}.`, `Code sent to ${email}.`)}</p>
+              <p className="break-all text-sm text-slate-700">{l("Code envoyé à {0}.", "Code sent to {0}.", [email])}</p>
               <div className="flex gap-2">
                 <input className="input max-w-40" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required placeholder={t("auth.code")} value={changeCode} onChange={(e) => setChangeCode(e.target.value)} />
                 <button className="btn-primary" disabled={change.busy}>{t("auth.confirm")}</button>
@@ -249,7 +250,7 @@ function WhatsAppSettings({ user }: { user: User }) {
   const { busy, msg, setMsg, run } = useSave();
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!value) return setMsg({ kind: "error", text: lang === "en" ? "Enter a number." : "Entrez un numéro." });
+    if (!value) return setMsg({ kind: "error", text: pick(lang, "Entrez un numéro.", "Enter a number.") });
     void run(async () => {
       const r = await api.patch<{ user: User }>("/me", { whatsapp: value });
       setUser(r.user);
@@ -303,7 +304,7 @@ function PlaceSettings({ user }: { user: User }) {
 /** New password after the current one; the account's other devices are signed out. */
 function PasswordSettings() {
   const { t, lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
@@ -352,7 +353,7 @@ interface PasskeyRow { id: string; deviceName: string | null; createdAt: string;
 /** Fingerprint or face sign-in on this device (passkeys), and the list of devices that have it. */
 function BiometricSettings() {
   const { lang, errorText } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [keys, setKeys] = useState<PasskeyRow[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -385,7 +386,7 @@ function BiometricSettings() {
       setBusy(false);
     }
   };
-  const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(localeOf(lang), { day: "numeric", month: "short", year: "numeric" });
 
   return (
     <div className="space-y-4">
@@ -454,7 +455,7 @@ function themeLabels(l: (fr: string, en: string) => string): Record<ThemeChoice,
 
 function AppearanceSettings() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const { choice, setChoice } = useTheme();
   const labels = themeLabels(l);
   return (
@@ -475,7 +476,7 @@ function DeleteSettings({ user }: { user: User }) {
   const { lang } = useI18n();
   const { setUser } = useAuth();
   const navigate = useNavigate();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [confirm, setConfirm] = useState("");
   const [password, setPassword] = useState("");
   const { busy, msg, run } = useSave();
@@ -494,7 +495,7 @@ function DeleteSettings({ user }: { user: User }) {
         <p className="text-sm">{l("Nom, e-mail, WhatsApp et photo sont effacés. Vous ne pourrez plus vous connecter.", "Name, e-mail, WhatsApp and photo are erased. You will no longer be able to sign in.")}</p>
       </div>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      <Field label={l(`Tapez votre identifiant ${user.memberId}`, `Type your identifier ${user.memberId}`)}>
+      <Field label={l("Tapez votre identifiant {0}", "Type your identifier {0}", [user.memberId])}>
         <input className="input font-mono uppercase" required autoComplete="off" maxLength={12} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       </Field>
       <Field label={l("Mot de passe", "Password")}>
@@ -537,7 +538,7 @@ export function SettingsPage() {
   const { choice } = useTheme();
   const { hash } = useLocation();
   const navigate = useNavigate();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const countries = useCountries();
   const id = hash.slice(1) as ScreenId;
   const screen = SCREENS.includes(id) ? id : null;

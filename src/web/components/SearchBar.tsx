@@ -4,6 +4,7 @@ import { ChevronDown, LocateFixed, MapPin, Search } from "lucide-react";
 import { api, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { flag, useCities, useCountries, useSearchCountry } from "../lib/ref";
+import { pick } from "../lib/lang";
 
 interface Suggestion { id: string; slug: string; name: string }
 
@@ -59,7 +60,7 @@ export function SearchBar({ compact = false, initial }: { compact?: boolean; ini
       },
       () => {
         setLocating(false);
-        setGeoError(lang === "en" ? "Location unavailable. Pick your city." : "Position indisponible. Choisissez votre ville.");
+        setGeoError(pick(lang, "Position indisponible. Choisissez votre ville.", "Location unavailable. Pick your city."));
       },
       { timeout: 10000 },
     );

@@ -5,6 +5,7 @@ import type { AppEnv } from "../env";
 import { ApiError, parseBody } from "../lib/http";
 import { requireUser } from "../lib/session";
 import { getVapidKeys, isAllowedPushEndpoint, sendPushToUser } from "../lib/webpush";
+import { tr } from "../lib/lang";
 
 /** Registration of the devices that receive push notifications (incoming calls). */
 export const pushRoutes = new Hono<AppEnv>();
@@ -60,11 +61,10 @@ pushRoutes.post("/test", async (c) => {
   const last = lastTest.get(user.id) ?? 0;
   if (now - last < 15_000) throw new ApiError(429, "too_many_requests");
   lastTest.set(user.id, now);
-  const en = user.language === "en";
   const sent = await sendPushToUser(c.env, c.var.db, user.id, {
     kind: "test",
-    title: en ? "NOHIVO: test call" : "NOHIVO : appel de test",
-    body: en ? "Ringing works on this device." : "La sonnerie fonctionne sur cet appareil.",
+    title: tr(user.language, "NOHIVO : appel de test", "NOHIVO: test call"),
+    body: tr(user.language, "La sonnerie fonctionne sur cet appareil.", "Ringing works on this device."),
     tag: "nohivo-test",
     url: "/compte",
   }, { ttl: 60, urgency: "high" });

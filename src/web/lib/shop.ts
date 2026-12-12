@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { localeOf, pick } from "./lang";
 
 export type ShopCategory = "phone" | "tablet" | "computer" | "accessory";
 export type PhotoKind = "front" | "back" | "box" | "side" | "detail";
@@ -136,7 +137,7 @@ const labels: Record<string, [string, string]> = {
 
 export function shopLabel(key: string, lang: string) {
   const v = labels[key];
-  return v ? (lang === "en" ? v[1] : v[0]) : key;
+  return v ? pick(lang, v[0], v[1]) : key;
 }
 
 export function orderColor(status: ShopOrder["status"]) {
@@ -150,9 +151,9 @@ export function specValue(field: SpecField, value: unknown, lang: string) {
   if (value === undefined || value === null || value === "") return null;
   if (field.kind === "choice") {
     const o = field.options?.find((x) => x.value === value);
-    return o ? (lang === "en" ? o.en : o.fr) : String(value);
+    return o ? pick(lang, o.fr, o.en) : String(value);
   }
-  if (field.key === "screen") return `${String(value).replace(".", lang === "en" ? "." : ",")}"`;
+  if (field.key === "screen") return `${String(value).replace(".", (0.5).toLocaleString(localeOf(lang))[1])}"`;
   return String(value);
 }
 

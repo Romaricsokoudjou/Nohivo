@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useI18n } from "./i18n";
+import { pick } from "./lang";
 
 export type LessonFormat = "online" | "at_student" | "at_teacher";
 export type LearnerLevel = "beginner" | "elementary" | "intermediate" | "upper_intermediate" | "advanced";
@@ -182,15 +183,18 @@ const labels = {
 };
 
 export type LessonLabel = keyof (typeof labels)["fr"];
-export const lessonLabel = (key: string, lang: string) => (lang === "en" ? labels.en : labels.fr)[key as LessonLabel] ?? key;
+export const lessonLabel = (key: string, lang: string) => labels.fr[key as LessonLabel] ? pick(lang, labels.fr[key as LessonLabel], labels.en[key as LessonLabel]) : key;
 
 /** Short badge for a teacher: "Natif" or the certified level. */
 export const levelBadge = (o: { isNative: boolean; level: string }, lang: string) =>
-  o.isNative ? (lang === "en" ? "Native" : "Natif") : lang === "en" ? `${o.level} level` : `Niveau ${o.level}`;
+  o.isNative ? (pick(lang, "Natif", "Native")) : pick(lang, "Niveau {0}", "{0} level", [o.level]);
 
 export function formatAnswer(h: { kind: QuestionKind; options: { value: string; fr: string; en: string }[]; answer: unknown }, lang: string) {
-  const opt = (v: unknown) => h.options.find((o) => o.value === v)?.[lang === "en" ? "en" : "fr"] ?? String(v);
-  if (h.kind === "yes_no") return h.answer ? (lang === "en" ? "Yes" : "Oui") : lang === "en" ? "No" : "Non";
+  const opt = (v: unknown) => {
+    const o = h.options.find((x) => x.value === v);
+    return o ? pick(lang, o.fr, o.en) : String(v);
+  };
+  if (h.kind === "yes_no") return h.answer ? (pick(lang, "Oui", "Yes")) : pick(lang, "Non", "No");
   if (h.kind === "choice") return opt(h.answer);
   if (h.kind === "multi") return Array.isArray(h.answer) ? h.answer.map(opt).join(", ") : "";
   if (h.kind === "number") return String(h.answer);

@@ -1,4 +1,5 @@
 import { L } from "./jobs";
+import { localeOf } from "./lang";
 
 export type Service = "flash" | "go";
 export type Vehicle = "moto" | "car" | "tricycle" | "van";
@@ -64,7 +65,7 @@ export function rideStatusColor(s: RideStatus) {
 }
 
 export const formatKm = (m: number, lang: string) =>
-  `${new Intl.NumberFormat(lang === "en" ? "en-US" : "fr-FR", { maximumFractionDigits: 1 }).format(m / 1000)} km`;
+  `${new Intl.NumberFormat(localeOf(lang), { maximumFractionDigits: 1 }).format(m / 1000)} km`;
 
 /** Directions from the phone's current position, in its map application. */
 export const directionsUrl = (to: Point) => `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`;

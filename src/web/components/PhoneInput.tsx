@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { countryOfNumber, dialCodeOf, dialOptions, toInternational } from "../lib/dialCodes";
+import { pick } from "../lib/lang";
 
 /** Flag emoji of a two-letter country code (CM -> 🇨🇲). */
 const flag = (iso: string) => String.fromCodePoint(...[...iso.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
@@ -39,7 +40,7 @@ export function PhoneInput({ value, onChange, country, required, id }: {
           <span>+{dialCodeOf(iso)}</span>
           <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-slate-400" />
         </div>
-        <select className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label={lang === "en" ? "Country code" : "Indicatif"} value={iso}
+        <select className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label={pick(lang, "Indicatif", "Country code")} value={iso}
           onChange={(e) => { picked.current = true; setIso(e.target.value); emit(e.target.value, national); }}>
           {options.map((o) => <option key={o.iso} value={o.iso}>{`${flag(o.iso)} ${o.name} +${o.dial}`}</option>)}
         </select>

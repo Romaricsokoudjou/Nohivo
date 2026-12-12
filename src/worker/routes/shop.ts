@@ -9,6 +9,7 @@ import { randomToken } from "../lib/crypto";
 import { deleteObject, putObject } from "../lib/storage";
 import { notify } from "../lib/notify";
 import { audit } from "../lib/audit";
+import { contentLang, langSchema } from "../lib/lang";
 
 /**
  * Shop: new phones, tablets, computers and accessories sold by professionals.
@@ -126,8 +127,7 @@ export function validImei(value: string) {
 }
 
 function langOf(c: Ctx, q?: string): Lang {
-  if (q === "fr" || q === "en") return q;
-  return c.var.user?.language === "en" ? "en" : "fr";
+  return contentLang(q ?? c.var.user?.language);
 }
 
 /* ------------------------------------------------------------------ */
@@ -175,7 +175,7 @@ const searchSchema = z.object({
   city: z.string().uuid().optional(),
   seller: z.string().max(180).optional(),
   sort: z.enum(["recent", "price_asc", "price_desc"]).default("recent"),
-  lang: z.enum(["fr", "en"]).optional(),
+  lang: langSchema.optional(),
   page: z.coerce.number().int().min(1).max(50).default(1),
 });
 
@@ -300,8 +300,8 @@ shopRoutes.post("/orders", async (c) => {
     RETURNING id`);
   await db.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
   const name = `${product.brand} ${product.model}`;
-  await notify(db, product.proUserId, "shop.order_new", { fr: `Nouvelle commande : ${name}`, en: `New order: ${name}` },
-    { fr: `Quantité : ${input.quantity}`, en: `Quantity: ${input.quantity}` }, "/pro/boutique?onglet=commandes");
+  await notify(db, product.proUserId, "shop.order_new", { fr: "Nouvelle commande : {0}", en: "New order: {0}", vars: [name] },
+    { fr: "Quantité : {0}", en: "Quantity: {0}", vars: [input.quantity] }, "/pro/boutique?onglet=commandes");
   return c.json({ order: { id: created[0].id, totalMinor: total, currency: product.currency } }, 201);
 });
 
@@ -341,7 +341,7 @@ shopRoutes.post("/orders/:id/cancel", async (c) => {
   const rows = await c.var.db.execute(sql`UPDATE shop_orders SET status = 'cancelled', cancelled_at = now(), updated_at = now()
     WHERE id = ${order.id} AND status = 'pending' RETURNING id`);
   if (!rows[0]) throw new ApiError(409, "order_not_cancellable");
-  await notify(c.var.db, order.proUserId, "shop.order_cancelled", { fr: `Commande annulée : ${order.name}`, en: `Order cancelled: ${order.name}` },
+  await notify(c.var.db, order.proUserId, "shop.order_cancelled", { fr: "Commande annulée : {0}", en: "Order cancelled: {0}", vars: [order.name] },
     null, "/pro/boutique?onglet=commandes");
   return c.json({ ok: true });
 });
@@ -353,7 +353,7 @@ shopRoutes.post("/orders/:id/received", async (c) => {
       handed_over_at = coalesce(handed_over_at, now()), updated_at = now()
     WHERE id = ${order.id} AND status IN ('accepted', 'handed_over') RETURNING id`);
   if (!rows[0]) throw new ApiError(409, "order_not_receivable");
-  await notify(c.var.db, order.proUserId, "shop.order_received", { fr: `Réception confirmée : ${order.name}`, en: `Receipt confirmed: ${order.name}` },
+  await notify(c.var.db, order.proUserId, "shop.order_received", { fr: "Réception confirmée : {0}", en: "Receipt confirmed: {0}", vars: [order.name] },
     null, "/pro/boutique?onglet=commandes");
   return c.json({ ok: true });
 });
@@ -641,7 +641,7 @@ myShopRoutes.post("/orders/:id/accept", async (c) => {
     return true;
   });
   if (!ok) throw new ApiError(409, "out_of_stock");
-  await notify(c.var.db, order.clientId, "shop.order_accepted", { fr: `Commande acceptée : ${order.name}`, en: `Order accepted: ${order.name}` },
+  await notify(c.var.db, order.clientId, "shop.order_accepted", { fr: "Commande acceptée : {0}", en: "Order accepted: {0}", vars: [order.name] },
     { fr: "Le vendeur prépare votre appareil.", en: "The seller is preparing your device." }, "/boutique/commandes");
   return c.json({ ok: true });
 });
@@ -652,8 +652,8 @@ myShopRoutes.post("/orders/:id/refuse", async (c) => {
   const rows = await c.var.db.execute(sql`UPDATE shop_orders SET status = 'refused', refusal_reason = ${reason}, updated_at = now()
     WHERE id = ${order.id} AND status = 'pending' RETURNING id`);
   if (!rows[0]) throw new ApiError(409, "order_not_pending");
-  await notify(c.var.db, order.clientId, "shop.order_refused", { fr: `Commande refusée : ${order.name}`, en: `Order declined: ${order.name}` },
-    { fr: reason, en: reason }, "/boutique/commandes");
+  await notify(c.var.db, order.clientId, "shop.order_refused", { fr: "Commande refusée : {0}", en: "Order declined: {0}", vars: [order.name] },
+    { fr: "{0}", en: "{0}", vars: [reason] }, "/boutique/commandes");
   return c.json({ ok: true });
 });
 
@@ -662,7 +662,7 @@ myShopRoutes.post("/orders/:id/handed-over", async (c) => {
   const rows = await c.var.db.execute(sql`UPDATE shop_orders SET status = 'handed_over', handed_over_at = now(), updated_at = now()
     WHERE id = ${order.id} AND status = 'accepted' RETURNING id`);
   if (!rows[0]) throw new ApiError(409, "order_not_accepted");
-  await notify(c.var.db, order.clientId, "shop.order_handed_over", { fr: `Appareil remis : ${order.name}`, en: `Device handed over: ${order.name}` },
+  await notify(c.var.db, order.clientId, "shop.order_handed_over", { fr: "Appareil remis : {0}", en: "Device handed over: {0}", vars: [order.name] },
     { fr: "Confirmez la réception pour démarrer votre garantie.", en: "Confirm receipt to start your warranty." }, "/boutique/commandes");
   return c.json({ ok: true });
 });
@@ -742,11 +742,11 @@ adminShopRoutes.post("/products/:id/decision", async (c) => {
   }
   await notify(db, product.userId, "shop.product_" + decision,
     decision === "approved"
-      ? { fr: `Appareil validé : ${product.name}`, en: `Device approved: ${product.name}` }
-      : { fr: `Appareil refusé : ${product.name}`, en: `Device declined: ${product.name}` },
+      ? { fr: "Appareil validé : {0}", en: "Device approved: {0}", vars: [product.name] }
+      : { fr: "Appareil refusé : {0}", en: "Device declined: {0}", vars: [product.name] },
     decision === "approved"
       ? { fr: "Il est maintenant visible dans la boutique NOHIVO.", en: "It is now visible in the NOHIVO shop." }
-      : { fr: note!, en: note! },
+      : { fr: "{0}", en: "{0}", vars: [note] },
     "/pro/boutique");
   await audit(c, "shop_product." + decision, "shop_product", id, { note });
   return c.json({ ok: true });

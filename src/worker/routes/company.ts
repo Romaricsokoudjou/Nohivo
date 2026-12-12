@@ -170,7 +170,7 @@ companyRoutes.post("/members", async (c) => {
   await c.var.db.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${target.id}, 'company_member') ON CONFLICT DO NOTHING`);
   const [co] = await c.var.db.execute(sql`SELECT name FROM companies WHERE id = ${m.companyId}`);
   const name = (co as { name: string }).name;
-  await notify(c.var.db, target.id, "company.member_added", { fr: `Vous avez rejoint l'équipe ${name}`, en: `You joined the ${name} team` }, null, "/entreprise");
+  await notify(c.var.db, target.id, "company.member_added", { fr: "Vous avez rejoint l'équipe {0}", en: "You joined the {0} team", vars: [name] }, null, "/entreprise");
   return c.json({ ok: true }, 201);
 });
 

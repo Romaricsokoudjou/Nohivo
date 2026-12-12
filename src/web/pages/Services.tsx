@@ -5,13 +5,14 @@ import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { magazinePhotos, photo } from "../lib/photos";
 import { WorkerIcon } from "../components/WorkerIcon";
+import { pick } from "../lib/lang";
 
 type Icon = LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>;
 
 /** Every NOHIVO service on one page, the most used first. Opened by "Commencer" on the home page. */
 export function ServicesPage() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
 
   // Most popular first: rides, deliveries, workers and home services, each with a photo.
   const popular: { to: string; name: string; sub: string; icon: Icon; img: string }[] = [

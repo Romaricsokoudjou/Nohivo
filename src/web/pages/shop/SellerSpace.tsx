@@ -9,6 +9,7 @@ import {
   checkWhitePhoto, orderColor, shopLabel, useShopMeta,
   type PaymentMethod, type PhotoKind, type SellerTerms, type ShopCategory, type ShopMeta, type ShopOrder,
 } from "../../lib/shop";
+import { pick } from "../../lib/lang";
 
 interface MyProduct {
   id: string;
@@ -72,8 +73,8 @@ export function SellerSpacePage() {
   }
   const pendingOrders = data.orders.filter((o) => o.status === "pending").length;
   const tabs = [
-    { key: "appareils", label: l(`Mes appareils (${data.products.length})`, `My devices (${data.products.length})`) },
-    { key: "commandes", label: l(`Commandes${pendingOrders ? ` (${pendingOrders} à traiter)` : ""}`, `Orders${pendingOrders ? ` (${pendingOrders} to handle)` : ""}`) },
+    { key: "appareils", label: l("Mes appareils ({0})", "My devices ({0})", [data.products.length]) },
+    { key: "commandes", label: l("Commandes{0}", "Orders{0}", [pendingOrders ? ` (${l("{0} à traiter", "{0} to handle", [pendingOrders])})` : ""]) },
     { key: "conditions", label: l("Conditions de vente", "Terms of sale") },
   ];
   return (
@@ -256,14 +257,14 @@ function ProductForm({ meta, initial, currency, onSubmit, submitLabel }: {
         <div className="grid gap-4 sm:grid-cols-3">
           {fields.map((f) => {
             const required = f.in[v.category] === "required";
-            const label = `${lang === "en" ? f.en : f.fr}${required ? " *" : ""}`;
+            const label = `${pick(lang, f.fr, f.en)}${required ? " *" : ""}`;
             const value = v.specs[f.key] ?? "";
             return (
               <Field key={f.key} label={label}>
                 {f.kind === "choice" ? (
                   <select className="input" value={value} onChange={(e) => setSpec(f.key, e.target.value)}>
                     <option value="">{l("Choisir", "Choose")}</option>
-                    {f.options!.map((o) => <option key={o.value} value={o.value}>{lang === "en" ? o.en : o.fr}</option>)}
+                    {f.options!.map((o) => <option key={o.value} value={o.value}>{pick(lang, o.fr, o.en)}</option>)}
                   </select>
                 ) : f.kind === "number" ? (
                   <input type="number" className="input" step="0.1" min={f.min} max={f.max} value={value} onChange={(e) => setSpec(f.key, e.target.value)} />
@@ -300,7 +301,7 @@ function ProductForm({ meta, initial, currency, onSubmit, submitLabel }: {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={l("Durée *", "Length *")}>
             <select className="input" value={v.warrantyMonths} onChange={(e) => setV({ ...v, warrantyMonths: Number(e.target.value) })}>
-              {[12, 18, 24, 36, 48, 60].map((m) => <option key={m} value={m}>{l(`${m} mois`, `${m} months`)}</option>)}
+              {[12, 18, 24, 36, 48, 60].map((m) => <option key={m} value={m}>{l("{0} mois", "{0} months", [m])}</option>)}
             </select>
           </Field>
           <Field label={l("Assurée par *", "Provided by *")}>
@@ -339,9 +340,9 @@ const missingText = (m: string, meta: ShopMeta, lang: string) => {
   const l = L(lang);
   if (m.startsWith("spec:")) {
     const f = meta.fields.find((x) => x.key === m.slice(5));
-    return f ? (lang === "en" ? f.en : f.fr) : m;
+    return f ? pick(lang, f.fr, f.en) : m;
   }
-  if (m.startsWith("photo:")) return l(`Photo : ${shopLabel(m.slice(6), lang).toLowerCase()}`, `Photo: ${shopLabel(m.slice(6), lang).toLowerCase()}`);
+  if (m.startsWith("photo:")) return l("Photo : {0}", "Photo: {0}", [shopLabel(m.slice(6), lang).toLowerCase()]);
   return ({
     serial: l("IMEI ou numéro de série", "IMEI or serial number"),
     new_sealed: l("Certification « neuf et scellé »", "\"New and sealed\" statement"),
@@ -364,13 +365,11 @@ function PhotoSlots({ meta, product, onChange }: { meta: ShopMeta; product: MyPr
     try {
       const checked = await checkWhitePhoto(file);
       if (Math.min(checked.width, checked.height) < meta.minPhotoSide) {
-        setError({ text: l(`Photo trop petite (${checked.width} × ${checked.height}). Au moins ${meta.minPhotoSide} pixels de côté.`, `Photo too small (${checked.width} × ${checked.height}). At least ${meta.minPhotoSide} pixels per side.`), preview: checked.preview });
+        setError({ text: l("Photo trop petite ({0} × {1}). Au moins {2} pixels de côté.", "Photo too small ({0} × {1}). At least {2} pixels per side.", [checked.width, checked.height, meta.minPhotoSide]), preview: checked.preview });
         return;
       }
       if (checked.whiteScore < meta.minWhiteScore) {
-        setError({ text: l(
-          `Le fond n'est pas assez blanc (${checked.whiteScore} % des bords). Photographiez l'appareil sur un fond blanc uni, bien éclairé, sans objet autour.`,
-          `The background is not white enough (${checked.whiteScore}% of the edges). Shoot the device on a plain white background, well lit, with nothing around it.`,
+        setError({ text: l("Le fond n'est pas assez blanc ({0} % des bords). Photographiez l'appareil sur un fond blanc uni, bien éclairé, sans objet autour.", "The background is not white enough ({0}% of the edges). Shoot the device on a plain white background, well lit, with nothing around it.", [checked.whiteScore],
         ), preview: checked.preview });
         return;
       }
@@ -463,7 +462,7 @@ function ProductItem({ meta, product, currency, onChange }: { meta: ShopMeta; pr
         </div>
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-ink">{product.brand} {product.model}</p>
-          <p className="text-sm text-slate-600">{shopLabel(product.category, lang)} · {formatMoney(product.priceMinor, product.currency, lang)} · {l(`Stock ${product.stock}`, `Stock ${product.stock}`)} · {l(`Garantie ${product.warrantyMonths} mois`, `${product.warrantyMonths}-month warranty`)}</p>
+          <p className="text-sm text-slate-600">{shopLabel(product.category, lang)} · {formatMoney(product.priceMinor, product.currency, lang)} · {l("Stock {0}", "Stock {0}", [product.stock])} · {l("Garantie {0} mois", "{0}-month warranty", [product.warrantyMonths])}</p>
         </div>
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyle[product.status]}`}>
           {{ draft: l("Brouillon", "Draft"), pending: l("En vérification", "Under review"), approved: l("En vente", "On sale"), rejected: l("Refusé", "Declined") }[product.status]}
@@ -569,7 +568,7 @@ function SellerOrders({ orders, onChange }: { orders: ShopOrder[]; onChange: () 
                 <p className="text-slate-600">{o.clientName} · <a href={`tel:${o.phone.replace(/[^\d+]/g, "")}`} className="text-brand-700">{o.phone}</a> · {formatDate(o.createdAt, lang)}</p>
                 <p className="text-slate-600">{shopLabel(o.mode, lang)}{o.mode === "delivery" ? ` : ${o.address}, ${o.city}` : ""}</p>
                 {o.note && <p className="text-slate-500">« {o.note} »</p>}
-                {o.warrantyUntil && <p className="font-semibold text-brand-700">{l(`Garantie jusqu'au ${formatDate(o.warrantyUntil, lang)}`, `Warranty until ${formatDate(o.warrantyUntil, lang)}`)}</p>}
+                {o.warrantyUntil && <p className="font-semibold text-brand-700">{l("Garantie jusqu'au {0}", "Warranty until {0}", [formatDate(o.warrantyUntil, lang)])}</p>}
               </div>
               <div className="flex flex-col items-end gap-2">
                 {o.status === "pending" && (

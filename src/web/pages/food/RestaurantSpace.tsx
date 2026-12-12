@@ -7,6 +7,7 @@ import { useI18n } from "../../lib/i18n";
 import { L, useAction } from "../../lib/jobs";
 import { foodStatusLabel, fromMinor, toMinorOrNull, type Dish, type FoodOrder } from "../../lib/business";
 import { SectionHeader, Segmented } from "../business/Listings";
+import { localeOf } from "../../lib/lang";
 
 interface Settings { cuisine: string | null; isOpen: boolean; delivery: boolean; takeaway: boolean; prepMinutes: number }
 interface SpaceData {
@@ -80,7 +81,7 @@ export function RestaurantSpacePage() {
             {orders.filter((o) => o.status === "pending").map((o) => (
               <div key={o.id} className="space-y-2.5 rounded-2xl border-2 border-gold-500 bg-white p-3.5">
                 <div className="flex justify-between"><span className="font-extrabold">{l("Nouvelle commande", "New order")} · n° {o.number}</span>
-                  <span className="text-[13px] text-slate-600">{new Date(o.createdAt).toLocaleTimeString(lang === "en" ? "en-GB" : "fr-FR", { hour: "2-digit", minute: "2-digit" })}</span></div>
+                  <span className="text-[13px] text-slate-600">{new Date(o.createdAt).toLocaleTimeString(localeOf(lang), { hour: "2-digit", minute: "2-digit" })}</span></div>
                 <ul className="text-sm">{o.items.map((i, n) => <li key={n}>{i.quantity} × {i.name}{i.option ? ` (${i.option})` : ""}</li>)}</ul>
                 {o.note && <p className="rounded-lg bg-slate-50 p-2 text-sm">{o.note}</p>}
                 <div className="flex justify-between text-sm">
@@ -106,7 +107,7 @@ export function RestaurantSpacePage() {
               return (
                 <div key={o.id} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold">n° {o.number} · {l(`${o.items.reduce((a, i) => a + i.quantity, 0)} article(s)`, `${o.items.reduce((a, i) => a + i.quantity, 0)} item(s)`)}</span>
+                    <span className="font-bold">n° {o.number} · {l("{0} article(s)", "{0} item(s)", [o.items.reduce((a, i) => a + i.quantity, 0)])}</span>
                     <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">{foodStatusLabel(o.status, o.mode, lang)}</span>
                   </div>
                   <div className="text-[13px] text-slate-600">{o.mode === "delivery" ? o.dropoffAddress : l("À emporter", "Takeaway")} · {o.clientName}</div>

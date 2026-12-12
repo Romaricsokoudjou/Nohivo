@@ -7,6 +7,7 @@ import { statusLabel } from "./jobs";
 import { requestStatusLabel, tradeName } from "./care";
 import { shopLabel, type ShopOrder } from "./shop";
 import { FOOD_ACTIVE, foodStatusLabel, requestStatusLabel as listingRequestLabel, type FoodOrder, type ListingRequest } from "./business";
+import { localeOf } from "./lang";
 
 export type ActivityKind = "delivery" | "ride" | "workers" | "home" | "shop" | "restaurants" | "rental" | "realestate";
 
@@ -40,9 +41,8 @@ export function useActivity(refreshKey = "") {
   useEffect(() => {
     if (!user) { setItems([]); return; }
     let live = true;
-    const fr = lang !== "en";
     const safe = <T,>(p: Promise<T>, empty: T) => p.catch(() => empty);
-    const time = (iso: string) => new Intl.DateTimeFormat(fr ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+    const time = (iso: string) => new Intl.DateTimeFormat(localeOf(lang), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
     Promise.all([
       safe(api.get<{ rides: Ride[] }>("/mobility/rides"), { rides: [] as Ride[] }),

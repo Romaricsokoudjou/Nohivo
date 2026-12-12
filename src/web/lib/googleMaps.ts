@@ -26,7 +26,7 @@ export function loadGoogleMaps(lang: string): Promise<GoogleNs | null> {
     return new Promise<GoogleNs | null>((resolve) => {
       window.__nohivoGmapsReady = () => resolve(window.google ?? null);
       const s = document.createElement("script");
-      const p = new URLSearchParams({ key, v: "weekly", loading: "async", callback: "__nohivoGmapsReady", language: lang === "en" ? "en" : "fr", region: "CM" });
+      const p = new URLSearchParams({ key, v: "weekly", loading: "async", callback: "__nohivoGmapsReady", language: lang, region: "CM" });
       s.src = `https://maps.googleapis.com/maps/api/js?${p}`;
       s.async = true;
       s.onerror = () => resolve(null);
@@ -50,7 +50,7 @@ export async function googleSuggest(g: GoogleNs, input: string, opts: { country:
   const req: Record<string, unknown> = {
     input,
     includedRegionCodes: [opts.country.toLowerCase()],
-    language: opts.lang === "en" ? "en" : "fr",
+    language: opts.lang,
     sessionToken: opts.token,
   };
   if (opts.near && !opts.wide) req.locationBias = { center: opts.near, radius: 30_000 };

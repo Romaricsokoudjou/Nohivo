@@ -11,6 +11,7 @@ import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { CallRingingCard } from "../../components/CallRingingCard";
+import { pick } from "../../lib/lang";
 
 interface ProfileData {
   profile: null | {
@@ -115,30 +116,30 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
   const kinds = ["independent", "artisan", "technician", "company", "car_rental", "real_estate", "restaurant"] as const;
 
   return (
-    <Section title={lang === "en" ? "My professional profile" : "Mon profil professionnel"} msg={msg}>
+    <Section title={pick(lang, "Mon profil professionnel", "My professional profile")} msg={msg}>
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-        <Field label={lang === "en" ? "Public name" : "Nom affiché"} hint={nameHint(nameRules?.pro, lang)}>
+        <Field label={pick(lang, "Nom affiché", "Public name")} hint={nameHint(nameRules?.pro, lang)}>
           <input className="input" required minLength={2} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
         </Field>
-        <Field label={lang === "en" ? "Type" : "Type de professionnel"}>
+        <Field label={pick(lang, "Type de professionnel", "Type")}>
           <select className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
             {kinds.map((k) => <option key={k} value={k}>{t(`pro.kind.${k}`)}</option>)}
           </select>
         </Field>
         <div className="sm:col-span-2">
-          <Field label={lang === "en" ? "Headline" : "Accroche"}>
-            <input className="input" maxLength={200} value={form.headline} onChange={(e) => setForm({ ...form, headline: e.target.value })} placeholder={lang === "en" ? "E.g. Building electrician, fast repairs" : "Ex. Électricien bâtiment, dépannage rapide 7j/7"} />
+          <Field label={pick(lang, "Accroche", "Headline")}>
+            <input className="input" maxLength={200} value={form.headline} onChange={(e) => setForm({ ...form, headline: e.target.value })} placeholder={pick(lang, "Ex. Électricien bâtiment, dépannage rapide 7j/7", "E.g. Building electrician, fast repairs")} />
           </Field>
         </div>
         <div className="sm:col-span-2">
-          <Field label={lang === "en" ? "Skills and experience" : "Compétences et expérience"}>
+          <Field label={pick(lang, "Compétences et expérience", "Skills and experience")}>
             <textarea className="input min-h-28" maxLength={4000} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
           </Field>
         </div>
-        <Field label={lang === "en" ? "Years of experience" : "Années d'expérience"}>
+        <Field label={pick(lang, "Années d'expérience", "Years of experience")}>
           <input className="input" type="number" min={0} max={70} value={form.yearsExperience} onChange={(e) => setForm({ ...form, yearsExperience: e.target.value })} />
         </Field>
-        <Field label={lang === "en" ? "Public phone" : "Téléphone affiché"} hint="+237690000000">
+        <Field label={pick(lang, "Téléphone affiché", "Public phone")} hint="+237690000000">
           <input className="input" type="tel" value={form.publicPhone} onChange={(e) => setForm({ ...form, publicPhone: e.target.value })} />
         </Field>
         <Field label={t("auth.country")}>
@@ -169,9 +170,9 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
           </Field>
         )}
         <div className="flex flex-wrap items-center gap-3 text-sm sm:col-span-2">
-          <button type="button" className="btn-outline" onClick={usePosition}>{lang === "en" ? "Use my current position" : "Utiliser ma position actuelle"}</button>
+          <button type="button" className="btn-outline" onClick={usePosition}>{pick(lang, "Utiliser ma position actuelle", "Use my current position")}</button>
           <span className="text-slate-500">
-            {form.lat != null && form.lng != null ? `${form.lat.toFixed(5)}, ${form.lng.toFixed(5)}` : lang === "en" ? "Without a position, the city centre is used." : "Sans position, le centre de la ville est utilisé."}
+            {form.lat != null && form.lng != null ? `${form.lat.toFixed(5)}, ${form.lng.toFixed(5)}` : pick(lang, "Sans position, le centre de la ville est utilisé.", "Without a position, the city centre is used.")}
           </span>
         </div>
         <div className="sm:col-span-2"><button className="btn-primary">{t("common.save")}</button></div>
@@ -195,17 +196,17 @@ function TradesForm({ data, onSaved }: { data: ProfileData; onSaved: () => void 
   const save = () => run(async () => { await api.put("/me/pro/trades", { trades: selected.map((id) => ({ tradeId: id, isPrimary: id === (primary ?? selected[0]) })) }); onSaved(); });
 
   return (
-    <Section title={lang === "en" ? "My trades (up to 10)" : "Mes métiers (10 maximum)"} msg={msg}>
+    <Section title={pick(lang, "Mes métiers (10 maximum)", "My trades (up to 10)")} msg={msg}>
       <div className="flex flex-wrap gap-2">
         {selected.map((id) => (
           <span key={id} className={`badge gap-2 py-1 ${id === (primary ?? selected[0]) ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800"}`}>
-            <button type="button" onClick={() => setPrimary(id)} title={lang === "en" ? "Set as main trade" : "Définir comme métier principal"}>{names.get(id) ?? "..."}</button>
+            <button type="button" onClick={() => setPrimary(id)} title={pick(lang, "Définir comme métier principal", "Set as main trade")}>{names.get(id) ?? "..."}</button>
             <button type="button" onClick={() => toggle(id)} aria-label="Retirer"><Trash2 className="h-3.5 w-3.5" /></button>
           </span>
         ))}
       </div>
       <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-        <option value="">{lang === "en" ? "Choose a category..." : "Choisir une catégorie..."}</option>
+        <option value="">{pick(lang, "Choisir une catégorie...", "Choose a category...")}</option>
         {(catalog ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
       {category && (
@@ -218,7 +219,7 @@ function TradesForm({ data, onSaved }: { data: ProfileData; onSaved: () => void 
           ))}
         </div>
       )}
-      <button className="btn-primary" onClick={save} disabled={!selected.length}>{lang === "en" ? "Save my trades" : "Enregistrer mes métiers"}</button>
+      <button className="btn-primary" onClick={save} disabled={!selected.length}>{pick(lang, "Enregistrer mes métiers", "Save my trades")}</button>
     </Section>
   );
 }
@@ -241,7 +242,7 @@ function ZonesAndHours({ data, onSaved }: { data: ProfileData; onSaved: () => vo
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Section title={t("pro.zones")} msg={zones.msg}>
-        <p className="text-sm text-slate-600">{lang === "en" ? "Other cities where you accept jobs." : "Autres villes où vous acceptez des interventions."}</p>
+        <p className="text-sm text-slate-600">{pick(lang, "Autres villes où vous acceptez des interventions.", "Other cities where you accept jobs.")}</p>
         <div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto">
           {cities.map((c) => (
             <label key={c.id} className="flex items-center gap-2 text-sm">
@@ -296,7 +297,7 @@ function PricesForm({ data, currency, onSaved }: { data: ProfileData; currency: 
     <Section title={`${t("pro.prices")} (${currency})`} msg={msg}>
       {rows.map((r, i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-[1fr_150px_140px_auto]">
-          <input className="input" placeholder={lang === "en" ? "Service" : "Prestation"} value={r.label} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+          <input className="input" placeholder={pick(lang, "Prestation", "Service")} value={r.label} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
           <select className="input" value={r.unit} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}>
             {units.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
           </select>
@@ -309,7 +310,7 @@ function PricesForm({ data, currency, onSaved }: { data: ProfileData; currency: 
         <button className="btn-primary" onClick={save}>{t("common.save")}</button>
       </div>
       {rows.some((r) => r.amount) && (
-        <p className="text-xs text-slate-500">{lang === "en" ? "Preview: " : "Aperçu : "}{formatMoney(toMinor(Number(rows.find((r) => r.amount)!.amount), currency), currency, lang)}</p>
+        <p className="text-xs text-slate-500">{pick(lang, "Aperçu : ", "Preview: ")}{formatMoney(toMinor(Number(rows.find((r) => r.amount)!.amount), currency), currency, lang)}</p>
       )}
     </Section>
   );
@@ -330,7 +331,7 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
     other: ["Autre", "Other"],
   };
   const statusLabel: Record<string, [string, string]> = { pending: ["En attente", "Pending"], approved: ["Validé", "Approved"], rejected: ["Refusé", "Rejected"] };
-  const L = (pair: [string, string]) => (lang === "en" ? pair[1] : pair[0]);
+  const L = (pair: [string, string]) => pick(lang, pair[0], pair[1]);
 
   const upload = (path: string, extra: Record<string, string>, handler: ReturnType<typeof useMsg>) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -344,7 +345,7 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Section title={lang === "en" ? "Photos of my work" : "Photos de mes réalisations"} msg={photos.msg}>
+      <Section title={pick(lang, "Photos de mes réalisations", "Photos of my work")} msg={photos.msg}>
         <div className="grid grid-cols-3 gap-2">
           {(data.photos ?? []).map((p) => (
             <div key={p.id} className="relative">
@@ -357,12 +358,12 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
           ))}
         </div>
         <label className="btn-outline cursor-pointer">
-          <Upload className="h-4 w-4" />{lang === "en" ? "Add a photo (JPG, PNG, WebP)" : "Ajouter une photo (JPG, PNG, WebP)"}
+          <Upload className="h-4 w-4" />{pick(lang, "Ajouter une photo (JPG, PNG, WebP)", "Add a photo (JPG, PNG, WebP)")}
           <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={upload("/me/pro/photos", {}, photos)} />
         </label>
       </Section>
-      <Section title={lang === "en" ? "Verification documents" : "Documents de vérification"} msg={docs.msg}>
-        <p className="text-sm text-slate-600">{lang === "en" ? "Only NOHIVO administrators can see these files." : "Seuls les administrateurs NOHIVO peuvent consulter ces fichiers."}</p>
+      <Section title={pick(lang, "Documents de vérification", "Verification documents")} msg={docs.msg}>
+        <p className="text-sm text-slate-600">{pick(lang, "Seuls les administrateurs NOHIVO peuvent consulter ces fichiers.", "Only NOHIVO administrators can see these files.")}</p>
         <ul className="divide-y divide-slate-100 text-sm">
           {(data.documents ?? []).map((d) => (
             <li key={d.id} className="flex items-center justify-between py-2">
@@ -376,7 +377,7 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
             {Object.entries(docKinds).map(([k, v]) => <option key={k} value={k}>{L(v)}</option>)}
           </select>
           <label className="btn-outline cursor-pointer">
-            <Upload className="h-4 w-4" />{lang === "en" ? "Upload (PDF or image)" : "Envoyer (PDF ou image)"}
+            <Upload className="h-4 w-4" />{pick(lang, "Envoyer (PDF ou image)", "Upload (PDF or image)")}
             <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" onChange={upload("/me/pro/documents", { kind }, docs)} />
           </label>
         </div>
@@ -391,7 +392,7 @@ function StatusBar({ data, checklist, onSaved }: { data: ProfileData; checklist:
   const { lang } = useI18n();
   const p = data.profile!;
   const { msg, run } = useMsg();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const verified = p.verificationStatus === "approved";
   const missing = checklist?.missing ?? [];
   const labels = {
@@ -405,7 +406,7 @@ function StatusBar({ data, checklist, onSaved }: { data: ProfileData; checklist:
       <div className="space-y-2">
         <p className="flex flex-wrap items-center gap-2 font-semibold">
           {verified ? <VerifiedBadge large /> : <BadgeCheck className="h-5 w-5 text-slate-300" aria-hidden="true" />}
-          {!verified && (lang === "en" ? labels[1] : labels[0])}
+          {!verified && pick(lang, labels[0], labels[1])}
         </p>
         {verified && <p className="text-sm text-slate-600">{l("Le badge vert est visible sur votre profil et vous apparaissez dans la liste des professionnels vérifiés.", "The green badge shows on your profile and you appear in the verified professionals list.")}</p>}
         {p.rejectionReason && <p className="text-sm text-red-700">{p.rejectionReason}</p>}
@@ -466,8 +467,8 @@ export function ProDashboard() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-10">
-      <PageTitle sub={lang === "en" ? "Complete each section, then publish your profile." : "Complétez chaque rubrique, puis publiez votre profil."}>
-        {lang === "en" ? "Professional space" : "Espace professionnel"}
+      <PageTitle sub={pick(lang, "Complétez chaque rubrique, puis publiez votre profil.", "Complete each section, then publish your profile.")}>
+        {pick(lang, "Espace professionnel", "Professional space")}
       </PageTitle>
       <CallRingingCard compact />
       {data.profile && <StatusBar data={data} checklist={checklist} onSaved={load} />}
@@ -475,15 +476,15 @@ export function ProDashboard() {
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {isBusinessKind(data.profile.kind) && (
             <Link to={businessSpace(data.profile.kind)} className="card border-gold-400 bg-gold-50 p-4 font-semibold text-brand-900 hover:border-gold-500">
-              {data.profile.kind === "restaurant" ? (lang === "en" ? "Orders and menu" : "Commandes et menu") : lang === "en" ? "Listings and requests" : "Annonces et demandes"}
+              {data.profile.kind === "restaurant" ? (pick(lang, "Commandes et menu", "Orders and menu")) : pick(lang, "Annonces et demandes", "Listings and requests")}
             </Link>
           )}
-          <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Incoming requests" : "Demandes reçues"}</Link>
-          <Link to="/messages" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Messages" : "Messages"}</Link>
-          <Link to="/pro/revenus" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Earnings and commissions" : "Revenus et commissions"}</Link>
-          <Link to="/portefeuille" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Wallet and withdrawals" : "Portefeuille et retraits"}</Link>
-          <Link to="/pro/langues" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Language lessons" : "Cours de langue"}</Link>
-          <Link to="/entreprise" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Company space" : "Espace entreprise"}</Link>
+          <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Demandes reçues", "Incoming requests")}</Link>
+          <Link to="/messages" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Messages", "Messages")}</Link>
+          <Link to="/pro/revenus" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Revenus et commissions", "Earnings and commissions")}</Link>
+          <Link to="/portefeuille" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Portefeuille et retraits", "Wallet and withdrawals")}</Link>
+          <Link to="/pro/langues" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Cours de langue", "Language lessons")}</Link>
+          <Link to="/entreprise" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Espace entreprise", "Company space")}</Link>
         </div>
       )}
       <ProfileForm key={data.profile?.id ?? "new"} data={data} onSaved={load} />
@@ -495,7 +496,7 @@ export function ProDashboard() {
           <Uploads data={data} onSaved={load} />
         </>
       ) : (
-        <Alert kind="info">{lang === "en" ? "Save your profile to unlock the other sections." : "Enregistrez votre profil pour accéder aux autres rubriques."}</Alert>
+        <Alert kind="info">{pick(lang, "Enregistrez votre profil pour accéder aux autres rubriques.", "Save your profile to unlock the other sections.")}</Alert>
       )}
     </div>
   );

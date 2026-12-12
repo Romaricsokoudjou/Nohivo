@@ -5,6 +5,7 @@ import { Spinner } from "../components/ui";
 import { WorkerIcon } from "../components/WorkerIcon";
 import { useI18n } from "../lib/i18n";
 import { useActivity, type ActivityKind } from "../lib/activity";
+import { pick } from "../lib/lang";
 
 type IconCmp = ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>;
 const KIND: Record<ActivityKind, { icon: IconCmp; tag: string }> = {
@@ -21,7 +22,7 @@ const KIND: Record<ActivityKind, { icon: IconCmp; tag: string }> = {
 /** Everything under way for the account, then what is finished. */
 export function ActivityPage() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const items = useActivity();
   const [tab, setTab] = useState<"now" | "done">("now");
   const shown = items?.filter((i) => (tab === "now" ? i.active : !i.active)) ?? [];

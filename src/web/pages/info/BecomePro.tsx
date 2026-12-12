@@ -3,12 +3,13 @@ import { ArrowRight, BadgeCheck, Bell, Building2, CalendarCheck, MessagesSquare,
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import { PRO_SIGNUP_PATH } from "../../lib/platform";
+import { pick } from "../../lib/lang";
 
 /** Presents NOHIVO to professionals. Sign-up itself happens on the website. */
 export function BecomeProPage() {
   const { lang } = useI18n();
   const { user } = useAuth();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const isPro = !!user?.roles.includes("pro");
 
   const benefits = [

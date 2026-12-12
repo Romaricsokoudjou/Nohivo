@@ -9,6 +9,7 @@ import { WorkerIcon } from "../components/WorkerIcon";
 import type { ProCard } from "../lib/types";
 import type { ProductCard } from "../lib/shop";
 import type { FoundPlace } from "../components/PlaceSearch";
+import { pick } from "../lib/lang";
 
 type Group = "all" | "workers" | "shop" | "home" | "places";
 
@@ -32,7 +33,7 @@ function useKeyboardOffset() {
 /** SEARCH: one box for everything on NOHIVO — trades, workers, shop products, home services and places. */
 export function GlobalSearchPage() {
   const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
   const [group, setGroup] = useState<Group>("all");

@@ -7,6 +7,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useCities } from "../../lib/ref";
 import { L, useAction } from "../../lib/jobs";
+import { pick } from "../../lib/lang";
 
 interface ProSummary {
   slug: string; displayName: string; cityId: string; countryCode: string;
@@ -123,7 +124,7 @@ export function NewRequestPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={l("Ville", "City")}>
             <select className="input" value={form.cityId} onChange={(e) => set("cityId", e.target.value)} required>
-              {cities.map((c) => <option key={c.id} value={c.id}>{c.name}{c.launched === false ? (lang === "en" ? " (coming soon)" : " (bientôt)") : ""}</option>)}
+              {cities.map((c) => <option key={c.id} value={c.id}>{c.name}{c.launched === false ? (pick(lang, " (bientôt)", " (coming soon)")) : ""}</option>)}
             </select>
           </Field>
           {form.location === "at_home" && (

@@ -459,7 +459,7 @@ walletAdminRoutes.post("/topups/:id", async (c) => {
       reviewed_at = now(), updated_at = now() WHERE id = ${id} AND status = 'pending' RETURNING id`);
     if (!upd.length) throw new ApiError(409, "topup_not_pending");
     await notify(c.var.db, t.userId, "wallet.topup_rejected", { fr: "Recharge non validée", en: "Top-up not approved" },
-      { fr: input.note, en: input.note }, "/portefeuille");
+      { fr: "{0}", en: "{0}", vars: [input.note] }, "/portefeuille");
   }
   await audit(c, "wallet.topup_" + input.action, "wallet_topup", id, { note: input.note });
   return c.json({ ok: true });
@@ -505,7 +505,7 @@ walletAdminRoutes.post("/withdrawals/:id", async (c) => {
   });
   await notify(c.var.db, w.userId, "wallet.withdrawal_" + input.action,
     input.action === "paid" ? { fr: "Retrait envoyé", en: "Withdrawal sent" } : { fr: "Retrait refusé, montant recrédité", en: "Withdrawal rejected, amount credited back" },
-    input.action === "paid" ? { fr: `Référence : ${input.reference}`, en: `Reference: ${input.reference}` } : { fr: input.note!, en: input.note! },
+    input.action === "paid" ? { fr: "Référence : {0}", en: "Reference: {0}", vars: [input.reference] } : { fr: "{0}", en: "{0}", vars: [input.note] },
     "/portefeuille");
   await audit(c, "wallet.withdrawal_" + input.action, "withdrawal", id, { reference: input.reference, note: input.note });
   return c.json({ ok: true });

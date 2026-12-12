@@ -10,6 +10,7 @@ import { useAuth } from "../lib/auth";
 import { L, useAction } from "../lib/jobs";
 import { ProLessons } from "./lessons/Languages";
 import { ProShop } from "./shop/Shop";
+import { localeOf, pick } from "../lib/lang";
 
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
@@ -48,7 +49,7 @@ export function ProProfilePage() {
 
   const banner = fileUrl(pro.bannerKey);
   const days = t("days").split(",");
-  const dateFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" });
+  const dateFmt = new Intl.DateTimeFormat(localeOf(lang), { month: "long", year: "numeric" });
 
   /** Opens the conversation with this professional, then calls, records or writes there. */
   const openChat = (suffix: string) => {
@@ -85,7 +86,7 @@ export function ProProfilePage() {
 
       {!pro.published && (
         <div className="mx-auto mt-6 max-w-5xl px-4">
-          <Alert kind="info">{lang === "en" ? "This profile is not published yet. Only you can see it." : "Ce profil n'est pas encore publié. Vous seul pouvez le voir."}</Alert>
+          <Alert kind="info">{pick(lang, "Ce profil n'est pas encore publié. Vous seul pouvez le voir.", "This profile is not published yet. Only you can see it.")}</Alert>
         </div>
       )}
 
@@ -136,7 +137,7 @@ export function ProProfilePage() {
           )}
 
           <section className="card p-6">
-            <h2 className="font-display font-bold text-lg text-ink">{lang === "en" ? "Reviews" : "Avis clients"}</h2>
+            <h2 className="font-display font-bold text-lg text-ink">{pick(lang, "Avis clients", "Reviews")}</h2>
             {pro.reviews.length === 0 ? (
               <p className="mt-3 text-sm text-slate-500">{t("pro.noReviews")}</p>
             ) : (
@@ -194,7 +195,7 @@ export function ProProfilePage() {
             )}
             {pro.lat != null && pro.lng != null && (
               <a className="text-brand-700 underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${pro.lat}&mlon=${pro.lng}#map=16/${pro.lat}/${pro.lng}`}>
-                {lang === "en" ? "View on the map" : "Voir sur la carte"}
+                {pick(lang, "Voir sur la carte", "View on the map")}
               </a>
             )}
             {pro.yearsExperience != null && <p>{t("pro.experience", { n: pro.yearsExperience })}</p>}

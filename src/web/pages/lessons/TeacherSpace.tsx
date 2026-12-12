@@ -6,6 +6,7 @@ import { api, ApiRequestError, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { L, useAction } from "../../lib/jobs";
 import { DOC_KINDS, LEARNER_LEVELS, lessonLabel, useTeachingLanguages, type LearnerLevel, type Question } from "../../lib/lessons";
+import { pick } from "../../lib/lang";
 
 interface MyOffer {
   id: string;
@@ -171,8 +172,8 @@ function NewOffer({ currency, taken, onCreated }: { currency: string; taken: str
 function QuestionInput({ q, value, onChange, disabled }: { q: Question; value: unknown; onChange: (v: unknown) => void; disabled: boolean }) {
   const { lang } = useI18n();
   const l = L(lang);
-  const label = lang === "en" ? q.promptEn : q.promptFr;
-  const opt = (o: { fr: string; en: string }) => (lang === "en" ? o.en : o.fr);
+  const label = pick(lang, q.promptFr, q.promptEn);
+  const opt = (o: { fr: string; en: string }) => pick(lang, o.fr, o.en);
   const title = <span className="label">{label}{q.required && <span className="text-red-600"> *</span>}</span>;
   switch (q.kind) {
     case "text":
@@ -367,7 +368,7 @@ function OfferCard({ offer, questions, profileIdentity, open, onToggle, reload }
             {missing.length > 0 && (
               <div className="w-full text-sm text-red-700">
                 {l("À compléter : ", "Still missing: ")}
-                {missing.map((m) => (m === "answers" ? l(`questions obligatoires (${requiredLeft})`, `required questions (${requiredLeft})`) : m === "language_certificate" ? l("certificat ou diplôme de langue", "language certificate or diploma") : lessonLabel(m, lang))).join(", ")}
+                {missing.map((m) => (m === "answers" ? l("questions obligatoires ({0})", "required questions ({0})", [requiredLeft]) : m === "language_certificate" ? l("certificat ou diplôme de langue", "language certificate or diploma") : lessonLabel(m, lang))).join(", ")}
               </div>
             )}
             {editable && (

@@ -267,7 +267,7 @@ export async function createDeliveryRide(db: Database, a: {
 }
 
 const rideLink = (id: string) => `/courses/${id}`;
-const serviceName = (s: string) => (s === "flash" ? "NOHIVO FLASH" : "NOHIVO GO");
+const serviceName = (s: string) => (s === "flash" ? { fr: "NOHIVO DELIVERY", en: "NOHIVO DELIVERY" } : { fr: "NOHIVO GO", en: "NOHIVO GO" });
 
 mobilityRoutes.post("/rides", async (c) => {
   const user = requireUser(c);
@@ -334,8 +334,8 @@ mobilityRoutes.post("/rides", async (c) => {
       "ride.offer",
       input.service === "flash" ? { fr: "Nouvelle livraison disponible", en: "New delivery available" } : { fr: "Nouvelle course disponible", en: "New ride available" },
       byHours
-        ? { fr: `${input.pickupAddress} · ${input.hours} h`, en: `${input.pickupAddress} · ${input.hours} h` }
-        : { fr: `${input.pickupAddress} > ${dropoffAddress}`, en: `${input.pickupAddress} > ${dropoffAddress}` },
+        ? { fr: "{0} · {1} h", en: "{0} · {1} h", vars: [input.pickupAddress, input.hours] }
+        : { fr: "{0} > {1}", en: "{0} > {1}", vars: [input.pickupAddress, dropoffAddress] },
       "/partenaire",
     );
   }
@@ -449,7 +449,7 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
     if (!rows.length) throw new ApiError(409, "ride_status_invalid");
     await onDeliveryRide(db, ride.id, "released");
     await notify(db, ride.clientId, "ride.released",
-      { fr: `${serviceName(ride.service)} : recherche d'un autre partenaire`, en: `${serviceName(ride.service)}: looking for another partner` },
+      { fr: "{0} : recherche d'un autre partenaire", en: "{0}: looking for another partner", vars: [serviceName(ride.service)] },
       null, rideLink(ride.id));
     return c.json({ ok: true });
   }
@@ -784,7 +784,7 @@ async function askClientToPay(c: Ctx, ride: RideAccess["ride"]) {
   const cur = String(ride.currencyCode);
   const amount = `${Number(ride.priceMinor).toLocaleString("fr-FR")} ${cur === "XAF" || cur === "XOF" ? "FCFA" : cur}`;
   const title = { fr: "Confirmez le paiement", en: "Confirm the payment" };
-  const body = { fr: `${serviceName(ride.service)} terminée : ${amount}. Touchez pour confirmer.`, en: `${serviceName(ride.service)} completed: ${amount}. Tap to confirm.` };
+  const body = { fr: "{0} terminée : {1}. Touchez pour confirmer.", en: "{0} completed: {1}. Tap to confirm.", vars: [serviceName(ride.service), amount] };
   await notify(c.var.db, ride.clientId, "ride.payment_request", title, body, rideLink(ride.id));
   await sendPushToUser(c.env, c.var.db, ride.clientId, { kind: "notice", title: title.fr, body: body.fr, tag: `pay-${ride.id}`, url: rideLink(ride.id) },
     { ttl: 3600, urgency: "high" }).catch(() => 0);
@@ -798,7 +798,7 @@ mobilityRoutes.post("/rides/:id/confirm-payment", async (c) => {
   const st = await c.var.db.transaction((tx) => settleRide(tx, ride.id, user.id));
   if (!st) throw new ApiError(409, "payment_not_awaiting_confirmation");
   await notify(c.var.db, st.proUserId, "ride.payment_confirmed", { fr: "Paiement confirmé par le client", en: "Payment confirmed by the client" },
-    { fr: `Votre part est disponible dans votre portefeuille (${st.reference}).`, en: `Your share is available in your wallet (${st.reference}).` }, "/portefeuille");
+    { fr: "Votre part est disponible dans votre portefeuille ({0}).", en: "Your share is available in your wallet ({0}).", vars: [st.reference] }, "/portefeuille");
   return c.json({ settlement: { reference: st.reference, totalMinor: st.totalMinor, bonusMinor: st.clientMinor, currency: st.currency } });
 });
 
@@ -868,7 +868,7 @@ mobilityRoutes.post("/rides/:id/disputes", async (c) => {
   }
   const other = role === "client" ? ride.courierUserId : ride.clientId;
   if (other) {
-    await notify(db, other, "ride.dispute", { fr: `Litige ouvert (${d.reference})`, en: `Dispute opened (${d.reference})` },
+    await notify(db, other, "ride.dispute", { fr: "Litige ouvert ({0})", en: "Dispute opened ({0})", vars: [d.reference] },
       { fr: "L'équipe NOHIVO examine la situation.", en: "The NOHIVO team is looking into it." }, rideLink(ride.id));
   }
   return c.json({ dispute: d }, 201);
@@ -921,7 +921,7 @@ mobilityRoutes.post("/rides/:id/complaints", async (c) => {
     await putObject(c.env, db, key, f);
     await db.execute(sql`INSERT INTO pro_complaint_files (complaint_id, object_key, file_name) VALUES (${complaint.id}, ${key}, ${f.name.slice(0, 200) || "piece"})`);
   }
-  await notify(db, user.id, "complaint.received", { fr: `Plainte reçue (${complaint.reference})`, en: `Complaint received (${complaint.reference})` },
+  await notify(db, user.id, "complaint.received", { fr: "Plainte reçue ({0})", en: "Complaint received ({0})", vars: [complaint.reference] },
     { fr: "L'équipe NOHIVO l'examine et vous répondra ici.", en: "The NOHIVO team will review it and reply here." }, "/mes-plaintes");
   return c.json({ complaint }, 201);
 });
@@ -1155,7 +1155,7 @@ mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
     decision === "approved"
       ? { fr: "Votre compte livreur / chauffeur est vérifié", en: "Your rider / driver account is verified" }
       : { fr: "Votre dossier livreur / chauffeur a été refusé", en: "Your rider / driver application was declined" },
-    decision === "rejected" ? { fr: reason!, en: reason! } : { fr: "Passez en ligne pour recevoir des courses.", en: "Go online to receive rides." },
+    decision === "rejected" ? { fr: "{0}", en: "{0}", vars: [reason] } : { fr: "Passez en ligne pour recevoir des courses.", en: "Go online to receive rides." },
     "/partenaire");
   return c.json({ ok: true });
 });
@@ -1279,7 +1279,7 @@ mobilityAdminRoutes.post("/rides/:id/refund", async (c) => {
   });
   await audit(c, "ride.refunded", "ride", id, { reason, amountMinor: r.paidMinor, currency: r.currency });
   await notify(c.var.db, r.clientId, "wallet.refund", { fr: "Remboursement sur votre portefeuille", en: "Refund to your wallet" },
-    { fr: reason, en: reason }, "/portefeuille");
+    { fr: "{0}", en: "{0}", vars: [reason] }, "/portefeuille");
   return c.json({ ok: true });
 });
 
@@ -1372,8 +1372,8 @@ mobilityAdminRoutes.post("/disputes/:id", async (c) => {
   });
   await audit(c, "ride_dispute.resolved", "ride_dispute", id, { action: input.action, note: input.note, rideId: out.rideId });
   for (const u of [out.clientId, out.proUserId]) {
-    if (u) await notify(db, u, "ride.dispute_resolved", { fr: `Litige ${out.reference} traité`, en: `Dispute ${out.reference} resolved` },
-      { fr: input.note, en: input.note }, rideLink(out.rideId));
+    if (u) await notify(db, u, "ride.dispute_resolved", { fr: "Litige {0} traité", en: "Dispute {0} resolved", vars: [out.reference] },
+      { fr: "{0}", en: "{0}", vars: [input.note] }, rideLink(out.rideId));
   }
   return c.json({ ok: true });
 });
@@ -1458,8 +1458,8 @@ mobilityAdminRoutes.post("/complaints/:id", async (c) => {
   });
   await audit(c, "pro_complaint." + input.status, "pro_complaint", id, { measures: input.measures ?? null, warnPro: input.warnPro ?? false });
   const label = { in_review: { fr: "en cours d'examen", en: "under review" }, resolved: { fr: "traitée", en: "resolved" }, unfounded: { fr: "classée non fondée", en: "closed as unfounded" } }[input.status];
-  await notify(db, out.clientId, "complaint.updated", { fr: `Plainte ${out.reference} ${label.fr}`, en: `Complaint ${out.reference} ${label.en}` },
-    { fr: input.response, en: input.response }, "/mes-plaintes");
+  await notify(db, out.clientId, "complaint.updated", { fr: "Plainte {0} {1}", en: "Complaint {0} {1}", vars: [out.reference, label] },
+    { fr: "{0}", en: "{0}", vars: [input.response] }, "/mes-plaintes");
   if (input.status === "resolved" && input.warnPro) {
     const [pro] = (await db.execute(sql`SELECT user_id AS "userId" FROM couriers WHERE id = ${out.courierId}`)) as unknown as { userId: string }[];
     if (pro) await notify(db, pro.userId, "complaint.warning", { fr: "Avertissement de NOHIVO", en: "Warning from NOHIVO" },

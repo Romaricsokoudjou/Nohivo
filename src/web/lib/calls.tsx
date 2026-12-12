@@ -6,6 +6,7 @@ import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
 import { realtime, type RealtimeEvent } from "./realtime";
 import { syncPush } from "./push";
+import { pick } from "./lang";
 
 /**
  * In-app audio and video calls between a client and a professional.
@@ -528,7 +529,7 @@ function CallScreen(props: {
   const { state, local, remote, muted, cameraOff } = props;
   const { lang } = useI18n();
   const navigate = useNavigate();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const hasRemoteVideo = state.video && !!remote?.getVideoTracks().length;
   const live = state.phase === "active" || state.phase === "connecting";
 

@@ -104,9 +104,9 @@ export function BookLessonPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
       <Link to={`/langues?langue=${offer.languageCode}`} className="mb-4 inline-flex items-center gap-1 text-sm text-brand-700">
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Professeurs de ", "")}{offer.language.toLowerCase()}{l("", " teachers")}
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Professeurs de {0}", "{0} teachers", [offer.language.toLowerCase()])}
       </Link>
-      <h1 className="mb-6 font-display font-bold text-3xl text-ink">{l(`Réserver des cours de ${offer.language.toLowerCase()}`, `Book ${offer.language} lessons`)}</h1>
+      <h1 className="mb-6 font-display font-bold text-3xl text-ink">{l("Réserver des cours de {0}", "Book {1} lessons", [offer.language.toLowerCase(), offer.language])}</h1>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <form onSubmit={submit} className="card space-y-5 p-6">
@@ -133,7 +133,7 @@ export function BookLessonPage() {
 
           {form.format === "at_student" && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={l("Ville", "City")} hint={l(`Cours en personne disponibles dans le pays du professeur (${offer.country}).`, `In-person lessons are available in the teacher's country (${offer.country}).`)}>
+              <Field label={l("Ville", "City")} hint={l("Cours en personne disponibles dans le pays du professeur ({0}).", "In-person lessons are available in the teacher's country ({0}).", [offer.country])}>
                 <select className="input" value={form.cityId} onChange={(e) => set("cityId", e.target.value)} required>
                   {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
@@ -224,7 +224,7 @@ export function BookLessonPage() {
           <p className="flex items-center gap-1 text-sm text-slate-600"><MapPin className="h-4 w-4 text-gold-600" aria-hidden="true" />{offer.city}, {offer.country}</p>
           <FormatList offer={offer} />
           <Rating value={offer.ratingAvg} count={offer.ratingCount} />
-          <p className="text-sm text-slate-700">{offer.lessonsSold > 0 ? l(`${offer.lessonsSold} formation(s) vendue(s)`, `${offer.lessonsSold} course(s) sold`) : l("Nouveau professeur", "New teacher")}</p>
+          <p className="text-sm text-slate-700">{offer.lessonsSold > 0 ? l("{0} formation(s) vendue(s)", "{0} course(s) sold", [offer.lessonsSold]) : l("Nouveau professeur", "New teacher")}</p>
           {offer.levelsTaught.length > 0 && (
             <p className="text-xs text-slate-600">{l("Niveaux enseignés : ", "Levels taught: ")}{offer.levelsTaught.map((v) => lessonLabel(v, lang)).join(", ")}</p>
           )}

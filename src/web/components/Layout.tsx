@@ -16,6 +16,7 @@ import { api } from "../lib/api";
 import { useCalls } from "../lib/calls";
 import { realtime } from "../lib/realtime";
 import { NOTIFICATIONS_READ_EVENT } from "../pages/Notifications";
+import { pick } from "../lib/lang";
 
 const AUTH_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie"];
 
@@ -27,7 +28,7 @@ export function Layout() {
   const location = useLocation();
   const [unread, setUnread] = useState(0);
   const [notifUnread, setNotifUnread] = useState(0);
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `relative whitespace-nowrap py-1 transition hover:text-brand-700 ${isActive ? "text-brand-700 after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full after:bg-gold-500 max-md:after:hidden" : ""}`;
 

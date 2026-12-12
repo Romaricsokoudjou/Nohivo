@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
 import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
 import { homeBanners } from "../lib/banners";
+import { pick } from "../lib/lang";
 
 const COVER_MS = 120_000;
 const SLIDE_MS = 5_000;
@@ -138,7 +139,7 @@ export function HomeMagazine() {
   const { lang } = useI18n();
   const { user } = useAuth();
   const categories = useCatalog() ?? [];
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? l("Bonjour", "Good morning") : hour < 18 ? l("Bon après-midi", "Good afternoon") : l("Bonsoir", "Good evening");

@@ -1,3 +1,5 @@
+import type { Lang } from "./lang";
+
 export interface User {
   id: string;
   email: string | null;
@@ -6,7 +8,7 @@ export interface User {
   lastName: string;
   countryCode: string;
   cityId: string | null;
-  language: "fr" | "en";
+  language: Lang;
   status: string;
   /** AD00001, PR00001 or UL00001. */
   memberId: string;

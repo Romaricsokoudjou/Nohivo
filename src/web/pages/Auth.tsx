@@ -12,6 +12,7 @@ import { useCities, useCountries, flag } from "../lib/ref";
 import type { User } from "../lib/types";
 import { passkeyCancelled, passkeysAvailable, signInWithPasskey } from "../lib/passkeys";
 import { photo, photoIds } from "../lib/photos";
+import { pick } from "../lib/lang";
 
 const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
 export const normalizeMemberId = (v: string) => v.toUpperCase().replace(/\s+/g, "");
@@ -57,7 +58,7 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
         <img src={photo(photoIds.signIn, 900)} alt="" className="h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-b from-brand-950/75 via-brand-950/30 to-brand-950/85" />
       </div>
-      <button type="button" onClick={back} aria-label={lang === "en" ? "Back" : "Retour"}
+      <button type="button" onClick={back} aria-label={pick(lang, "Retour", "Back")}
         className="absolute left-4 top-[calc(env(safe-area-inset-top)+14px)] z-20 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/30 text-white backdrop-blur-md md:hidden">
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -93,7 +94,6 @@ export type PendingCheck = { identifier: string; email: string; mailSent?: boole
 /** Code sent by e-mail: the account opens only once it is typed. */
 export function EmailCodeStep({ pending, onVerified, onCancel }: { pending: PendingCheck; onVerified: (user: User) => void; onCancel?: () => void }) {
   const { lang, errorText } = useI18n();
-  const en = lang === "en";
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState(pending.devCode);
   const [error, setError] = useState(pending.mailSent === false && !pending.devCode ? errorText("mail_unavailable") : "");
@@ -121,7 +121,7 @@ export function EmailCodeStep({ pending, onVerified, onCancel }: { pending: Pend
     try {
       const r = await api.post<{ devCode?: string }>("/auth/verify-email/send", { identifier: pending.identifier });
       setDevCode(r.devCode);
-      setNote(en ? "A new code is on its way." : "Un nouveau code est en route.");
+      setNote(pick(lang, "Un nouveau code est en route.", "A new code is on its way."));
     } catch (err) {
       setError(describeError(err, errorText));
     } finally {
@@ -132,23 +132,23 @@ export function EmailCodeStep({ pending, onVerified, onCancel }: { pending: Pend
   return (
     <form onSubmit={confirm} className="space-y-4">
       <p className="text-center text-slate-700">
-        {en ? "Enter the 6-digit code sent to " : "Entrez le code à 6 chiffres envoyé à "}<strong className="break-all">{pending.email}</strong>.
+        {pick(lang, "Entrez le code à 6 chiffres envoyé à ", "Enter the 6-digit code sent to ")}<strong className="break-all">{pending.email}</strong>.
       </p>
       {error && <Alert>{error}</Alert>}
       {note && <p className="rounded-xl bg-brand-50 p-3 text-center text-sm font-medium text-brand-800" role="status">{note}</p>}
-      {devCode && <p className="rounded-xl bg-gold-50 p-3 text-center text-sm text-slate-700">{en ? "Test code: " : "Code de test : "}<span className="font-mono font-semibold">{devCode}</span></p>}
+      {devCode && <p className="rounded-xl bg-gold-50 p-3 text-center text-sm text-slate-700">{pick(lang, "Code de test : ", "Test code: ")}<span className="font-mono font-semibold">{devCode}</span></p>}
       <Field label="Code">
         <input className="input text-center font-mono text-lg tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required autoFocus
           value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
       </Field>
-      <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{en ? "Confirm" : "Confirmer"}</button>
+      <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{pick(lang, "Confirmer", "Confirm")}</button>
       <p className="text-center text-sm text-slate-600">
-        {en ? "Nothing received? Check your spam folder, or " : "Rien reçu ? Regardez dans les spams, ou "}
-        <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={resend}>{en ? "send a new code" : "renvoyez un code"}</button>.
+        {pick(lang, "Rien reçu ? Regardez dans les spams, ou ", "Nothing received? Check your spam folder, or ")}
+        <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={resend}>{pick(lang, "renvoyez un code", "send a new code")}</button>.
       </p>
       {onCancel && (
         <p className="text-center text-sm">
-          <button type="button" className="font-semibold text-slate-500" disabled={busy} onClick={onCancel}>{en ? "Back" : "Retour"}</button>
+          <button type="button" className="font-semibold text-slate-500" disabled={busy} onClick={onCancel}>{pick(lang, "Retour", "Back")}</button>
         </p>
       )}
     </form>
@@ -179,7 +179,7 @@ export function LoginPage() {
       enter(await signInWithPasskey());
     } catch (err) {
       if (!passkeyCancelled(err)) {
-        setError(err instanceof ApiRequestError ? describeError(err, errorText) : lang === "en" ? "Fingerprint or face not recognised on this device." : "Empreinte ou visage non reconnu sur cet appareil.");
+        setError(err instanceof ApiRequestError ? describeError(err, errorText) : pick(lang, "Empreinte ou visage non reconnu sur cet appareil.", "Fingerprint or face not recognised on this device."));
       }
     } finally {
       setBusy(false);
@@ -206,7 +206,7 @@ export function LoginPage() {
 
   if (pending) {
     return (
-      <AuthShell title={lang === "en" ? "Confirm your e-mail" : "Confirmez votre e-mail"}>
+      <AuthShell title={pick(lang, "Confirmez votre e-mail", "Confirm your e-mail")}>
         <EmailCodeStep pending={pending} onVerified={enter} onCancel={() => setPending(null)} />
       </AuthShell>
     );
@@ -223,12 +223,12 @@ export function LoginPage() {
           <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <p className="-mt-2 text-right text-sm">
-          <Link to="/mot-de-passe-oublie" className="font-semibold text-brand-700">{lang === "en" ? "Forgot password?" : "Mot de passe oublié ?"}</Link>
+          <Link to="/mot-de-passe-oublie" className="font-semibold text-brand-700">{pick(lang, "Mot de passe oublié ?", "Forgot password?")}</Link>
         </p>
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitLogin")}</button>
         {canPasskey && (
           <button type="button" className="btn-outline w-full" disabled={busy} onClick={passkeyLogin}>
-            <Fingerprint className="h-4 w-4" aria-hidden="true" />{lang === "en" ? "Fingerprint or face" : "Empreinte ou visage"}
+            <Fingerprint className="h-4 w-4" aria-hidden="true" />{pick(lang, "Empreinte ou visage", "Fingerprint or face")}
           </button>
         )}
         <p className="text-center text-sm text-slate-600">
@@ -244,7 +244,6 @@ export function ForgotPasswordPage() {
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
   const navigate = useNavigate();
-  const en = lang === "en";
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -282,14 +281,14 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <AuthShell title={en ? "Forgot password" : "Mot de passe oublié"}>
+    <AuthShell title={pick(lang, "Mot de passe oublié", "Forgot password")}>
       {step === "email" ? (
         <form onSubmit={sendCode} className="space-y-4">
           {error && <Alert>{error}</Alert>}
-          <Field label={en ? "E-mail address" : "Adresse e-mail"}>
+          <Field label={pick(lang, "Adresse e-mail", "E-mail address")}>
             <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <button className="btn-primary w-full" disabled={busy}>{en ? "Get a code" : "Recevoir un code"}</button>
+          <button className="btn-primary w-full" disabled={busy}>{pick(lang, "Recevoir un code", "Get a code")}</button>
           <p className="text-center text-sm">
             <Link to="/connexion" className="font-semibold text-brand-700">{t("nav.login")}</Link>
           </p>
@@ -297,17 +296,17 @@ export function ForgotPasswordPage() {
       ) : (
         <form onSubmit={reset} className="space-y-4">
           {error && <Alert>{error}</Alert>}
-          <p className="text-center text-sm text-slate-600">{en ? `Code sent to ${email} if it has an account.` : `Code envoyé à ${email} s'il a un compte.`}</p>
+          <p className="text-center text-sm text-slate-600">{pick(lang, "Code envoyé à {0} s'il a un compte.", "Code sent to {0} if it has an account.", [email])}</p>
           <Field label="Code">
             <input className="input text-center font-mono text-lg tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required
               value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
           </Field>
-          <Field label={en ? "New password" : "Nouveau mot de passe"} hint={en ? "8 characters minimum" : "8 caractères minimum"}>
+          <Field label={pick(lang, "Nouveau mot de passe", "New password")} hint={pick(lang, "8 caractères minimum", "8 characters minimum")}>
             <PasswordInput autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{en ? "Change my password" : "Changer mon mot de passe"}</button>
+          <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{pick(lang, "Changer mon mot de passe", "Change my password")}</button>
           <p className="text-center text-sm">
-            <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={() => sendCode()}>{en ? "Send a new code" : "Renvoyer un code"}</button>
+            <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={() => sendCode()}>{pick(lang, "Renvoyer un code", "Send a new code")}</button>
           </p>
         </form>
       )}
@@ -372,7 +371,7 @@ export function RegisterPage() {
 
   if (pending) {
     return (
-      <AuthShell title={lang === "en" ? "Confirm your e-mail" : "Confirmez votre e-mail"}>
+      <AuthShell title={pick(lang, "Confirmez votre e-mail", "Confirm your e-mail")}>
         <EmailCodeStep pending={pending} onVerified={(user) => { setUser(user); navigate(form.accountType === "pro" ? "/pro" : "/compte"); }} />
       </AuthShell>
     );
@@ -382,7 +381,7 @@ export function RegisterPage() {
     <AuthShell title={t("auth.registerTitle")}>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert>{error}</Alert>}
-        <Field label={lang === "en" ? "Intermediary" : "Intermédiaire"}>
+        <Field label={pick(lang, "Intermédiaire", "Intermediary")}>
           <div className="flex items-center gap-3">
             <input className="input w-40 shrink-0 font-mono uppercase" required maxLength={12} autoComplete="off" spellCheck={false}
               value={form.intermediary} placeholder="UL00001" aria-describedby="intermediary-name"
@@ -390,8 +389,8 @@ export function RegisterPage() {
             <span id="intermediary-name" aria-live="polite" className={`min-w-0 text-sm font-semibold ${intermediary.state === "found" ? "text-brand-800" : intermediary.state === "none" || intermediary.state === "busy" ? "text-red-700" : "text-slate-400"}`}>
               {intermediary.state === "found" && intermediary.name}
               {intermediary.state === "checking" && "…"}
-              {intermediary.state === "none" && (lang === "en" ? "No active member" : "Aucun membre actif")}
-              {intermediary.state === "busy" && (lang === "en" ? "Wait a few minutes" : "Patientez quelques minutes")}
+              {intermediary.state === "none" && (pick(lang, "Aucun membre actif", "No active member"))}
+              {intermediary.state === "busy" && (pick(lang, "Patientez quelques minutes", "Wait a few minutes"))}
             </span>
           </div>
         </Field>

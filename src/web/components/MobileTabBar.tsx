@@ -6,6 +6,7 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { WorkerIcon } from "./WorkerIcon";
 import { useActivity } from "../lib/activity";
+import { pick } from "../lib/lang";
 
 /** Asks the bottom bar to open the GO options, as if GO had been tapped. */
 export const OPEN_GO_EVENT = "nohivo:open-go";
@@ -55,7 +56,7 @@ export function MobileTabBar({ unread }: { unread: number }) {
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [open, setOpen] = useState(false);
   const [boing, setBoing] = useState(0);
   // Count of things under way, shown on Activité; reloaded when the page is opened or left.

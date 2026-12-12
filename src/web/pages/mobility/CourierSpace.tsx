@@ -10,6 +10,7 @@ import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities } from "../../lib/ref";
 import { clearReferral, ShareCode, storedReferral } from "../../lib/referral";
 import { formatKm, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+import { localeOf } from "../../lib/lang";
 
 interface Courier {
   id: string; cityId: string; cityName: string; countryCode: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
@@ -372,7 +373,7 @@ function PerformanceCard() {
   useEffect(() => { api.get<Performance>("/me/performance").then(setP).catch(() => setP(null)); }, []);
   if (!p) return null;
   const pct = Math.min(100, Math.round((p.today.passengers / p.goal) * 100));
-  const rank = (r: { rank: number | null; of: number }) => (r.rank ? `${r.rank}${r.rank === 1 ? (lang === "en" ? "st" : "er") : lang === "en" ? "th" : "e"} / ${r.of}` : "-");
+  const rank = (r: { rank: number | null; of: number }) => (r.rank ? `${r.rank}${lang === "fr" ? (r.rank === 1 ? "er" : "e") : lang === "en" ? (r.rank === 1 ? "st" : "th") : "."} / ${r.of}` : "-");
   return (
     <section className="card space-y-4 p-5">
       <div>
@@ -426,7 +427,7 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
         <StatusBadge status={sub.status} />
       </div>
       <p className="text-sm text-slate-700">
-        <b>{sub.priceMinor == null ? "…" : price}</b> {l(`pour ${sub.durationDays} jours`, `for ${sub.durationDays} days`)}.
+        <b>{sub.priceMinor == null ? "…" : price}</b> {l("pour {0} jours", "for {0} days", [sub.durationDays])}.
       </p>
       {sub.active && until && <p className="text-sm text-slate-600">{l("Valable jusqu'au", "Valid until")} <b>{formatDateTime(until.toISOString(), lang)}</b></p>}
       {!sub.active && (
@@ -441,7 +442,7 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
       {canPay && (
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
           <button className="btn-primary" disabled={busy || !enough} onClick={onPay}>
-            {sub.active ? l(`Renouveler · ${price}`, `Renew · ${price}`) : l(`Payer ${price} avec mon portefeuille`, `Pay ${price} from my wallet`)}
+            {sub.active ? l("Renouveler · {0}", "Renew · {0}", [price]) : l("Payer {0} avec mon portefeuille", "Pay {0} from my wallet", [price])}
           </button>
           <span className="text-sm text-slate-600">
             {l("Solde du portefeuille", "Wallet balance")} : <b>{formatMoney(sub.walletBalanceMinor, currency, lang)}</b>
@@ -498,8 +499,7 @@ function DriverReferrals() {
       <div className="mt-3 grid gap-5 lg:grid-cols-[1fr_1.4fr]">
         <div className="space-y-3">
           <p className="text-sm text-slate-600">
-            {l(`Recommandez NOHIVO à d'autres chauffeurs et livreurs : vous touchez ${data.rateBp / 100} % de chaque abonnement payé par vos filleuls directs.`,
-              `Recommend NOHIVO to other drivers and riders: you earn ${data.rateBp / 100} % of every subscription paid by your direct referees.`)}
+            {l("Recommandez NOHIVO à d'autres chauffeurs et livreurs : vous touchez {0} % de chaque abonnement payé par vos filleuls directs.", "Recommend NOHIVO to other drivers and riders: you earn {0} % of every subscription paid by your direct referees.", [data.rateBp / 100])}
           </p>
           <ShareCode code={data.code} path="/partenaire" message={l("Deviens chauffeur NOHIVO avec mon code de parrainage.", "Become a NOHIVO driver with my referral code.")} />
         </div>
@@ -534,7 +534,7 @@ function DriverReferrals() {
                 <tr key={r.id}>
                   <td className="py-2 pr-3 font-semibold text-ink">{r.name}</td>
                   <td className="py-2 pr-3 font-mono text-xs">{r.partnerCode}</td>
-                  <td className="py-2 pr-3">{new Date(r.joinedAt).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR")}</td>
+                  <td className="py-2 pr-3">{new Date(r.joinedAt).toLocaleDateString(localeOf(lang))}</td>
                   <td className="py-2 pr-3">{badge(verif[r.verification ?? "draft"] ?? verif.draft)}</td>
                   <td className="py-2 pr-3">{badge(activity[r.activity])}</td>
                   <td className="py-2 text-right">
