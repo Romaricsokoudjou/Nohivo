@@ -9,9 +9,6 @@ import { magazinePhotos, photo } from "../lib/photos";
 
 const COVER_MS = 120_000;
 
-/** Covers are NOHIVO illustrations served by the app; an Unsplash id still works if one is added. */
-const coverSrc = (c: string) => (c.startsWith("/") ? c : photo(c, 900, 1200));
-
 /** Shows the covers in turn, a new one every two minutes, fading in once the next photo has loaded. */
 function useRotatingCover(list: string[]) {
   const [state, setState] = useState(() => ({ cover: list[Math.floor(Date.now() / COVER_MS) % list.length], previous: null as string | null }));
@@ -28,7 +25,7 @@ function useRotatingCover(list: string[]) {
         current.current = next;
         setState({ cover: next, previous: from });
       };
-      img.src = coverSrc(next);
+      img.src = photo(next, 900, 1200);
     }, COVER_MS);
     return () => { alive = false; window.clearInterval(t); };
   }, [list]);
@@ -67,8 +64,8 @@ export function HomeMagazine() {
 
       {/* Cover */}
       <section className="relative mx-3 mt-4 h-[min(66vh,520px)] overflow-hidden rounded-[28px] bg-brand-900 text-white shadow-[0_24px_48px_-24px_rgba(6,26,20,0.6)]">
-        {previous && <img src={coverSrc(previous)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-        <img key={cover} src={coverSrc(cover)} alt="" className={`absolute inset-0 h-full w-full object-cover ${previous ? "cover-fade" : ""}`} fetchPriority="high" />
+        {previous && <img src={photo(previous, 900, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+        <img key={cover} src={photo(cover, 900, 1200)} alt="" className={`absolute inset-0 h-full w-full object-cover ${previous ? "cover-fade" : ""}`} fetchPriority="high" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-brand-950/30 to-brand-950/95" aria-hidden="true" />
         <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-gold-300/45 bg-brand-950/40 px-3 py-1.5 text-[13px] font-semibold text-gold-200 backdrop-blur">
           <span className="h-1.5 w-1.5 rounded-full bg-gold-300" aria-hidden="true" />{l("À la une", "Cover story")}

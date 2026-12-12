@@ -39,13 +39,22 @@ export function categoryPhoto(slug: string, w = 600, h?: number) {
 /** Phone home page: covers from around the world, a new one every two minutes, and one photo per service. */
 export const magazinePhotos = {
   covers: [
-    // NOHIVO illustrations (green and gold), one per service, shown in turn (a new one every two minutes).
-    "/covers/livraison.svg",
-    "/covers/course.svg",
-    "/covers/workers.svg",
-    "/covers/domicile.svg",
-    "/covers/restaurants.svg",
-    "/covers/immobilier.svg",
+    // People from every part of the world and African landscapes, shown in turn (a new one every two minutes).
+    "photo-1542278881-48c06d8c8286", // woman, Lagos
+    "photo-1728042107033-76b13feac547", // savanna at sunset, giraffes
+    "photo-1525060539736-979c838b7072", // woman, East Asia
+    "photo-1771457362608-afe5f990611b", // man at golden hour, Durban
+    "photo-1756673744241-79a4e5d57728", // man, Venice
+    "photo-1738508827404-8220eb82e624", // elephants, East Africa
+    "photo-1614174756993-80e8a9ca854b", // woman, Lagos
+    "photo-1595680337986-ce4862b497b9", // man in a keffiyeh
+    "photo-1768244016470-271b210a8407", // friends, Kenya
+    "photo-1629659343117-237c364e69ed", // Sahara dunes, Morocco
+    "photo-1788709443276-149071d62cde", // woman on a Paris balcony
+    "photo-1602693130669-9c9e53cc320c", // woman in a denim jacket, street
+    "photo-1758561274313-536bf1c4192c", // man, India
+    "photo-1625283518288-00362afc8663", // friends of mixed origins, London
+    "photo-1678689022933-2ce07ccaa43c", // couple at night, Canada
   ],
   flash: "photo-1551825687-f9de1603ed8b",
   go: "photo-1536139414673-1b479272ea38",
