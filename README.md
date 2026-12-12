@@ -36,6 +36,7 @@ tests/performances.mjs Passagers, classements, récompenses mensuelles, tableau 
 tests/go-duree.mjs NOHIVO GO à la durée (prix par heure), sans destination, commande pour un proche, distance minimale
 tests/lieux.mjs    Lieux NOHIVO GO : recherche tolérante aux fautes, propositions après une course, validation
 tests/badge-bleu.mjs Badge bleu donné ou retiré par l'administration à n'importe quel compte
+tests/volets.mjs   Location de véhicules, immobilier et restaurants (annonces vérifiées, demandes, menu, commandes livrées par NOHIVO DELIVERY)
 ```
 
 ## Développement local

@@ -45,7 +45,7 @@ const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull(
 
 export const userStatus = pgEnum("user_status", ["active", "suspended", "disabled"]);
 export const userRole = pgEnum("user_role", ["client", "pro", "company_member"]);
-export const proKind = pgEnum("pro_kind", ["independent", "artisan", "technician", "company"]);
+export const proKind = pgEnum("pro_kind", ["independent", "artisan", "technician", "company", "car_rental", "real_estate", "restaurant"]);
 export const verificationStatus = pgEnum("verification_status", [
   "draft",
   "pending",

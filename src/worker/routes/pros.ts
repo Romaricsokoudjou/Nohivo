@@ -8,7 +8,7 @@ import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
-import { proFileStatus } from "../lib/proFile";
+import { BUSINESS_KINDS, proFileStatus } from "../lib/proFile";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
 export const proRoutes = new Hono<AppEnv>();
@@ -206,7 +206,7 @@ myProRoutes.get("/", async (c) => {
 
 const profileSchema = z.object({
   displayName: z.string().trim().min(2).max(160),
-  kind: z.enum(["independent", "artisan", "technician", "company"]),
+  kind: z.enum(["independent", "artisan", "technician", "company", "car_rental", "real_estate", "restaurant"]),
   headline: z.string().trim().max(200).nullish(),
   bio: z.string().trim().max(4000).nullish(),
   yearsExperience: z.number().int().min(0).max(70).nullish(),
@@ -368,7 +368,8 @@ myProRoutes.put("/prices", async (c) => {
 myProRoutes.post("/publish", async (c) => {
   const { profile } = await requireOwnProfile(c);
   const { published } = await parseBody(c, z.object({ published: z.boolean() }));
-  if (published) {
+  // Rental companies, real estate agencies and restaurants publish listings or a menu instead of trades.
+  if (published && !BUSINESS_KINDS.includes(profile.kind)) {
     const trades = await c.var.db.execute(sql`SELECT 1 FROM pro_trades WHERE pro_id = ${profile.id}
       UNION ALL SELECT 1 FROM teacher_offers WHERE pro_id = ${profile.id} LIMIT 1`);
     if (!trades.length) throw new ApiError(422, "trades_required");

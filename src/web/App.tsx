@@ -58,6 +58,11 @@ import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/ad
 import { MyOrdersPage, ProductPage, ShopPage } from "./pages/shop/Shop";
 import { SellerSpacePage } from "./pages/shop/SellerSpace";
 import { AdminShop, AdminShopBrands, AdminShopDetail } from "./pages/admin/AdminShop";
+import { AdminListings } from "./pages/admin/AdminListings";
+import { MyListingRequestsPage, PropertyPage, RealEstateListPage, RentalListPage, VehiclePage } from "./pages/business/Listings";
+import { ListingSpacePage } from "./pages/business/ListingSpace";
+import { FoodOrderPage, RestaurantPage, RestaurantsPage } from "./pages/food/Restaurants";
+import { RestaurantSpacePage } from "./pages/food/RestaurantSpace";
 import { CarePage, CareProPage, CareRequestPage, CareTermsPage, MyCareRequestsPage } from "./pages/care/Care";
 import { CareCandidatePage } from "./pages/care/CareCandidate";
 import { AdminCare, AdminCareCandidate, AdminCareRequest } from "./pages/admin/AdminCare";
@@ -104,6 +109,17 @@ export function App() {
         <Route path="boutique/commandes" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
         <Route path="boutique/:id" element={<ProductPage />} />
         <Route path="pro/boutique" element={<RequireAuth><SellerSpacePage /></RequireAuth>} />
+        <Route path="location" element={<RentalListPage />} />
+        <Route path="location/:id" element={<VehiclePage />} />
+        <Route path="immobilier" element={<RealEstateListPage />} />
+        <Route path="immobilier/:id" element={<PropertyPage />} />
+        <Route path="mes-reservations" element={<RequireAuth><MyListingRequestsPage /></RequireAuth>} />
+        <Route path="pro/location" element={<RequireAuth><ListingSpacePage key="vehicle" kind="vehicle" /></RequireAuth>} />
+        <Route path="pro/immobilier" element={<RequireAuth><ListingSpacePage key="property" kind="property" /></RequireAuth>} />
+        <Route path="restaurants" element={<RestaurantsPage />} />
+        <Route path="restaurants/commandes/:id" element={<RequireAuth><FoodOrderPage /></RequireAuth>} />
+        <Route path="restaurants/:slug" element={<RestaurantPage />} />
+        <Route path="pro/restaurant" element={<RequireAuth><RestaurantSpacePage /></RequireAuth>} />
         <Route path="care" element={<CarePage />} />
         <Route path="care/profil/:id" element={<CareProPage />} />
         <Route path="care/conditions" element={<CareTermsPage />} />
@@ -145,6 +161,7 @@ export function App() {
           <Route path="boutique" element={<AdminShop />} />
           <Route path="boutique/marques" element={<AdminShopBrands />} />
           <Route path="boutique/:productId" element={<AdminShopDetail />} />
+          <Route path="annonces" element={<AdminListings />} />
           <Route path="care" element={<AdminCare />} />
           <Route path="care/candidats/:id" element={<AdminCareCandidate />} />
           <Route path="care/demandes/:id" element={<AdminCareRequest />} />

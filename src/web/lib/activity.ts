@@ -6,8 +6,9 @@ import { isActive as rideIsActive, rideRoute, rideStatusLabel, type Ride } from 
 import { statusLabel } from "./jobs";
 import { requestStatusLabel, tradeName } from "./care";
 import { shopLabel, type ShopOrder } from "./shop";
+import { FOOD_ACTIVE, foodStatusLabel, requestStatusLabel as listingRequestLabel, type FoodOrder, type ListingRequest } from "./business";
 
-export type ActivityKind = "delivery" | "ride" | "workers" | "home" | "shop";
+export type ActivityKind = "delivery" | "ride" | "workers" | "home" | "shop" | "restaurants" | "rental" | "realestate";
 
 export interface ActivityItem {
   key: string;
@@ -48,7 +49,9 @@ export function useActivity(refreshKey = "") {
       safe(api.get<{ requests: JobRow[] }>(`/requests?as=${isPro ? "pro" : "client"}`), { requests: [] as JobRow[] }),
       safe(api.get<{ requests: CareRow[] }>("/care/requests"), { requests: [] as CareRow[] }),
       safe(api.get<{ orders: ShopOrder[] }>(`/shop/orders?lang=${lang}`), { orders: [] as ShopOrder[] }),
-    ]).then(([rides, jobs, care, shop]) => {
+      safe(api.get<{ orders: FoodOrder[] }>("/food/orders"), { orders: [] as FoodOrder[] }),
+      safe(api.get<{ requests: ListingRequest[] }>("/me/listing-requests"), { requests: [] as ListingRequest[] }),
+    ]).then(([rides, jobs, care, shop, food, listings]) => {
       if (!live) return;
       const out: ActivityItem[] = [];
       for (const r of rides.rides) {
@@ -79,6 +82,19 @@ export function useActivity(refreshKey = "") {
           key: `shop:${o.id}`, kind: "shop",
           title: `${o.brand} ${o.model}`.trim() + (o.quantity > 1 ? ` × ${o.quantity}` : ""),
           sub: shopLabel(o.status, lang), to: "/boutique/commandes", active: SHOP_ACTIVE.includes(o.status), at: o.createdAt,
+        });
+      }
+      for (const o of food.orders) {
+        out.push({
+          key: `food:${o.id}`, kind: "restaurants", title: `${o.restaurantName ?? ""} · n° ${o.number}`,
+          sub: foodStatusLabel(o.status, o.mode, lang), to: `/restaurants/commandes/${o.id}`, active: FOOD_ACTIVE.includes(o.status), at: o.createdAt,
+        });
+      }
+      for (const r of listings.requests) {
+        out.push({
+          key: `listing:${r.id}`, kind: r.kind === "vehicle" ? "rental" : "realestate", title: r.listingName,
+          sub: [listingRequestLabel(r.status, lang), r.kind === "vehicle" ? `${r.startDate} → ${r.endDate}` : null].filter(Boolean).join(" · "),
+          to: "/mes-reservations", active: r.status === "pending" || (r.status === "accepted" && (!r.endDate || r.endDate >= new Date().toISOString().slice(0, 10))), at: r.createdAt,
         });
       }
       out.sort((a, b) => b.at.localeCompare(a.at));
