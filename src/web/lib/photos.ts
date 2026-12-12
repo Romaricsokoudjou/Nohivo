@@ -29,6 +29,8 @@ export const photoIds = {
 };
 
 export function photo(id: string, w = 800, h?: number) {
+  // NOHIVO illustrations are files served by the app itself.
+  if (id.startsWith("/")) return id;
   return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}${h ? `&h=${h}` : ""}&q=70`;
 }
 
@@ -47,8 +49,8 @@ export const magazinePhotos = {
     "/covers/restaurants.svg",
     "/covers/immobilier.svg",
   ],
-  flash: "photo-1551825687-f9de1603ed8b",
-  go: "photo-1536139414673-1b479272ea38",
-  care: "photo-1758273705438-2bb9e0eb21b7",
-  pros: "photo-1787672357497-9d9e025f01b3",
+  flash: "/cards/livraison.svg",
+  go: "/cards/course.svg",
+  care: "/cards/domicile.svg",
+  pros: "/cards/workers.svg",
 };
