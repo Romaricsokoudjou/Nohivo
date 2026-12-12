@@ -5,9 +5,55 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
 import { CategoryIcon } from "./Icon";
-import { magazinePhotos, photo } from "../lib/photos";
+import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
 
 const COVER_MS = 120_000;
+const SLIDE_MS = 5_000;
+
+type Pair = [fr: string, en: string];
+/** Card text for each trade category in « Vos envies du moment »; a category added later in the admin shows its own name. */
+const TRADE_STORIES: Record<string, { tag: Pair; title: Pair; sub: Pair; img?: string }> = {
+  "electricite-energie": { tag: ["ÉLECTRICITÉ", "ELECTRICITY"], title: ["Du courant sans souci", "Power without worry"], sub: ["Installation, solaire, dépannage", "Wiring, solar, repairs"] },
+  "plomberie-sanitaires": { tag: ["PLOMBERIE", "PLUMBING"], title: ["Plus jamais de fuite", "No more leaks"], sub: ["Plombier, chauffe-eau, sanitaires", "Plumber, water heater, bathroom"] },
+  "climatisation-refrigeration": { tag: ["CLIMATISATION", "AIR CONDITIONING"], title: ["La fraîcheur revient", "Cool again"], sub: ["Climatiseurs, frigos, chambres froides", "AC, fridges, cold rooms"] },
+  "telephonie-electronique": { tag: ["TÉLÉPHONES", "PHONES"], title: ["Votre téléphone comme neuf", "Your phone like new"], sub: ["Écrans, batteries, déblocage", "Screens, batteries, unlocking"] },
+  "informatique-technologies": { tag: ["INFORMATIQUE", "IT"], title: ["Des pros du numérique", "Digital pros"], sub: ["Dépannage, Wi-Fi, sites et applis", "Repairs, Wi-Fi, websites and apps"] },
+  "securite-surveillance": { tag: ["SÉCURITÉ", "SECURITY"], title: ["Dormez tranquille", "Sleep soundly"], sub: ["Caméras, alarmes, serrures", "Cameras, alarms, locks"] },
+  "batiment-construction": { tag: ["BÂTIMENT", "BUILDING"], title: ["Construire et rénover", "Build and renovate"], sub: ["Maçons, carreleurs, peintres", "Masons, tilers, painters"] },
+  "automobile-transport": { tag: ["AUTOMOBILE", "CARS"], title: ["Votre véhicule en bonnes mains", "Your vehicle in good hands"], sub: ["Mécanique, carrosserie, pneus", "Mechanics, bodywork, tyres"] },
+  "pressing-textile": { tag: ["PRESSING", "LAUNDRY"], title: ["Des vêtements impeccables", "Spotless clothes"], sub: ["Pressing, repassage, retouches", "Dry cleaning, ironing, alterations"], img: "photo-1714321960831-c8753b534400" },
+  "beaute-soins": { tag: ["BEAUTÉ", "BEAUTY"], title: ["Prenez soin de vous", "Take care of yourself"], sub: ["Coiffure, barbier, esthétique", "Hair, barber, beauty care"] },
+  "maison-entretien": { tag: ["MAISON", "HOME"], title: ["Une maison nette", "A spotless home"], sub: ["Ménage, jardin, déménagement", "Cleaning, garden, moving"] },
+  "couture-artisanat": { tag: ["COUTURE", "TAILORING"], title: ["Fait main, sur mesure", "Handmade, made to measure"], sub: ["Couturiers, tailleurs, cordonniers", "Dressmakers, tailors, cobblers"] },
+  "electromenager-equipements": { tag: ["ÉLECTROMÉNAGER", "APPLIANCES"], title: ["Vos appareils réparés", "Your appliances fixed"], sub: ["Machines à laver, cuisinières, fours", "Washing machines, cookers, ovens"] },
+  "formation-langues": { tag: ["LANGUES", "LANGUAGES"], title: ["Apprenez une langue", "Learn a language"], sub: ["Cours avec des profs vérifiés", "Lessons with checked teachers"] },
+};
+
+/** Moves the row of stories by one card every five seconds, to the end and then back, and stops for a while when touched. */
+function useAutoSlide(ref: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let dir = 1;
+    let pausedUntil = 0;
+    const pause = () => { pausedUntil = Date.now() + 8_000; };
+    const events = ["pointerdown", "touchstart", "wheel"] as const;
+    events.forEach((e) => el.addEventListener(e, pause, { passive: true }));
+    const t = window.setInterval(() => {
+      if (document.hidden || Date.now() < pausedUntil) return;
+      const card = el.firstElementChild as HTMLElement | null;
+      const max = el.scrollWidth - el.clientWidth;
+      if (!card || max <= 0) return;
+      if (dir > 0 && el.scrollLeft >= max - 4) dir = -1;
+      else if (dir < 0 && el.scrollLeft <= 4) dir = 1;
+      el.scrollBy({ left: dir * (card.offsetWidth + 12), behavior: "smooth" });
+    }, SLIDE_MS);
+    return () => {
+      window.clearInterval(t);
+      events.forEach((e) => el.removeEventListener(e, pause));
+    };
+  }, [ref]);
+}
 
 /** Shows the covers in turn, a new one every two minutes, fading in once the next photo has loaded. */
 function useRotatingCover(list: string[]) {
@@ -48,7 +94,24 @@ export function HomeMagazine() {
     { to: "/go", tag: "GO", img: magazinePhotos.go, title: l("Arrivez à l'heure, serein", "Arrive on time, relaxed"), sub: l("Prix affiché avant de partir", "Price shown before you go") },
     { to: "/care", tag: "HOME SERVICES", img: magazinePhotos.care, title: l("Une maison qui respire", "A home that breathes"), sub: l("Ménage, garde, aide à domicile", "Cleaning, childcare, home help") },
     { to: "/recherche", tag: "WORKERS", img: magazinePhotos.pros, title: l("Le bon pro, tout de suite", "The right pro, right away"), sub: l("Vérifiés et notés", "Checked and rated") },
+    { to: "/restaurants", tag: "RESTAURANTS", img: magazinePhotos.restaurants, title: l("Vos plats préférés", "Your favourite dishes"), sub: l("Livrés ou à emporter", "Delivered or to take away") },
+    { to: "/location", tag: "CAR RENTAL", img: magazinePhotos.rental, title: l("Une voiture quand il faut", "A car when you need one"), sub: l("À l'heure ou à la journée", "By the hour or by the day") },
+    { to: "/immobilier", tag: "REAL ESTATE", img: magazinePhotos.realEstate, title: l("Trouvez votre chez-vous", "Find your place"), sub: l("Location et vente", "Rent and sale") },
+    ...categories
+      .filter((c) => c.trades.length && c.slug !== "autres-services")
+      .map((c) => {
+        const copy = TRADE_STORIES[c.slug];
+        return {
+          to: c.slug === "formation-langues" ? "/langues" : `/recherche?category=${c.slug}&label=${encodeURIComponent(c.name)}`,
+          tag: copy ? l(copy.tag[0], copy.tag[1]) : c.name.toUpperCase(),
+          img: copy?.img ?? categoryPhoto(c.slug, 640, 380),
+          title: copy ? l(copy.title[0], copy.title[1]) : c.name,
+          sub: copy ? l(copy.sub[0], copy.sub[1]) : c.trades.slice(0, 3).map((t) => t.name).join(", "),
+        };
+      }),
   ];
+  const storiesRef = useRef<HTMLDivElement>(null);
+  useAutoSlide(storiesRef);
 
   const tops = categories
     .filter((c) => c.trades.length)
@@ -83,16 +146,16 @@ export function HomeMagazine() {
 
       {/* Stories */}
       <h2 className="mx-4 mt-8 font-display text-[23px] font-bold">{l("Vos envies du moment", "What you feel like")}</h2>
-      <div className="no-scrollbar mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-1">
+      <div ref={storiesRef} className="no-scrollbar mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-1">
         {stories.map((s) => (
           <Link key={s.to} to={s.to} className="w-[72%] max-w-[290px] shrink-0 snap-start overflow-hidden rounded-[22px] border border-slate-200/80 bg-white">
             <span className="relative block h-[170px] bg-brand-100">
-              <img src={photo(s.img, 640, 380)} alt="" loading="lazy" className="h-full w-full object-cover" />
-              <span className="absolute left-3 top-3 rounded-full bg-brand-950/60 px-2.5 py-1 text-xs font-bold tracking-wide text-gold-200">{s.tag}</span>
+              <img src={s.img.startsWith("https://") ? s.img : photo(s.img, 640, 380)} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <span className="absolute left-3 top-3 max-w-[85%] truncate rounded-full bg-brand-950/60 px-2.5 py-1 text-xs font-bold tracking-wide text-gold-200">{s.tag}</span>
             </span>
             <span className="block px-3.5 pb-4 pt-3">
-              <span className="block text-lg font-bold leading-snug text-ink">{s.title}</span>
-              <span className="mt-0.5 block text-sm text-slate-500">{s.sub}</span>
+              <span className="block truncate text-lg font-bold leading-snug text-ink">{s.title}</span>
+              <span className="mt-0.5 block truncate text-sm text-slate-500">{s.sub}</span>
             </span>
           </Link>
         ))}
