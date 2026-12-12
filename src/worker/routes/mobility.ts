@@ -61,6 +61,7 @@ interface Tariff {
   perKmMinor: number;
   minMinor: number;
   perHourMinor: number | null;
+  minDistanceM: number;
   feeBp: number;
   currencyCode: string;
 }
@@ -87,10 +88,13 @@ export function priceForHours(t: Tariff, hours: number) {
 /** Hours that can be booked for a ride "à la durée". */
 export const MAX_HOURS = 12;
 
+/** Largest minimum distance an admin can set: 50 km. */
+const MAX_MIN_DISTANCE_M = 50_000;
+
 async function findTariff(db: Database, cityId: string, service: string, vehicle: string) {
   const rows = await db.execute(sql`
     SELECT t.id, t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
-           t.per_hour_minor::float8 AS "perHourMinor", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode"
+           t.per_hour_minor::float8 AS "perHourMinor", t.min_distance_m AS "minDistanceM", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode"
     FROM cities ci
     JOIN mobility_tariffs t ON t.country_code = ci.country_code AND (t.city_id = ci.id OR t.city_id IS NULL)
     WHERE ci.id = ${cityId} AND ci.active AND t.active AND t.service = ${service}::mobility_service AND t.vehicle_type = ${vehicle}::vehicle_type
@@ -132,6 +136,7 @@ async function quoteTrip(db: Database, input: z.infer<typeof tripSchema>) {
   const straight = input.dropoff ? haversineM(input.pickup, input.dropoff) : 0;
   if (!byHours && straight < 100) throw new ApiError(422, "trip_too_short");
   const distanceM = Math.round(straight * ROAD_FACTOR);
+  if (!byHours && distanceM < Number(tariff.minDistanceM)) throw new ApiError(422, "trip_below_min_distance");
   return { tariff, distanceM, ...(byHours ? priceForHours(tariff, input.hours!) : priceFor(tariff, distanceM)) };
 }
 
@@ -145,7 +150,7 @@ mobilityRoutes.get("/tariffs", async (c) => {
   const rows = await c.var.db.execute(sql`
     SELECT id, city_id AS "cityId", service, vehicle_type AS "vehicleType", base_minor::float8 AS "baseMinor",
            per_km_minor::float8 AS "perKmMinor", min_minor::float8 AS "minMinor", per_hour_minor::float8 AS "perHourMinor",
-           currency_code AS "currencyCode"
+           min_distance_m AS "minDistanceM", currency_code AS "currencyCode"
     FROM mobility_tariffs WHERE country_code = ${country} AND active
     ORDER BY service, base_minor`);
   return c.json({ tariffs: rows });
@@ -1110,7 +1115,7 @@ mobilityAdminRoutes.get("/tariffs", async (c) => {
   const rows = await c.var.db.execute(sql`
     SELECT t.id, t.city_id AS "cityId", ci.name AS "cityName", t.service, t.vehicle_type AS "vehicleType",
            t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
-           t.per_hour_minor::float8 AS "perHourMinor", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode", t.active
+           t.per_hour_minor::float8 AS "perHourMinor", t.min_distance_m AS "minDistanceM", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode", t.active
     FROM mobility_tariffs t LEFT JOIN cities ci ON ci.id = t.city_id
     WHERE t.country_code = ${country} ORDER BY t.service, t.vehicle_type, ci.name NULLS FIRST`);
   return c.json({ tariffs: rows });
@@ -1130,6 +1135,8 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
     minMinor: money,
     /** GO "à la durée". Null or absent: not offered. */
     perHourMinor: money.nullable().optional(),
+    /** Shortest ride "à la distance", in metres. 0: no minimum. */
+    minDistanceM: z.number().int().min(0).max(MAX_MIN_DISTANCE_M).default(0),
     feeBp: z.number().int().min(0).max(5000),
   }));
   const db = c.var.db;
@@ -1144,9 +1151,10 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
     AND city_id IS NOT DISTINCT FROM ${input.cityId ?? null}::uuid AND service = ${input.service}::mobility_service
     AND vehicle_type = ${input.vehicleType}::vehicle_type AND active`);
   const [row] = await db.execute(sql`INSERT INTO mobility_tariffs (country_code, city_id, service, vehicle_type, base_minor, per_km_minor, min_minor,
-                                                                   per_hour_minor, fee_bp, currency_code)
+                                                                   per_hour_minor, min_distance_m, fee_bp, currency_code)
     VALUES (${input.countryCode}, ${input.cityId ?? null}, ${input.service}, ${input.vehicleType}, ${input.baseMinor}, ${input.perKmMinor},
-            ${input.minMinor}, ${input.service === "go" && input.perHourMinor ? input.perHourMinor : null}, ${input.feeBp}, ${country.currencyCode}) RETURNING id`);
+            ${input.minMinor}, ${input.service === "go" && input.perHourMinor ? input.perHourMinor : null}, ${input.minDistanceM},
+            ${input.feeBp}, ${country.currencyCode}) RETURNING id`);
   await audit(c, "mobility_tariff.created", "mobility_tariff", (row as { id: string }).id, input);
   return c.json({ tariff: row }, 201);
 });
@@ -1155,13 +1163,19 @@ mobilityAdminRoutes.patch("/tariffs/:id", async (c) => {
   requirePermission(c, "finance.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "tariff_not_found");
-  // Either switch the tariff on or off, or set its hourly price (GO only; 0 or null removes it).
-  const input = await parseBody(c, z.object({ active: z.boolean().optional(), perHourMinor: money.nullable().optional() })
-    .refine((v) => v.active !== undefined || v.perHourMinor !== undefined));
+  // Switch the tariff on or off, set its hourly price (GO only; 0 or null removes it) or its minimum distance.
+  const input = await parseBody(c, z.object({
+    active: z.boolean().optional(),
+    perHourMinor: money.nullable().optional(),
+    minDistanceM: z.number().int().min(0).max(MAX_MIN_DISTANCE_M).optional(),
+  }).refine((v) => v.active !== undefined || v.perHourMinor !== undefined || v.minDistanceM !== undefined));
+  const db = c.var.db;
   const rows = input.active !== undefined
-    ? await c.var.db.execute(sql`UPDATE mobility_tariffs SET active = ${input.active} WHERE id = ${id} RETURNING id`)
-    : await c.var.db.execute(sql`UPDATE mobility_tariffs SET per_hour_minor = ${input.perHourMinor || null}
-        WHERE id = ${id} AND service = 'go' RETURNING id`);
+    ? await db.execute(sql`UPDATE mobility_tariffs SET active = ${input.active} WHERE id = ${id} RETURNING id`)
+    : input.minDistanceM !== undefined
+      ? await db.execute(sql`UPDATE mobility_tariffs SET min_distance_m = ${input.minDistanceM} WHERE id = ${id} RETURNING id`)
+      : await db.execute(sql`UPDATE mobility_tariffs SET per_hour_minor = ${input.perHourMinor || null}
+          WHERE id = ${id} AND service = 'go' RETURNING id`);
   if (!rows.length) throw new ApiError(404, "tariff_not_found");
   await audit(c, "mobility_tariff.updated", "mobility_tariff", id, input);
   return c.json({ ok: true });
