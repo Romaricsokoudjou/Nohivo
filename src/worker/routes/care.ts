@@ -747,7 +747,7 @@ careAdminRoutes.post("/candidates/:id/reject", async (c) => {
   if (!row) throw new ApiError(409, "care_status_invalid");
   await audit(c, "care_candidate.rejected", "care_candidate", id, { reason });
   await notify(c.var.db, row.userId, "care.rejected", { fr: "Votre candidature NOHIVO DOMICILE n'a pas été retenue", en: "Your NOHIVO HOME application was not accepted" },
-    { fr: reason, en: reason }, "/care/candidater");
+    { fr: "{0}", en: "{0}", vars: [reason] }, "/care/candidater");
   return c.json({ ok: true });
 });
 

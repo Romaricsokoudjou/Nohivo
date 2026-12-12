@@ -20,7 +20,7 @@ export const localeOf = (lang?: string | null) =>
   ({ fr: "fr-FR", en: "en-GB", es: "es-ES", de: "de-DE", pt: "pt-PT", ar: "ar-u-nu-latn" })[lang as Lang] ?? "en-GB";
 
 /** A text written in French and English; {0}, {1}… are filled from vars, which can be texts too. */
-export type Text = { fr: string; en: string; vars?: readonly (string | number | Text)[] };
+export type Text = { fr: string; en: string; vars?: readonly (string | number | Text | null | undefined)[] };
 
 const catalogs: Partial<Record<Lang, Record<string, string>>> = { es, de, pt, ar };
 
@@ -30,7 +30,8 @@ export function tr(lang: string | null | undefined, fr: string, en: string, vars
   if (!vars) return base;
   return base.replace(/\{(\d+)\}/g, (m, i) => {
     const v = vars[Number(i)];
-    if (v === undefined) return m;
+    if (Number(i) >= vars.length) return m;
+    if (v === undefined || v === null) return "";
     return typeof v === "object" ? text(lang, v) : String(v);
   });
 }

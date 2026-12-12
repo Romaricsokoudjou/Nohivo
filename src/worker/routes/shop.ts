@@ -653,7 +653,7 @@ myShopRoutes.post("/orders/:id/refuse", async (c) => {
     WHERE id = ${order.id} AND status = 'pending' RETURNING id`);
   if (!rows[0]) throw new ApiError(409, "order_not_pending");
   await notify(c.var.db, order.clientId, "shop.order_refused", { fr: "Commande refusée : {0}", en: "Order declined: {0}", vars: [order.name] },
-    { fr: reason, en: reason }, "/boutique/commandes");
+    { fr: "{0}", en: "{0}", vars: [reason] }, "/boutique/commandes");
   return c.json({ ok: true });
 });
 
@@ -746,7 +746,7 @@ adminShopRoutes.post("/products/:id/decision", async (c) => {
       : { fr: "Appareil refusé : {0}", en: "Device declined: {0}", vars: [product.name] },
     decision === "approved"
       ? { fr: "Il est maintenant visible dans la boutique NOHIVO.", en: "It is now visible in the NOHIVO shop." }
-      : { fr: note!, en: note! },
+      : { fr: "{0}", en: "{0}", vars: [note] },
     "/pro/boutique");
   await audit(c, "shop_product." + decision, "shop_product", id, { note });
   return c.json({ ok: true });

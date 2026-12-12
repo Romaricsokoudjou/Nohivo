@@ -340,7 +340,7 @@ adminOverviewRoutes.post("/tasks/:id/notes", async (c) => {
     await notify(
       c.var.db, other, "admin_task_note",
       { fr: "Nouveau commentaire sur une tâche", en: "New comment on a task" },
-      { fr: task.title, en: task.title },
+      { fr: "{0}", en: "{0}", vars: [task.title] },
       `/admin/taches/${task.id}`,
     );
   }

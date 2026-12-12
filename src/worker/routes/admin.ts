@@ -615,7 +615,7 @@ adminRoutes.post("/disputes/:id", async (c) => {
   for (const userId of [d.clientId, d.proUserId]) {
     await notify(c.var.db, userId, "dispute." + input.status,
       closing ? { fr: "Réclamation traitée", en: "Complaint handled" } : { fr: "Réclamation en cours d'examen", en: "Complaint under review" },
-      input.resolution ? { fr: input.resolution, en: input.resolution } : null, `/demandes/${d.requestId}`);
+      input.resolution ? { fr: "{0}", en: "{0}", vars: [input.resolution] } : null, `/demandes/${d.requestId}`);
   }
   await audit(c, "dispute." + input.status, "dispute", d.id, { resolution: input.resolution, outcome: input.bookingOutcome });
   return c.json({ ok: true });

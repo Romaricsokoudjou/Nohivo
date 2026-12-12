@@ -1099,7 +1099,7 @@ mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
     decision === "approved"
       ? { fr: "Votre compte livreur / chauffeur est vérifié", en: "Your rider / driver account is verified" }
       : { fr: "Votre dossier livreur / chauffeur a été refusé", en: "Your rider / driver application was declined" },
-    decision === "rejected" ? { fr: reason!, en: reason! } : { fr: "Passez en ligne pour recevoir des courses.", en: "Go online to receive rides." },
+    decision === "rejected" ? { fr: "{0}", en: "{0}", vars: [reason] } : { fr: "Passez en ligne pour recevoir des courses.", en: "Go online to receive rides." },
     "/partenaire");
   return c.json({ ok: true });
 });
@@ -1214,7 +1214,7 @@ mobilityAdminRoutes.post("/rides/:id/refund", async (c) => {
   });
   await audit(c, "ride.refunded", "ride", id, { reason, amountMinor: r.paidMinor, currency: r.currency });
   await notify(c.var.db, r.clientId, "wallet.refund", { fr: "Remboursement sur votre portefeuille", en: "Refund to your wallet" },
-    { fr: reason, en: reason }, "/portefeuille");
+    { fr: "{0}", en: "{0}", vars: [reason] }, "/portefeuille");
   return c.json({ ok: true });
 });
 
@@ -1308,7 +1308,7 @@ mobilityAdminRoutes.post("/disputes/:id", async (c) => {
   await audit(c, "ride_dispute.resolved", "ride_dispute", id, { action: input.action, note: input.note, rideId: out.rideId });
   for (const u of [out.clientId, out.proUserId]) {
     if (u) await notify(db, u, "ride.dispute_resolved", { fr: "Litige {0} traité", en: "Dispute {0} resolved", vars: [out.reference] },
-      { fr: input.note, en: input.note }, rideLink(out.rideId));
+      { fr: "{0}", en: "{0}", vars: [input.note] }, rideLink(out.rideId));
   }
   return c.json({ ok: true });
 });
@@ -1394,7 +1394,7 @@ mobilityAdminRoutes.post("/complaints/:id", async (c) => {
   await audit(c, "pro_complaint." + input.status, "pro_complaint", id, { measures: input.measures ?? null, warnPro: input.warnPro ?? false });
   const label = { in_review: { fr: "en cours d'examen", en: "under review" }, resolved: { fr: "traitée", en: "resolved" }, unfounded: { fr: "classée non fondée", en: "closed as unfounded" } }[input.status];
   await notify(db, out.clientId, "complaint.updated", { fr: "Plainte {0} {1}", en: "Complaint {0} {1}", vars: [out.reference, label] },
-    { fr: input.response, en: input.response }, "/mes-plaintes");
+    { fr: "{0}", en: "{0}", vars: [input.response] }, "/mes-plaintes");
   if (input.status === "resolved" && input.warnPro) {
     const [pro] = (await db.execute(sql`SELECT user_id AS "userId" FROM couriers WHERE id = ${out.courierId}`)) as unknown as { userId: string }[];
     if (pro) await notify(db, pro.userId, "complaint.warning", { fr: "Avertissement de NOHIVO", en: "Warning from NOHIVO" },

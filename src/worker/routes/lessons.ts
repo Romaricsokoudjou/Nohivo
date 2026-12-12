@@ -633,7 +633,7 @@ adminLessonRoutes.post("/offers/:id/decision", async (c) => {
       : { fr: "Cours de {0} : dossier refusé", en: "{0} lessons: file declined", vars: [{ fr: offer.nameFr.toLowerCase(), en: offer.nameEn }] },
     decision === "approved"
       ? { fr: "Les clients peuvent maintenant vous choisir pour cette langue.", en: "Clients can now choose you for this language." }
-      : { fr: note!, en: note! },
+      : { fr: "{0}", en: "{0}", vars: [note] },
     "/pro/langues");
   await audit(c, "lesson_offer." + decision, "teacher_offer", id, { note });
   return c.json({ ok: true });

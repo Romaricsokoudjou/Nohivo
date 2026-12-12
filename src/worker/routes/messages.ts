@@ -10,7 +10,7 @@ import { getObject, putObject } from "../lib/storage";
 import { pushToUser } from "../realtime";
 import { sendPushToUser } from "../lib/webpush";
 import { isLessonPair, maskContacts } from "./lessons";
-import { tr } from "../lib/lang";
+import { tr, type Text } from "../lib/lang";
 
 /** Client and professional messaging. One conversation per client and professional pair. */
 export const messageRoutes = new Hono<AppEnv>();
@@ -214,16 +214,17 @@ messageRoutes.post("/conversations/:id/messages", async (c) => {
   return c.json({ message: rows[0] }, 201);
 });
 
-function previewText(kind: string, body: string | null, name: string | null): { fr: string; en: string } {
+function previewText(kind: string, body: string | null, name: string | null): Text {
   if (kind === "audio") return { fr: "Message vocal", en: "Voice message" };
   if (kind === "image" && !body) return { fr: "Photo", en: "Photo" };
   if (kind === "file" && !body) return { fr: "Fichier : {0}", en: "File: {0}", vars: [name ?? ""] };
   const text = (body ?? "").slice(0, 140);
-  return { fr: text, en: text };
+  // The message itself, never looked up in the translation catalogues.
+  return { fr: "{0}", en: "{0}", vars: [text] };
 }
 
 /** Pushes the new message in real time and leaves one unread notification per conversation. */
-async function notifyMessage(c: Ctx, conversationId: string, otherId: string, from: string, preview: { fr: string; en: string }) {
+async function notifyMessage(c: Ctx, conversationId: string, otherId: string, from: string, preview: Text) {
   c.executionCtx.waitUntil(pushToUser(c.env, otherId, { type: "message", conversationId }));
   const link = `/messages/${conversationId}`;
   const pending = await c.var.db.execute(sql`SELECT 1 FROM notifications WHERE user_id = ${otherId} AND link = ${link} AND read_at IS NULL`);
