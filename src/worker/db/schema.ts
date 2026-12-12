@@ -1077,6 +1077,7 @@ export const mobilityTariffs = pgTable(
     minMinor: bigint("min_minor", { mode: "number" }).notNull().default(0),
     /** GO "à la durée": price of one hour with a driver. Null: not offered for this vehicle. */
     perHourMinor: bigint("per_hour_minor", { mode: "number" }),
+    minDistanceM: integer("min_distance_m").notNull().default(0),
     feeBp: integer("fee_bp").notNull().default(0),
     currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
     active: boolean("active").notNull().default(true),

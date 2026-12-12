@@ -10,6 +10,8 @@ export interface Tariff {
   baseMinor: number; perKmMinor: number; minMinor: number; currencyCode: string;
   /** GO "à la durée": price of one hour. Null: not offered for this vehicle. */
   perHourMinor?: number | null;
+  /** Shortest ride "à la distance", in metres. 0: no minimum. */
+  minDistanceM?: number;
 }
 
 export interface Ride {
