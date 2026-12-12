@@ -3,7 +3,7 @@ import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { parseSharedLocation } from "../../components/PlaceSearch";
 import { api } from "../../lib/api";
 import { formatDateTime, useAction } from "../../lib/jobs";
-import { useCities, useCountries } from "../../lib/ref";
+import { useCities, useCountries, flag } from "../../lib/ref";
 
 const KINDS: [string, string][] = [
   ["carrefour", "Carrefour"], ["marche", "Marché"], ["quartier", "Quartier"], ["rue", "Rue"], ["etablissement", "Établissement"],
@@ -81,7 +81,7 @@ export function AdminPlaces() {
       </PageTitle>
       <div className="mb-4 flex flex-wrap gap-2">
         <select className="input w-56" value={country} onChange={(e) => setCountry(e.target.value)}>
-          {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+          {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
         </select>
         <select className="input w-48" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
           <option value="pending">À valider</option><option value="approved">Validés</option><option value="rejected">Refusés</option>

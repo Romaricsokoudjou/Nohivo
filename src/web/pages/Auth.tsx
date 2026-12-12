@@ -8,7 +8,7 @@ import { Alert, Field, PasswordInput } from "../components/ui";
 import { api, ApiRequestError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
-import { useCities, useCountries } from "../lib/ref";
+import { useCities, useCountries, flag } from "../lib/ref";
 import type { User } from "../lib/types";
 import { passkeyCancelled, passkeysAvailable, signInWithPasskey } from "../lib/passkeys";
 import { photo, photoIds } from "../lib/photos";
@@ -415,7 +415,7 @@ export function RegisterPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("auth.country")}>
             <select className="input" value={form.countryCode} onChange={(e) => setForm({ ...form, countryCode: e.target.value, cityId: "" })}>
-              {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+              {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
             </select>
           </Field>
           <Field label={t("auth.city")}>

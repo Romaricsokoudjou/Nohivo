@@ -17,7 +17,7 @@ import { CallRingingCard } from "../components/CallRingingCard";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme, type ThemeChoice } from "../lib/theme";
-import { useCities, useCountries } from "../lib/ref";
+import { useCities, useCountries, flag } from "../lib/ref";
 import { addPasskey, passkeyCancelled, passkeysAvailable } from "../lib/passkeys";
 import type { User } from "../lib/types";
 
@@ -285,7 +285,7 @@ function PlaceSettings({ user }: { user: User }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("auth.country")}>
           <select className="input" value={countryCode} onChange={(e) => { setCountryCode(e.target.value); setCityId(""); }}>
-            {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
           </select>
         </Field>
         <Field label={t("auth.city")}>

@@ -15,7 +15,7 @@ import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
-import { useCatalog, useCities, useCountries } from "../../lib/ref";
+import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 
 interface ProData {
   profile: null | {
@@ -232,7 +232,7 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
         <Field label={l("Nom", "Last name")}><input className="input" autoComplete="family-name" value={form.lastName} onChange={set("lastName")} /></Field>
         <Field label={l("Pays", "Country")}>
           <select className="input" value={form.countryCode} onChange={(e) => setForm({ ...form, countryCode: e.target.value, cityId: "" })}>
-            {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
           </select>
         </Field>
         <Field label={l("Ville", "City")}>
@@ -532,7 +532,7 @@ function Wizard() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("auth.country")}>
                   <select className="input" value={form.countryCode} onChange={(e) => setForm({ ...form, countryCode: e.target.value, cityId: "" })}>
-                    {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                    {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
                   </select>
                 </Field>
                 <Field label={t("auth.city")}>
