@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { LANGUAGES, type Lang } from "../lib/lang";
 
+export { LANGUAGES };
 type Code = Lang;
 
 /** Button showing the current language (FR, EN...) that opens a list to choose another one. */

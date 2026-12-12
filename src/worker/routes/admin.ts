@@ -7,6 +7,7 @@ import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
+import { eraseAccount } from "../lib/accountDeletion";
 import { refundBooking, releaseBooking } from "../lib/wallet";
 import { createCommission } from "../lib/commissions";
 import { notify } from "../lib/notify";
@@ -79,6 +80,7 @@ adminRoutes.get("/users", async (c) => {
            u.email_verified_at IS NOT NULL AS "emailVerified",
            (SELECT max(nc.changed_at) FROM name_changes nc WHERE nc.user_id = u.id) AS "lastNameChangeAt",
            u.name_change_reset_at AS "nameChangeResetAt",
+           u.blue_badge_at IS NOT NULL AS "blueBadge", u.deleted_at AS "deletedAt",
            (SELECT array_agg(role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS "adminRole", count(*) OVER() AS total
     FROM users u LEFT JOIN admin_roles ar ON ar.id = u.admin_role_id
@@ -95,6 +97,9 @@ adminRoutes.post("/users/:id/status", async (c) => {
     z.object({ status: z.enum(["active", "suspended", "disabled"]), reason: z.string().trim().min(3).max(500) }),
   );
   if (id === actor.id) throw new ApiError(422, "cannot_change_own_status");
+  const [target] = await c.var.db.select({ deletedAt: schema.users.deletedAt }).from(schema.users).where(eq(schema.users.id, id));
+  if (!target) throw new ApiError(404, "user_not_found");
+  if (target.deletedAt) throw new ApiError(422, "account_deleted");
   const [updated] = await c.var.db
     .update(schema.users)
     .set({ status, updatedAt: new Date() })
@@ -103,6 +108,59 @@ adminRoutes.post("/users/:id/status", async (c) => {
   if (!updated) throw new ApiError(404, "user_not_found");
   if (status !== "active") await c.var.db.delete(schema.sessions).where(eq(schema.sessions.userId, id));
   await audit(c, "user.status_changed", "user", id, { status, reason });
+  return c.json({ ok: true });
+});
+
+/** Full card of one account, opened from the list. */
+adminRoutes.get("/users/:id", async (c) => {
+  requirePermission(c, "users.read");
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(404, "user_not_found");
+  const [row] = await c.var.db.execute(sql`
+    SELECT u.id, u.member_id AS "memberId", u.activated_at IS NOT NULL AS activated,
+           u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.whatsapp, u.status,
+           u.country_code AS "countryCode", ci.name AS city, u.created_at AS "createdAt", u.last_login_at AS "lastLoginAt",
+           u.email_verified_at IS NOT NULL AS "emailVerified", u.avatar_key AS "avatarKey",
+           (SELECT max(nc.changed_at) FROM name_changes nc WHERE nc.user_id = u.id) AS "lastNameChangeAt",
+           u.name_change_reset_at AS "nameChangeResetAt",
+           u.blue_badge_at IS NOT NULL AS "blueBadge", u.deleted_at AS "deletedAt",
+           (SELECT array_agg(role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
+           ar.key AS "adminRole",
+           pp.slug AS "proSlug", pp.display_name AS "proName", pp.published AS "proPublished",
+           pp.verification_status AS "proVerification"
+    FROM users u
+    LEFT JOIN admin_roles ar ON ar.id = u.admin_role_id
+    LEFT JOIN cities ci ON ci.id = u.city_id
+    LEFT JOIN pro_profiles pp ON pp.user_id = u.id
+    WHERE u.id = ${id}`);
+  if (!row) throw new ApiError(404, "user_not_found");
+  return c.json({ user: row });
+});
+
+/**
+ * Deletes an account: it is disabled and emptied of its personal data (name, e-mail, phone, WhatsApp, photo,
+ * password), its sessions are closed and its public profile is removed. Payments, rides and reviews stay, without a name.
+ * The person can sign up again later with the same e-mail. The administrator retypes the member identifier to confirm.
+ */
+adminRoutes.post("/users/:id/delete", async (c) => {
+  const actor = requirePermission(c, "users.manage");
+  const id = c.req.param("id");
+  const { confirm, reason } = await parseBody(
+    c,
+    z.object({ confirm: z.string().trim().max(12), reason: z.string().trim().min(3).max(500) }),
+  );
+  if (id === actor.id) throw new ApiError(422, "cannot_delete_self");
+  const [target] = await c.var.db
+    .select({ memberId: schema.users.memberId, adminRoleId: schema.users.adminRoleId, deletedAt: schema.users.deletedAt })
+    .from(schema.users)
+    .where(eq(schema.users.id, id));
+  if (!target) throw new ApiError(404, "user_not_found");
+  if (target.deletedAt) throw new ApiError(422, "account_deleted");
+  if (confirm.toUpperCase() !== target.memberId.toUpperCase()) throw new ApiError(422, "confirm_mismatch");
+  // Removing another administrator needs the right to manage administrators.
+  if (target.adminRoleId && !actor.permissions.includes("admins.manage")) throw new ApiError(403, "forbidden");
+  await eraseAccount(c.var.db, id, actor.id);
+  await audit(c, "user.deleted", "user", id, { memberId: target.memberId, reason });
   return c.json({ ok: true });
 });
 
@@ -117,6 +175,21 @@ adminRoutes.post("/users/:id/name-reset", async (c) => {
     .returning({ id: schema.users.id });
   if (!updated) throw new ApiError(404, "user_not_found");
   await audit(c, "user.name_changes_reset", "user", id, {});
+  return c.json({ ok: true });
+});
+
+/** Grants or removes the blue badge, whether or not the account is verified. */
+adminRoutes.post("/users/:id/blue-badge", async (c) => {
+  const actor = requirePermission(c, "users.manage");
+  const id = c.req.param("id");
+  const { on } = await parseBody(c, z.object({ on: z.boolean() }));
+  const [updated] = await c.var.db
+    .update(schema.users)
+    .set(on ? { blueBadgeAt: new Date(), blueBadgeBy: actor.id } : { blueBadgeAt: null, blueBadgeBy: null })
+    .where(and(eq(schema.users.id, id), sql`${schema.users.deletedAt} IS NULL`))
+    .returning({ id: schema.users.id });
+  if (!updated) throw new ApiError(404, "user_not_found");
+  await audit(c, on ? "user.blue_badge_granted" : "user.blue_badge_removed", "user", id, {});
   return c.json({ ok: true });
 });
 

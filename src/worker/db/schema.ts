@@ -45,7 +45,7 @@ const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull(
 
 export const userStatus = pgEnum("user_status", ["active", "suspended", "disabled"]);
 export const userRole = pgEnum("user_role", ["client", "pro", "company_member"]);
-export const proKind = pgEnum("pro_kind", ["independent", "artisan", "technician", "company"]);
+export const proKind = pgEnum("pro_kind", ["independent", "artisan", "technician", "company", "car_rental", "real_estate", "restaurant"]);
 export const verificationStatus = pgEnum("verification_status", [
   "draft",
   "pending",
@@ -213,6 +213,12 @@ export const users = pgTable(
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     /** Last reset of the name-change limits by the administration: earlier changes no longer count. */
     nameChangeResetAt: timestamp("name_change_reset_at", { withTimezone: true }),
+    /** Blue badge, granted or removed by the administration to any account, verified or not. */
+    blueBadgeAt: timestamp("blue_badge_at", { withTimezone: true }),
+    blueBadgeBy: uuid("blue_badge_by"),
+    /** Account deleted by the administration: personal data wiped, history kept without a name. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedBy: uuid("deleted_by"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -246,6 +252,37 @@ export const sessions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("sessions_token_uq").on(t.tokenHash), index("sessions_user_idx").on(t.userId)],
+);
+
+/** Passkeys (fingerprint or face on a device): one per device, the private key never leaves it. */
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    credentialId: text("credential_id").notNull(),
+    publicKey: text("public_key").notNull(),
+    counter: bigint("counter", { mode: "number" }).notNull().default(0),
+    transports: text("transports").array(),
+    deviceName: varchar("device_name", { length: 80 }),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("passkeys_credential_uq").on(t.credentialId), index("passkeys_user_idx").on(t.userId)],
+);
+
+/** One-time WebAuthn challenges (5 minutes): adding a passkey, or signing in with one. */
+export const webauthnChallenges = pgTable(
+  "webauthn_challenges",
+  {
+    id: id(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    purpose: varchar("purpose", { length: 20 }).notNull(),
+    challenge: text("challenge").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("webauthn_challenges_expires_idx").on(t.expiresAt)],
 );
 
 export const verificationCodes = pgTable(
@@ -1005,7 +1042,7 @@ export const storedFiles = pgTable("stored_files", {
 });
 
 /* ------------------------------------------------------------------ */
-/* NOHIVO LIVRAISON (delivery) and NOHIVO GO (transport)                   */
+/* NOHIVO DELIVERY (delivery) and NOHIVO GO (transport)                   */
 /* ------------------------------------------------------------------ */
 
 export const mobilityService = pgEnum("mobility_service", ["flash", "go"]);
@@ -1071,6 +1108,7 @@ export const mobilityTariffs = pgTable(
     minMinor: bigint("min_minor", { mode: "number" }).notNull().default(0),
     /** GO "à la durée": price of one hour with a driver. Null: not offered for this vehicle. */
     perHourMinor: bigint("per_hour_minor", { mode: "number" }),
+    minDistanceM: integer("min_distance_m").notNull().default(0),
     feeBp: integer("fee_bp").notNull().default(0),
     currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
     active: boolean("active").notNull().default(true),

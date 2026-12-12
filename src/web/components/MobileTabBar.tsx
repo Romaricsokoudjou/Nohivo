@@ -1,9 +1,11 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Bell, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wrench, Zap } from "lucide-react";
+import { Activity, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
+import { WorkerIcon } from "./WorkerIcon";
+import { useActivity } from "../lib/activity";
 import { pick } from "../lib/lang";
 
 /** Asks the bottom bar to open the GO options, as if GO had been tapped. */
@@ -11,12 +13,12 @@ export const OPEN_GO_EVENT = "nohivo:open-go";
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number; alsoActive?: string[] };
 
-/** Options that spring out of the GO button, in an arc above it. COURSE only orders rides. */
-const FAN: { to: string; label: string; en: string; icon: LucideIcon; x: number; y: number }[] = [
-  { to: "/flash", label: "LIVRAISON", en: "DELIVERY", icon: Zap, x: -118, y: -50 },
-  { to: "/go", label: "COURSE", en: "RIDE", icon: Car, x: -42, y: -114 },
-  { to: "/recherche", label: "TRAVAILLEUR", en: "WORKER", icon: Wrench, x: 42, y: -114 },
-  { to: "/care", label: "DOMICILE", en: "HOME", icon: HandHeart, x: 118, y: -50 },
+/** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
+const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; x: number; y: number }[] = [
+  { to: "/flash", label: "DELIVERY", icon: Zap, x: -118, y: -50 },
+  { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
+  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 42, y: -114 },
+  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
 ];
 
 function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
@@ -50,13 +52,16 @@ function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
 }
 
 /** Bottom navigation shown on phones, as in a native app. */
-export function MobileTabBar({ unread, notifications }: { unread: number; notifications: number }) {
+export function MobileTabBar({ unread }: { unread: number }) {
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
   const l = (fr: string, en: string, vars?: readonly (string | number)[]) => pick(lang, fr, en, vars);
   const [open, setOpen] = useState(false);
   const [boing, setBoing] = useState(0);
+  // Count of things under way, shown on Activité; reloaded when the page is opened or left.
+  const activity = useActivity(pathname === "/activite" ? "on" : "off");
+  const activeCount = activity?.filter((i) => i.active).length ?? 0;
 
   // Any navigation folds the options back in.
   useEffect(() => setOpen(false), [pathname]);
@@ -83,15 +88,15 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
   const account: Tab = user
     ? { to: "/compte", label: l("Compte", "Account"), icon: UserRound }
     : { to: "/connexion", label: l("Compte", "Account"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] };
-  const notifTab: Tab = { to: "/notifications", label: l("Notifications", "Notifications"), icon: Bell, badge: notifications };
+  const activityTab: Tab = { to: "/activite", label: l("Activité", "Activity"), icon: Activity, badge: activeCount };
 
-  // Professionals keep their own bar; their wallet stays in the menu so notifications fit.
+  // Professionals keep their own bar; notifications sit in the header and the wallet in the menu.
   if (user?.roles.includes("pro")) {
     const tabs: Tab[] = [
       { to: "/pro", label: l("Espace pro", "Pro"), icon: BriefcaseBusiness, end: true },
       { to: "/demandes?vue=pro", label: l("Demandes", "Requests"), icon: ClipboardList, end: true },
       { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
-      notifTab,
+      activityTab,
       account,
     ];
     return (
@@ -105,9 +110,9 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
 
   const left: Tab[] = [
     { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
-    { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
+    { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
   ];
-  const right: Tab[] = [notifTab, account];
+  const right: Tab[] = [activityTab, account];
 
   return (
     <>
@@ -132,14 +137,16 @@ export function MobileTabBar({ unread, notifications }: { unread: number; notifi
                   to={o.to}
                   tabIndex={open ? 0 : -1}
                   aria-hidden={!open}
+                  aria-label={o.label}
+                  title={o.label}
                   onClick={() => { buzz(); setOpen(false); }}
-                  className="go-fan-opt absolute -left-[50px] -top-9 flex w-[100px] flex-col items-center gap-1.5 whitespace-nowrap text-[12px] font-bold tracking-normal text-white"
+                  className="go-fan-opt absolute -left-[30px] -top-9 flex w-[60px] flex-col items-center gap-1.5 text-center text-[12px] font-bold leading-tight tracking-normal text-white"
                   style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms`, "--r": `${(FAN.length - 1 - i) * 40}ms` } as CSSProperties}
                 >
-                  <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">
-                    <o.icon className="h-7 w-7" strokeWidth={2.1} aria-hidden="true" />
+                  <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-2 ring-white/15">
+                    <o.icon className="h-6 w-6" strokeWidth={2.1} aria-hidden="true" />
                   </span>
-                  {l(o.label, o.en)}
+                  <span className="sr-only">{o.label}</span>
                 </NavLink>
               ))}
             </div>

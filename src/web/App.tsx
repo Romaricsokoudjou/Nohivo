@@ -12,6 +12,7 @@ import { SearchPage } from "./pages/Search";
 import { ProProfilePage } from "./pages/ProProfile";
 import { ForgotPasswordPage, LoginPage, RegisterPage } from "./pages/Auth";
 import { AccountPage } from "./pages/Account";
+import { SettingsPage } from "./pages/Settings";
 import { NotificationsPage } from "./pages/Notifications";
 import { AboutPage } from "./pages/About";
 import { ProDashboard } from "./pages/pro/ProDashboard";
@@ -32,6 +33,9 @@ import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
 import { WalletPage } from "./pages/Wallet";
+import { ActivityPage } from "./pages/Activity";
+import { GlobalSearchPage } from "./pages/GlobalSearch";
+import { ServicesPage } from "./pages/Services";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
@@ -55,6 +59,11 @@ import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/ad
 import { MyOrdersPage, ProductPage, ShopPage } from "./pages/shop/Shop";
 import { SellerSpacePage } from "./pages/shop/SellerSpace";
 import { AdminShop, AdminShopBrands, AdminShopDetail } from "./pages/admin/AdminShop";
+import { AdminListings } from "./pages/admin/AdminListings";
+import { MyListingRequestsPage, PropertyPage, RealEstateListPage, RentalListPage, VehiclePage } from "./pages/business/Listings";
+import { ListingSpacePage } from "./pages/business/ListingSpace";
+import { FoodOrderPage, RestaurantPage, RestaurantsPage } from "./pages/food/Restaurants";
+import { RestaurantSpacePage } from "./pages/food/RestaurantSpace";
 import { CarePage, CareProPage, CareRequestPage, CareTermsPage, MyCareRequestsPage } from "./pages/care/Care";
 import { CareCandidatePage } from "./pages/care/CareCandidate";
 import { AdminCare, AdminCareCandidate, AdminCareRequest } from "./pages/admin/AdminCare";
@@ -90,6 +99,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<HomeOrProSpace />} />
         <Route path="recherche" element={<SearchPage />} />
+        <Route path="services" element={<ServicesPage />} />
         <Route path="devenir-pro" element={<BecomeProPage />} />
         <Route path="devenir-pro/inscription" element={<ProOnboardingPage />} />
         <Route path="application" element={<AppDownloadPage />} />
@@ -101,6 +111,17 @@ export function App() {
         <Route path="boutique/commandes" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
         <Route path="boutique/:id" element={<ProductPage />} />
         <Route path="pro/boutique" element={<RequireAuth><SellerSpacePage /></RequireAuth>} />
+        <Route path="location" element={<RentalListPage />} />
+        <Route path="location/:id" element={<VehiclePage />} />
+        <Route path="immobilier" element={<RealEstateListPage />} />
+        <Route path="immobilier/:id" element={<PropertyPage />} />
+        <Route path="mes-reservations" element={<RequireAuth><MyListingRequestsPage /></RequireAuth>} />
+        <Route path="pro/location" element={<RequireAuth><ListingSpacePage key="vehicle" kind="vehicle" /></RequireAuth>} />
+        <Route path="pro/immobilier" element={<RequireAuth><ListingSpacePage key="property" kind="property" /></RequireAuth>} />
+        <Route path="restaurants" element={<RestaurantsPage />} />
+        <Route path="restaurants/commandes/:id" element={<RequireAuth><FoodOrderPage /></RequireAuth>} />
+        <Route path="restaurants/:slug" element={<RestaurantPage />} />
+        <Route path="pro/restaurant" element={<RequireAuth><RestaurantSpacePage /></RequireAuth>} />
         <Route path="care" element={<CarePage />} />
         <Route path="care/profil/:id" element={<CareProPage />} />
         <Route path="care/conditions" element={<CareTermsPage />} />
@@ -111,8 +132,11 @@ export function App() {
         <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
+        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="a-propos" element={<AboutPage />} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+        <Route path="activite" element={<RequireAuth><ActivityPage /></RequireAuth>} />
+        <Route path="chercher" element={<GlobalSearchPage />} />
         <Route path="pro" element={<RequireAuth><ProDashboard /></RequireAuth>} />
         <Route path="entreprise" element={<RequireAuth><CompanySpacePage /></RequireAuth>} />
         <Route path="pro/revenus" element={<RequireAuth><EarningsPage /></RequireAuth>} />
@@ -139,6 +163,7 @@ export function App() {
           <Route path="boutique" element={<AdminShop />} />
           <Route path="boutique/marques" element={<AdminShopBrands />} />
           <Route path="boutique/:productId" element={<AdminShopDetail />} />
+          <Route path="annonces" element={<AdminListings />} />
           <Route path="care" element={<AdminCare />} />
           <Route path="care/candidats/:id" element={<AdminCareCandidate />} />
           <Route path="care/demandes/:id" element={<AdminCareRequest />} />

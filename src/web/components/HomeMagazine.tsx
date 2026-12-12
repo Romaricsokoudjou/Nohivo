@@ -1,12 +1,138 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, TrendingUp } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
-import { CategoryIcon } from "./Icon";
-import { magazinePhotos, photo } from "../lib/photos";
-import { OPEN_GO_EVENT } from "./MobileTabBar";
+import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
+import { homeBanners } from "../lib/banners";
 import { pick } from "../lib/lang";
+
+const COVER_MS = 120_000;
+const SLIDE_MS = 5_000;
+
+type Pair = [fr: string, en: string];
+/** Card text for each trade category in « Vos envies du moment »; a category added later in the admin shows its own name. */
+const TRADE_STORIES: Record<string, { tag: Pair; title: Pair; sub: Pair; img?: string }> = {
+  "electricite-energie": { tag: ["ÉLECTRICITÉ", "ELECTRICITY"], title: ["Du courant sans souci", "Power without worry"], sub: ["Installation, solaire, dépannage", "Wiring, solar, repairs"] },
+  "plomberie-sanitaires": { tag: ["PLOMBERIE", "PLUMBING"], title: ["Plus jamais de fuite", "No more leaks"], sub: ["Plombier, chauffe-eau, sanitaires", "Plumber, water heater, bathroom"] },
+  "climatisation-refrigeration": { tag: ["CLIMATISATION", "AIR CONDITIONING"], title: ["La fraîcheur revient", "Cool again"], sub: ["Climatiseurs, frigos, chambres froides", "AC, fridges, cold rooms"] },
+  "telephonie-electronique": { tag: ["TÉLÉPHONES", "PHONES"], title: ["Votre téléphone comme neuf", "Your phone like new"], sub: ["Écrans, batteries, déblocage", "Screens, batteries, unlocking"] },
+  "informatique-technologies": { tag: ["INFORMATIQUE", "IT"], title: ["Des pros du numérique", "Digital pros"], sub: ["Dépannage, Wi-Fi, sites et applis", "Repairs, Wi-Fi, websites and apps"] },
+  "securite-surveillance": { tag: ["SÉCURITÉ", "SECURITY"], title: ["Dormez tranquille", "Sleep soundly"], sub: ["Caméras, alarmes, serrures", "Cameras, alarms, locks"] },
+  "batiment-construction": { tag: ["BÂTIMENT", "BUILDING"], title: ["Construire et rénover", "Build and renovate"], sub: ["Maçons, carreleurs, peintres", "Masons, tilers, painters"] },
+  "automobile-transport": { tag: ["AUTOMOBILE", "CARS"], title: ["Votre véhicule en bonnes mains", "Your vehicle in good hands"], sub: ["Mécanique, carrosserie, pneus", "Mechanics, bodywork, tyres"] },
+  "pressing-textile": { tag: ["PRESSING", "LAUNDRY"], title: ["Des vêtements impeccables", "Spotless clothes"], sub: ["Pressing, repassage, retouches", "Dry cleaning, ironing, alterations"], img: "photo-1714321960831-c8753b534400" },
+  "beaute-soins": { tag: ["BEAUTÉ", "BEAUTY"], title: ["Prenez soin de vous", "Take care of yourself"], sub: ["Coiffure, barbier, esthétique", "Hair, barber, beauty care"] },
+  "maison-entretien": { tag: ["MAISON", "HOME"], title: ["Une maison nette", "A spotless home"], sub: ["Ménage, jardin, déménagement", "Cleaning, garden, moving"] },
+  "couture-artisanat": { tag: ["COUTURE", "TAILORING"], title: ["Fait main, sur mesure", "Handmade, made to measure"], sub: ["Couturiers, tailleurs, cordonniers", "Dressmakers, tailors, cobblers"] },
+  "electromenager-equipements": { tag: ["ÉLECTROMÉNAGER", "APPLIANCES"], title: ["Vos appareils réparés", "Your appliances fixed"], sub: ["Machines à laver, cuisinières, fours", "Washing machines, cookers, ovens"] },
+  "formation-langues": { tag: ["LANGUES", "LANGUAGES"], title: ["Apprenez une langue", "Learn a language"], sub: ["Cours avec des profs vérifiés", "Lessons with checked teachers"] },
+};
+
+/** Moves the row of stories by one card every five seconds, to the end and then back, and stops for a while when touched. */
+function useAutoSlide(ref: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let dir = 1;
+    let pausedUntil = 0;
+    const pause = () => { pausedUntil = Date.now() + 8_000; };
+    const events = ["pointerdown", "touchstart", "wheel"] as const;
+    events.forEach((e) => el.addEventListener(e, pause, { passive: true }));
+    const t = window.setInterval(() => {
+      if (document.hidden || Date.now() < pausedUntil) return;
+      const card = el.firstElementChild as HTMLElement | null;
+      const max = el.scrollWidth - el.clientWidth;
+      if (!card || max <= 0) return;
+      if (dir > 0 && el.scrollLeft >= max - 4) dir = -1;
+      else if (dir < 0 && el.scrollLeft <= 4) dir = 1;
+      el.scrollBy({ left: dir * (card.offsetWidth + 12), behavior: "smooth" });
+    }, SLIDE_MS);
+    return () => {
+      window.clearInterval(t);
+      events.forEach((e) => el.removeEventListener(e, pause));
+    };
+  }, [ref]);
+}
+
+/** Shows the covers in turn, a new one every two minutes, fading in once the next photo has loaded. */
+function useRotatingCover(list: string[]) {
+  const [state, setState] = useState(() => ({ cover: list[Math.floor(Date.now() / COVER_MS) % list.length], previous: null as string | null }));
+  const current = useRef(state.cover);
+  useEffect(() => {
+    let alive = true;
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      const from = current.current;
+      const next = list[(list.indexOf(from) + 1) % list.length];
+      const img = new Image();
+      img.onload = () => {
+        if (!alive || current.current !== from) return;
+        current.current = next;
+        setState({ cover: next, previous: from });
+      };
+      img.src = photo(next, 900, 1200);
+    }, COVER_MS);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [list]);
+  return state;
+}
+
+const BANNER_MS = 3_000;
+
+/** Full-width advertising banners that move on by themselves every three seconds and loop; a touch pauses them for a while. */
+function PromoBanners({ title, pick }: { title: string; pick: (fr: string, en: string) => string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let pausedUntil = 0;
+    const pause = () => { pausedUntil = Date.now() + 6_000; };
+    const onScroll = () => setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+    const events = ["pointerdown", "touchstart", "wheel"] as const;
+    events.forEach((e) => el.addEventListener(e, pause, { passive: true }));
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const t = still ? 0 : window.setInterval(() => {
+      if (document.hidden || Date.now() < pausedUntil) return;
+      const next = (Math.round(el.scrollLeft / el.clientWidth) + 1) % homeBanners.length;
+      el.scrollTo({ left: next * el.clientWidth, behavior: next === 0 ? "auto" : "smooth" });
+    }, BANNER_MS);
+    return () => {
+      if (t) window.clearInterval(t);
+      events.forEach((e) => el.removeEventListener(e, pause));
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+  return (
+    <section className="mt-8">
+      <h2 className="mx-4 font-display text-[23px] font-bold">{title}</h2>
+      <div ref={ref} className="no-scrollbar mt-3 flex snap-x snap-mandatory overflow-x-auto">
+        {homeBanners.map((b, i) => (
+          <Link key={b.id} to={b.to} className="w-full shrink-0 snap-center px-3">
+            <span className="relative block h-[190px] overflow-hidden rounded-[24px] bg-brand-900 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)]">
+              <img src={photo(b.photo, 900, 400)} alt="" loading={i < 2 ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />
+              <span className="absolute inset-0 bg-gradient-to-r from-brand-950/90 via-brand-950/55 to-transparent" aria-hidden="true" />
+              <span className="absolute inset-y-0 left-0 flex max-w-[72%] flex-col justify-center gap-1.5 px-5">
+                <span className="w-fit rounded-full bg-gold-300 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-brand-950">{pick(b.tag[0], b.tag[1])}</span>
+                <span className="font-display text-[22px] font-extrabold leading-tight text-white">{pick(b.title[0], b.title[1])}</span>
+                <span className="text-sm leading-snug text-brand-50/90">{pick(b.sub[0], b.sub[1])}</span>
+                <span className="mt-1 inline-flex w-fit items-center gap-1 text-sm font-bold text-gold-200">{pick("Découvrir", "Discover")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
+              </span>
+            </span>
+          </Link>
+        ))}
+      </div>
+      <div className="mt-3 flex justify-center gap-1.5" aria-hidden="true">
+        {homeBanners.map((b, i) => (
+          <span key={b.id} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-brand-700" : "w-1.5 bg-slate-300"}`} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** Phone home page laid out like a magazine: one cover, a row of stories, the most asked services. */
 export function HomeMagazine() {
@@ -17,21 +143,32 @@ export function HomeMagazine() {
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? l("Bonjour", "Good morning") : hour < 18 ? l("Bon après-midi", "Good afternoon") : l("Bonsoir", "Good evening");
-  // A new cover each day, taken from a different part of the world.
-  const day = Math.floor(Date.now() / 86_400_000);
-  const cover = magazinePhotos.covers[day % magazinePhotos.covers.length];
+  const { cover, previous } = useRotatingCover(magazinePhotos.covers);
 
   const stories = [
-    { to: "/flash", tag: l("LIVRAISON", "DELIVERY"), img: magazinePhotos.flash, title: l("Livré avant votre café", "Delivered before your coffee"), sub: l("Colis, repas, courses", "Parcels, meals, shopping") },
+    { to: "/flash", tag: "DELIVERY", img: magazinePhotos.flash, title: l("Livré avant votre café", "Delivered before your coffee"), sub: l("Colis, repas, courses", "Parcels, meals, shopping") },
     { to: "/go", tag: "GO", img: magazinePhotos.go, title: l("Arrivez à l'heure, serein", "Arrive on time, relaxed"), sub: l("Prix affiché avant de partir", "Price shown before you go") },
-    { to: "/care", tag: l("DOMICILE", "HOME"), img: magazinePhotos.care, title: l("Une maison qui respire", "A home that breathes"), sub: l("Ménage, garde, aide à domicile", "Cleaning, childcare, home help") },
-    { to: "/recherche", tag: l("TRAVAILLEUR", "WORKER"), img: magazinePhotos.pros, title: l("Le bon pro, tout de suite", "The right pro, right away"), sub: l("Vérifiés et notés", "Checked and rated") },
+    { to: "/care", tag: "HOME SERVICES", img: magazinePhotos.care, title: l("Une maison qui respire", "A home that breathes"), sub: l("Ménage, garde, aide à domicile", "Cleaning, childcare, home help") },
+    { to: "/recherche", tag: "WORKERS", img: magazinePhotos.pros, title: l("Le bon pro, tout de suite", "The right pro, right away"), sub: l("Vérifiés et notés", "Checked and rated") },
+    { to: "/restaurants", tag: "RESTAURANTS", img: magazinePhotos.restaurants, title: l("Vos plats préférés", "Your favourite dishes"), sub: l("Livrés ou à emporter", "Delivered or to take away") },
+    { to: "/location", tag: "CAR RENTAL", img: magazinePhotos.rental, title: l("Une voiture quand il faut", "A car when you need one"), sub: l("À l'heure ou à la journée", "By the hour or by the day") },
+    { to: "/immobilier", tag: "REAL ESTATE", img: magazinePhotos.realEstate, title: l("Trouvez votre chez-vous", "Find your place"), sub: l("Location et vente", "Rent and sale") },
+    ...categories
+      .filter((c) => c.trades.length && c.slug !== "autres-services")
+      .map((c) => {
+        const copy = TRADE_STORIES[c.slug];
+        return {
+          to: c.slug === "formation-langues" ? "/langues" : `/recherche?category=${c.slug}&label=${encodeURIComponent(c.name)}`,
+          tag: copy ? l(copy.tag[0], copy.tag[1]) : c.name.toUpperCase(),
+          img: copy?.img ?? categoryPhoto(c.slug, 640, 380),
+          title: copy ? l(copy.title[0], copy.title[1]) : c.name,
+          sub: copy ? l(copy.sub[0], copy.sub[1]) : c.trades.slice(0, 3).map((t) => t.name).join(", "),
+        };
+      }),
   ];
+  const storiesRef = useRef<HTMLDivElement>(null);
+  useAutoSlide(storiesRef);
 
-  const tops = categories
-    .filter((c) => c.trades.length)
-    .slice(0, 8)
-    .map((c) => ({ key: c.id, icon: c.icon, name: c.trades[0].name, to: `/recherche?trade=${c.trades[0].slug}&label=${encodeURIComponent(c.trades[0].name)}` }));
 
   return (
     <div className="bg-ivory pb-4 pt-4 md:hidden">
@@ -42,7 +179,8 @@ export function HomeMagazine() {
 
       {/* Cover */}
       <section className="relative mx-3 mt-4 h-[min(66vh,520px)] overflow-hidden rounded-[28px] bg-brand-900 text-white shadow-[0_24px_48px_-24px_rgba(6,26,20,0.6)]">
-        <img src={photo(cover, 900, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover" fetchPriority="high" />
+        {previous && <img src={photo(previous, 900, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+        <img key={cover} src={photo(cover, 900, 1200)} alt="" className={`absolute inset-0 h-full w-full object-cover ${previous ? "cover-fade" : ""}`} fetchPriority="high" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-brand-950/30 to-brand-950/95" aria-hidden="true" />
         <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-gold-300/45 bg-brand-950/40 px-3 py-1.5 text-[13px] font-semibold text-gold-200 backdrop-blur">
           <span className="h-1.5 w-1.5 rounded-full bg-gold-300" aria-hidden="true" />{l("À la une", "Cover story")}
@@ -52,48 +190,31 @@ export function HomeMagazine() {
             {l("Le meilleur, où que vous soyez.", "The best, wherever you are.")}
           </h1>
           <p className="mt-2.5 max-w-[30ch] text-brand-50/90">{l("Une course, un colis, une aide à la maison ou un pro de confiance.", "A ride, a parcel, help at home or a trusted pro.")}</p>
-          <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_GO_EVENT))} className="btn-gold mt-5 h-12 rounded-xl px-5 text-base">
+          <Link to="/services" className="btn-gold mt-5 inline-flex h-12 items-center rounded-xl px-5 text-base">
             {l("Commencer", "Get started")}<ArrowRight className="h-5 w-5" aria-hidden="true" />
-          </button>
+          </Link>
         </div>
       </section>
 
       {/* Stories */}
       <h2 className="mx-4 mt-8 font-display text-[23px] font-bold">{l("Vos envies du moment", "What you feel like")}</h2>
-      <div className="no-scrollbar mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-1">
+      <div ref={storiesRef} className="no-scrollbar mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-1">
         {stories.map((s) => (
           <Link key={s.to} to={s.to} className="w-[72%] max-w-[290px] shrink-0 snap-start overflow-hidden rounded-[22px] border border-slate-200/80 bg-white">
             <span className="relative block h-[170px] bg-brand-100">
-              <img src={photo(s.img, 640, 380)} alt="" loading="lazy" className="h-full w-full object-cover" />
-              <span className="absolute left-3 top-3 rounded-full bg-brand-950/60 px-2.5 py-1 text-xs font-bold tracking-wide text-gold-200">{s.tag}</span>
+              <img src={s.img.startsWith("https://") ? s.img : photo(s.img, 640, 380)} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <span className="absolute left-3 top-3 max-w-[85%] truncate rounded-full bg-brand-950/60 px-2.5 py-1 text-xs font-bold tracking-wide text-gold-200">{s.tag}</span>
             </span>
             <span className="block px-3.5 pb-4 pt-3">
-              <span className="block text-lg font-bold leading-snug text-ink">{s.title}</span>
-              <span className="mt-0.5 block text-sm text-slate-500">{s.sub}</span>
+              <span className="block truncate text-lg font-bold leading-snug text-ink">{s.title}</span>
+              <span className="mt-0.5 block truncate text-sm text-slate-500">{s.sub}</span>
             </span>
           </Link>
         ))}
       </div>
 
-      {/* Most asked */}
-      {tops.length > 0 && (
-        <>
-          <div className="mx-4 mt-8 flex items-baseline justify-between">
-            <h2 className="font-display text-[23px] font-bold">{l("Les plus demandés", "Most asked for")}</h2>
-            <Link to="/recherche" className="text-sm font-semibold text-brand-700">{l("Tout voir", "See all")}</Link>
-          </div>
-          <div className="mt-3 grid grid-cols-4 gap-x-2 gap-y-4 px-3">
-            {tops.map((t) => (
-              <Link key={t.key} to={t.to} className="flex flex-col items-center gap-1.5 text-center text-[13px] font-semibold leading-tight text-ink">
-                <span className="flex h-[62px] w-[62px] items-center justify-center rounded-[20px] border border-slate-200/80 bg-white text-brand-600">
-                  <CategoryIcon name={t.icon} className="h-6 w-6" />
-                </span>
-                <span className="line-clamp-2">{t.name}</span>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
+      {/* Advertising banners */}
+      <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} />
 
       {/* Partners */}
       <section className="mx-3 mt-8 grid grid-cols-[minmax(0,1fr)_88px] items-center gap-3 overflow-hidden rounded-[26px] bg-brand-800 p-5 text-white">

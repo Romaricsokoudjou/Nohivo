@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Building2, Car, Info, ChartLine, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
+import { Bell, Building2, Car, Info, ChartLine, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -58,6 +58,8 @@ export function Layout() {
 
   // Phones: sign-in pages show only their frame, with no header or bottom bar.
   const bare = AUTH_PATHS.includes(location.pathname);
+  // SEARCH keeps its own pill at the bottom, so the bottom bar steps aside there.
+  const noBar = bare || location.pathname === "/chercher";
 
   // Professionals only see their professional space; everyone else sees the consumer side.
   const isPro = !!user?.roles.includes("pro");
@@ -93,9 +95,9 @@ export function Layout() {
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : ([
-        { to: "/flash", label: l("LIVRAISON", "DELIVERY"), icon: Zap },
+        { to: "/flash", label: "DELIVERY", icon: Zap },
         { to: "/go", label: "GO", icon: Car },
-        { to: "/care", label: l("DOMICILE", "HOME"), icon: HandHeart },
+        { to: "/care", label: "HOME SERVICES", icon: HandHeart },
         { to: "/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
         { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
         user && { to: "/demandes", label: l("Mes demandes", "My requests"), icon: ClipboardList, end: true },
@@ -125,9 +127,9 @@ export function Layout() {
   ) : (
     <>
       <NavLink to="/recherche" className={navCls}>{t("nav.search")}</NavLink>
-      <NavLink to="/flash" className={navCls}>{l("LIVRAISON", "DELIVERY")}</NavLink>
+      <NavLink to="/flash" className={navCls}>DELIVERY</NavLink>
       <NavLink to="/go" className={navCls}>GO</NavLink>
-      <NavLink to="/care" className={navCls}>{l("DOMICILE", "HOME")}</NavLink>
+      <NavLink to="/care" className={navCls}>HOME SERVICES</NavLink>
       <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/boutique" className={navCls}>{l("Boutique", "Shop")}</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
@@ -156,6 +158,10 @@ export function Layout() {
             <ThemeSwitcher compact />
             {user ? (
               <>
+                <Link to="/notifications" className="relative rounded-full p-2 text-slate-600 hover:bg-slate-100 hover:text-brand-700" aria-label="Notifications" title="Notifications">
+                  <Bell className="h-5 w-5" aria-hidden="true" />
+                  {notifUnread > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
+                </Link>
                 <Link to="/compte" className="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-brand-700">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
                     {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
@@ -173,10 +179,22 @@ export function Layout() {
               </>
             )}
           </div>
-          <button className="relative md:hidden" onClick={openMenu} aria-label="Menu" aria-expanded={open}>
-            <Menu className="h-6 w-6" />
-            {unread > 0 && !user?.roles.includes("pro") && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
-          </button>
+          <div className="flex items-center gap-1 md:hidden">
+            {user && (
+              <Link to="/notifications" className="relative rounded-full p-2 text-ink" aria-label="Notifications">
+                <Bell className="h-6 w-6" aria-hidden="true" />
+                {notifUnread > 0 && (
+                  <span className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white">
+                    {notifUnread > 99 ? "99+" : notifUnread}
+                  </span>
+                )}
+              </Link>
+            )}
+            <button className="relative p-1" onClick={openMenu} aria-label="Menu" aria-expanded={open}>
+              <Menu className="h-6 w-6" />
+              {unread > 0 && !user?.roles.includes("pro") && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -190,7 +208,7 @@ export function Layout() {
         onLogout={async () => { leaveMenu(); await logout(); navigate("/", { replace: true }); }}
       />
 
-      <main className={`flex-1 ${bare ? "" : "max-md:pb-[calc(env(safe-area-inset-bottom)+88px)]"}`}>
+      <main className={`flex-1 ${noBar ? "" : "max-md:pb-[calc(env(safe-area-inset-bottom)+88px)]"}`}>
         <Outlet />
       </main>
 
@@ -199,8 +217,8 @@ export function Layout() {
         <SiteLinks />
       </footer>
 
-      {!bare && <MobileTabBar unread={unread} notifications={notifUnread} />}
-      {!bare && <InstallHint />}
+      {!noBar && <MobileTabBar unread={unread} />}
+      {!noBar && <InstallHint />}
     </div>
   );
 }

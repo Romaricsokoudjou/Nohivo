@@ -6,6 +6,7 @@ import { api, formatMoney, qs } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
 import { methodLabel, moneyStatus } from "../Wallet";
+import { flag } from "../../lib/ref";
 
 interface Summary {
   balances: { currency: string; balanceMinor: number; wallets: number }[];
@@ -195,7 +196,7 @@ function Accounts({ canManage }: { canManage: boolean }) {
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       <Field label="Pays">
         <select className="input max-w-xs" value={code} onChange={(e) => setCode(e.target.value)}>
-          {data.countries.map((c) => <option key={c.code} value={c.code}>{c.nameFr}{c.launched ? " (lancé)" : ""}</option>)}
+          {data.countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.nameFr}{c.launched ? " (lancé)" : ""}</option>)}
         </select>
       </Field>
       {accounts.map((a, i) => (

@@ -36,7 +36,7 @@ export function MyRidesPage() {
             <Link to={`/courses/${r.id}`} className="card flex items-center gap-4 p-4 hover:border-brand-300">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-brand-800">{serviceName(r.service, lang)}</span>
+                  <span className="font-semibold text-brand-800">{serviceName(r.service)}</span>
                   <span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, lang)}</span>
                 </div>
                 <p className="mt-1 truncate text-sm text-slate-600">{rideRoute(r)}</p>
@@ -96,7 +96,7 @@ export function RideDetailPage() {
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />{isClient ? l("Mes courses", "My rides") : l("Espace livreur et chauffeur", "Rider and driver space")}
       </Link>
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-3xl font-bold text-ink">{serviceName(ride.service, lang)}</h1>
+        <h1 className="font-display text-3xl font-bold text-ink">{serviceName(ride.service)}</h1>
         <span className={`badge ${rideStatusColor(ride.status)}`}>{rideStatusLabel(ride.status, ride.service, lang)}</span>
       </div>
 

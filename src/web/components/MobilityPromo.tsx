@@ -3,14 +3,14 @@ import { ArrowRight, Bike, Car, GraduationCap, HeartHandshake, KeyRound, Package
 import { useI18n } from "../lib/i18n";
 import { L } from "../lib/jobs";
 
-/** Home page block presenting NOHIVO LIVRAISON (delivery), NOHIVO GO (transport) and NOHIVO DOMICILE (home staff). */
+/** Home page block presenting NOHIVO DELIVERY (delivery), NOHIVO GO (transport) and NOHIVO HOME SERVICES (home staff). */
 export function MobilityPromo() {
   const { lang } = useI18n();
   const l = L(lang);
   const cards = [
     {
       to: "/flash",
-      name: l("LIVRAISON", "DELIVERY"),
+      name: "DELIVERY",
       kicker: l("Livraison", "Delivery"),
       text: l("Colis, documents, achats et repas livrés en ville par des livreurs vérifiés. Le destinataire confirme la remise avec un code.",
         "Parcels, documents, shopping and meals delivered across town by verified riders. The recipient confirms hand-over with a code."),
@@ -32,7 +32,7 @@ export function MobilityPromo() {
     },
     {
       to: "/care",
-      name: l("DOMICILE", "HOME"),
+      name: "HOME SERVICES",
       kicker: l("Personnel à domicile", "Home staff"),
       text: l("Ménagères, baby-sitters, aides à domicile, agents d'entretien et déménageurs recrutés, vérifiés et formés par NOHIVO.",
         "Housekeepers, babysitters, home helps, cleaners and movers recruited, checked and trained by NOHIVO."),

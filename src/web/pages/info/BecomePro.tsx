@@ -86,7 +86,7 @@ export function BecomeProPage() {
         <ul className="mt-6 grid gap-4 sm:grid-cols-3">
           {[
             { to: "/entreprise", t: l("Espace entreprise", "Company space"), d: l("Agences, ateliers et équipe de techniciens.", "Branches, workshops and technician teams.") },
-            { to: "/partenaire", t: l("Livreur ou chauffeur", "Rider or driver"), d: l("NOHIVO LIVRAISON et NOHIVO GO.", "NOHIVO DELIVERY and NOHIVO GO.") },
+            { to: "/partenaire", t: l("Livreur ou chauffeur", "Rider or driver"), d: l("NOHIVO DELIVERY et NOHIVO GO.", "NOHIVO DELIVERY deliveries and NOHIVO GO rides.") },
             { to: "/pro/langues", t: l("Professeur de langue", "Language teacher"), d: l("Cours à l'heure, en ligne ou en personne.", "Hourly lessons, online or in person.") },
           ].map((x) => (
             <li key={x.to}>

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, NavLink } from "react-router";
-import { LogOut, UserRound, X } from "lucide-react";
+import { LogOut, Settings, UserRound, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "./Logo";
 import { ThemeSwitcher } from "./ThemeSwitcher";
@@ -95,6 +95,10 @@ export function MobileMenu({
                 <NavLink to="/compte" replace className={row} onClick={onLeave}>
                   <UserRound className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
                   <span className="flex-1">{t("nav.account")}</span>
+                </NavLink>
+                <NavLink to="/parametres" replace className={row} onClick={onLeave}>
+                  <Settings className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+                  <span className="flex-1">{l("Paramètres", "Settings")}</span>
                 </NavLink>
                 <button type="button" className={`${row({ isActive: false })} w-full text-left`} onClick={onLogout}>
                   <LogOut className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />

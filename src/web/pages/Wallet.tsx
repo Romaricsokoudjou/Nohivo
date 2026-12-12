@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowDownLeft, ArrowUpRight, Clock, CreditCard, Landmark, Smartphone } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Clock, CreditCard, Landmark, Minus, Plus, Smartphone } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../components/ui";
 import { api, formatMoney, toMinor } from "../lib/api";
 import { useI18n } from "../lib/i18n";
@@ -63,6 +63,7 @@ export function WalletPage() {
   const [error, setError] = useState("");
   const [params, setParams] = useSearchParams();
   const action = useAction();
+  const [panel, setPanel] = useState<"topup" | "withdraw" | null>(null);
 
   const load = useCallback(() => {
     api.get<WalletData>("/me/wallet").then(setData).catch((e) => setError(errorText(e.code)));
@@ -98,6 +99,22 @@ export function WalletPage() {
 
       {data.wallets.map((w) => <Balances key={w.id} data={data} w={w} />)}
 
+      <WalletActions panel={panel} onPick={(p) => { setPanel(panel === p ? null : p); setTimeout(() => document.getElementById("panneau-portefeuille")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }} />
+      {panel === "topup" && (
+        <div id="panneau-portefeuille" className="mx-auto mt-4 max-w-xl">
+          <TopupForm data={data} busy={action.busy} act={act} />
+        </div>
+      )}
+      {panel === "withdraw" && (
+        <div id="panneau-portefeuille" className="mx-auto mt-4 max-w-xl space-y-4">
+          {data.canWithdraw && <WithdrawForm data={data} busy={action.busy} act={act} source="earnings" />}
+          <CommissionWithdraw data={data} busy={action.busy} act={act} />
+          {!data.canWithdraw && (
+            <p className="text-center text-xs text-slate-500">{l("Vos recharges servent à payer vos courses et commandes. Seules vos commissions se retirent.", "Your top-ups pay for rides and orders. Only your commissions can be withdrawn.")}</p>
+          )}
+        </div>
+      )}
+
       {data.dueCommissions.length > 0 && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.dueCommissions.map((d) => (
@@ -113,14 +130,8 @@ export function WalletPage() {
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6">
         <ReferralCard data={data} />
-        <CommissionWithdraw data={data} busy={action.busy} act={act} />
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <TopupForm data={data} busy={action.busy} act={act} />
-        {data.canWithdraw && <WithdrawForm data={data} busy={action.busy} act={act} source="earnings" />}
       </div>
 
       {(data.topups.some((t) => t.status === "pending") || data.withdrawals.some((w) => w.status === "pending")) && (
@@ -171,6 +182,30 @@ export function WalletPage() {
 }
 
 type Act = (fn: () => Promise<unknown>, success: string) => Promise<boolean>;
+
+/** The two round buttons under the balance: top up (+) and withdraw (−). */
+function WalletActions({ panel, onPick }: { panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const button = (key: "topup" | "withdraw", label: string, Badge: typeof Plus) => (
+    <button type="button" onClick={() => onPick(key)} aria-expanded={panel === key} aria-controls="panneau-portefeuille"
+      className="group flex flex-col items-center gap-2 text-sm font-semibold text-ink">
+      <span className={`relative flex h-16 w-16 items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,var(--color-brand-500),var(--color-brand-800)_70%)] shadow-[0_12px_24px_-10px_rgba(6,26,20,0.7)] ring-2 transition group-hover:scale-105 sm:h-20 sm:w-20 ${panel === key ? "ring-gold-300" : "ring-gold-400/70"}`}>
+        <CreditCard className="h-8 w-8 text-gold-300 sm:h-9 sm:w-9" strokeWidth={2.2} aria-hidden="true" />
+        <span className="absolute bottom-3 right-3 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 ring-2 ring-brand-800 sm:bottom-4 sm:right-4">
+          <Badge className="h-4 w-4 text-brand-900" strokeWidth={3} aria-hidden="true" />
+        </span>
+      </span>
+      {label}
+    </button>
+  );
+  return (
+    <div className="mt-6 flex justify-center gap-12">
+      {button("topup", l("Recharger", "Top up"), Plus)}
+      {button("withdraw", l("Retirer", "Withdraw"), Minus)}
+    </div>
+  );
+}
 
 function MethodIcon({ method }: { method: string }) {
   if (method === "bank_transfer") return <Landmark className="h-4 w-4" aria-hidden="true" />;
@@ -457,7 +492,7 @@ function History({ reloadKey }: { reloadKey: unknown }) {
   const categories = ["topup", "ride_bonus", "delivery_bonus", "ride_payment", "delivery_payment", "expedition_payment", "driver_referral", "user_referral",
     "withdrawal_request", "withdrawal_paid", "refund", "adjustment", "job_payment", "earning", "subscription", "nohivo_commission"];
   const origin = (e: HistoryEntry) => {
-    if (e.originType === "ride" && e.pickupAddress) return `${e.rideService === "flash" ? l("NOHIVO LIVRAISON", "NOHIVO DELIVERY") : "NOHIVO GO"} · ${e.pickupAddress} → ${e.dropoffAddress}`;
+    if (e.originType === "ride" && e.pickupAddress) return `${e.rideService === "flash" ? "NOHIVO DELIVERY" : "NOHIVO GO"} · ${e.pickupAddress} → ${e.dropoffAddress}`;
     if (e.originType === "subscription") return l("Abonnement du filleul", "Referee's subscription");
     if (e.originType === "job") return e.jobTitle ?? l("Intervention", "Job");
     if (e.originType === "topup") return methodLabel(e.method ?? "", lang);

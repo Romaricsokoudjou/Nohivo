@@ -36,16 +36,31 @@ export function categoryPhoto(slug: string, w = 600, h?: number) {
   return photo(ids[slug] ?? photoIds.workshop, w, h);
 }
 
-/** Phone home page: covers from around the world, one a day, and one photo per service. */
+/** Phone home page: covers from around the world, a new one every two minutes, and one photo per service. */
 export const magazinePhotos = {
   covers: [
-    "photo-1542278881-48c06d8c8286", // Lagos
-    "photo-1782238283317-7b5097ad0b16", // Paris
-    "photo-1678689022933-2ce07ccaa43c", // Ottawa
-    "photo-1602693130669-9c9e53cc320c", // street portrait, North America
+    // People from every part of the world and African landscapes, shown in turn (a new one every two minutes).
+    "photo-1542278881-48c06d8c8286", // woman, Lagos
+    "photo-1728042107033-76b13feac547", // savanna at sunset, giraffes
+    "photo-1525060539736-979c838b7072", // woman, East Asia
+    "photo-1771457362608-afe5f990611b", // man at golden hour, Durban
+    "photo-1756673744241-79a4e5d57728", // man, Venice
+    "photo-1738508827404-8220eb82e624", // elephants, East Africa
+    "photo-1614174756993-80e8a9ca854b", // woman, Lagos
+    "photo-1595680337986-ce4862b497b9", // man in a keffiyeh
+    "photo-1768244016470-271b210a8407", // friends, Kenya
+    "photo-1629659343117-237c364e69ed", // Sahara dunes, Morocco
+    "photo-1788709443276-149071d62cde", // woman on a Paris balcony
+    "photo-1602693130669-9c9e53cc320c", // woman in a denim jacket, street
+    "photo-1758561274313-536bf1c4192c", // man, India
+    "photo-1625283518288-00362afc8663", // friends of mixed origins, London
+    "photo-1678689022933-2ce07ccaa43c", // couple at night, Canada
   ],
   flash: "photo-1551825687-f9de1603ed8b",
   go: "photo-1536139414673-1b479272ea38",
   care: "photo-1758273705438-2bb9e0eb21b7",
   pros: "photo-1787672357497-9d9e025f01b3",
+  restaurants: "photo-1674762734613-071186dae644", // cook with her dishes (Peter Kalonji)
+  rental: "photo-1793368083835-3e895d2b9def", // woman opening her car door (Sevadis)
+  realEstate: "photo-1709787627975-9cb37bbeca60", // family on their front steps (Jennifer Kalenberg)
 };

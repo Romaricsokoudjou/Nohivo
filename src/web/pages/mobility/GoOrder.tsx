@@ -154,7 +154,14 @@ export function GoOrderPage() {
           billing, ...(byHours ? { hours } : {}),
         })
           .then((q) => setQuotes((all) => ({ ...all, [v.vehicleType]: q })))
-          .catch((e: ApiRequestError) => setQuotes((all) => ({ ...all, [v.vehicleType]: { error: errorText(e.code) } })));
+          .catch((e: ApiRequestError) => setQuotes((all) => ({
+            ...all,
+            [v.vehicleType]: {
+              error: e.code === "trip_below_min_distance" && v.minDistanceM
+                ? `${(v.minDistanceM / 1000).toLocaleString(localeOf(lang), { maximumFractionDigits: 1 })} km minimum`
+                : errorText(e.code),
+            },
+          })));
       }
     }, 250);
     return () => clearTimeout(t);

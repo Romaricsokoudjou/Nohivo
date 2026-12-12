@@ -6,7 +6,10 @@ import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { useI18n } from "../../lib/i18n";
 
-const kindLabel: Record<string, string> = { independent: "Indépendant", artisan: "Artisan", technician: "Technicien", company: "Entreprise" };
+const kindLabel: Record<string, string> = {
+  independent: "Indépendant", artisan: "Artisan", technician: "Technicien", company: "Entreprise",
+  car_rental: "Location de véhicules", real_estate: "Agence immobilière", restaurant: "Restaurant",
+};
 const docLabel: Record<string, string> = { identity: "Pièce d'identité", business_registration: "Registre de commerce", certificate: "Diplôme / certificat", insurance: "Assurance", other: "Autre" };
 const statusLabel: Record<string, string> = { pending: "En attente", approved: "Validé", rejected: "Refusé", draft: "Brouillon" };
 

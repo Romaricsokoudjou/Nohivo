@@ -4,14 +4,16 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody } from "../lib/http";
-import { loadUser, requireUser } from "../lib/session";
+import { destroySession, loadUser, requireUser } from "../lib/session";
 import { applyNameChange, isProAccount, lockNameChanges, nameRule } from "../lib/nameChanges";
 import { MAX_AVATAR_BYTES, MAX_BANNER_BYTES, readImage } from "../lib/images";
 import { deleteObject, putObject } from "../lib/storage";
 import { randomDigits, randomToken, sha256Hex } from "../lib/crypto";
-import { verifyPassword } from "../lib/password";
+import { hashPassword, verifyPassword } from "../lib/password";
 import { sendMail } from "../lib/mailer";
+import { audit } from "../lib/audit";
 import { langSchema, tr } from "../lib/lang";
+import { eraseAccount } from "../lib/accountDeletion";
 
 export const meRoutes = new Hono<AppEnv>();
 
@@ -225,4 +227,66 @@ meRoutes.post("/email/confirm", async (c) => {
     }).catch(() => false);
   }
   return c.json({ user: await loadUser(c, user.id) });
+});
+
+/* ---------------- Password change (signed in) and account deletion by its owner ---------------- */
+
+async function checkPassword(c: Parameters<typeof requireUser>[0], userId: string, password: string) {
+  const [row] = await c.var.db.select({ passwordHash: schema.users.passwordHash }).from(schema.users).where(eq(schema.users.id, userId));
+  if (!row || !(await verifyPassword(password, row.passwordHash))) throw new ApiError(422, "password_invalid");
+}
+
+/** New password, after the current one; the account's other sessions are closed. */
+meRoutes.post("/password", async (c) => {
+  const user = requireUser(c);
+  const { current, next } = await parseBody(
+    c,
+    z.object({ current: z.string().min(1).max(200), next: z.string().min(8).max(200) }),
+  );
+  await checkPassword(c, user.id, current);
+  if (current === next) throw new ApiError(422, "password_unchanged");
+  const db = c.var.db;
+  await db.update(schema.users).set({ passwordHash: await hashPassword(next), updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+  if (c.var.sessionId) {
+    await db.execute(sql`DELETE FROM sessions WHERE user_id = ${user.id} AND id <> ${c.var.sessionId}`);
+  } else {
+    await db.execute(sql`DELETE FROM sessions WHERE user_id = ${user.id}`);
+  }
+  await audit(c, "user.password_changed", "user", user.id, {});
+  if (user.email) {
+    const fr = user.language !== "en";
+    await sendMail(c.env, {
+      to: user.email,
+      subject: fr ? "Votre mot de passe NOHIVO a changé" : "Your NOHIVO password has changed",
+      text: fr
+        ? `Bonjour ${user.firstName},\n\nLe mot de passe de votre compte NOHIVO vient d'être changé. Si ce n'est pas vous, contactez-nous.\n\nL'équipe NOHIVO`
+        : `Hello ${user.firstName},\n\nThe password of your NOHIVO account has just been changed. If this was not you, contact us.\n\nThe NOHIVO team`,
+    }).catch(() => false);
+  }
+  return c.json({ ok: true });
+});
+
+/**
+ * The owner deletes the account: member identifier retyped and password. Refused while money remains in
+ * the wallet (or a withdrawal is pending) and for administrator accounts, which the administration removes.
+ */
+meRoutes.post("/delete", async (c) => {
+  const user = requireUser(c);
+  const { confirm, password } = await parseBody(
+    c,
+    z.object({ confirm: z.string().trim().max(12), password: z.string().min(1).max(200) }),
+  );
+  if (confirm.toUpperCase() !== user.memberId.toUpperCase()) throw new ApiError(422, "confirm_mismatch");
+  await checkPassword(c, user.id, password);
+  if (user.adminRole) throw new ApiError(422, "admin_self_delete");
+  const db = c.var.db;
+  const money = await db.execute(sql`
+    SELECT 1 FROM wallets w WHERE w.user_id = ${user.id}
+      AND (w.balance_minor > 0 OR EXISTS (SELECT 1 FROM withdrawals x WHERE x.wallet_id = w.id AND x.status = 'pending'))
+    LIMIT 1`);
+  if (money.length) throw new ApiError(422, "wallet_not_empty");
+  await eraseAccount(db, user.id, user.id);
+  await audit(c, "user.deleted_by_owner", "user", user.id, { memberId: user.memberId });
+  await destroySession(c);
+  return c.json({ ok: true });
 });

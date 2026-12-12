@@ -119,6 +119,26 @@ r = await cli("GET", "/mobility/rides");
 assert.ok(r.data.rides.some((x) => x.id === rideId && x.billing === "duration"));
 step("course à la distance inchangée ; historique avec le mode de prix");
 
+// Distance minimale réglée dans l'admin : une course plus courte est refusée, la course à la durée n'est pas touchée.
+r = await admin("PATCH", `/admin/mobility/tariffs/${car.id}`, { minDistanceM: 60_000 });
+assert.equal(r.status, 422);
+r = await admin("PATCH", `/admin/mobility/tariffs/${car.id}`, { minDistanceM: 10_000 });
+assert.equal(r.status, 200);
+r = await cli("GET", "/mobility/tariffs?country=CM");
+assert.equal(r.data.tariffs.find((t) => t.id === car.id).minDistanceM, 10_000);
+r = await cli("POST", "/mobility/estimate", { ...base, dropoff: bonapriso });
+assert.equal(r.data.error, "trip_below_min_distance");
+r = await cli("POST", "/mobility/rides", { ...base, dropoff: bonapriso, pickupAddress: "Akwa", dropoffAddress: "Bonapriso", paymentMethod: "cash" });
+assert.equal(r.data.error, "trip_below_min_distance");
+r = await cli("POST", "/mobility/estimate", { ...base, billing: "duration", hours: 2 });
+assert.equal(r.data.priceMinor, 4000);
+r = await admin("PATCH", `/admin/mobility/tariffs/${car.id}`, { minDistanceM: 1000 });
+r = await cli("POST", "/mobility/estimate", { ...base, dropoff: bonapriso });
+assert.equal(r.data.priceMinor, distancePrice);
+r = await admin("PATCH", `/admin/mobility/tariffs/${car.id}`, { minDistanceM: 0 });
+assert.equal(r.status, 200);
+step("distance minimale : 10 km refuse Akwa-Bonapriso, 1 km l'accepte, à la durée non touchée, maximum 50 km");
+
 // Remise à zéro du prix par heure (base de test).
 r = await admin("PATCH", `/admin/mobility/tariffs/${car.id}`, { perHourMinor: 0 });
 assert.equal(r.status, 200);

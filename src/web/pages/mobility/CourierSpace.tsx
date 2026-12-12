@@ -73,7 +73,7 @@ export function CourierSpacePage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <PageTitle sub={l("Livrez avec NOHIVO LIVRAISON et transportez des passagers avec NOHIVO GO.", "Deliver with NOHIVO DELIVERY and carry passengers with NOHIVO GO.")}>
+      <PageTitle sub={l("Livrez avec NOHIVO DELIVERY et transportez des passagers avec NOHIVO GO.", "Deliver with NOHIVO DELIVERY and carry passengers with NOHIVO GO.")}>
         {l("Espace livreur et chauffeur", "Rider and driver space")}
       </PageTitle>
       {!courier || editing ? (
@@ -150,7 +150,7 @@ function CourierForm({ courier, countryCode, onSaved, onCancel }: { courier: Cou
       </Field>
       <fieldset className="space-y-2">
         <legend className="label">{l("Services proposés", "Services offered")}</legend>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> {l("NOHIVO LIVRAISON", "NOHIVO DELIVERY")} · {l("colis", "parcel delivery")}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> NOHIVO DELIVERY · {l("colis", "parcel delivery")}</label>
         <label className={`flex items-center gap-2 text-sm ${goAllowed ? "" : "text-slate-400"}`}>
           <input type="checkbox" disabled={!goAllowed} checked={goAllowed && form.offersGo} onChange={(e) => setForm({ ...form, offersGo: e.target.checked })} /> NOHIVO GO · {l("transport de passagers (moto ou voiture)", "passenger transport (motorbike or car)")}
         </label>
@@ -223,7 +223,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {approved && <StatusBadge status={sub.status} />}
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            <MapPin className="mr-1 inline h-4 w-4" aria-hidden="true" />{courier.cityName} · {[courier.offersFlash && l("NOHIVO LIVRAISON", "NOHIVO DELIVERY"), courier.offersGo && "NOHIVO GO"].filter(Boolean).join(" · ")}
+            <MapPin className="mr-1 inline h-4 w-4" aria-hidden="true" />{courier.cityName} · {[courier.offersFlash && "NOHIVO DELIVERY", courier.offersGo && "NOHIVO GO"].filter(Boolean).join(" · ")}
             {courier.ratingCount > 0 && <> · <Star className="inline h-4 w-4 fill-gold-500 text-gold-500" aria-hidden="true" /> {courier.ratingAvg.toFixed(1)} ({courier.ratingCount})</>}
           </p>
         </div>
@@ -265,7 +265,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {offers?.map((o) => (
               <li key={o.id} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-brand-800">{serviceName(o.service, lang)} · {o.billing === "duration" ? `${l("À la durée", "By the hour")} ${o.hours} h` : formatKm(o.distanceM, lang)}</span>
+                  <span className="font-semibold text-brand-800">{serviceName(o.service)} · {o.billing === "duration" ? `${l("À la durée", "By the hour")} ${o.hours} h` : formatKm(o.distanceM, lang)}</span>
                   <span className="font-display text-xl font-bold text-ink">{formatMoney(o.priceMinor, o.currencyCode, lang)}</span>
                 </div>
                 <p className="mt-1 text-sm text-slate-700"><b>A</b> {o.pickupAddress}{o.dropoffAddress && <> → <b>B</b> {o.dropoffAddress}</>}</p>
@@ -339,7 +339,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
             {rides.map((r) => (
               <li key={r.id}>
                 <Link to={`/courses/${r.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-brand-700">
-                  <span>{serviceName(r.service, lang)} · {rideRoute(r)}</span>
+                  <span>{serviceName(r.service)} · {rideRoute(r)}</span>
                   <span className="flex items-center gap-2">
                     <span className={`badge ${rideStatusColor(r.status)}`}>{rideStatusLabel(r.status, r.service, lang)}</span>
                     <b>{formatMoney(r.priceMinor, r.currencyCode, lang)}</b>

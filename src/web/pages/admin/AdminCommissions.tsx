@@ -3,7 +3,7 @@ import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
-import { useCatalog, useCountries } from "../../lib/ref";
+import { useCatalog, useCountries, flag } from "../../lib/ref";
 
 interface Rule { id: string; categoryId: string | null; categoryName: string | null; tradeId: string | null; tradeName: string | null; location: string | null; flatMinor: number; percentBp: number; currencyCode: string; active: boolean }
 
@@ -39,7 +39,7 @@ export function AdminCommissions() {
     <>
       <PageTitle sub="Frais de mise en relation par pays, catégorie, métier et type d'intervention. La règle la plus précise s'applique.">Commissions</PageTitle>
       <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
-        {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+        {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
       </select>
       {msg && <div className="mb-4"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       {!rules ? <Spinner /> : (

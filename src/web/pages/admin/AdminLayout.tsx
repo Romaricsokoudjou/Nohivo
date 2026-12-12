@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router";
-import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake, PieChart, Scale, Gauge, Trophy, MapPinned } from "lucide-react";
+import { BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake, PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 
 const items = [
@@ -8,7 +8,8 @@ const items = [
   { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
   { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
   { to: "/admin/boutique", label: "Boutique", icon: Smartphone, perm: "pros.verify" },
-  { to: "/admin/care", label: "NOHIVO DOMICILE", icon: HeartHandshake, perm: "care.manage" },
+  { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },
+  { to: "/admin/care", label: "NOHIVO HOME SERVICES", icon: HeartHandshake, perm: "care.manage" },
   { to: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, perm: "users.read" },
   { to: "/admin/catalogue", label: "Catégories et métiers", icon: ListTree, perm: "catalog.manage" },
   { to: "/admin/pays", label: "Pays, villes et lancement", icon: Globe, perm: "geo.manage" },
@@ -17,8 +18,8 @@ const items = [
   { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
   { to: "/admin/commissions", label: "Grille de commissions", icon: Coins, perm: "finance.read" },
   { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: "pros.verify" },
-  { to: "/admin/courses", label: "Courses LIVRAISON et GO", icon: RouteIcon, perm: "bookings.read" },
-  { to: "/admin/tarifs-courses", label: "Tarifs LIVRAISON et GO", icon: Tags, perm: "finance.read" },
+  { to: "/admin/courses", label: "Courses DELIVERY et GO", icon: RouteIcon, perm: "bookings.read" },
+  { to: "/admin/tarifs-courses", label: "Tarifs DELIVERY et GO", icon: Tags, perm: "finance.read" },
   { to: "/admin/lieux", label: "Lieux NOHIVO GO", icon: MapPinned, perm: "geo.manage" },
   { to: "/admin/modele", label: "Tableau de bord du modèle", icon: Gauge, perm: "finance.read" },
   { to: "/admin/abonnements-partenaires", label: "Abonnements des professionnels", icon: CalendarClock, perm: "finance.read" },

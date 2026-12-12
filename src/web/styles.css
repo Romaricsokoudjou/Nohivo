@@ -229,3 +229,13 @@ html.dark .go-btn { box-shadow: 0 0 0 5px rgb(17 28 24), 0 12px 26px -8px rgb(0 
   }
   html.dark .auth-glass .input { background-color: rgb(4 16 12 / 0.55); border-color: rgb(255 255 255 / 0.14); }
 }
+
+/* Home cover: the next photo fades in over the last one. */
+@keyframes cover-fade-in {
+  from { opacity: 0; transform: scale(1.04); }
+  to { opacity: 1; transform: scale(1); }
+}
+.cover-fade { animation: cover-fade-in 1.8s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .cover-fade { animation-duration: 0.01ms; }
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { businessSpace, isBusinessKind } from "../../lib/business";
 import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
@@ -8,7 +9,7 @@ import { Alert, Field, PageTitle, Spinner, VerifiedBadge } from "../../component
 import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
-import { useCatalog, useCities, useCountries } from "../../lib/ref";
+import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { CallRingingCard } from "../../components/CallRingingCard";
 import { pick } from "../../lib/lang";
 
@@ -112,7 +113,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
     });
   };
 
-  const kinds = ["independent", "artisan", "technician", "company"] as const;
+  const kinds = ["independent", "artisan", "technician", "company", "car_rental", "real_estate", "restaurant"] as const;
 
   return (
     <Section title={pick(lang, "Mon profil professionnel", "My professional profile")} msg={msg}>
@@ -143,7 +144,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
         </Field>
         <Field label={t("auth.country")}>
           <select className="input" value={country} onChange={(e) => { setCountry(e.target.value); setForm({ ...form, cityId: "" }); }}>
-            {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
           </select>
         </Field>
         <Field label={t("auth.city")}>
@@ -473,6 +474,11 @@ export function ProDashboard() {
       {data.profile && <StatusBar data={data} checklist={checklist} onSaved={load} />}
       {data.profile && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {isBusinessKind(data.profile.kind) && (
+            <Link to={businessSpace(data.profile.kind)} className="card border-gold-400 bg-gold-50 p-4 font-semibold text-brand-900 hover:border-gold-500">
+              {data.profile.kind === "restaurant" ? (pick(lang, "Commandes et menu", "Orders and menu")) : pick(lang, "Annonces et demandes", "Listings and requests")}
+            </Link>
+          )}
           <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Demandes reçues", "Incoming requests")}</Link>
           <Link to="/messages" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Messages", "Messages")}</Link>
           <Link to="/pro/revenus" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{pick(lang, "Revenus et commissions", "Earnings and commissions")}</Link>
@@ -484,9 +490,9 @@ export function ProDashboard() {
       <ProfileForm key={data.profile?.id ?? "new"} data={data} onSaved={load} />
       {data.profile ? (
         <>
-          <TradesForm data={data} onSaved={load} />
+          {!isBusinessKind(data.profile.kind) && <TradesForm data={data} onSaved={load} />}
           <ZonesAndHours data={data} onSaved={load} />
-          <PricesForm data={data} currency={currency} onSaved={load} />
+          {!isBusinessKind(data.profile.kind) && <PricesForm data={data} currency={currency} onSaved={load} />}
           <Uploads data={data} onSaved={load} />
         </>
       ) : (

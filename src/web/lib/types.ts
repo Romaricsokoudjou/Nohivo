@@ -21,6 +21,8 @@ export interface User {
   whatsapp: string | null;
   /** Banner of the public profile (professionals and companies only). */
   bannerKey: string | null;
+  /** Blue badge granted by the administration. */
+  blueBadge: boolean;
   roles: string[];
   adminRole: string | null;
   permissions: string[];
@@ -67,6 +69,8 @@ export interface ProCard {
   headline: string | null;
   kind: string;
   verified: boolean;
+  /** Blue badge granted by the administration. */
+  blueBadge: boolean;
   ratingAvg: number;
   ratingCount: number;
   completedJobs: number;

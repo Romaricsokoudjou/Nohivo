@@ -33,8 +33,10 @@ tests/abonnements.mjs Abonnements des professionnels (prix en USD convertis, rap
 tests/repartition.mjs Paiement par portefeuille confirmé par le client, répartition 3,5/3,5/13/80, espèces, retraits, litiges
 tests/avis-plaintes.mjs Évaluation des professionnels et plaintes contre un professionnel
 tests/performances.mjs Passagers, classements, récompenses mensuelles, tableau de bord du modèle
-tests/go-duree.mjs NOHIVO GO à la durée (prix par heure), sans destination, commande pour un proche
+tests/go-duree.mjs NOHIVO GO à la durée (prix par heure), sans destination, commande pour un proche, distance minimale
 tests/lieux.mjs    Lieux NOHIVO GO : recherche tolérante aux fautes, propositions après une course, validation
+tests/badge-bleu.mjs Badge bleu donné ou retiré par l'administration à n'importe quel compte
+tests/volets.mjs   Location de véhicules, immobilier et restaurants (annonces vérifiées, demandes, menu, commandes livrées par NOHIVO DELIVERY)
 ```
 
 ## Développement local
@@ -166,6 +168,7 @@ Une publication sur l'App Store pourra se faire plus tard en enveloppant ce mêm
 - Grille de test au Cameroun (FCFA) incluse dans la migration `0002_flash_go.sql`.
 - Écran GO : carte plein écran sur téléphone, volet en bas (panneau à gauche sur ordinateur). Départ = position du téléphone, points choisis en déplaçant la carte sous une épingle, destinations récentes, commande « pour moi » ou « pour un proche » (nom et téléphone du passager).
 - GO **à la durée** : un chauffeur réservé pour 1 à 12 heures, destination facultative. Prix = heures x prix par heure du tarif (colonne « Par heure (GO) » dans `/admin/tarifs-courses`). Sans prix par heure, l'option affiche « bientôt ». Migration `0018_course_a_la_duree.sql`.
+- **Distance minimale** par tarif (colonne « Distance min. », même page) : une course « à la distance » plus courte est refusée (`trip_below_min_distance`) ; 0 = pas de minimum, 50 km au plus. Migration `0023_distance_minimale.sql`.
 - **Recherche de lieux** (`GET /api/v1/places/search?q=&country=&lat=&lng=&wide=`) : suggestions dès 2 lettres, lieux NOHIVO (table `places`, migration `0019_lieux_nohivo.sql`) cherchés par trigrammes sans accents (fautes de frappe, autres noms, abréviations), puis résultats du fournisseur de cartes (`src/worker/lib/geocoder.ts`, aucun branché pour l'instant). Un nom tapé pour un point choisi sur la carte devient une proposition à valider dans `/admin/lieux` (droit `geo.manage`). Lieu introuvable : recherche élargie, point sur la carte, position actuelle, lien de position partagé (Google Maps, WhatsApp, OpenStreetMap, coordonnées).
 - Chauffeur : carte A/B dans les offres, coordonnées GPS, boutons Google Maps et Waze vers le client puis vers la destination.
 - **Geoapify** (choix actuel, gratuit, sans carte bancaire) : avec le secret `GEOAPIFY_API_KEY` sur le Worker, la recherche ajoute les résultats Geoapify (données OpenStreetMap) côté serveur, mis en cache 10 minutes. Offre gratuite : 3 000 crédits par jour, 1 crédit par requête d'autocomplétion. Mention « Powered by Geoapify · © OpenStreetMap » sous les résultats. Ignoré si la clé Google est enregistrée.
@@ -175,6 +178,7 @@ Une publication sur l'App Store pourra se faire plus tard en enveloppant ce mêm
 PSQL_URL=$DATABASE_URL node tests/mobility.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/go-duree.mjs http://localhost:8787
 PSQL_URL=$DATABASE_URL node tests/lieux.mjs http://localhost:8787
+PSQL_URL=$DATABASE_URL node tests/badge-bleu.mjs http://localhost:8787
 ```
 
 ### Abonnements des professionnels

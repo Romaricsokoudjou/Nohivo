@@ -159,7 +159,7 @@ export function OrderRidePage({ service }: { service: Service }) {
         <div className="mx-auto max-w-6xl px-4 py-10 md:py-14">
           <p className="eyebrow text-gold-300">{flash ? l("Colis, repas, courses", "Parcels, meals, errands") : l("Transport", "Transport")}</p>
           <h1 className="mt-2 font-display text-4xl font-bold text-white md:text-5xl">
-            NOHIVO <span className="text-gold-300">{flash ? l("LIVRAISON", "DELIVERY") : "GO"}</span>
+            NOHIVO <span className="text-gold-300">{flash ? "DELIVERY" : "GO"}</span>
           </h1>
           <p className="mt-3 max-w-2xl text-lg text-brand-100">
             {flash
@@ -177,7 +177,7 @@ export function OrderRidePage({ service }: { service: Service }) {
       <div className="mx-auto max-w-6xl px-4 py-8">
         {tariffs && vehicles.length === 0 ? (
           <div className="card p-8 text-center text-slate-600">
-            {l("{0} n'est pas encore disponible dans votre pays. Nous ouvrons progressivement, en commençant par le Cameroun.", "{0} is not available in your country yet. We are opening step by step, starting with Cameroon.", [serviceName(service, lang)])}
+            {l("{0} n'est pas encore disponible dans votre pays. Nous ouvrons progressivement, en commençant par le Cameroun.", "{0} is not available in your country yet. We are opening step by step, starting with Cameroon.", [serviceName(service)])}
           </div>
         ) : (
           <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
