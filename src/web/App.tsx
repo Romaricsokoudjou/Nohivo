@@ -35,6 +35,7 @@ import { CompanySpacePage } from "./pages/company/CompanySpace";
 import { WalletPage } from "./pages/Wallet";
 import { ActivityPage } from "./pages/Activity";
 import { GlobalSearchPage } from "./pages/GlobalSearch";
+import { ServicesPage } from "./pages/Services";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
@@ -98,6 +99,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<HomeOrProSpace />} />
         <Route path="recherche" element={<SearchPage />} />
+        <Route path="services" element={<ServicesPage />} />
         <Route path="devenir-pro" element={<BecomeProPage />} />
         <Route path="devenir-pro/inscription" element={<ProOnboardingPage />} />
         <Route path="application" element={<AppDownloadPage />} />

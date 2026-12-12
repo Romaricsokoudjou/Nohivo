@@ -6,7 +6,6 @@ import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
 import { CategoryIcon } from "./Icon";
 import { magazinePhotos, photo } from "../lib/photos";
-import { OPEN_GO_EVENT } from "./MobileTabBar";
 
 const COVER_MS = 120_000;
 
@@ -76,9 +75,9 @@ export function HomeMagazine() {
             {l("Le meilleur, où que vous soyez.", "The best, wherever you are.")}
           </h1>
           <p className="mt-2.5 max-w-[30ch] text-brand-50/90">{l("Une course, un colis, une aide à la maison ou un pro de confiance.", "A ride, a parcel, help at home or a trusted pro.")}</p>
-          <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_GO_EVENT))} className="btn-gold mt-5 h-12 rounded-xl px-5 text-base">
+          <Link to="/services" className="btn-gold mt-5 inline-flex h-12 items-center rounded-xl px-5 text-base">
             {l("Commencer", "Get started")}<ArrowRight className="h-5 w-5" aria-hidden="true" />
-          </button>
+          </Link>
         </div>
       </section>
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Activity, BriefcaseBusiness, Building2, Car, ClipboardList, HandHeart, House, KeyRound, MessageCircle, Search, UserRound, UtensilsCrossed, Wallet, Zap } from "lucide-react";
+import { Activity, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -14,14 +14,10 @@ type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?:
 
 /** Options that spring out of the GO button, in an arc above it. RIDE only orders rides. */
 const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; x: number; y: number }[] = [
-  { to: "/flash", label: "DELIVERY", icon: Zap, x: -147, y: -31 },
-  { to: "/restaurants", label: "RESTAURANTS", icon: UtensilsCrossed, x: -124, y: -85 },
-  { to: "/chercher", label: "SEARCH", icon: Search, x: -83, y: -125 },
-  { to: "/go", label: "RIDE", icon: Car, x: -29, y: -147 },
-  { to: "/location", label: "CAR RENTAL", icon: KeyRound, x: 29, y: -147 },
-  { to: "/immobilier", label: "REAL ESTATE", icon: Building2, x: 83, y: -125 },
-  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 124, y: -85 },
-  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 147, y: -31 },
+  { to: "/flash", label: "DELIVERY", icon: Zap, x: -118, y: -50 },
+  { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
+  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 42, y: -114 },
+  { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
 ];
 
 function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
