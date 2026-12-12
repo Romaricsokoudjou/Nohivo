@@ -137,6 +137,8 @@ export function MobileTabBar({ unread }: { unread: number }) {
                   to={o.to}
                   tabIndex={open ? 0 : -1}
                   aria-hidden={!open}
+                  aria-label={o.label}
+                  title={o.label}
                   onClick={() => { buzz(); setOpen(false); }}
                   className="go-fan-opt absolute -left-[50px] -top-9 flex w-[100px] flex-col items-center gap-1.5 text-center text-[12px] font-bold leading-tight tracking-normal text-white"
                   style={{ "--x": `${o.x}px`, "--y": `${o.y}px`, "--d": `${i * 55}ms`, "--r": `${(FAN.length - 1 - i) * 40}ms` } as CSSProperties}
@@ -144,7 +146,7 @@ export function MobileTabBar({ unread }: { unread: number }) {
                   <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900 shadow-[0_12px_24px_-10px_rgba(0,0,0,0.55)] ring-4 ring-white/15">
                     <o.icon className="h-7 w-7" strokeWidth={2.1} aria-hidden="true" />
                   </span>
-                  {o.label}
+                  <span className="sr-only">{o.label}</span>
                 </NavLink>
               ))}
             </div>
