@@ -1,4 +1,4 @@
-import { isMobileApp } from "./platform";
+import { isMobileApp, isProApp } from "./platform";
 
 export class ApiRequestError extends Error {
   constructor(public status: number, public code: string, public issues?: { path: string; message: string }[], public data?: Record<string, unknown>) {
@@ -9,6 +9,7 @@ export class ApiRequestError extends Error {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: "same-origin", headers: {} };
   if (isMobileApp()) (init.headers as Record<string, string>)["X-Nohivo-Client"] = "app";
+  else if (isProApp()) (init.headers as Record<string, string>)["X-Nohivo-Client"] = "pro-app";
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) {
     init.body = JSON.stringify(body);

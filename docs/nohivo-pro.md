@@ -1,0 +1,87 @@
+# NOHIVO PRO
+
+Application officielle des professionnels NOHIVO. Elle partage le Worker Cloudflare, la base Neon et les API de NOHIVO :
+aucune base, aucun paiement et aucun service propres.
+
+## Accès
+
+- Web et iPhone : `https://nohivo.space/pro`. Installée depuis cette page, l'application s'appelle NOHIVO PRO
+  (manifeste `public/pro.webmanifest`, icônes `public/icons/pro-*`), et s'ouvre sur `/pro?source=pro-app`.
+- Un compte professionnel connecté voit toujours l'interface NOHIVO PRO (en-tête noir, logo PRO, barre du bas
+  Accueil, Commandes, Messages, Revenus, Profil).
+- L'application client NOHIVO reste sans aucun lien vers NOHIVO PRO.
+
+## Statuts du compte professionnel
+
+| Clé API | Libellé | Règle |
+|---|---|---|
+| `incomplete` | Inscription incomplète | dossier non envoyé, aucun document |
+| `documents_submitted` | Documents soumis | dossier non envoyé, au moins un document |
+| `pending_review` | En attente de vérification | dossier envoyé (`verification_status = pending`) |
+| `in_review` | Vérification en cours | un administrateur a ouvert l'examen |
+| `approved` | Compte approuvé | seul statut visible des clients |
+| `rejected` | Compte refusé | motif obligatoire |
+| `suspended` | Compte suspendu | `users.status = suspended` |
+| `disabled` | Compte désactivé | `users.status = disabled` |
+
+Calcul unique : `src/worker/lib/proAccount.ts` (TypeScript et SQL).
+
+Un professionnel qui propose des services n'est visible des clients (recherche, page publique, demande, message)
+qu'une fois son compte approuvé. Restaurants, loueurs et agences restent visibles par leurs éléments approuvés
+un par un (menu, annonces), et les professeurs par leurs offres de cours approuvées.
+
+## API (préfixe `/api/v1`)
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| GET | `/me/pro/home` | Accueil NOHIVO PRO : identifiant PR, statut, demande de documents, dossier, compteurs, revenus du mois |
+| GET | `/me/pro/checklist` | Dossier et statut du compte |
+| POST | `/me/pro/submit-verification` | Envoi ou renvoi du dossier (lève la demande de documents) |
+| GET | `/admin/verifications?status=&q=&account=` | Liste ; `q` cherche par identifiant PR, nom, e-mail, téléphone, ville ou pays |
+| POST | `/admin/verifications/:proId/start-review` | Passe le dossier en « Vérification en cours » |
+| POST | `/admin/verifications/:proId/request-info` | `{ message, documents[] }` : renvoie le dossier au professionnel avec le motif |
+| POST | `/admin/verifications/:proId/decision` | `{ decision: approved \| rejected, reason }` |
+| POST | `/admin/users/:id/status` | Suspension, désactivation, réactivation (existant) |
+
+Chaque action administrateur est inscrite au journal d'audit et notifie le professionnel.
+
+### Inscription complète (lot 2)
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| PUT | `/me/pro` | Champs ajoutés, facultatifs (absents = inchangés) : `neighborhood`, `spokenLanguages` (codes `fr`, `en`, `dua`...), `birthDate` (`AAAA-MM-JJ`, 18 ans minimum, reste privée) |
+| GET | `/me/phone` | `{ phone, verified, smsAvailable, canVerify }` |
+| POST | `/me/phone/verify/request` | `{ phone }` : envoie un code à 6 chiffres par SMS (1 par minute, 5 par heure, valable 10 minutes) |
+| POST | `/me/phone/verify/complete` | `{ code }` : le numéro devient le téléphone de connexion, marqué confirmé |
+
+Dossier : la date de naissance et au moins une langue parlée sont obligatoires (élément `personal`), le quartier fait
+partie du lieu d'intervention. Le téléphone confirmé par SMS est conseillé (élément `phone`).
+
+SMS : le fournisseur se choisit par secrets Cloudflare, sans changer le code. Twilio (`TWILIO_ACCOUNT_SID`,
+`TWILIO_AUTH_TOKEN`, `TWILIO_FROM`) ou Africa's Talking (`AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` facultatif).
+Sans eux, la confirmation par SMS est affichée « en attente d'intégration » en production ; hors production, le code
+revient dans la réponse pour les tests.
+
+### Prestations et tarifs (lot 3)
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| PUT | `/me/pro/prices` | `{ prices: [{ id?, tradeId?, label, unit, amountMinor?, description?, conditions? }] }` : liste complète, dans l'ordre d'affichage. Un `id` existant est modifié (son masquage éventuel reste), sans `id` = nouvelle prestation, absente = supprimée. `unit` : `fixed` (forfait), `from` (à partir de), `hourly`, `daily`, `per_job`, `on_quote` (sur devis, sans montant) |
+| GET | `/pros/:slug?currency=EUR` | Prestations visibles avec description et conditions ; `approx` donne le montant approximatif dans la devise du visiteur |
+| GET | `/admin/services` | Toutes les prestations (`q` : prestation, professionnel ou identifiant PR ; `hidden=1/0` ; `country`) |
+| POST | `/admin/services/:id/hide` | `{ reason }` (5 caractères minimum) : la prestation disparaît du profil public et du « prix à partir de » ; le professionnel est notifié avec le motif |
+| POST | `/admin/services/:id/unhide` | Rend la prestation visible, le professionnel est notifié |
+
+Les montants restent dans la devise du pays du professionnel. Page d'administration : `/admin/prestations`
+(permission `moderation.manage`).
+
+Entreprises et équipes : tout professionnel ouvre « Entreprise et équipe » depuis le menu NOHIVO PRO
+(création de l'entreprise, agences, membres, affectation des interventions : API `/me/company`, existante).
+
+## Déploiement
+
+1. Sauvegarde : créer une branche Neon de la base de production.
+2. Appliquer `db/migrations/0027_nohivo_pro_statuts.sql` puis `0028_nohivo_pro_inscription.sql` et `0029_nohivo_pro_prestations.sql` (ajouts seulement : des valeurs d'énumération, des colonnes, un index).
+3. Fusionner sur `main` : Cloudflare redéploie automatiquement.
+
+Tests : `PSQL_URL=... node tests/nohivo-pro.mjs http://localhost:8787`.

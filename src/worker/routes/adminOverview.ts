@@ -25,7 +25,7 @@ adminOverviewRoutes.get("/overview", async (c) => {
   // Items waiting for an action, limited to what this account is allowed to handle.
   const [q] = await db.execute<Record<string, unknown>>(sql`
     SELECT
-      (SELECT count(*) FROM pro_profiles WHERE verification_status = 'pending')::int AS "pendingVerifications",
+      (SELECT count(*) FROM pro_profiles WHERE verification_status IN ('pending', 'in_review'))::int AS "pendingVerifications",
       (SELECT min(updated_at) FROM pro_profiles WHERE verification_status = 'pending') AS "oldestVerification",
       (SELECT count(*) FROM disputes WHERE status IN ('open', 'investigating'))::int AS "openDisputes",
       (SELECT count(*) FROM reports WHERE status = 'open')::int AS "openReports",

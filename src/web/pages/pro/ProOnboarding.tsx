@@ -9,24 +9,28 @@ import { Alert, Field, PasswordInput, Spinner } from "../../components/ui";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { EmailCodeStep, normalizeMemberId, useIntermediary, type PendingCheck } from "../Auth";
 import { storedReferral } from "../../lib/referral";
-import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
+import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
+import { PhoneVerifyBox, SpokenLanguagesPicker } from "../../components/ProFields";
+import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
 
 interface ProData {
   profile: null | {
     id: string; slug: string; displayName: string; kind: string; headline: string | null; bio: string | null;
     yearsExperience: number | null; cityId: string; countryCode: string; workshopAddress: string | null;
     lat: number | null; lng: number | null; travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean;
-    publicPhone: string | null; verificationStatus: "draft" | "pending" | "approved" | "rejected"; published: boolean;
+    publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; published: boolean;
+    neighborhood: string | null; spokenLanguages: string[];
   };
+  account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
   availability?: { weekday: number; start: string; end: string }[];
-  prices?: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
+  prices?: ServicePrice[];
   photos?: { id: string; objectKey: string; caption: string | null }[];
   documents?: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
 }
@@ -35,6 +39,7 @@ type ProfileForm = {
   displayName: string; kind: string; headline: string; bio: string; yearsExperience: string;
   countryCode: string; cityId: string; workshopAddress: string; lat: number | null; lng: number | null;
   travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean; publicPhone: string;
+  neighborhood: string; spokenLanguages: string[]; birthDate: string;
 };
 
 function useL() {
@@ -320,6 +325,9 @@ function Wizard() {
         offersHomeService: p?.offersHomeService ?? true,
         offersWorkshopService: p?.offersWorkshopService ?? false,
         publicPhone: p?.publicPhone ?? user.phone ?? "",
+        neighborhood: p?.neighborhood ?? "",
+        spokenLanguages: p?.spokenLanguages?.length ? p.spokenLanguages : [user.language === "en" ? "en" : "fr"],
+        birthDate: d.account?.birthDate ?? "",
       });
     });
   }, [user, load]);
@@ -369,6 +377,9 @@ function Wizard() {
         offersHomeService: f.offersHomeService,
         offersWorkshopService: f.offersWorkshopService,
         publicPhone: f.publicPhone.replace(/\s+/g, "") || null,
+        neighborhood: f.neighborhood.trim() || null,
+        spokenLanguages: f.spokenLanguages,
+        ...(f.birthDate && { birthDate: f.birthDate }),
       });
       await refresh();
     }, next);
@@ -504,6 +515,8 @@ function Wizard() {
               onNext={() => {
                 if (form.yearsExperience === "") return setError(l("Indiquez vos années d'expérience.", "Enter your years of experience."));
                 if (form.bio.trim().length < 30) return setError(l("Décrivez vos compétences en quelques phrases (30 caractères minimum).", "Describe your skills in a few sentences (30 characters minimum)."));
+                if (!form.birthDate) return setError(l("Indiquez votre date de naissance.", "Enter your date of birth."));
+                if (!form.spokenLanguages.length) return setError(l("Choisissez au moins une langue parlée.", "Choose at least one language."));
                 saveProfile("lieu");
               }}
             >
@@ -512,6 +525,12 @@ function Wizard() {
               </Field>
               <Field label={l("Vos compétences, vos réalisations, ce qui vous distingue", "Your skills, your work, what sets you apart")} hint={`${form.bio.trim().length} / 30 ${l("caractères minimum", "characters minimum")}`}>
                 <textarea className="input min-h-40" maxLength={4000} value={form.bio} onChange={(e) => set("bio", e.target.value)} />
+              </Field>
+              <Field label={l("Votre date de naissance", "Your date of birth")} hint={l("Visible uniquement par l'équipe de vérification NOHIVO.", "Only seen by the NOHIVO verification team.")}>
+                <input className="input w-48" type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => set("birthDate", e.target.value)} />
+              </Field>
+              <Field label={l("Langues parlées avec vos clients", "Languages you speak with clients")}>
+                <SpokenLanguagesPicker value={form.spokenLanguages} onChange={(v) => set("spokenLanguages", v)} />
               </Field>
             </StepFrame>
           )}
@@ -526,6 +545,7 @@ function Wizard() {
               onNext={() => {
                 if (!form.offersHomeService && !form.offersWorkshopService) return setError(l("Choisissez au moins une façon de travailler.", "Choose at least one way of working."));
                 if (form.offersWorkshopService && !form.workshopAddress.trim()) return setError(l("Indiquez l'adresse de votre atelier ou bureau.", "Enter the address of your workshop or office."));
+                if (!form.neighborhood.trim()) return setError(l("Indiquez votre quartier.", "Enter your district."));
                 saveProfile("horaires");
               }}
             >
@@ -539,6 +559,9 @@ function Wizard() {
                   <select className="input" value={form.cityId} onChange={(e) => set("cityId", e.target.value)}>
                     {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
+                </Field>
+                <Field label={l("Quartier", "District")}>
+                  <input className="input" maxLength={120} value={form.neighborhood} onChange={(e) => set("neighborhood", e.target.value)} placeholder={l("Ex. Bonamoussadi", "E.g. Bonamoussadi")} />
                 </Field>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -566,6 +589,7 @@ function Wizard() {
               <Field label={l("Téléphone professionnel (facultatif)", "Business phone (optional)")} hint="+237690000000">
                 <input className="input" type="tel" value={form.publicPhone} onChange={(e) => set("publicPhone", e.target.value)} />
               </Field>
+              <PhoneVerifyBox initialPhone={data?.account?.phone ?? form.publicPhone} />
             </StepFrame>
           )}
 
@@ -581,6 +605,7 @@ function Wizard() {
             <PricesStep
               initial={data.prices ?? []}
               currency={countries.find((c) => c.code === data.profile?.countryCode)?.currencyCode ?? "XAF"}
+              trades={(catalog ?? []).flatMap((cat) => cat.trades).filter((tr) => data.trades?.some((x) => x.tradeId === tr.id)).map((tr) => ({ id: tr.id, name: tr.name }))}
               busy={busy}
               error={error}
               onBack={() => go("horaires")}
@@ -788,47 +813,24 @@ function HoursStep({ initial, busy, error, onBack, onSave }: { initial: Slot[]; 
 /* Step: prices                                                        */
 /* ------------------------------------------------------------------ */
 
-type PriceInput = { label: string; unit: string; amountMinor: number | null };
-
-function PricesStep({ initial, currency, busy, error, onBack, onSkip, onSave }: {
-  initial: { label: string; unit: string; amountMinor: number | null; currency: string }[];
-  currency: string; busy: boolean; error: string; onBack: () => void; onSkip: () => void; onSave: (p: PriceInput[]) => void;
+function PricesStep({ initial, currency, trades, busy, error, onBack, onSkip, onSave }: {
+  initial: ServicePrice[]; currency: string; trades: { id: string; name: string }[];
+  busy: boolean; error: string; onBack: () => void; onSkip: () => void; onSave: (p: ReturnType<ReturnType<typeof useServiceRows>["payload"]>) => void;
 }) {
-  const { l, lang } = useL();
-  const { t } = useI18n();
-  const zeroDecimals = ["XAF", "XOF", "GNF", "RWF"].includes(currency);
-  const [rows, setRows] = useState(() =>
-    initial.length
-      ? initial.map((p) => ({ label: p.label, unit: p.unit, amount: p.amountMinor == null ? "" : String(zeroDecimals ? p.amountMinor : p.amountMinor / 100) }))
-      : [{ label: "", unit: "from", amount: "" }],
-  );
+  const { l } = useL();
+  const services = useServiceRows(initial, currency, true);
   const [localError, setLocalError] = useState("");
-  const units = ["fixed", "from", "hourly", "on_quote"] as const;
   const save = () => {
-    const filled = rows.filter((r) => r.label.trim());
-    if (filled.some((r) => r.label.trim().length < 2)) return setLocalError(l("Chaque prestation doit avoir un nom.", "Each service needs a name."));
-    if (filled.some((r) => r.unit !== "on_quote" && r.amount === "")) return setLocalError(l("Indiquez un montant, ou choisissez « Sur devis ».", "Enter an amount, or choose \"On quote\"."));
+    const problem = services.check();
+    if (problem) return setLocalError(problem);
     setLocalError("");
-    onSave(filled.map((r) => ({ label: r.label.trim(), unit: r.unit, amountMinor: r.unit === "on_quote" ? null : toMinor(Number(r.amount), currency) })));
+    onSave(services.payload());
   };
   return (
-    <StepFrame icon={Briefcase} title={l("Vos tarifs", "Your prices")}
-      intro={l(`Facultatif. Indiquez quelques prix en ${currency} pour rassurer vos clients, ou travaillez sur devis.`, `Optional. Show a few prices in ${currency} to reassure clients, or work on quotes.`)}
+    <StepFrame icon={Briefcase} title={l("Vos prestations et tarifs", "Your services and prices")}
+      intro={l(`Facultatif. Une prestation par service proposé, avec son prix en ${currency} (fixe, à partir de, à l'heure, à la journée, par intervention) ou sur devis.`, `Optional. One entry per service, with its price in ${currency} (fixed, from, hourly, daily, per job) or on quote.`)}
       onBack={onBack} onNext={save} busy={busy} error={localError || error} skip={{ label: l("Je travaille sur devis, passer", "I work on quotes, skip"), onClick: onSkip }}>
-      {rows.map((r, i) => (
-        <div key={i} className="grid gap-2 sm:grid-cols-[1fr_140px_130px_auto]">
-          <input className="input" placeholder={l("Prestation, ex. Installation d'un climatiseur", "Service, e.g. Air conditioner installation")} value={r.label} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-          <select className="input" value={r.unit} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}>
-            {units.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-          </select>
-          <input className="input" type="number" min={0} inputMode="decimal" disabled={r.unit === "on_quote"} value={r.amount} placeholder={currency} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-          <button type="button" className="btn-outline" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t("common.remove")}><Trash2 className="h-4 w-4" /></button>
-        </div>
-      ))}
-      <button type="button" className="btn-outline" onClick={() => setRows([...rows, { label: "", unit: "from", amount: "" }])}>{l("Ajouter une prestation", "Add a service")}</button>
-      {rows.some((r) => r.amount) && (
-        <p className="text-xs text-slate-500">{l("Aperçu : ", "Preview: ")}{formatMoney(toMinor(Number(rows.find((r) => r.amount)!.amount), currency), currency, lang)}</p>
-      )}
+      <ServiceRows state={services} currency={currency} trades={trades} />
     </StepFrame>
   );
 }
@@ -925,11 +927,11 @@ function FinishStep({ data, checklist, reload, go, onDone }: {
   return (
     <section className="card p-6 sm:p-8">
       {status === "approved" ? (
-        <Header tone="green" icon={BadgeCheck} title={l("Votre profil est vérifié", "Your profile is verified")} text={l("Le badge vert est visible sur votre profil et vous apparaissez dans la liste des professionnels vérifiés.", "The green badge shows on your profile and you appear in the verified professionals list.")} />
-      ) : status === "pending" ? (
-        <Header tone="green" icon={ShieldCheck} title={l("Dossier envoyé, merci !", "File sent, thank you!")} text={l("Votre compte professionnel est créé et votre dossier est complet. Notre équipe contrôle vos documents ; le badge vert apparaîtra dès qu'il sera validé. Vous recevrez une notification.", "Your professional account is created and your file is complete. Our team is checking your documents; the green badge appears as soon as it is approved. You will get a notification.")} />
+        <Header tone="green" icon={BadgeCheck} title={l("Votre compte est approuvé", "Your account is approved")} text={l("Votre profil est visible des clients NOHIVO, avec le badge vert Vérifié.", "Your profile is visible to NOHIVO clients, with the green Verified badge.")} />
+      ) : status === "pending" || status === "in_review" ? (
+        <Header tone="green" icon={ShieldCheck} title={l("Dossier envoyé, merci !", "File sent, thank you!")} text={l("Votre compte professionnel est créé et votre dossier est complet. Notre équipe contrôle vos documents ; votre profil sera visible des clients dès que votre compte sera approuvé. Vous recevrez une notification.", "Your professional account is created and your file is complete. Our team is checking your documents; your profile becomes visible to clients as soon as your account is approved. You will get a notification.")} />
       ) : (
-        <Header tone="gold" icon={Circle} title={l("Votre compte professionnel est créé", "Your professional account is created")} text={l("Vous pouvez déjà recevoir des demandes. Mais pour être vérifié et obtenir le badge vert, complétez les éléments ci-dessous.", "You can already receive requests. To be verified and get the green badge, complete the items below.")} />
+        <Header tone="gold" icon={Circle} title={l("Votre compte professionnel est créé", "Your professional account is created")} text={l("Votre profil sera visible des clients dès que votre compte sera approuvé. Pour envoyer votre dossier en vérification, complétez les éléments ci-dessous.", "Your profile becomes visible to clients once your account is approved. To send your file for verification, complete the items below.")} />
       )}
       {error && <div className="mt-4"><Alert>{error}</Alert></div>}
       <ul className="mt-6 divide-y divide-slate-100 rounded-2xl border border-slate-200">
@@ -947,7 +949,7 @@ function FinishStep({ data, checklist, reload, go, onDone }: {
         ))}
       </ul>
       <div className="mt-8 flex flex-wrap gap-3">
-        <button type="button" className="btn-primary px-6" onClick={onDone}>{l("Aller à mon espace professionnel", "Go to my professional space")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className="btn-primary px-6" onClick={onDone}>{l("Ouvrir NOHIVO PRO", "Open NOHIVO PRO")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
         <Link to={`/p/${p.slug}`} className="btn-outline">{l("Voir ma page publique", "View my public page")}</Link>
       </div>
     </section>

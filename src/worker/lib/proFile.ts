@@ -7,6 +7,8 @@ import type { Database as Db } from "../db/client";
  */
 export type ProFileItemKey =
   | "profile"
+  | "personal"
+  | "phone"
   | "trades"
   | "location"
   | "hours"
@@ -40,7 +42,8 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
   const [row] = (await db.execute(sql`
     SELECT pp.kind, pp.headline, pp.bio, pp.years_experience AS "yearsExperience",
            pp.offers_home_service AS "home", pp.offers_workshop_service AS "workshop", pp.workshop_address AS "workshopAddress",
-           u.avatar_key AS "avatarKey",
+           u.avatar_key AS "avatarKey", u.birth_date IS NOT NULL AS "birthDate", u.phone_verified_at IS NOT NULL AS "phoneVerified",
+           pp.neighborhood, cardinality(pp.spoken_languages) AS languages,
            (SELECT count(*) FROM pro_trades t WHERE t.pro_id = pp.id)::int AS trades,
            (SELECT count(*) FROM teacher_offers o WHERE o.pro_id = pp.id)::int AS offers,
            (SELECT count(*) FROM pro_availability a WHERE a.pro_id = pp.id)::int AS slots,
@@ -52,19 +55,24 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
     WHERE pp.id = ${proId}`)) as unknown as {
     kind: string; headline: string | null; bio: string | null; yearsExperience: number | null;
     home: boolean; workshop: boolean; workshopAddress: string | null; avatarKey: string | null;
+    birthDate: boolean; phoneVerified: boolean; neighborhood: string | null; languages: number;
     trades: number; offers: number; slots: number; photos: number; prices: number; identity: boolean; registration: boolean;
   }[];
   if (!row) return { items: [], complete: false, missing: [] };
 
   const items: ProFileItem[] = [
     { key: "profile", required: true, done: !!row.headline?.trim() && (row.bio?.trim().length ?? 0) >= MIN_BIO && row.yearsExperience != null },
+    // Date of birth of the account holder and the languages spoken with clients.
+    { key: "personal", required: true, done: row.birthDate && row.languages > 0 },
     { key: "trades", required: !BUSINESS_KINDS.includes(row.kind), done: row.trades + row.offers > 0 || BUSINESS_KINDS.includes(row.kind) },
-    { key: "location", required: true, done: row.home || (row.workshop && !!row.workshopAddress?.trim()) },
+    { key: "location", required: true, done: !!row.neighborhood?.trim() && (row.home || (row.workshop && !!row.workshopAddress?.trim())) },
     { key: "hours", required: true, done: row.slots > 0 },
     { key: "avatar", required: true, done: !!row.avatarKey },
     { key: "identity", required: true, done: row.identity },
   ];
   if (needsRegistration(row.kind)) items.push({ key: "business_registration", required: true, done: row.registration });
+  // Phone confirmed by an SMS code: recommended while SMS sending is not available in every country.
+  items.push({ key: "phone", required: false, done: row.phoneVerified });
   items.push({ key: "work_photos", required: false, done: row.photos > 0 });
   items.push({ key: "prices", required: false, done: row.prices > 0 });
 

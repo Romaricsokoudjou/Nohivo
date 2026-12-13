@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Activity, BriefcaseBusiness, Car, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Car, ChartLine, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -20,14 +20,14 @@ const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProp
   { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
 ];
 
-function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
+function TabLink({ tab, pathname, dark = false }: { tab: Tab; pathname: string; dark?: boolean }) {
   const { to, label, icon: Icon, end, badge, alsoActive } = tab;
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${isActive || alsoActive?.includes(pathname) ? "text-brand-700" : "text-slate-500"}`
+        `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${isActive || alsoActive?.includes(pathname) ? (dark ? "text-gold-300" : "text-brand-700") : dark ? "text-white/60" : "text-slate-500"}`
       }
     >
       {({ isActive: linkActive }) => {
@@ -37,7 +37,7 @@ function TabLink({ tab, pathname }: { tab: Tab; pathname: string }) {
             <span className="relative">
               <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 1.8} aria-hidden="true" />
               {!!badge && badge > 0 && (
-                <span className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gold-400 px-1 text-center text-[10px] font-bold leading-[18px] text-brand-950 ring-2 ring-white">
+                <span className={`absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gold-400 px-1 text-center text-[10px] font-bold leading-[18px] text-brand-950 ring-2 ${dark ? "ring-[#070a09]" : "ring-white"}`}>
                   {badge > 99 ? "99+" : badge}
                 </span>
               )}
@@ -89,19 +89,19 @@ export function MobileTabBar({ unread }: { unread: number }) {
     : { to: "/connexion", label: l("Compte", "Account"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] };
   const activityTab: Tab = { to: "/activite", label: l("Activité", "Activity"), icon: Activity, badge: activeCount };
 
-  // Professionals keep their own bar; notifications sit in the header and the wallet in the menu.
+  // NOHIVO PRO: the professionals' application has its own dark bar. Notifications sit in the header, the wallet in the menu.
   if (user?.roles.includes("pro")) {
     const tabs: Tab[] = [
-      { to: "/pro", label: l("Espace pro", "Pro"), icon: BriefcaseBusiness, end: true },
-      { to: "/demandes?vue=pro", label: l("Demandes", "Requests"), icon: ClipboardList, end: true },
+      { to: "/pro", label: l("Accueil", "Home"), icon: House, end: true },
+      { to: "/demandes?vue=pro", label: l("Commandes", "Orders"), icon: ClipboardList, end: true },
       { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
-      activityTab,
-      account,
+      { to: "/pro/revenus", label: l("Revenus", "Earnings"), icon: ChartLine },
+      { to: "/pro/profil", label: l("Profil", "Profile"), icon: UserRound },
     ];
     return (
-      <nav aria-label={l("Navigation principale", "Main navigation")} className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <nav aria-label={l("Navigation principale", "Main navigation")} className="pro-chrome fixed inset-x-0 bottom-0 z-40 border-t border-gold-500/25 bg-[#070a09]/95 backdrop-blur-md md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <ul className="mx-auto flex max-w-lg">
-          {tabs.map((t) => <li key={t.to} className="min-w-0 flex-1"><TabLink tab={t} pathname={pathname} /></li>)}
+          {tabs.map((t) => <li key={t.to} className="min-w-0 flex-1"><TabLink tab={t} pathname={pathname} dark /></li>)}
         </ul>
       </nav>
     );

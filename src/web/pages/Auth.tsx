@@ -12,6 +12,7 @@ import { useCities, useCountries, flag } from "../lib/ref";
 import type { User } from "../lib/types";
 import { passkeyCancelled, passkeysAvailable, signInWithPasskey } from "../lib/passkeys";
 import { photo, photoIds } from "../lib/photos";
+import { useProChrome } from "../lib/proApp";
 
 const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
 export const normalizeMemberId = (v: string) => v.toUpperCase().replace(/\s+/g, "");
@@ -48,8 +49,9 @@ export function useIntermediary(value: string): Lookup {
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
+  const pro = useProChrome();
   // Back to the previous page of the site, or to the home page when the page was opened directly.
-  const back = () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate("/"));
+  const back = () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate(pro ? "/pro" : "/"));
   return (
     <div className="relative grid min-h-[100dvh] md:min-h-[calc(100vh-72px)] md:bg-ivory lg:grid-cols-[1fr_1.05fr]">
       {/* Phones: the photo fills the screen behind a see-through frame. */}
@@ -71,6 +73,7 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
       <div className="relative z-10 flex items-center justify-center px-4 pb-10 pt-[calc(env(safe-area-inset-top)+72px)] md:items-start md:py-12">
         <div className="card auth-glass w-full max-w-lg p-7 md:p-8">
           <LogoMark className="mx-auto h-12 w-12" />
+          {pro && <p className="mt-2 text-center font-display text-sm font-extrabold tracking-[0.2em] text-gold-600">NOHIVO PRO</p>}
           <h1 className="mt-4 text-center font-display font-bold text-3xl text-ink">{title}</h1>
           <div className="mt-6">{children}</div>
         </div>

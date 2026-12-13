@@ -12,6 +12,7 @@ import { createCommission } from "../lib/commissions";
 import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
 import { lessonForRequest } from "./lessons";
 import { requireLaunchedCity } from "../lib/launch";
+import { proPubliclyVisibleSql } from "../lib/proAccount";
 
 /**
  * Service requests, quotes, bookings, reviews, disputes and reports.
@@ -103,7 +104,7 @@ jobsRoutes.post("/requests", async (c) => {
   const pros = await db.execute(sql`
     SELECT pp.id, pp.user_id AS "userId", pp.offers_home_service AS "home", pp.offers_workshop_service AS "workshop"
     FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
-    WHERE pp.slug = ${input.proSlug} AND pp.published AND u.status = 'active'`);
+    WHERE pp.slug = ${input.proSlug} AND ${proPubliclyVisibleSql}`);
   const pro = pros[0] as { id: string; userId: string; home: boolean; workshop: boolean } | undefined;
   if (!pro) throw new ApiError(404, "pro_not_found");
   if (pro.userId === user.id) throw new ApiError(422, "cannot_request_self");

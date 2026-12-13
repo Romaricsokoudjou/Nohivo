@@ -1,29 +1,30 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { businessSpace, isBusinessKind } from "../../lib/business";
+import { isBusinessKind } from "../../lib/business";
 import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
-import { ITEM_STEP, itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { Link, Navigate } from "react-router";
-import { BadgeCheck, Eye, FileText, Plus, Trash2, Upload } from "lucide-react";
+import { BadgeCheck, Eye, FileText, Trash2, Upload } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner, VerifiedBadge } from "../../components/ui";
-import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
+import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
-import { CallRingingCard } from "../../components/CallRingingCard";
+import { PhoneVerifyBox, SpokenLanguagesPicker } from "../../components/ProFields";
+import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
 
 interface ProfileData {
   profile: null | {
     id: string; slug: string; displayName: string; kind: string; headline: string | null; bio: string | null;
     yearsExperience: number | null; cityId: string; countryCode: string; workshopAddress: string | null;
     lat: number | null; lng: number | null; travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean;
-    publicPhone: string | null; verificationStatus: "draft" | "pending" | "approved" | "rejected"; rejectionReason: string | null;
-    published: boolean;
+    publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; rejectionReason: string | null;
+    published: boolean; neighborhood: string | null; spokenLanguages: string[];
   };
+  account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
   serviceAreas?: { cityId: string }[];
   availability?: { weekday: number; start: string; end: string }[];
-  prices?: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
+  prices?: ServicePrice[];
   photos?: { id: string; objectKey: string; caption: string | null }[];
   documents?: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
 }
@@ -83,6 +84,9 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
     offersHomeService: p?.offersHomeService ?? true,
     offersWorkshopService: p?.offersWorkshopService ?? false,
     publicPhone: p?.publicPhone ?? "",
+    neighborhood: p?.neighborhood ?? "",
+    spokenLanguages: p?.spokenLanguages ?? [],
+    birthDate: data.account?.birthDate ?? "",
   });
   const { msg, run } = useMsg();
   const { rules: nameRules, reload: reloadNameRules } = useNameRules();
@@ -107,6 +111,8 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
         workshopAddress: form.workshopAddress || null,
         publicPhone: form.publicPhone.replace(/\s+/g, "") || null,
         travelRadiusKm: Number(form.travelRadiusKm),
+        neighborhood: form.neighborhood.trim() || null,
+        birthDate: form.birthDate || undefined,
       }).finally(reloadNameRules);
       onSaved();
     });
@@ -151,6 +157,18 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
             {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
+        <Field label={lang === "en" ? "District" : "Quartier"}>
+          <input className="input" maxLength={120} value={form.neighborhood} onChange={(e) => setForm({ ...form, neighborhood: e.target.value })} />
+        </Field>
+        <Field label={lang === "en" ? "Date of birth" : "Date de naissance"} hint={lang === "en" ? "Only seen by the NOHIVO verification team." : "Visible uniquement par l'équipe de vérification NOHIVO."}>
+          <input className="input" type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
+        </Field>
+        <div className="sm:col-span-2">
+          <Field label={lang === "en" ? "Languages spoken with clients" : "Langues parlées avec vos clients"}>
+            <SpokenLanguagesPicker value={form.spokenLanguages} onChange={(v) => setForm({ ...form, spokenLanguages: v })} />
+          </Field>
+        </div>
+        <div className="sm:col-span-2"><PhoneVerifyBox initialPhone={data.account?.phone ?? form.publicPhone} /></div>
         <fieldset className="sm:col-span-2">
           <legend className="label">{t("search.mode")}</legend>
           <div className="flex flex-wrap gap-6 text-sm">
@@ -279,38 +297,31 @@ function ZonesAndHours({ data, onSaved }: { data: ProfileData; onSaved: () => vo
 /* ---------------- Prices ---------------- */
 
 function PricesForm({ data, currency, onSaved }: { data: ProfileData; currency: string; onSaved: () => void }) {
-  const { t, lang } = useI18n();
-  const [rows, setRows] = useState(
-    (data.prices ?? []).map((p) => ({ label: p.label, unit: p.unit, amount: p.amountMinor == null ? "" : String(["XAF", "XOF"].includes(p.currency) ? p.amountMinor : p.amountMinor / 100) })),
-  );
+  const { lang } = useI18n();
+  const catalog = useCatalog();
+  const services = useServiceRows(data.prices ?? [], currency);
   const { msg, run } = useMsg();
-  const units = ["fixed", "from", "hourly", "on_quote"] as const;
-  const save = () =>
+  const [problem, setProblem] = useState<string | null>(null);
+  const trades = (catalog ?? []).flatMap((c) => c.trades).filter((tr) => data.trades?.some((x) => x.tradeId === tr.id)).map((tr) => ({ id: tr.id, name: tr.name }));
+  const save = () => {
+    const issue = services.check();
+    setProblem(issue);
+    if (issue) return;
     run(async () => {
-      await api.put("/me/pro/prices", {
-        prices: rows.map((r) => ({ label: r.label, unit: r.unit, amountMinor: r.unit === "on_quote" || r.amount === "" ? null : toMinor(Number(r.amount), currency) })),
-      });
+      await api.put("/me/pro/prices", { prices: services.payload() });
       onSaved();
     });
+  };
   return (
-    <Section title={`${t("pro.prices")} (${currency})`} msg={msg}>
-      {rows.map((r, i) => (
-        <div key={i} className="grid gap-2 sm:grid-cols-[1fr_150px_140px_auto]">
-          <input className="input" placeholder={lang === "en" ? "Service" : "Prestation"} value={r.label} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-          <select className="input" value={r.unit} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}>
-            {units.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-          </select>
-          <input className="input" type="number" min={0} disabled={r.unit === "on_quote"} value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-          <button className="btn-outline" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t("common.remove")}><Trash2 className="h-4 w-4" /></button>
-        </div>
-      ))}
-      <div className="flex gap-2">
-        <button className="btn-outline" onClick={() => setRows([...rows, { label: "", unit: "fixed", amount: "" }])}><Plus className="h-4 w-4" />{t("common.add")}</button>
-        <button className="btn-primary" onClick={save}>{t("common.save")}</button>
-      </div>
-      {rows.some((r) => r.amount) && (
-        <p className="text-xs text-slate-500">{lang === "en" ? "Preview: " : "Aperçu : "}{formatMoney(toMinor(Number(rows.find((r) => r.amount)!.amount), currency), currency, lang)}</p>
-      )}
+    <Section title={`${lang === "en" ? "Services and prices" : "Prestations et tarifs"} (${currency})`} msg={msg}>
+      <p className="text-sm text-slate-600">
+        {lang === "en"
+          ? "Each service has its own price, description and conditions. Prices on quote are agreed with the client before the work starts."
+          : "Chaque prestation a son prix, sa description et ses conditions. Les prestations sur devis sont chiffrées et acceptées par le client avant le début des travaux."}
+      </p>
+      <ServiceRows state={services} currency={currency} trades={trades} />
+      {problem && <Alert>{problem}</Alert>}
+      <div><button className="btn-primary" onClick={save}>{lang === "en" ? "Save my services" : "Enregistrer mes prestations"}</button></div>
     </Section>
   );
 }
@@ -385,53 +396,28 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
   );
 }
 
-/* ---------------- Status bar ---------------- */
+/* ---------------- Visibility ---------------- */
 
-function StatusBar({ data, checklist, onSaved }: { data: ProfileData; checklist: ProFileChecklist | null; onSaved: () => void }) {
+/** Publication switch. Clients only see the profile once NOHIVO has approved the account (status on the NOHIVO PRO home). */
+function VisibilityBar({ data, onSaved }: { data: ProfileData; onSaved: () => void }) {
   const { lang } = useI18n();
   const p = data.profile!;
   const { msg, run } = useMsg();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const verified = p.verificationStatus === "approved";
-  const missing = checklist?.missing ?? [];
-  const labels = {
-    draft: [missing.length ? "Profil non vérifié : dossier incomplet" : "Profil non vérifié : dossier prêt à envoyer", missing.length ? "Not verified: file incomplete" : "Not verified: file ready to send"],
-    pending: ["Dossier complet, vérification en cours", "File complete, verification in progress"],
-    approved: ["Profil vérifié", "Verified profile"],
-    rejected: ["Vérification refusée", "Verification rejected"],
-  }[p.verificationStatus];
+  const approved = p.verificationStatus === "approved";
   return (
-    <section className={`card flex flex-col gap-4 p-6 md:flex-row md:items-start md:justify-between ${verified ? "border-emerald-300" : ""}`}>
-      <div className="space-y-2">
-        <p className="flex flex-wrap items-center gap-2 font-semibold">
-          {verified ? <VerifiedBadge large /> : <BadgeCheck className="h-5 w-5 text-slate-300" aria-hidden="true" />}
-          {!verified && (lang === "en" ? labels[1] : labels[0])}
-        </p>
-        {verified && <p className="text-sm text-slate-600">{l("Le badge vert est visible sur votre profil et vous apparaissez dans la liste des professionnels vérifiés.", "The green badge shows on your profile and you appear in the verified professionals list.")}</p>}
-        {p.rejectionReason && <p className="text-sm text-red-700">{p.rejectionReason}</p>}
-        {!verified && missing.length > 0 && (
-          <div className="text-sm text-slate-700">
-            <p>{l("Pour obtenir le badge vert, il manque :", "To get the green badge, you still need:")}</p>
-            <ul className="mt-1 list-inside list-disc text-slate-600">
-              {missing.map((k) => <li key={k}><Link className="font-medium text-brand-700 hover:underline" to={`${PRO_SIGNUP_PATH}?etape=${ITEM_STEP[k]}`}>{itemLabel(k, lang)}</Link></li>)}
-            </ul>
-          </div>
-        )}
-        <p className="text-sm text-slate-600">
-          {p.published ? l("Votre profil est visible dans les résultats de recherche.", "Your profile is visible in search results.") : l("Votre profil est masqué.", "Your profile is hidden.")}
+    <section className="card flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+      <div className="space-y-1 text-sm text-slate-600">
+        <p className="flex items-center gap-2 font-semibold text-ink">
+          {approved ? <VerifiedBadge /> : <BadgeCheck className="h-5 w-5 text-slate-300" aria-hidden="true" />}
+          {!p.published
+            ? l("Profil masqué", "Profile hidden")
+            : approved ? l("Profil visible des clients", "Profile visible to clients") : l("Profil prêt, visible après approbation de votre compte", "Profile ready, visible once your account is approved")}
         </p>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       </div>
       <div className="flex flex-wrap gap-2">
-        {!verified && p.verificationStatus !== "pending" && missing.length > 0 && (
-          <Link to={`${PRO_SIGNUP_PATH}?etape=${ITEM_STEP[missing[0]]}`} className="btn-gold">{l("Compléter mon dossier", "Complete my file")}</Link>
-        )}
         <Link to={`/p/${p.slug}`} className="btn-outline"><Eye className="h-4 w-4" />{l("Voir ma page", "View my page")}</Link>
-        {(p.verificationStatus === "draft" || p.verificationStatus === "rejected") && missing.length === 0 && (
-          <button className="btn-gold" onClick={() => run(async () => { await api.post("/me/pro/submit-verification"); onSaved(); }, l("Demande envoyée.", "Request sent."))}>
-            {l("Demander la vérification", "Request verification")}
-          </button>
-        )}
         <button className={p.published ? "btn-outline" : "btn-primary"} onClick={() => run(async () => { await api.post("/me/pro/publish", { published: !p.published }); onSaved(); })}>
           {p.published ? l("Masquer mon profil", "Hide my profile") : l("Publier mon profil", "Publish my profile")}
         </button>
@@ -444,11 +430,7 @@ export function ProDashboard() {
   const { lang } = useI18n();
   const countries = useCountries();
   const [data, setData] = useState<ProfileData | null>(null);
-  const [checklist, setChecklist] = useState<ProFileChecklist | null>(null);
-  const load = useCallback(
-    () => Promise.all([api.get<ProfileData>("/me/pro"), api.get<ProFileChecklist>("/me/pro/checklist")]).then(([d, c]) => { setData(d); setChecklist(c); }),
-    [],
-  );
+  const load = useCallback(() => api.get<ProfileData>("/me/pro").then(setData), []);
   useEffect(() => { load(); }, [load]);
 
   if (!data) return <Spinner />;
@@ -466,32 +448,16 @@ export function ProDashboard() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-10">
-      <PageTitle sub={lang === "en" ? "Complete each section, then publish your profile." : "Complétez chaque rubrique, puis publiez votre profil."}>
-        {lang === "en" ? "Professional space" : "Espace professionnel"}
+      <PageTitle sub={lang === "en" ? "Profile, services, prices, areas, hours and documents." : "Profil, prestations, tarifs, zones, horaires et documents."}>
+        {lang === "en" ? "My profile" : "Mon profil"}
       </PageTitle>
-      <CallRingingCard compact />
-      {data.profile && <StatusBar data={data} checklist={checklist} onSaved={load} />}
-      {data.profile && (
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {isBusinessKind(data.profile.kind) && (
-            <Link to={businessSpace(data.profile.kind)} className="card border-gold-400 bg-gold-50 p-4 font-semibold text-brand-900 hover:border-gold-500">
-              {data.profile.kind === "restaurant" ? (lang === "en" ? "Orders and menu" : "Commandes et menu") : lang === "en" ? "Listings and requests" : "Annonces et demandes"}
-            </Link>
-          )}
-          <Link to="/demandes?vue=pro" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Incoming requests" : "Demandes reçues"}</Link>
-          <Link to="/messages" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Messages" : "Messages"}</Link>
-          <Link to="/pro/revenus" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Earnings and commissions" : "Revenus et commissions"}</Link>
-          <Link to="/portefeuille" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Wallet and withdrawals" : "Portefeuille et retraits"}</Link>
-          <Link to="/pro/langues" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Language lessons" : "Cours de langue"}</Link>
-          <Link to="/entreprise" className="card p-4 font-semibold text-brand-800 hover:border-gold-400">{lang === "en" ? "Company space" : "Espace entreprise"}</Link>
-        </div>
-      )}
+      {data.profile && <VisibilityBar data={data} onSaved={load} />}
       <ProfileForm key={data.profile?.id ?? "new"} data={data} onSaved={load} />
       {data.profile ? (
         <>
           {!isBusinessKind(data.profile.kind) && <TradesForm data={data} onSaved={load} />}
           <ZonesAndHours data={data} onSaved={load} />
-          {!isBusinessKind(data.profile.kind) && <PricesForm data={data} currency={currency} onSaved={load} />}
+          {!isBusinessKind(data.profile.kind) && <PricesForm key={(data.prices ?? []).map((p) => p.id).join()} data={data} currency={currency} onSaved={load} />}
           <Uploads data={data} onSaved={load} />
         </>
       ) : (

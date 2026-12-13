@@ -49,6 +49,7 @@ export const proKind = pgEnum("pro_kind", ["independent", "artisan", "technician
 export const verificationStatus = pgEnum("verification_status", [
   "draft",
   "pending",
+  "in_review",
   "approved",
   "rejected",
 ]);
@@ -61,7 +62,7 @@ export const documentKind = pgEnum("document_kind", [
 ]);
 export const documentStatus = pgEnum("document_status", ["pending", "approved", "rejected"]);
 export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop", "online"]);
-export const priceUnit = pgEnum("price_unit", ["fixed", "hourly", "from", "on_quote"]);
+export const priceUnit = pgEnum("price_unit", ["fixed", "hourly", "from", "on_quote", "daily", "per_job"]);
 export const requestStatus = pgEnum("request_status", [
   "open",
   "quoted",
@@ -199,6 +200,8 @@ export const users = pgTable(
     avatarKey: text("avatar_key"),
     /** WhatsApp contact (E.164), asked at sign-up. Not a login identifier, and not unique. */
     whatsapp: varchar("whatsapp", { length: 20 }),
+    /** Date of birth, asked to professionals at sign-up (identity check, minimum age). */
+    birthDate: date("birth_date"),
     countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
     cityId: uuid("city_id").references(() => cities.id),
     language: varchar("language", { length: 8 }).notNull().references(() => languages.code),
@@ -510,6 +513,10 @@ export const proProfiles = pgTable(
     countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
     cityId: uuid("city_id").notNull().references(() => cities.id),
     workshopAddress: varchar("workshop_address", { length: 255 }),
+    /** District of the professional's base (quartier). */
+    neighborhood: varchar("neighborhood", { length: 120 }),
+    /** Languages the professional speaks with clients, as codes (fr, en, ewo...). */
+    spokenLanguages: text("spoken_languages").array().notNull().default(sql`'{}'::text[]`),
     location: geoPoint("location"),
     /** Distance the professional travels around their base, in kilometres. */
     travelRadiusKm: smallint("travel_radius_km").notNull().default(10),
@@ -522,6 +529,15 @@ export const proProfiles = pgTable(
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     verifiedBy: uuid("verified_by").references(() => users.id),
     rejectionReason: text("rejection_reason"),
+    /** When the file was last sent for verification. */
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    /** An administrator opened the file: the account shows "Vérification en cours". */
+    reviewStartedAt: timestamp("review_started_at", { withTimezone: true }),
+    reviewStartedBy: uuid("review_started_by").references(() => users.id),
+    /** Additional documents or information requested by an administrator, with the reason. */
+    infoRequest: text("info_request"),
+    infoRequestedAt: timestamp("info_requested_at", { withTimezone: true }),
+    infoRequestDocuments: text("info_request_documents").array(),
     published: boolean("published").notNull().default(false),
     ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
     ratingCount: integer("rating_count").notNull().default(0),
@@ -594,7 +610,17 @@ export const proPrices = pgTable("pro_prices", {
   unit: priceUnit("unit").notNull().default("fixed"),
   amountMinor: bigint("amount_minor", { mode: "number" }),
   currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+  /** What the service includes. */
+  description: text("description"),
+  /** Conditions: travel costs, parts not included, deposit, guarantee... */
+  conditions: text("conditions"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  /** Hidden by an administrator (non-compliant service): clients no longer see it. */
+  hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+  hiddenBy: uuid("hidden_by").references(() => users.id),
+  hiddenReason: text("hidden_reason"),
   createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 /* ------------------------------------------------------------------ */

@@ -16,6 +16,7 @@ import { SettingsPage } from "./pages/Settings";
 import { NotificationsPage } from "./pages/Notifications";
 import { AboutPage } from "./pages/About";
 import { ProDashboard } from "./pages/pro/ProDashboard";
+import { ProHomePage } from "./pages/pro/ProHome";
 import { AdminLayout } from "./pages/admin/AdminLayout";
 import { AdminHome } from "./pages/admin/AdminHome";
 import { AdminTasks, AdminTaskDetail } from "./pages/admin/AdminTasks";
@@ -60,6 +61,7 @@ import { MyOrdersPage, ProductPage, ShopPage } from "./pages/shop/Shop";
 import { SellerSpacePage } from "./pages/shop/SellerSpace";
 import { AdminShop, AdminShopBrands, AdminShopDetail } from "./pages/admin/AdminShop";
 import { AdminListings } from "./pages/admin/AdminListings";
+import { AdminServices } from "./pages/admin/AdminServices";
 import { MyListingRequestsPage, PropertyPage, RealEstateListPage, RentalListPage, VehiclePage } from "./pages/business/Listings";
 import { ListingSpacePage } from "./pages/business/ListingSpace";
 import { FoodOrderPage, RestaurantPage, RestaurantsPage } from "./pages/food/Restaurants";
@@ -137,7 +139,9 @@ export function App() {
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="activite" element={<RequireAuth><ActivityPage /></RequireAuth>} />
         <Route path="chercher" element={<GlobalSearchPage />} />
-        <Route path="pro" element={<RequireAuth><ProDashboard /></RequireAuth>} />
+        {/* NOHIVO PRO: home screen (welcome screen for visitors) and profile management. */}
+        <Route path="pro" element={<ProHomePage />} />
+        <Route path="pro/profil" element={<RequireAuth><ProDashboard /></RequireAuth>} />
         <Route path="entreprise" element={<RequireAuth><CompanySpacePage /></RequireAuth>} />
         <Route path="pro/revenus" element={<RequireAuth><EarningsPage /></RequireAuth>} />
         <Route path="p/:slug/demande" element={<RequireAuth><NewRequestPage /></RequireAuth>} />
@@ -164,6 +168,7 @@ export function App() {
           <Route path="boutique/marques" element={<AdminShopBrands />} />
           <Route path="boutique/:productId" element={<AdminShopDetail />} />
           <Route path="annonces" element={<AdminListings />} />
+          <Route path="prestations" element={<AdminServices />} />
           <Route path="care" element={<AdminCare />} />
           <Route path="care/candidats/:id" element={<AdminCareCandidate />} />
           <Route path="care/demandes/:id" element={<AdminCareRequest />} />

@@ -1,7 +1,7 @@
 import { deleteObject, putObject } from "../lib/storage";
 import { isAppRequest } from "../lib/client";
 import { Hono } from "hono";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
@@ -9,6 +9,8 @@ import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { BUSINESS_KINDS, proFileStatus } from "../lib/proFile";
+import { proAccountStatus, proPubliclyVisibleSql } from "../lib/proAccount";
+import { convertMinor } from "../lib/money";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
 export const proRoutes = new Hono<AppEnv>();
@@ -51,7 +53,8 @@ proRoutes.get("/search", async (c) => {
   const point = origin ? sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography` : null;
   const proPoint = sql`coalesce(pp.location, ci.location)`;
 
-  const filters = [sql`pp.published`, sql`u.status = 'active'`];
+  // Only accounts approved by an administrator are shown to clients.
+  const filters = [proPubliclyVisibleSql];
   if (p.trade) {
     filters.push(sql`EXISTS (SELECT 1 FROM pro_trades x JOIN trades t ON t.id = x.trade_id WHERE x.pro_id = pp.id AND t.slug = ${p.trade})`);
   }
@@ -90,7 +93,7 @@ proRoutes.get("/search", async (c) => {
            (SELECT json_agg(tt.name ORDER BY x.is_primary DESC, tt.name) FROM pro_trades x
               JOIN trade_translations tt ON tt.trade_id = x.trade_id AND tt.language = ${lang} WHERE x.pro_id = pp.id) AS trades,
            (SELECT json_build_object('amountMinor', pr.amount_minor, 'currency', pr.currency_code, 'unit', pr.unit)
-              FROM pro_prices pr WHERE pr.pro_id = pp.id AND pr.amount_minor IS NOT NULL ORDER BY pr.amount_minor LIMIT 1) AS "priceFrom",
+              FROM pro_prices pr WHERE pr.pro_id = pp.id AND pr.amount_minor IS NOT NULL AND pr.hidden_at IS NULL ORDER BY pr.amount_minor LIMIT 1) AS "priceFrom",
            coalesce(pp.banner_key, (SELECT ph.object_key FROM pro_photos ph WHERE ph.pro_id = pp.id ORDER BY ph.sort_order, ph.created_at LIMIT 1)) AS "coverKey",
            count(*) OVER() AS total
     FROM pro_profiles pp
@@ -124,11 +127,12 @@ proRoutes.get("/:slug", async (c) => {
   const rows = await db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.headline, pp.bio, pp.kind,
            pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress",
+           pp.neighborhood, pp.spoken_languages AS "spokenLanguages",
            pp.travel_radius_km AS "travelRadiusKm", pp.offers_home_service AS "offersHome",
            pp.offers_workshop_service AS "offersWorkshop", pp.public_phone AS "publicPhone",
            pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt", u.blue_badge_at IS NOT NULL AS "blueBadge",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
-           pp.published, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
+           pp.published, ${proPubliclyVisibleSql} AS visible, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
            ci.id AS "cityId", ci.name AS city, co.code AS "countryCode",
            CASE WHEN ${lang} = 'en' THEN co.name_en ELSE co.name_fr END AS country,
            ST_Y(pp.location::geometry) AS lat, ST_X(pp.location::geometry) AS lng,
@@ -140,7 +144,9 @@ proRoutes.get("/:slug", async (c) => {
     LEFT JOIN companies comp ON comp.id = pp.company_id
     WHERE pp.slug = ${slug} AND u.status = 'active'`);
   const pro = rows[0] as Record<string, unknown> | undefined;
-  if (!pro || (!pro.published && pro.userId !== c.var.user?.id)) throw new ApiError(404, "pro_not_found");
+  // The owner can preview the page before approval; clients only see approved accounts.
+  if (!pro || (!pro.visible && pro.userId !== c.var.user?.id)) throw new ApiError(404, "pro_not_found");
+  delete pro.visible;
 
   const [trades, areas, availability, prices, photos, reviews, branches] = await Promise.all([
     db.execute(sql`SELECT t.id, t.slug, tt.name, x.is_primary AS "isPrimary" FROM pro_trades x JOIN trades t ON t.id = x.trade_id
@@ -148,7 +154,8 @@ proRoutes.get("/:slug", async (c) => {
     db.execute(sql`SELECT ci.id, ci.name FROM pro_service_areas a JOIN cities ci ON ci.id = a.city_id WHERE a.pro_id = ${pro.id} ORDER BY ci.name`),
     db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end"
       FROM pro_availability WHERE pro_id = ${pro.id} ORDER BY weekday, start_time`),
-    db.execute(sql`SELECT id, label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${pro.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency, description, conditions
+      FROM pro_prices WHERE pro_id = ${pro.id} AND hidden_at IS NULL ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${pro.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt",
       u.first_name || ' ' || left(u.last_name, 1) || '.' AS author, u.blue_badge_at IS NOT NULL AS "authorBlueBadge"
@@ -158,6 +165,15 @@ proRoutes.get("/:slug", async (c) => {
       FROM company_branches b JOIN cities ci ON ci.id = b.city_id JOIN pro_profiles pp ON pp.company_id = b.company_id
       WHERE pp.id = ${pro.id} ORDER BY b.created_at`),
   ]);
+  // Prices stay in the professional's currency; a visitor from another country also sees an approximate amount in theirs.
+  const display = c.req.query("currency")?.toUpperCase();
+  if (display && /^[A-Z]{3}$/.test(display)) {
+    for (const p of prices as unknown as { amountMinor: number | null; currency: string; approx?: { amountMinor: number; currency: string } }[]) {
+      if (p.amountMinor == null || p.currency === display) continue;
+      const conv = await convertMinor(db, p.amountMinor, p.currency, display).catch(() => null);
+      if (conv) p.approx = { amountMinor: conv.amountMinor, currency: display };
+    }
+  }
   const { userId: _u, ...publicPro } = pro;
   return c.json({ pro: { ...publicPro, isOwner: pro.userId === c.var.user?.id, trades, serviceAreas: areas, availability, prices, photos, reviews, branches } });
 });
@@ -179,14 +195,20 @@ async function requireOwnProfile(c: Parameters<typeof requireUser>[0]) {
 }
 
 myProRoutes.get("/", async (c) => {
-  const { profile } = await getOwnProfile(c);
-  if (!profile) return c.json({ profile: null });
+  const { user, profile } = await getOwnProfile(c);
   const db = c.var.db;
+  const [account] = await db
+    .select({ birthDate: schema.users.birthDate, phone: schema.users.phone, phoneVerifiedAt: schema.users.phoneVerifiedAt })
+    .from(schema.users)
+    .where(eq(schema.users.id, user.id));
+  if (!profile) return c.json({ profile: null, account });
   const [trades, areas, availability, prices, photos, documents] = await Promise.all([
     db.execute(sql`SELECT trade_id AS "tradeId", is_primary AS "isPrimary" FROM pro_trades WHERE pro_id = ${profile.id}`),
     db.execute(sql`SELECT city_id AS "cityId" FROM pro_service_areas WHERE pro_id = ${profile.id}`),
     db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end" FROM pro_availability WHERE pro_id = ${profile.id} ORDER BY weekday, start_time`),
-    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${profile.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency,
+      description, conditions, hidden_at IS NOT NULL AS hidden, hidden_reason AS "hiddenReason"
+      FROM pro_prices WHERE pro_id = ${profile.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${profile.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt" FROM pro_documents WHERE pro_id = ${profile.id} ORDER BY created_at DESC`),
   ]);
@@ -195,6 +217,7 @@ myProRoutes.get("/", async (c) => {
   );
   return c.json({
     profile: { ...profile, location: undefined, lat: coords[0]?.lat ?? null, lng: coords[0]?.lng ?? null },
+    account,
     trades,
     serviceAreas: areas,
     availability,
@@ -218,13 +241,31 @@ const profileSchema = z.object({
   offersHomeService: z.boolean().default(true),
   offersWorkshopService: z.boolean().default(false),
   publicPhone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/).nullish(),
+  /** District (quartier). Left out: unchanged. */
+  neighborhood: z.string().trim().max(120).nullish(),
+  /** Languages spoken with clients, as codes (fr, en, ewo, pcm...). Left out: unchanged. */
+  spokenLanguages: z.array(z.string().trim().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/)).max(12).optional(),
+  /** Date of birth of the account holder (YYYY-MM-DD). Left out: unchanged. */
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
 });
+
+/** Professionals must be adults: 18 to 100 years old on the given date of birth. */
+function checkBirthDate(value: string) {
+  const d = new Date(value + "T00:00:00Z");
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw new ApiError(422, "birth_date_invalid");
+  const now = new Date();
+  const adult = new Date(Date.UTC(now.getUTCFullYear() - 18, now.getUTCMonth(), now.getUTCDate()));
+  const oldest = new Date(Date.UTC(now.getUTCFullYear() - 100, now.getUTCMonth(), now.getUTCDate()));
+  if (d > adult) throw new ApiError(422, "pro_must_be_adult");
+  if (d < oldest) throw new ApiError(422, "birth_date_invalid");
+}
 
 myProRoutes.put("/", async (c) => {
   const { user, profile } = await getOwnProfile(c);
   const input = await parseBody(c, profileSchema);
   if (!input.offersHomeService && !input.offersWorkshopService) throw new ApiError(422, "service_mode_required");
   if (input.offersWorkshopService && !input.workshopAddress) throw new ApiError(422, "workshop_address_required");
+  if (input.birthDate) checkBirthDate(input.birthDate);
 
   const db = c.var.db;
   const [city] = await db
@@ -247,6 +288,8 @@ myProRoutes.put("/", async (c) => {
     offersHomeService: input.offersHomeService,
     offersWorkshopService: input.offersWorkshopService,
     publicPhone: input.publicPhone ?? null,
+    ...(input.neighborhood !== undefined && { neighborhood: input.neighborhood || null }),
+    ...(input.spokenLanguages !== undefined && { spokenLanguages: [...new Set(input.spokenLanguages)] }),
     updatedAt: new Date(),
   };
 
@@ -267,6 +310,9 @@ myProRoutes.put("/", async (c) => {
     const slug = `${slugify(input.displayName)}-${randomToken(3)}`;
     await db.insert(schema.proProfiles).values({ ...values, userId: user.id, slug });
     await db.insert(schema.userRoles).values({ userId: user.id, role: "pro" }).onConflictDoNothing();
+  }
+  if (input.birthDate !== undefined) {
+    await db.update(schema.users).set({ birthDate: input.birthDate, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   }
   const [saved] = await db.select({ id: schema.proProfiles.id, slug: schema.proProfiles.slug }).from(schema.proProfiles).where(eq(schema.proProfiles.userId, user.id));
   return c.json({ ok: true, id: saved.id, slug: saved.slug });
@@ -327,6 +373,12 @@ myProRoutes.put("/availability", async (c) => {
   return c.json({ ok: true });
 });
 
+export const PRICE_UNITS = ["fixed", "from", "hourly", "daily", "per_job", "on_quote"] as const;
+
+/**
+ * Replaces the list of services. A service sent with its id keeps its identity (and an administrator's masking);
+ * services left out are removed. Prices are kept in the currency of the professional's country.
+ */
 myProRoutes.put("/prices", async (c) => {
   const { profile } = await requireOwnProfile(c);
   const { prices } = await parseBody(
@@ -335,10 +387,13 @@ myProRoutes.put("/prices", async (c) => {
       prices: z
         .array(
           z.object({
+            id: z.string().uuid().nullish(),
             tradeId: z.string().uuid().nullish(),
             label: z.string().trim().min(2).max(160),
-            unit: z.enum(["fixed", "hourly", "from", "on_quote"]),
+            unit: z.enum(PRICE_UNITS),
             amountMinor: z.number().int().min(0).max(1e12).nullish(),
+            description: z.string().trim().max(1000).nullish(),
+            conditions: z.string().trim().max(1000).nullish(),
           }),
         )
         .max(30),
@@ -347,19 +402,30 @@ myProRoutes.put("/prices", async (c) => {
   if (prices.some((p) => p.unit !== "on_quote" && p.amountMinor == null)) throw new ApiError(422, "amount_required");
   const db = c.var.db;
   const [country] = await db.select({ currency: schema.countries.currencyCode }).from(schema.countries).where(eq(schema.countries.code, profile.countryCode));
+  const existing = new Set(
+    (await db.select({ id: schema.proPrices.id }).from(schema.proPrices).where(eq(schema.proPrices.proId, profile.id))).map((r) => r.id),
+  );
+  if (prices.some((p) => p.id && !existing.has(p.id))) throw new ApiError(404, "price_not_found");
   await db.transaction(async (tx) => {
-    await tx.delete(schema.proPrices).where(eq(schema.proPrices.proId, profile.id));
-    if (prices.length) {
-      await tx.insert(schema.proPrices).values(
-        prices.map((p) => ({
-          proId: profile.id,
-          tradeId: p.tradeId ?? null,
-          label: p.label,
-          unit: p.unit,
-          amountMinor: p.unit === "on_quote" ? null : (p.amountMinor ?? null),
-          currencyCode: country.currency,
-        })),
-      );
+    const kept = prices.filter((p) => p.id).map((p) => p.id!);
+    const removed = [...existing].filter((id) => !kept.includes(id));
+    if (removed.length) {
+      await tx.delete(schema.proPrices).where(and(eq(schema.proPrices.proId, profile.id), inArray(schema.proPrices.id, removed)));
+    }
+    for (const [i, p] of prices.entries()) {
+      const values = {
+        tradeId: p.tradeId ?? null,
+        label: p.label,
+        unit: p.unit,
+        amountMinor: p.unit === "on_quote" ? null : (p.amountMinor ?? null),
+        currencyCode: country.currency,
+        description: p.description || null,
+        conditions: p.conditions || null,
+        sortOrder: i,
+        updatedAt: new Date(),
+      };
+      if (p.id) await tx.update(schema.proPrices).set(values).where(and(eq(schema.proPrices.id, p.id), eq(schema.proPrices.proId, profile.id)));
+      else await tx.insert(schema.proPrices).values({ ...values, proId: profile.id });
     }
   });
   return c.json({ ok: true });
@@ -378,10 +444,10 @@ myProRoutes.post("/publish", async (c) => {
   return c.json({ ok: true, published });
 });
 
-/** Sends the file for review. The badge only appears after an administrator approves it. */
+/** Sends the file for review. The account only becomes public after an administrator approves it. */
 myProRoutes.post("/submit-verification", async (c) => {
   const { profile } = await requireOwnProfile(c);
-  if (profile.verificationStatus === "pending" || profile.verificationStatus === "approved") {
+  if (profile.verificationStatus === "pending" || profile.verificationStatus === "in_review" || profile.verificationStatus === "approved") {
     throw new ApiError(409, "already_" + profile.verificationStatus);
   }
   // The file is only sent once every required element is there; the badge needs an administrator's approval on top.
@@ -389,18 +455,89 @@ myProRoutes.post("/submit-verification", async (c) => {
   if (!file.complete) return c.json({ error: "pro_file_incomplete", missing: file.missing }, 422);
   await c.var.db
     .update(schema.proProfiles)
-    .set({ verificationStatus: "pending", rejectionReason: null, updatedAt: new Date() })
+    .set({
+      verificationStatus: "pending",
+      rejectionReason: null,
+      submittedAt: new Date(),
+      reviewStartedAt: null,
+      reviewStartedBy: null,
+      infoRequest: null,
+      infoRequestedAt: null,
+      infoRequestDocuments: null,
+      updatedAt: new Date(),
+    })
     .where(eq(schema.proProfiles.id, profile.id));
-  return c.json({ ok: true, status: "pending" });
+  return c.json({ ok: true, status: "pending", accountStatus: "pending_review" });
 });
+
+/** State of the professional account: one of the eight NOHIVO PRO statuses, with what the professional must do next. */
+async function accountState(c: Parameters<typeof requireUser>[0], profile: typeof schema.proProfiles.$inferSelect) {
+  const [u] = await c.var.db
+    .select({ status: schema.users.status, memberId: schema.users.memberId, avatarKey: schema.users.avatarKey })
+    .from(schema.users)
+    .where(eq(schema.users.id, profile.userId));
+  const [docs] = (await c.var.db.execute(sql`SELECT count(*)::int AS n FROM pro_documents WHERE pro_id = ${profile.id}`)) as unknown as { n: number }[];
+  return {
+    memberId: u?.memberId ?? null,
+    avatarKey: u?.avatarKey ?? null,
+    accountStatus: proAccountStatus({ verificationStatus: profile.verificationStatus, userStatus: u?.status ?? "active", documents: docs?.n ?? 0 }),
+    submittedAt: profile.submittedAt,
+    reviewStartedAt: profile.reviewStartedAt,
+    verifiedAt: profile.verifiedAt,
+    rejectionReason: profile.rejectionReason,
+    infoRequest: profile.infoRequest ? { message: profile.infoRequest, documents: profile.infoRequestDocuments ?? [], requestedAt: profile.infoRequestedAt } : null,
+  };
+}
 
 /** Checklist of the professional file: what is done and what is still missing for verification. */
 myProRoutes.get("/checklist", async (c) => {
-  const { user, profile } = await getOwnProfile(c);
+  const { profile } = await getOwnProfile(c);
   if (!profile) return c.json({ profile: null, items: [], complete: false, missing: [] });
   const file = await proFileStatus(c.var.db, profile.id);
-  const [u] = await c.var.db.select({ avatarKey: schema.users.avatarKey }).from(schema.users).where(eq(schema.users.id, user.id));
-  return c.json({ status: profile.verificationStatus, published: profile.published, avatarKey: u?.avatarKey ?? null, ...file });
+  const state = await accountState(c, profile);
+  return c.json({ status: profile.verificationStatus, published: profile.published, ...state, ...file });
+});
+
+/**
+ * Home screen of NOHIVO PRO: account status, what is waiting for the professional and this month's figures.
+ * Every number comes from the shared NOHIVO tables (requests, bookings, messages, wallet).
+ */
+myProRoutes.get("/home", async (c) => {
+  const { user, profile } = await getOwnProfile(c);
+  if (!profile) return c.json({ profile: null });
+  const db = c.var.db;
+  const [file, state, counts, month, wallet] = await Promise.all([
+    proFileStatus(db, profile.id),
+    accountState(c, profile),
+    db.execute(sql`SELECT
+        (SELECT count(*) FROM service_requests r WHERE r.pro_id = ${profile.id} AND r.status = 'open'
+           AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.request_id = r.id AND q.pro_id = ${profile.id}))::int AS "newRequests",
+        (SELECT count(*) FROM bookings b WHERE b.pro_id = ${profile.id} AND b.status IN ('pending', 'accepted', 'in_progress'))::int AS "activeJobs",
+        (SELECT count(*) FROM bookings b WHERE b.pro_id = ${profile.id} AND b.status IN ('completed', 'confirmed'))::int AS "doneJobs",
+        (SELECT count(*) FROM messages m JOIN conversations cv ON cv.id = m.conversation_id
+           WHERE cv.pro_id = ${profile.id} AND m.sender_id <> ${user.id} AND m.read_at IS NULL)::int AS "unreadMessages"`),
+    db.execute(sql`SELECT coalesce(sum(price_minor), 0)::float8 AS "revenueMinor", count(*)::int AS jobs
+      FROM bookings WHERE pro_id = ${profile.id} AND status = 'confirmed' AND confirmed_at >= date_trunc('month', now())`),
+    db.execute(sql`SELECT w.currency_code AS currency, w.balance_minor::float8 AS "balanceMinor"
+      FROM wallets w WHERE w.user_id = ${user.id} ORDER BY w.created_at LIMIT 1`).catch(() => []),
+  ]);
+  const [country] = await db.select({ currency: schema.countries.currencyCode }).from(schema.countries).where(eq(schema.countries.code, profile.countryCode));
+  return c.json({
+    profile: {
+      id: profile.id,
+      slug: profile.slug,
+      displayName: profile.displayName,
+      kind: profile.kind,
+      published: profile.published,
+      ratingAvg: Number(profile.ratingAvg),
+      ratingCount: profile.ratingCount,
+    },
+    ...state,
+    file,
+    counts: counts[0],
+    month: { ...(month[0] as object), currency: country?.currency ?? null },
+    wallet: wallet[0] ?? null,
+  });
 });
 
 /* ---------------- Files: portfolio photos and verification documents ---------------- */

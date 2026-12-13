@@ -15,6 +15,7 @@ import { refreshRating } from "./jobs";
 import { mobilityAdminRoutes } from "./mobility";
 import { adminOverviewRoutes } from "./adminOverview";
 import { missingApprovedDocuments, proFileStatus } from "../lib/proFile";
+import { loadProAccountStatus, PRO_ACCOUNT_STATUSES, proAccountStatusSql } from "../lib/proAccount";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -38,7 +39,7 @@ adminRoutes.get("/stats", async (c) => {
       (SELECT count(*) FROM user_roles WHERE role = 'client')::int AS clients,
       (SELECT count(*) FROM pro_profiles)::int AS pros,
       (SELECT count(*) FROM pro_profiles WHERE verification_status = 'approved')::int AS "verifiedPros",
-      (SELECT count(*) FROM pro_profiles WHERE verification_status = 'pending')::int AS "pendingVerifications",
+      (SELECT count(*) FROM pro_profiles WHERE verification_status IN ('pending', 'in_review'))::int AS "pendingVerifications",
       (SELECT count(*) FROM companies)::int AS companies,
       (SELECT count(*) FROM service_requests)::int AS requests,
       (SELECT count(*) FROM bookings)::int AS bookings,
@@ -228,15 +229,34 @@ adminRoutes.get("/roles", async (c) => {
 
 adminRoutes.get("/verifications", async (c) => {
   requirePermission(c, "pros.verify");
-  const { status } = parseQuery(c, z.object({ status: z.enum(["pending", "approved", "rejected", "draft"]).default("pending") }));
+  const p = parseQuery(
+    c,
+    z.object({
+      status: z.enum(["pending", "in_review", "approved", "rejected", "draft"]).default("pending"),
+      /** PR identifier, name, e-mail, phone, city or country. Searches every status when given. */
+      q: z.string().trim().max(100).optional(),
+      account: z.enum(PRO_ACCOUNT_STATUSES).optional(),
+    }),
+  );
+  const filters = [];
+  if (p.q) {
+    const term = `%${p.q}%`;
+    filters.push(sql`(u.member_id ILIKE ${term} OR pp.display_name ILIKE ${term} OR (u.first_name || ' ' || u.last_name) ILIKE ${term}
+      OR u.email ILIKE ${term} OR u.phone ILIKE ${term} OR ci.name ILIKE ${term} OR pp.country_code ILIKE ${p.q})`);
+  } else if (!p.account) {
+    filters.push(sql`pp.verification_status = ${p.status}`);
+  }
+  if (p.account) filters.push(sql`${proAccountStatusSql} = ${p.account}`);
+  if (!filters.length) filters.push(sql`true`);
   const rows = await c.var.db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.kind, pp.verification_status AS status,
-           pp.updated_at AS "submittedAt", ci.name AS city, u.email, u.phone,
-           u.first_name || ' ' || u.last_name AS "ownerName",
+           ${proAccountStatusSql} AS "accountStatus", u.member_id AS "memberId", pp.country_code AS "countryCode",
+           coalesce(pp.submitted_at, pp.updated_at) AS "submittedAt", ci.name AS city, u.email, u.phone,
+           u.first_name || ' ' || u.last_name AS "ownerName", pp.info_request IS NOT NULL AS "infoRequested",
            (SELECT count(*) FROM pro_documents d WHERE d.pro_id = pp.id)::int AS documents
     FROM pro_profiles pp JOIN users u ON u.id = pp.user_id JOIN cities ci ON ci.id = pp.city_id
-    WHERE pp.verification_status = ${status}
-    ORDER BY pp.updated_at ASC LIMIT 100`);
+    WHERE ${sql.join(filters, sql` AND `)}
+    ORDER BY coalesce(pp.submitted_at, pp.updated_at) ASC LIMIT 100`);
   return c.json({ pros: rows });
 });
 
@@ -245,7 +265,13 @@ adminRoutes.get("/verifications/:proId", async (c) => {
   const proId = c.req.param("proId");
   const [pro] = await c.var.db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.kind, pp.verification_status AS status, pp.headline, pp.bio,
-           pp.rejection_reason AS "rejectionReason", ci.name AS city, u.avatar_key AS "avatarKey", u.email, u.phone, u.first_name || ' ' || u.last_name AS "ownerName"
+           ${proAccountStatusSql} AS "accountStatus", u.member_id AS "memberId", u.status AS "userStatus", u.id AS "userId",
+           pp.submitted_at AS "submittedAt", pp.review_started_at AS "reviewStartedAt",
+           (SELECT r.first_name || ' ' || r.last_name FROM users r WHERE r.id = pp.review_started_by) AS "reviewer",
+           pp.info_request AS "infoRequest", pp.info_requested_at AS "infoRequestedAt", pp.info_request_documents AS "infoRequestDocuments",
+           pp.rejection_reason AS "rejectionReason", ci.name AS city, u.avatar_key AS "avatarKey", u.email, u.phone, u.first_name || ' ' || u.last_name AS "ownerName",
+           to_char(u.birth_date, 'YYYY-MM-DD') AS "birthDate", u.phone_verified_at IS NOT NULL AS "phoneVerified",
+           pp.neighborhood, pp.spoken_languages AS "spokenLanguages", pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress"
     FROM pro_profiles pp JOIN users u ON u.id = pp.user_id JOIN cities ci ON ci.id = pp.city_id WHERE pp.id = ${proId}`);
   if (!pro) throw new ApiError(404, "pro_not_found");
   const documents = await c.var.db.execute(sql`
@@ -253,6 +279,59 @@ adminRoutes.get("/verifications/:proId", async (c) => {
     FROM pro_documents WHERE pro_id = ${proId} ORDER BY created_at DESC`);
   const file = await proFileStatus(c.var.db, proId);
   return c.json({ pro, documents, file });
+});
+
+/** An administrator opens a file: the professional sees "Vérification en cours". */
+adminRoutes.post("/verifications/:proId/start-review", async (c) => {
+  const actor = requirePermission(c, "pros.verify");
+  const proId = c.req.param("proId");
+  const [pro] = await c.var.db
+    .update(schema.proProfiles)
+    .set({ verificationStatus: "in_review", reviewStartedAt: new Date(), reviewStartedBy: actor.id, updatedAt: new Date() })
+    .where(and(eq(schema.proProfiles.id, proId), eq(schema.proProfiles.verificationStatus, "pending")))
+    .returning({ id: schema.proProfiles.id, userId: schema.proProfiles.userId });
+  if (!pro) throw new ApiError(409, "not_pending");
+  await notify(c.var.db, pro.userId, "verification.in_review",
+    { fr: "Vérification en cours", en: "Verification in progress" },
+    { fr: "Un membre de l'équipe NOHIVO examine votre dossier.", en: "A member of the NOHIVO team is reviewing your file." },
+    "/pro");
+  await audit(c, "pro.verification_started", "pro_profile", proId);
+  return c.json({ ok: true, accountStatus: "in_review" });
+});
+
+const DOCUMENT_KINDS = ["identity", "business_registration", "certificate", "insurance", "other"] as const;
+
+/**
+ * Asks the professional for additional documents or information. The file goes back to the professional,
+ * who completes it and sends it again; the reason is shown on the NOHIVO PRO home screen.
+ */
+adminRoutes.post("/verifications/:proId/request-info", async (c) => {
+  requirePermission(c, "pros.verify");
+  const proId = c.req.param("proId");
+  const { message, documents } = await parseBody(
+    c,
+    z.object({ message: z.string().trim().min(5).max(1000), documents: z.array(z.enum(DOCUMENT_KINDS)).max(5).default([]) }),
+  );
+  const [pro] = await c.var.db
+    .update(schema.proProfiles)
+    .set({
+      verificationStatus: "draft",
+      infoRequest: message,
+      infoRequestedAt: new Date(),
+      infoRequestDocuments: documents,
+      reviewStartedAt: null,
+      reviewStartedBy: null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(schema.proProfiles.id, proId), sql`${schema.proProfiles.verificationStatus} IN ('pending', 'in_review')`))
+    .returning({ id: schema.proProfiles.id, userId: schema.proProfiles.userId });
+  if (!pro) throw new ApiError(409, "not_under_review");
+  await notify(c.var.db, pro.userId, "verification.info_requested",
+    { fr: "Documents supplémentaires demandés", en: "Additional documents requested" },
+    { fr: message, en: message },
+    "/pro");
+  await audit(c, "pro.verification_info_requested", "pro_profile", proId, { message, documents });
+  return c.json({ ok: true, accountStatus: await loadProAccountStatus(c.var.db, proId) });
 });
 
 /** Streams a private verification document to an authorised reviewer. */
@@ -309,17 +388,73 @@ adminRoutes.post("/verifications/:proId/decision", async (c) => {
       rejectionReason: decision === "rejected" ? reason : null,
       updatedAt: new Date(),
     })
-    .where(and(eq(schema.proProfiles.id, proId), eq(schema.proProfiles.verificationStatus, "pending")))
+    .where(and(eq(schema.proProfiles.id, proId), sql`${schema.proProfiles.verificationStatus} IN ('pending', 'in_review')`))
     .returning({ id: schema.proProfiles.id, userId: schema.proProfiles.userId });
   if (!pro) throw new ApiError(409, "not_pending");
   await c.var.db.insert(schema.notifications).values({
     userId: pro.userId,
     type: "verification." + decision,
-    title: decision === "approved" ? "Votre profil est vérifié" : "Votre dossier de vérification a été refusé",
-    body: decision === "approved" ? "Le badge Vérifié est maintenant visible sur votre profil." : reason,
+    title: decision === "approved" ? "Votre compte est approuvé" : "Votre compte a été refusé",
+    body: decision === "approved" ? "Votre profil est maintenant visible des clients NOHIVO, avec le badge Vérifié." : reason,
     link: "/pro",
   });
   await audit(c, "pro.verification_" + decision, "pro_profile", proId, { reason });
+  return c.json({ ok: true });
+});
+
+/* ---------------- Professional services (NOHIVO PRO) ---------------- */
+
+/** Every service and price offered by professionals, to check them and mask a non-compliant one. */
+adminRoutes.get("/services", async (c) => {
+  requirePermission(c, "moderation.manage");
+  const p = parseQuery(c, z.object({
+    q: z.string().trim().max(100).optional(),
+    hidden: z.enum(["1", "0"]).optional(),
+    country: z.string().length(2).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+  }));
+  const filters = [sql`true`];
+  if (p.q) {
+    const term = `%${p.q}%`;
+    filters.push(sql`(pr.label ILIKE ${term} OR pr.description ILIKE ${term} OR pp.display_name ILIKE ${term} OR u.member_id ILIKE ${term})`);
+  }
+  if (p.hidden === "1") filters.push(sql`pr.hidden_at IS NOT NULL`);
+  if (p.hidden === "0") filters.push(sql`pr.hidden_at IS NULL`);
+  if (p.country) filters.push(sql`pp.country_code = ${p.country.toUpperCase()}`);
+  const rows = await c.var.db.execute(sql`
+    SELECT pr.id, pr.label, pr.unit, pr.amount_minor::float8 AS "amountMinor", pr.currency_code AS currency,
+           pr.description, pr.conditions, pr.hidden_at AS "hiddenAt", pr.hidden_reason AS "hiddenReason", pr.updated_at AS "updatedAt",
+           pp.id AS "proId", pp.display_name AS "proName", pp.slug AS "proSlug", pp.country_code AS "countryCode", u.member_id AS "memberId",
+           ci.name AS city, count(*) OVER() AS total
+    FROM pro_prices pr JOIN pro_profiles pp ON pp.id = pr.pro_id JOIN users u ON u.id = pp.user_id JOIN cities ci ON ci.id = pp.city_id
+    WHERE ${sql.join(filters, sql` AND `)}
+    ORDER BY pr.updated_at DESC LIMIT 50 OFFSET ${(p.page - 1) * 50}`);
+  return c.json({ services: rows.map(({ total: _t, ...r }) => r), total: rows.length ? Number((rows[0] as { total: number }).total) : 0 });
+});
+
+adminRoutes.post("/services/:id/hide", async (c) => {
+  const actor = requirePermission(c, "moderation.manage");
+  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().min(5).max(500) }));
+  const id = c.req.param("id");
+  const [row] = (await c.var.db.execute(sql`UPDATE pro_prices pr SET hidden_at = now(), hidden_by = ${actor.id}, hidden_reason = ${reason}
+    FROM pro_profiles pp WHERE pr.id = ${id} AND pp.id = pr.pro_id RETURNING pp.user_id AS "userId", pr.label`)) as unknown as { userId: string; label: string }[];
+  if (!row) throw new ApiError(404, "price_not_found");
+  await notify(c.var.db, row.userId, "service.hidden",
+    { fr: `Prestation masquée : ${row.label}`, en: `Service hidden: ${row.label}` },
+    { fr: reason, en: reason }, "/pro/profil");
+  await audit(c, "service.hidden", "pro_price", id, { reason });
+  return c.json({ ok: true });
+});
+
+adminRoutes.post("/services/:id/unhide", async (c) => {
+  requirePermission(c, "moderation.manage");
+  const id = c.req.param("id");
+  const [row] = (await c.var.db.execute(sql`UPDATE pro_prices pr SET hidden_at = NULL, hidden_by = NULL, hidden_reason = NULL
+    FROM pro_profiles pp WHERE pr.id = ${id} AND pp.id = pr.pro_id RETURNING pp.user_id AS "userId", pr.label`)) as unknown as { userId: string; label: string }[];
+  if (!row) throw new ApiError(404, "price_not_found");
+  await notify(c.var.db, row.userId, "service.visible",
+    { fr: `Prestation de nouveau visible : ${row.label}`, en: `Service visible again: ${row.label}` }, null, "/pro/profil");
+  await audit(c, "service.unhidden", "pro_price", id);
   return c.json({ ok: true });
 });
 
