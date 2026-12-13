@@ -95,14 +95,24 @@ export function percentText(bp: number) {
   return (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "")).replace(".", ",");
 }
 
+/** The registration phrase of the template, left out when the seller gave no registration number (none is asked). */
+const REGISTRATION_PHRASE = ", immatriculé sous le numéro {{seller_rccm}}{{seller_tax_id}}";
+
 export function renderContract(template: string, shop: ContractShop, version: number) {
+  if (!shop.rccm) template = template.split(REGISTRATION_PHRASE).join(shop.taxId ? ", identifiant fiscal {{seller_tax_id_value}}" : "");
+  // Address, city and country joined without empty parts; the whole phrase goes when none is known.
+  template = template.split("{{seller_shop_address}}, {{seller_city}}, {{seller_country}}").join("{{seller_location}}");
+  const location = [shop.shopAddress, shop.city, shop.countryName].filter(Boolean).join(", ");
+  if (!location) template = template.split(", dont l'établissement est situé {{seller_location}}").join("");
   const values: Record<string, string> = {
     seller_company: shop.companyName || shop.tradeName || "",
     seller_trade_name: shop.tradeName || shop.companyName || "",
     seller_type: SELLER_TYPES_FR[shop.sellerType ?? ""] ?? "vendeur",
     seller_rccm: shop.rccm || "(non communiqué)",
     seller_tax_id: shop.taxId ? `, identifiant fiscal ${shop.taxId}` : "",
+    seller_tax_id_value: shop.taxId || "",
     seller_shop_address: shop.shopAddress || "",
+    seller_location: location,
     seller_city: shop.city || "",
     seller_country: shop.countryName || "",
     seller_representative: [shop.firstName, shop.lastName].filter(Boolean).join(" "),

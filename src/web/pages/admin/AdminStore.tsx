@@ -6,8 +6,8 @@ import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDate, formatDateTime } from "../../lib/jobs";
 import {
-  DOC_KINDS, DOC_LABELS, SELLER_TYPE_LABELS, STATUS_LABELS, missingLabel, percent, useStoreAction,
-  type DocKind, type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
+  DOC_LABELS, SELLER_TYPE_LABELS, STATUS_LABELS, missingLabel, percent, useStoreAction,
+  type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
 } from "../../lib/store";
 import { StatusChip } from "../store/StoreSeller";
 
@@ -120,14 +120,13 @@ export function AdminStoreDetail() {
   const load = useCallback(() => api.get<Detail>(`/admin/store/shops/${shopId}`).then(setD), [shopId]);
   useEffect(() => { load(); }, [load]);
   const [note, setNote] = useState("");
-  const [askDocs, setAskDocs] = useState<DocKind[]>([]);
   const [acceptPercent, setAcceptPercent] = useState("");
   const [newPercent, setNewPercent] = useState("");
   const [reason, setReason] = useState("");
   if (!d) return <Spinner />;
   const s = d.shop;
   const decide = (act: string, extra: Record<string, unknown> = {}) =>
-    action.run(() => api.post(`/admin/store/shops/${s.id}/decision`, { action: act, note: note.trim() || undefined, ...extra }).then(() => { setNote(""); setAskDocs([]); return load(); }), "Décision enregistrée.");
+    action.run(() => api.post(`/admin/store/shops/${s.id}/decision`, { action: act, note: note.trim() || undefined, ...extra }).then(() => { setNote(""); return load(); }), "Décision enregistrée.");
   const inReview = ["submitted", "pending_review", "under_review"].includes(s.status);
   const info: [string, ReactNode][] = [
     ["Type", s.sellerType ? SELLER_TYPE_LABELS[s.sellerType].fr : "—"],
@@ -156,22 +155,9 @@ export function AdminStoreDetail() {
       {canSellers && (
         <Box title="Décision">
           {d.missing.length > 0 && inReview && <Alert kind="info">Manque encore : {d.missing.map((m) => missingLabel(m, "fr")).join(", ")}</Alert>}
-          <Field label="Message au vendeur (obligatoire pour refuser, suspendre ou demander des pièces)">
+          <Field label="Message au vendeur (obligatoire pour refuser, suspendre ou demander des compléments)">
             <textarea className="input min-h-20" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
           </Field>
-          {inReview && (
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-ink">Pièces à demander</p>
-              <div className="flex flex-wrap gap-2">
-                {DOC_KINDS.map((k) => (
-                  <label key={k} className="flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1 text-sm">
-                    <input type="checkbox" checked={askDocs.includes(k)} onChange={(e) => setAskDocs((p) => e.target.checked ? [...p, k] : p.filter((x) => x !== k))} />
-                    {DOC_LABELS[k].fr}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
           {inReview && canFinance && (
             <Field label={`Commission de cette boutique à l'acceptation (%, actuellement ${percent(s.commissionBp)} %)`}>
               <input className="input max-w-40" inputMode="decimal" value={acceptPercent} onChange={(e) => setAcceptPercent(e.target.value)} placeholder={percent(s.commissionBp)} />
@@ -179,7 +165,7 @@ export function AdminStoreDetail() {
           )}
           <div className="flex flex-wrap gap-2">
             {(s.status === "submitted" || s.status === "pending_review") && <button className="btn-outline" disabled={action.busy} onClick={() => decide("start_review")}>Commencer la vérification</button>}
-            {inReview && <button className="btn-outline" disabled={action.busy} onClick={() => decide("request_documents", { documents: askDocs })}>Demander des pièces</button>}
+            {inReview && <button className="btn-outline" disabled={action.busy} onClick={() => decide("request_documents", { documents: [] })}>Demander des compléments</button>}
             {inReview && (
               <button className="btn-primary" disabled={action.busy} onClick={() => {
                 const p = acceptPercent.trim() ? Number(acceptPercent.replace(",", ".")) : undefined;
@@ -247,6 +233,7 @@ export function AdminStoreDetail() {
         {s.description && <p className="whitespace-pre-wrap text-sm text-slate-700">{s.description}</p>}
       </Box>
 
+      {d.documents.length > 0 && (
       <Box title={`Documents (${d.documents.length})`}>
         {d.documents.length === 0 ? <p className="text-sm text-slate-500">Aucun document.</p> : (
           <ul className="divide-y divide-slate-100">
@@ -276,6 +263,7 @@ export function AdminStoreDetail() {
           </ul>
         )}
       </Box>
+      )}
 
       {d.contracts.length > 0 && (
         <Box title="Contrats">
