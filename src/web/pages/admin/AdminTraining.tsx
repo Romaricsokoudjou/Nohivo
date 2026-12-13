@@ -4,11 +4,10 @@ import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useAction } from "../../lib/jobs";
 
-type Kind = "pro" | "ride" | "care";
+type Kind = "pro" | "ride";
 const LABELS: [Kind, string][] = [
-  ["pro", "NOHIVO PRO (professionnels)"],
-  ["ride", "NOHIVO RIDE (chauffeurs et livreurs)"],
-  ["care", "NOHIVO HOME SERVICES (baby-sitters, aides à domicile...)"],
+  ["pro", "Vidéo des professionnels (NOHIVO PRO et HOME SERVICES)"],
+  ["ride", "Vidéo des chauffeurs et livreurs (NOHIVO RIDE)"],
 ];
 
 /** Same rules as the server: watch, youtu.be, shorts, embed or live link. */
@@ -34,13 +33,13 @@ export function AdminTraining() {
   const action = useAction();
   const load = useCallback(() => {
     api.get<{ videos: Record<Kind, string | null>; watched: Partial<Record<Kind, number>> }>("/admin/training").then((r) => {
-      setLinks({ pro: r.videos.pro ?? "", ride: r.videos.ride ?? "", care: r.videos.care ?? "" });
+      setLinks({ pro: r.videos.pro ?? "", ride: r.videos.ride ?? "" });
       setWatched(r.watched);
     });
   }, []);
   useEffect(load, [load]);
   if (!links) return <Spinner />;
-  const save = () => action.run(() => api.put("/admin/training", { pro: links.pro || null, ride: links.ride || null, care: links.care || null }), "Liens enregistrés.")
+  const save = () => action.run(() => api.put("/admin/training", { pro: links.pro || null, ride: links.ride || null }), "Liens enregistrés.")
     .then((ok) => { if (ok) load(); });
   return (
     <>
