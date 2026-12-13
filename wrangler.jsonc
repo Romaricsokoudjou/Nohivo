@@ -25,7 +25,9 @@
       "/ride",
       "/ride/*",
       "/admin",
-      "/admin/*"
+      "/admin/*",
+      "/store",
+      "/store/*"
     ]
   },
   "keep_vars": true,

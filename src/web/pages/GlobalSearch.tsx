@@ -7,7 +7,7 @@ import { useCatalog, useSearchCountry } from "../lib/ref";
 import { tradeName, useCareTrades } from "../lib/care";
 import { WorkerIcon } from "../components/WorkerIcon";
 import type { ProCard } from "../lib/types";
-import type { ProductCard } from "../lib/shop";
+import type { ProductCard } from "../lib/storeCatalog";
 import type { FoundPlace } from "../components/PlaceSearch";
 
 type Group = "all" | "workers" | "shop" | "home" | "places";
@@ -55,7 +55,8 @@ export function GlobalSearchPage() {
     if (term.length < 2) return;
     let live = true;
     api.get<{ results: ProCard[] }>(`/pros/search${qs({ q: term, lang })}`).then((r) => live && setPros(r.results.slice(0, 5))).catch(() => live && setPros([]));
-    api.get<{ results: ProductCard[] }>(`/shop/products${qs({ q: term, country, lang })}`).then((r) => live && setProducts(r.results.slice(0, 5))).catch(() => live && setProducts([]));
+    // Devices come from NOHIVO STORE.
+    api.get<{ products: ProductCard[] }>(`/store/catalog/products${qs({ q: term })}`).then((r) => live && setProducts(r.products.slice(0, 5))).catch(() => live && setProducts([]));
     // Places also query the map provider (daily quota), so they wait for three letters.
     if (term.length >= 3) api.get<{ results: FoundPlace[] }>(`/places/search${qs({ q: term, country, wide: "1" })}`).then((r) => live && setPlaces(r.results.slice(0, 5))).catch(() => live && setPlaces([]));
     else setPlaces([]);
@@ -119,9 +120,9 @@ export function GlobalSearchPage() {
             </Section>
           )}
           {show("shop") && !!products?.length && (
-            <Section title={l("BOUTIQUE", "SHOP")}>
+            <Section title="STORE">
               {products.map((p) => (
-                <Row key={p.id} to={`/boutique/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={`${p.brand} ${p.model}`} sub={formatMoney(p.priceMinor, p.currency, lang)} />
+                <Row key={p.id} to={`/store/produit/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={p.name} sub={p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : p.brand} />
               ))}
             </Section>
           )}
