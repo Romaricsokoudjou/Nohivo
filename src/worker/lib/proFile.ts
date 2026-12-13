@@ -8,7 +8,6 @@ import type { Database as Db } from "../db/client";
 export type ProFileItemKey =
   | "profile"
   | "personal"
-  | "phone"
   | "trades"
   | "location"
   | "hours"
@@ -71,8 +70,6 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
     { key: "identity", required: true, done: row.identity },
   ];
   if (needsRegistration(row.kind)) items.push({ key: "business_registration", required: true, done: row.registration });
-  // Phone confirmed by an SMS code: recommended while SMS sending is not available in every country.
-  items.push({ key: "phone", required: false, done: row.phoneVerified });
   items.push({ key: "work_photos", required: false, done: row.photos > 0 });
   items.push({ key: "prices", required: false, done: row.prices > 0 });
 

@@ -5,7 +5,7 @@ type Text = { fr: string; en: string };
 
 /**
  * Creates an in-app notification in the recipient's language.
- * Other channels (e-mail, SMS, WhatsApp, push) can be plugged here later.
+ * Other channels (e-mail, WhatsApp, push) can be plugged here later. NOHIVO sends no SMS.
  */
 export async function notify(
   db: Database,

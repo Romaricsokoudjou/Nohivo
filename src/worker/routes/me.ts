@@ -15,7 +15,6 @@ import { hashPassword, verifyPassword } from "../lib/password";
 import { sendMail } from "../lib/mailer";
 import { audit } from "../lib/audit";
 import { eraseAccount } from "../lib/accountDeletion";
-import { sendSms, smsProvider } from "../lib/sms";
 
 export const meRoutes = new Hono<AppEnv>();
 
@@ -316,71 +315,3 @@ meRoutes.post("/delete", async (c) => {
   return c.json({ ok: true });
 });
 
-/* ---------------- Phone number confirmed by SMS code (OTP) ---------------- */
-
-const VERIFY_PHONE = "verify_phone";
-
-/** Phone of the account and whether SMS codes can be sent from this installation. */
-meRoutes.get("/phone", async (c) => {
-  const user = requireUser(c);
-  const [row] = await c.var.db
-    .select({ phone: schema.users.phone, verifiedAt: schema.users.phoneVerifiedAt })
-    .from(schema.users)
-    .where(eq(schema.users.id, user.id));
-  const smsAvailable = !!smsProvider(c.env);
-  // Outside production, codes come back in the response: the flow can be tried without an SMS provider.
-  return c.json({ phone: row?.phone ?? null, verified: !!row?.verifiedAt, smsAvailable, canVerify: smsAvailable || c.env.APP_ENV !== "production" });
-});
-
-/** Sends a 6-digit code by SMS to the given number: at most one a minute and five an hour. */
-meRoutes.post("/phone/verify/request", async (c) => {
-  const user = requireUser(c);
-  const { phone } = await parseBody(c, z.object({ phone: z.string().trim().transform((v) => v.replace(/[\s.-]/g, "")).pipe(z.string().regex(/^\+[1-9]\d{6,14}$/)) }));
-  const db = c.var.db;
-  const taken = await db.execute(sql`SELECT 1 FROM users WHERE phone = ${phone} AND id <> ${user.id}`);
-  if (taken.length) throw new ApiError(409, "phone_taken");
-  const [recent] = await db.execute<{ lastMinute: number; lastHour: number }>(sql`
-    SELECT count(*) FILTER (WHERE created_at > now() - interval '60 seconds')::int AS "lastMinute", count(*)::int AS "lastHour"
-    FROM verification_codes WHERE user_id = ${user.id} AND purpose = ${VERIFY_PHONE} AND created_at > now() - interval '1 hour'`);
-  if (Number(recent?.lastMinute ?? 0) > 0 || Number(recent?.lastHour ?? 0) >= 5) throw new ApiError(429, "too_many_requests");
-
-  const code = randomDigits(6);
-  const [row] = await db
-    .insert(schema.verificationCodes)
-    .values({ userId: user.id, purpose: VERIFY_PHONE, target: phone, codeHash: await sha256Hex(`${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) })
-    .returning({ id: schema.verificationCodes.id });
-  const fr = user.language !== "en";
-  const sent = await sendSms(c.env, phone, fr ? `${code} est votre code NOHIVO. Valable 10 minutes.` : `${code} is your NOHIVO code. Valid for 10 minutes.`);
-  if (sent) return c.json({ ok: true, sent: true });
-  // Outside production the code comes back so that the flow can be tested without an SMS provider.
-  if (c.env.APP_ENV !== "production") return c.json({ ok: true, sent: false, devCode: code });
-  await db.delete(schema.verificationCodes).where(eq(schema.verificationCodes.id, row.id));
-  throw new ApiError(503, smsProvider(c.env) ? "sms_failed" : "sms_unavailable");
-});
-
-/** Confirms the code: the number becomes the account's login phone, marked as verified. */
-meRoutes.post("/phone/verify/complete", async (c) => {
-  const user = requireUser(c);
-  const { code } = await parseBody(c, z.object({ code: z.string().trim().regex(/^\d{6}$/) }));
-  const db = c.var.db;
-  const [row] = await db
-    .select()
-    .from(schema.verificationCodes)
-    .where(and(eq(schema.verificationCodes.userId, user.id), eq(schema.verificationCodes.purpose, VERIFY_PHONE), isNull(schema.verificationCodes.usedAt), gt(schema.verificationCodes.expiresAt, new Date())))
-    .orderBy(desc(schema.verificationCodes.createdAt))
-    .limit(1);
-  if (!row || row.attempts >= 5) throw new ApiError(422, "code_invalid");
-  if (row.codeHash !== (await sha256Hex(`${user.id}:${code}`))) {
-    await db.update(schema.verificationCodes).set({ attempts: row.attempts + 1 }).where(eq(schema.verificationCodes.id, row.id));
-    throw new ApiError(422, "code_invalid");
-  }
-  await db.update(schema.verificationCodes).set({ usedAt: new Date() }).where(eq(schema.verificationCodes.id, row.id));
-  try {
-    await db.update(schema.users).set({ phone: row.target, phoneVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(schema.users.id, user.id));
-  } catch (e) {
-    if ((e as { code?: string }).code === "23505") throw new ApiError(409, "phone_taken");
-    throw e;
-  }
-  await audit(c, "user.phone_verified", "user", user.id);
-  return c.json({ ok: true, phone: row.target, verified: true });
-});
