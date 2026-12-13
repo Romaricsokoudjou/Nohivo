@@ -459,6 +459,8 @@ export function categoryLabel(category: string, lang: string) {
     earning: l("Paiement reçu", "Payment received"),
     subscription: l("Abonnement livreur ou chauffeur", "Rider or driver subscription"),
     nohivo_commission: l("Commission NOHIVO", "NOHIVO commission"),
+    store_payment: l("Achat NOHIVO STORE", "NOHIVO STORE purchase"),
+    store_commission: l("Commission NOHIVO STORE", "NOHIVO STORE commission"),
   };
   return map[category] ?? category;
 }

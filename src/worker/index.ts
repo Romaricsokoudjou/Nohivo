@@ -31,6 +31,8 @@ import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lesson
 import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
 import { adminStoreRoutes, myStoreRoutes, storeRoutes } from "./routes/store";
 import { adminStoreCatalogRoutes, myStoreCatalogRoutes, storeCatalogRoutes } from "./routes/storeCatalog";
+import { adminStoreOrderRoutes, closeDueStoreOrders, myStoreOrderRoutes, storeOrderRoutes } from "./routes/storeOrders";
+import { adminStoreAfterSalesRoutes, myStoreAfterSalesRoutes, storeClaimRoutes } from "./routes/storeAfterSales";
 import { adminListingRoutes, listingRoutes, myListingRequestRoutes, myListingRoutes } from "./routes/listings";
 import { foodRoutes, myRestaurantRoutes } from "./routes/food";
 import { careAdminRoutes, careRoutes } from "./routes/care";
@@ -81,9 +83,15 @@ api.route("/me/shop", myShopRoutes);
 api.route("/shop", shopRoutes);
 api.route("/admin/shop", adminShopRoutes);
 api.route("/me/store/catalog", myStoreCatalogRoutes);
+api.route("/me/store/orders", myStoreOrderRoutes);
+api.route("/me/store/after-sales", myStoreAfterSalesRoutes);
+api.route("/store/claims", storeClaimRoutes);
+api.route("/admin/store/after-sales", adminStoreAfterSalesRoutes);
 api.route("/me/store", myStoreRoutes);
 api.route("/store/catalog", storeCatalogRoutes);
+api.route("/store/orders", storeOrderRoutes);
 api.route("/admin/store/catalog", adminStoreCatalogRoutes);
+api.route("/admin/store/sales", adminStoreOrderRoutes);
 api.route("/store", storeRoutes);
 api.route("/admin/store", adminStoreRoutes);
 api.route("/me/listing-requests", myListingRequestRoutes);
@@ -215,6 +223,9 @@ export default {
         // Every 10 minutes: reminders before a subscription ends, and notice when it has ended.
         .then(() => sendSubscriptionNotices(env, db))
         .catch((e) => console.error("subscription notices failed", e))
+        // Every 10 minutes: NOHIVO STORE orders whose return period is over are closed and their sellers paid.
+        .then(() => closeDueStoreOrders(db))
+        .catch((e) => console.error("store payouts failed", e))
         // Every day: old look-ups of intermediaries are forgotten.
         .then(() => (daily ? db.execute(sql`DELETE FROM member_lookups WHERE created_at < now() - interval '1 day'`) : null))
         .catch((e) => console.error("member lookups cleanup failed", e))

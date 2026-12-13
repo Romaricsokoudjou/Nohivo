@@ -8,6 +8,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useCountries, flag } from "../../lib/ref";
 import { formatDate, formatDateTime } from "../../lib/jobs";
+import { SellerDashboard } from "./StoreSellerOrders";
 import {
   DOC_KINDS, DOC_LABELS, REQUIRED_DOCS, SELLER_TYPES, SELLER_TYPE_LABELS, STATUS_LABELS, STATUS_TONE, missingLabel, percent, useStoreAction,
   type DocKind, type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
@@ -100,6 +101,16 @@ export function StoreSellerPage() {
         {shop.status === "refused" && shop.reviewNote && <Alert>{shop.reviewNote}</Alert>}
         {shop.status === "suspended" && shop.suspensionReason && <Alert>{shop.suspensionReason}</Alert>}
       </div>
+
+      {shop.status === "active" && <SellerDashboard />}
+
+      {shop.status === "active" && (
+        <div className="grid gap-2 sm:grid-cols-4">
+          {([["/store/vendeur/commandes", l("Commandes", "Orders")], ["/store/vendeur/sav", l("SAV", "After-sales")], ["/store/vendeur/avis", l("Avis clients", "Reviews")], ["/store/vendeur/promotions", l("Promotions", "Promotions")]] as const).map(([to, t]) => (
+            <Link key={to} to={to} className="card p-4 text-center font-semibold text-ink transition hover:shadow-md">{t}</Link>
+          ))}
+        </div>
+      )}
 
       {["accepted", "contract_pending", "contract_signed", "active"].includes(shop.status) && (
         <Link to="/store/vendeur/produits" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">

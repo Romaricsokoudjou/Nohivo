@@ -11,6 +11,7 @@ interface Home {
   newest: ProductCard[];
   popular: ProductCard[];
   bestSellers: ProductCard[];
+  promotions: ProductCard[];
   shops: { id: string; name: string; slug: string; city: string | null; countryName: string | null; logoKey: string | null; products: number }[];
   recent: ProductCard[];
   suggested: ProductCard[];
@@ -61,6 +62,7 @@ export function StoreHomePage() {
 
       {home && (
         <>
+          <ProductRow title={l("Promotions", "Deals")} products={home.promotions ?? []} />
           <ProductRow title={l("Récemment consultés", "Recently viewed")} products={home.recent} />
           <ProductRow title={l("Pour vous", "For you")} products={home.suggested} />
           <ProductRow title={l("Nouveautés", "New arrivals")} products={home.newest} to="/store/recherche?sort=new" />
