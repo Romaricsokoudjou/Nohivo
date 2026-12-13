@@ -102,6 +102,20 @@ calculés dans le fuseau horaire du pays ; `walletMinor` payé via le portefeuil
 `disputedMinor`), `daily` (30 jours), `monthly` (12 mois), `recent` (50 dernières interventions avec prix, commission
 et mode de paiement) et `walletBalanceMinor`. Les retraits passent par le portefeuille existant (`/portefeuille`).
 
+### Réputation (lot 6)
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| GET | `/me/pro/reputation` | Indicateurs des 12 derniers mois et 50 derniers avis |
+| POST | `/reviews/:id/reply` | `{ reply }` : réponse publique du pro (existant). Aucune route ne permet au pro de modifier ou supprimer un avis ; seul l'administrateur peut masquer un avis abusif |
+| GET | `/admin/verifications/:proId` | Ajoute `reputation` au dossier |
+
+Indicateurs : taux de réponse (demandes traitées par devis, acceptation ou refus), délai de réponse médian, taux
+d'acceptation, taux d'annulation côté professionnel (une annulation du client ne compte pas contre le pro),
+interventions menées à bien, ponctualité (arrivée signalée au plus tard 15 min après l'heure prévue), litiges, notes
+et répartition. Indice de fiabilité sur 100 à partir de 3 rendez-vous : rendez-vous tenus 35 %, notes 30 %,
+réponses 20 %, ponctualité 15 % (une mesure absente est retirée et les autres repondérées).
+
 Périmètre : les chauffeurs de course et les livreurs (DELIVERY, GO) ne font pas partie de NOHIVO PRO ; leur application
 viendra séparément.
 
