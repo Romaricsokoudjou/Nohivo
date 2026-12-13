@@ -96,7 +96,7 @@ export function Layout() {
   // The bottom bar of NOHIVO RIDE holds Tableau de bord, Portefeuille and Messages, the header the notifications: the menu does not repeat them.
   const menuItems: MenuItem[] = (rideChrome
     ? ([
-        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
+        // No administration in NOHIVO RIDE: it is all in the NOHIVO ADMIN application.
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : isPro
@@ -135,7 +135,6 @@ export function Layout() {
         {l("Messages", "Messages")}
         {unread > 0 && <span className="rounded-full bg-ride-400 px-1.5 text-xs font-bold text-anthracite">{unread}</span>}
       </NavLink>
-      {user.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   ) : null) : isPro ? (
     <>

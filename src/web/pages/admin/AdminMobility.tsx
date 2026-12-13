@@ -4,13 +4,22 @@ import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
 import { useCities, useCountries, flag } from "../../lib/ref";
-import { RIDE_ACCOUNT_STATUSES, RIDE_DOC_KINDS, rideAccountLabel, rideAccountTone, rideDocLabel, type RideAccountStatus } from "../../lib/rideAccount";
-import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+import {
+  RIDE_ACCOUNT_STATUSES, RIDE_DOC_KINDS, rideAccountLabel, rideAccountTone, rideDocLabel, vehicleStatusLabel, vehicleStatusTone,
+  type RideAccountStatus, type VehicleStatus,
+} from "../../lib/rideAccount";
+import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, VEHICLES, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 interface CourierRow {
   id: string; name: string; email: string | null; phone: string | null; city: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
   offersFlash: boolean; offersGo: boolean; status: RideAccountStatus; available: boolean; documents: number; ratingAvg: number; ratingCount: number; updatedAt: string;
   subscribedUntil: string | null; canWork: boolean; memberId: string; submittedAt: string | null; nextExpiry: string | null;
+  vehicles: number; vehiclesPending: number;
+}
+
+interface AdminVehicle {
+  id: string; category: Vehicle; brand: string | null; model: string | null; color: string | null; year: number | null; label: string; plate: string;
+  seats: number | null; capacityKg: number | null; status: VehicleStatus; reviewNote: string | null; submittedAt: string | null; active: boolean;
 }
 
 type Plan = "driver_car" | "driver_moto" | "delivery";
@@ -31,12 +40,19 @@ interface CourierDetail {
     infoRequest: string | null; infoRequestedAt: string | null; residenceArea: string | null; recommendedById: string | null; recommendedByName: string | null;
     phoneVerified: boolean; userStatus: string; verificationStatus: string;
   };
-  documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null; createdAt: string; expiresAt: string | null; expired: boolean | null }[];
+  documents: AdminDocument[];
+  vehicles: AdminVehicle[];
+  requiredVehicleDocuments: string[];
   history: { action: string; createdAt: string; details: { reason?: string } | null; actor: string }[];
   expiredDocuments: string[];
   subscription: SubscriptionInfo;
   subscriptions: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string; note: string | null; recordedBy: string | null }[];
 }
+
+type AdminDocument = {
+  id: string; kind: string; fileName: string; status: string; reviewNote: string | null; createdAt: string; expiresAt: string | null; expired: boolean | null;
+  vehicleId: string | null;
+};
 
 /* ---------------- Riders and drivers ---------------- */
 
@@ -48,10 +64,16 @@ const DECISION_LABELS: Record<string, string> = {
   "courier.suspend": "Compte suspendu",
   "courier.disable": "Compte désactivé",
   "courier.reactivate": "Compte réactivé",
+  "courier.vehicle_added": "Véhicule ajouté",
+  "courier.vehicle_submitted": "Véhicule envoyé en contrôle",
+  "courier.vehicle_approved": "Véhicule validé",
+  "courier.vehicle_rejected": "Véhicule refusé",
+  "courier.vehicle_used": "Véhicule mis en service",
+  "courier.vehicle_withdrawn": "Véhicule retiré",
 };
 
 export function AdminCouriers() {
-  const [status, setStatus] = useState<RideAccountStatus | "all">("pending");
+  const [status, setStatus] = useState<RideAccountStatus | "vehicles" | "all">("pending");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<CourierRow[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -68,12 +90,12 @@ export function AdminCouriers() {
 
   return (
     <>
-      <PageTitle sub="Chauffeurs NOHIVO GO et livreurs NOHIVO DELIVERY, inscrits depuis NOHIVO RIDE. Aucun ne reçoit de mission avant l'approbation de son identité, de son permis et de sa photo, ni pendant une suspension ou avec un document expiré.">Chauffeurs et livreurs</PageTitle>
+      <PageTitle sub="Chauffeurs NOHIVO GO et livreurs NOHIVO DELIVERY, inscrits depuis NOHIVO RIDE. Aucun ne reçoit de mission avant l'approbation de son identité, de son permis et de sa photo, ni avec un véhicule non validé, ni pendant une suspension ou avec un document expiré.">Chauffeurs et livreurs</PageTitle>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 text-sm">
-          {([...RIDE_ACCOUNT_STATUSES, "all"] as const).map((k) => (
+          {([...RIDE_ACCOUNT_STATUSES, "vehicles", "all"] as const).map((k) => (
             <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>
-              {k === "all" ? "Tous" : rideAccountLabel(k, "fr")}{k !== "all" && counts[k] ? ` (${counts[k]})` : ""}
+              {k === "all" ? "Tous" : k === "vehicles" ? "Véhicules à contrôler" : rideAccountLabel(k, "fr")}{k !== "all" && counts[k] ? ` (${counts[k]})` : ""}
             </button>
           ))}
         </div>
@@ -88,7 +110,8 @@ export function AdminCouriers() {
                   <b>{c.name}</b> <span className="font-mono text-xs text-slate-500">{c.memberId}</span> · {c.city} · {vehicleLabel(c.vehicleType, "fr")} {c.vehicleLabel} · <b>{c.plate}</b>
                   <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${rideAccountTone(c.status)}`}>{rideAccountLabel(c.status, "fr")}</span>
                   <span className="block text-xs text-slate-500">
-                    {[c.offersFlash && "DELIVERY", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.documents} document(s) · {c.phone ?? c.email}
+                    {[c.offersFlash && "DELIVERY", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.vehicles} véhicule(s)
+                    {c.vehiclesPending > 0 && <b className="text-amber-800"> dont {c.vehiclesPending} à contrôler</b>} · {c.documents} document(s) · {c.phone ?? c.email}
                     {c.submittedAt && ` · envoyé le ${formatDateTime(c.submittedAt, "fr")}`}
                     {c.nextExpiry && ` · prochaine expiration ${new Date(c.nextExpiry).toLocaleDateString("fr-FR")}`}
                     {c.ratingCount > 0 && ` · ${c.ratingAvg.toFixed(1)}/5 (${c.ratingCount})`}{c.status === "active" && (c.available ? " · en ligne" : " · hors ligne")}
@@ -138,23 +161,16 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
       {courier.infoRequest && status === "documents_incomplete" && <Alert kind="info">Documents demandés : {courier.infoRequest}</Alert>}
       {courier.statusReason && blocked && <Alert>{rideAccountLabel(status, "fr")} : {courier.statusReason}</Alert>}
       {expiredDocuments.length > 0 && <Alert>Document(s) expiré(s) : {expiredDocuments.map((k) => rideDocLabel(k, "fr")).join(", ")}. Le chauffeur ne peut plus recevoir de missions.</Alert>}
-      <table className="w-full text-sm">
-        <tbody>
-          {documents.length === 0 && <tr><td className="text-slate-500">Aucun document.</td></tr>}
-          {documents.map((d) => (
-            <tr key={d.id} className="border-t border-slate-100">
-              <td className="py-2">{rideDocLabel(d.kind, "fr")}</td>
-              <td className="py-2"><a className="text-brand-700 underline" href={`/api/v1/admin/mobility/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer">{d.fileName}</a></td>
-              <td className={`py-2 ${d.expired ? "font-semibold text-red-700" : ""}`}>{d.expiresAt ? `${d.expired ? "Expiré le" : "Expire le"} ${new Date(d.expiresAt).toLocaleDateString("fr-FR")}` : ""}</td>
-              <td className="py-2">{d.status === "approved" ? "Validé" : d.status === "rejected" ? "Refusé" : "En attente"}</td>
-              <td className="space-x-2 whitespace-nowrap py-2 text-right">
-                <button className="text-brand-700 underline" onClick={() => act(() => api.post(`/admin/mobility/documents/${d.id}/review`, { status: "approved" }), "Document validé.")}>Valider</button>
-                <button className="text-red-700 underline" onClick={() => { const note = window.prompt("Motif du refus du document"); if (note) act(() => api.post(`/admin/mobility/documents/${d.id}/review`, { status: "rejected", note }), "Document refusé."); }}>Refuser</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <p className="font-semibold">Documents du chauffeur</p>
+      <DocumentTable documents={documents.filter((d) => !d.vehicleId)} act={act} />
+      <div className="space-y-3">
+        <p className="font-semibold">Véhicules</p>
+        {data.vehicles.length === 0 && <p className="text-sm text-slate-500">Aucun véhicule.</p>}
+        {data.vehicles.map((v) => (
+          <VehicleReview key={v.id} vehicle={v} documents={documents.filter((d) => d.vehicleId === v.id)} required={data.requiredVehicleDocuments}
+            accountPending={reviewable} act={act} busy={action.busy} />
+        ))}
+      </div>
       {status === "active" && <CourierSubscription id={id} sub={sub} history={subscriptions} act={act} busy={action.busy} />}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
 
@@ -202,6 +218,74 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DocumentTable({ documents, act }: { documents: AdminDocument[]; act: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+  return (
+    <table className="w-full text-sm">
+      <tbody>
+        {documents.length === 0 && <tr><td className="text-slate-500">Aucun document.</td></tr>}
+        {documents.map((d) => (
+          <tr key={d.id} className="border-t border-slate-100">
+            <td className="py-2">{rideDocLabel(d.kind, "fr")}</td>
+            <td className="py-2"><a className="text-brand-700 underline" href={`/api/v1/admin/mobility/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer">{d.fileName}</a></td>
+            <td className={`py-2 ${d.expired ? "font-semibold text-red-700" : ""}`}>{d.expiresAt ? `${d.expired ? "Expiré le" : "Expire le"} ${new Date(d.expiresAt).toLocaleDateString("fr-FR")}` : ""}</td>
+            <td className="py-2">{d.status === "approved" ? "Validé" : d.status === "rejected" ? "Refusé" : "En attente"}</td>
+            <td className="space-x-2 whitespace-nowrap py-2 text-right">
+              <button className="text-brand-700 underline" onClick={() => act(() => api.post(`/admin/mobility/documents/${d.id}/review`, { status: "approved" }), "Document validé.")}>Valider</button>
+              <button className="text-red-700 underline" onClick={() => { const note = window.prompt("Motif du refus du document"); if (note) act(() => api.post(`/admin/mobility/documents/${d.id}/review`, { status: "rejected", note }), "Document refusé."); }}>Refuser</button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * One vehicle of the driver, its papers and the decision. The vehicle given with the file is validated with the account;
+ * the others are validated here once their registration, insurance and photo are approved.
+ */
+function VehicleReview({ vehicle: v, documents, required, accountPending, act, busy }: {
+  vehicle: AdminVehicle; documents: AdminDocument[]; required: string[]; accountPending: boolean; busy: boolean;
+  act: (fn: () => Promise<unknown>, ok: string) => Promise<void>;
+}) {
+  const [note, setNote] = useState("");
+  const approved = new Set(documents.filter((d) => d.status === "approved" && !d.expired).map((d) => d.kind));
+  const missing = required.filter((k) => !approved.has(k));
+  const withFile = v.active && accountPending;
+  const decide = (decision: "approved" | "rejected", ok: string) =>
+    act(() => api.post(`/admin/mobility/vehicles/${v.id}/decision`, { decision, reason: note.trim() || undefined }), ok).then(() => setNote(""));
+  return (
+    <div className={`rounded-xl border p-4 text-sm ${v.status === "withdrawn" ? "border-slate-100 opacity-60" : "border-slate-200"}`}>
+      <p className="flex flex-wrap items-center gap-2">
+        <b>{vehicleLabel(v.category, "fr")}</b> {v.label} · <b>{v.plate}</b>
+        {v.year && <span className="text-slate-500">· {v.year}</span>}
+        {v.seats && <span className="text-slate-500">· {v.seats} place(s)</span>}
+        {v.capacityKg && <span className="text-slate-500">· {v.capacityKg} kg</span>}
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${vehicleStatusTone(v.status)}`}>{vehicleStatusLabel(v.status, "fr")}</span>
+        {v.active && <span className="rounded-full bg-anthracite px-2 py-0.5 text-xs font-semibold text-white">En service</span>}
+      </p>
+      {v.reviewNote && v.status === "rejected" && <p className="mt-1 text-xs text-red-700">Motif : {v.reviewNote}</p>}
+      <div className="mt-2"><DocumentTable documents={documents} act={act} /></div>
+      {withFile && <p className="mt-2 text-xs text-slate-500">Véhicule envoyé avec le dossier : il est validé en même temps que le compte.</p>}
+      {!withFile && v.status !== "withdrawn" && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {v.status !== "approved" && (
+            <button className="btn-primary" disabled={busy || missing.length > 0} title={missing.length ? `À valider d'abord : ${missing.map((k) => rideDocLabel(k, "fr")).join(", ")}` : undefined}
+              onClick={() => decide("approved", "Véhicule validé.")}>Valider le véhicule</button>
+          )}
+          {v.status !== "rejected" && (
+            <>
+              <input className="input w-64" placeholder="Motif du refus" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+              <button className="btn-danger" disabled={busy || !note.trim()} onClick={() => decide("rejected", "Véhicule refusé.")}>Refuser le véhicule</button>
+            </>
+          )}
+          {v.status !== "approved" && missing.length > 0 && <span className="text-xs text-slate-500">À valider d'abord : {missing.map((k) => rideDocLabel(k, "fr")).join(", ")}.</span>}
         </div>
       )}
     </div>
@@ -584,7 +668,7 @@ export function AdminMobilityTariffs() {
             <option value="flash">NOHIVO DELIVERY</option><option value="go">NOHIVO GO</option>
           </select>
           <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
-            {(["moto", "car", "tricycle", "van"] as const).map((v) => <option key={v} value={v}>{vehicleLabel(v, "fr")}</option>)}
+            {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, "fr")}</option>)}
           </select>
           <select className="input md:col-span-2" value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })}>
             <option value="">Tout le pays</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

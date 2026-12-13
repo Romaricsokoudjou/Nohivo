@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { Bike, Car, Clock, LocateFixed, MapPin, Navigation, Package, ShieldCheck, Truck, Users, type LucideIcon } from "lucide-react";
+import { Bike, Bus, Car, CarFront, Clock, LocateFixed, MapPin, Navigation, Package, ShieldCheck, Truck, Users, type LucideIcon } from "lucide-react";
 import { Alert, Field } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
@@ -8,9 +8,11 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { defaultLocalInput, L, localInputToIso } from "../../lib/jobs";
 import { useCities, useSearchCountry } from "../../lib/ref";
-import { formatKm, serviceName, vehicleLabel, type Point, type Service, type Tariff, type Vehicle } from "../../lib/mobility";
+import { formatKm, MAX_PASSENGERS, serviceName, vehicleLabel, type Point, type Service, type Tariff, type Vehicle } from "../../lib/mobility";
 
-export const vehicleIcons: Record<Vehicle, LucideIcon> = { moto: Bike, car: Car, tricycle: Truck, van: Truck };
+export const vehicleIcons: Record<Vehicle, LucideIcon> = {
+  moto: Bike, tricycle: Truck, car: Car, sedan: Car, suv: CarFront, minibus: Bus, panel_van: Truck, van: Truck, truck: Truck,
+};
 
 export function OrderRidePage({ service }: { service: Service }) {
   const { lang, errorText } = useI18n();
@@ -251,7 +253,7 @@ export function OrderRidePage({ service }: { service: Service }) {
               ) : (
                 <Field label={l("Passagers", "Passengers")}>
                   <select className="input" value={form.passengers} onChange={(e) => setForm({ ...form, passengers: Number(e.target.value) })}>
-                    {(vehicle === "moto" ? [1] : [1, 2, 3, 4]).map((n) => <option key={n} value={n}>{n}</option>)}
+                    {Array.from({ length: (vehicle && MAX_PASSENGERS[vehicle]) || 4 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </Field>
               )}

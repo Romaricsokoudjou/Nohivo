@@ -17,6 +17,10 @@ import { sendPushToUser } from "../lib/webpush";
 import { move, walletId, type Executor } from "../lib/wallet";
 import { proposeFromRide } from "./places";
 import { onDeliveryRide } from "../lib/food";
+import {
+  canCarryPassengers, MAX_PASSENGERS, MAX_VEHICLES, missingVehicleDocs, useVehicle, VEHICLE_CATEGORIES, VEHICLE_DOC_KINDS, VEHICLE_REQUIRED_DOCS, vehicleColumns,
+  type VehicleRow,
+} from "../lib/rideVehicles";
 import { expiredDocumentKinds, RIDE_DOC_KINDS, RIDE_EXPIRING_DOCS, RIDE_REQUIRED_DOCS, rideAccountStatus, rideAccountStatusSql } from "../lib/rideAccount";
 
 /**
@@ -36,7 +40,7 @@ export const mobilityAdminRoutes = new Hono<AppEnv>();
 type Ctx = Context<AppEnv>;
 
 const SERVICES = ["flash", "go"] as const;
-const VEHICLES = ["moto", "car", "tricycle", "van"] as const;
+const VEHICLES = VEHICLE_CATEGORIES;
 const DOC_KINDS = RIDE_DOC_KINDS;
 /** Documents that must be approved before a rider or driver can be verified. */
 const REQUIRED_DOCS = RIDE_REQUIRED_DOCS;
@@ -177,7 +181,7 @@ const createRideSchema = tripSchema.extend({
   /** Required with a drop-off point. */
   dropoffAddress: z.string().trim().min(3).max(255).optional(),
   scheduledAt: z.string().datetime({ offset: true }).optional(),
-  passengers: z.number().int().min(1).max(6).optional(),
+  passengers: z.number().int().min(1).max(60).optional(),
   packageDescription: z.string().trim().min(2).max(255).optional(),
   recipientName: z.string().trim().min(2).max(120).optional(),
   recipientPhone: phone.optional(),
@@ -280,7 +284,8 @@ mobilityRoutes.post("/rides", async (c) => {
     if (!input.packageDescription) throw new ApiError(422, "package_description_required");
     if (!input.recipientName || !input.recipientPhone) throw new ApiError(422, "recipient_required");
   } else {
-    if (input.vehicleType === "moto" && (input.passengers ?? 1) > 1) throw new ApiError(422, "too_many_passengers");
+    if (!canCarryPassengers(input.vehicleType)) throw new ApiError(422, "service_not_available");
+    if ((input.passengers ?? 1) > (MAX_PASSENGERS[input.vehicleType] ?? 1)) throw new ApiError(422, "too_many_passengers");
     // GO ordered for someone else: their name and phone, both or neither.
     if (!input.recipientName !== !input.recipientPhone) throw new ApiError(422, "recipient_required");
   }
@@ -504,6 +509,9 @@ interface CourierRow {
   verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected";
   rideStatus: "active" | "suspended" | "disabled";
   available: boolean;
+  activeVehicleId: string | null;
+  /** Status of the vehicle in use; null when the driver has none yet. */
+  vehicleStatus: VehicleRow["status"] | null;
 }
 
 async function ownCourier(c: Ctx): Promise<CourierRow | null> {
@@ -511,7 +519,8 @@ async function ownCourier(c: Ctx): Promise<CourierRow | null> {
   const [row] = await c.var.db.execute(sql`
     SELECT id, user_id AS "userId", city_id AS "cityId", vehicle_type AS "vehicleType", vehicle_label AS "vehicleLabel", plate,
            offers_flash AS "offersFlash", offers_go AS "offersGo", verification_status AS "verificationStatus",
-           ride_status AS "rideStatus", available
+           ride_status AS "rideStatus", available, active_vehicle_id AS "activeVehicleId",
+           (SELECT v.status FROM courier_vehicles v WHERE v.id = couriers.active_vehicle_id) AS "vehicleStatus"
     FROM couriers WHERE user_id = ${user.id}`);
   return (row as unknown as CourierRow) ?? null;
 }
@@ -528,6 +537,8 @@ async function requireCourier(c: Ctx, approved = false) {
     if (courier.rideStatus === "disabled") throw new ApiError(403, "courier_disabled");
     if (courier.rideStatus === "suspended") throw new ApiError(403, "courier_suspended");
     if (courier.verificationStatus !== "approved") throw new ApiError(403, "courier_not_verified");
+    // Every vehicle is checked by the team: only a validated vehicle can be used for missions.
+    if (courier.vehicleStatus !== "approved") throw new ApiError(403, "vehicle_not_approved");
     if ((await expiredDocumentKinds(c.var.db, courier.id)).length) {
       if (courier.available) await c.var.db.execute(sql`UPDATE couriers SET available = false, updated_at = now() WHERE id = ${courier.id}`);
       throw new ApiError(409, "courier_documents_expired");
@@ -548,6 +559,12 @@ async function memberByCode(db: Database, code: string) {
   return row ?? null;
 }
 
+/**
+ * A vehicle waiting for its own check (aliases v and co). The vehicle given with a file not yet approved is left out:
+ * it is checked with the account.
+ */
+const vehicleToCheck = sql`v.status = 'pending' AND NOT (v.id = co.active_vehicle_id AND co.verification_status <> 'approved')`;
+
 /** Statuses an administrator can filter the drivers and riders by. */
 const RIDE_STATUS_FILTERS = ["pending", "rejected", "documents_incomplete", "active", "suspended", "disabled"] as const;
 
@@ -566,7 +583,7 @@ mobilityRoutes.get("/courier", async (c) => {
   const expired = courier.verificationStatus === "approved" ? await expiredDocumentKinds(db, courier.id) : [];
   const accountStatus = rideAccountStatus({ verificationStatus: courier.verificationStatus, rideStatus: courier.rideStatus, userStatus: me.status });
   // A period that has run out, an expired document or a suspension takes the partner offline.
-  if (courier.available && (!canWork(subscription) || expired.length || accountStatus !== "active")) {
+  if (courier.available && (!canWork(subscription) || expired.length || accountStatus !== "active" || courier.vehicleStatus !== "approved")) {
     await db.execute(sql`UPDATE couriers SET available = false, updated_at = now() WHERE id = ${courier.id}`);
     courier = { ...courier, available: false };
   }
@@ -575,7 +592,7 @@ mobilityRoutes.get("/courier", async (c) => {
     : [];
   const history = await db.execute(sql`SELECT id, plan, price_minor::float8 AS "priceMinor", currency_code AS "currencyCode", starts_at AS "startsAt",
       ends_at AS "endsAt", method FROM courier_subscriptions WHERE courier_id = ${courier.id} ORDER BY starts_at DESC LIMIT 12`);
-  const [[details], documents, [stats], [active]] = await Promise.all([
+  const [[details], documents, [stats], [active], vehicles] = await Promise.all([
     db.execute(sql`SELECT co.rejection_reason AS "rejectionReason", co.rating_avg::float8 AS "ratingAvg", co.rating_count AS "ratingCount",
                           ci.name AS "cityName", ci.country_code AS "countryCode", co.residence_area AS "residenceArea",
                           co.status_reason AS "statusReason", co.submitted_at AS "submittedAt", co.verified_at AS "verifiedAt",
@@ -584,7 +601,7 @@ mobilityRoutes.get("/courier", async (c) => {
                           ru.member_id AS "recommendedById", CASE WHEN ru.id IS NULL THEN NULL ELSE ru.first_name || ' ' || left(ru.last_name, 1) || '.' END AS "recommendedByName"
                    FROM couriers co JOIN cities ci ON ci.id = co.city_id LEFT JOIN users ru ON ru.id = co.recommended_by WHERE co.id = ${courier.id}`),
     db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt",
-                          to_char(expires_at, 'YYYY-MM-DD') AS "expiresAt"
+                          to_char(expires_at, 'YYYY-MM-DD') AS "expiresAt", vehicle_id AS "vehicleId"
                    FROM courier_documents WHERE courier_id = ${courier.id} ORDER BY created_at DESC`),
     db.execute(sql`SELECT count(*) FILTER (WHERE status = 'completed')::int AS completed,
                           coalesce(sum(price_minor) FILTER (WHERE status = 'completed'), 0)::float8 AS "earnedMinor",
@@ -593,23 +610,41 @@ mobilityRoutes.get("/courier", async (c) => {
                           (SELECT co.currency_code FROM cities ci JOIN countries co ON co.code = ci.country_code WHERE ci.id = ${courier.cityId}) AS "currencyCode"
                    FROM rides WHERE courier_id = ${courier.id}`),
     db.execute(sql`SELECT id FROM rides WHERE courier_id = ${courier.id} AND status IN ('accepted', 'in_progress') ORDER BY accepted_at LIMIT 1`),
+    db.execute(sql`SELECT ${vehicleColumns} FROM courier_vehicles v WHERE v.courier_id = ${courier.id} AND v.status <> 'withdrawn'
+                   ORDER BY (v.id = ${courier.activeVehicleId}) DESC NULLS LAST, v.created_at`),
   ]);
   return c.json({
     courier: {
       ...courier, ...details, documents, stats, activeRideId: (active as { id: string } | undefined)?.id ?? null,
       memberId: me.memberId, avatarKey: me.avatarKey, accountStatus, expiredDocuments: expired,
       requiredDocuments: REQUIRED_DOCS, expiringDocuments: RIDE_EXPIRING_DOCS,
+      vehicles, vehicleDocuments: VEHICLE_DOC_KINDS, requiredVehicleDocuments: VEHICLE_REQUIRED_DOCS, maxVehicles: MAX_VEHICLES,
       subscription: { ...subscription, walletBalanceMinor: Number((walletRow as { balance: number } | undefined)?.balance ?? 0), history },
     },
   });
 });
 
+/** A vehicle as the driver declares it. The label shown to clients is built from make, model and colour. */
+const vehicleSchema = z.object({
+  category: z.enum(VEHICLES),
+  brand: z.string().trim().min(1).max(60),
+  model: z.string().trim().min(1).max(60),
+  color: z.string().trim().min(2).max(40),
+  // Checked at request time: in a Worker the clock is not running yet when the module loads.
+  year: z.number().int().min(1970).refine((y) => y <= new Date().getFullYear() + 1, { message: "year_in_future" }).optional(),
+  plate: z.string().trim().min(2).max(20).toUpperCase(),
+  seats: z.number().int().min(1).max(60).optional(),
+  capacityKg: z.number().int().min(1).max(60_000).optional(),
+});
+const vehicleLabelOf = (v: { brand: string; model: string; color: string }) => `${v.brand} ${v.model} ${v.color}`.slice(0, 120);
+
 const courierSchema = z
   .object({
     cityId: z.string().uuid(),
-    vehicleType: z.enum(VEHICLES),
-    vehicleLabel: z.string().trim().min(2).max(120),
-    plate: z.string().trim().min(2).max(20).toUpperCase(),
+    /** First registration: the first vehicle (later ones are added from "Mes véhicules"). Ignored afterwards. */
+    vehicleType: z.enum(VEHICLES).optional(),
+    vehicleLabel: z.string().trim().min(2).max(120).optional(),
+    plate: z.string().trim().min(2).max(20).toUpperCase().optional(),
     offersFlash: z.boolean(),
     offersGo: z.boolean(),
     /** Address or area where the driver lives. */
@@ -621,11 +656,11 @@ const courierSchema = z
     referralCode: z.string().trim().max(20).optional(),
   })
   .refine((v) => v.offersFlash || v.offersGo, { message: "choose_a_service", path: ["offersFlash"] })
-  .refine((v) => !v.offersGo || v.vehicleType === "moto" || v.vehicleType === "car", { message: "go_needs_moto_or_car", path: ["offersGo"] });
+  .refine((v) => !v.offersGo || !v.vehicleType || canCarryPassengers(v.vehicleType), { message: "go_needs_moto_or_car", path: ["offersGo"] });
 
 /**
  * Creates or updates the rider or driver profile, on the existing NOHIVO account: no second account is ever created.
- * A new vehicle must be checked again.
+ * The first vehicle is given at registration; vehicles are then added, checked and switched from "Mes véhicules".
  */
 mobilityRoutes.put("/courier", async (c) => {
   const user = requireUser(c);
@@ -635,15 +670,20 @@ mobilityRoutes.put("/courier", async (c) => {
   if (!city.length) throw new ApiError(422, "city_invalid");
   const existing = await ownCourier(c);
   if (!existing) {
+    if (!input.vehicleType || !input.vehicleLabel || !input.plate) throw new ApiError(422, "vehicle_required");
     if (!input.residenceArea) throw new ApiError(422, "residence_area_required");
     if (!input.referralCode) throw new ApiError(422, "referral_code_required");
     const sponsor = await memberByCode(db, input.referralCode);
     if (!sponsor) throw new ApiError(422, "referral_code_invalid");
     if (sponsor.id === user.id) throw new ApiError(422, "referral_self");
     await db.transaction(async (tx) => {
-      await tx.execute(sql`INSERT INTO couriers (user_id, city_id, vehicle_type, vehicle_label, plate, offers_flash, offers_go, residence_area, recommended_by)
-        VALUES (${user.id}, ${input.cityId}, ${input.vehicleType}, ${input.vehicleLabel}, ${input.plate}, ${input.offersFlash}, ${input.offersGo},
-                ${input.residenceArea!}, ${sponsor.id})`);
+      const [created] = (await tx.execute(sql`INSERT INTO couriers (user_id, city_id, vehicle_type, vehicle_label, plate, offers_flash, offers_go, residence_area, recommended_by)
+        VALUES (${user.id}, ${input.cityId}, ${input.vehicleType!}, ${input.vehicleLabel!}, ${input.plate!}, ${input.offersFlash}, ${input.offersGo},
+                ${input.residenceArea!}, ${sponsor.id}) RETURNING id`)) as unknown as { id: string }[];
+      // The first vehicle is checked with the file: approving the account validates it too.
+      const [vehicle] = (await tx.execute(sql`INSERT INTO courier_vehicles (courier_id, category, label, plate)
+        VALUES (${created.id}, ${input.vehicleType!}, ${input.vehicleLabel!}, ${input.plate!}) RETURNING id`)) as unknown as { id: string }[];
+      await tx.execute(sql`UPDATE couriers SET active_vehicle_id = ${vehicle.id} WHERE id = ${created.id}`);
       // A driver who recommends another driver earns the driver referral commission; one sponsor per driver, ever.
       if (sponsor.isDriver) {
         const linked = await tx.execute(sql`SELECT 1 FROM referrals WHERE program = 'driver' AND referee_id = ${user.id}`);
@@ -654,17 +694,112 @@ mobilityRoutes.put("/courier", async (c) => {
     });
     await ensureReferralCode(db, user.id);
   } else {
-    const vehicleChanged = existing.vehicleType !== input.vehicleType || existing.plate !== input.plate;
-    const recheck = vehicleChanged && (existing.verificationStatus === "approved" || existing.verificationStatus === "pending" || existing.verificationStatus === "in_review");
-    await db.execute(sql`UPDATE couriers SET city_id = ${input.cityId}, vehicle_type = ${input.vehicleType}, vehicle_label = ${input.vehicleLabel},
-        plate = ${input.plate}, offers_flash = ${input.offersFlash}, offers_go = ${input.offersGo},
-        residence_area = coalesce(${input.residenceArea ?? null}, residence_area),
-        verification_status = ${recheck ? sql`'draft'` : sql`verification_status`},
-        available = ${recheck ? sql`false` : sql`available`},
-        verified_at = ${recheck ? sql`NULL` : sql`verified_at`},
-        updated_at = now()
+    // GO needs a vehicle that carries passengers: the vehicle in use decides.
+    if (input.offersGo && !canCarryPassengers(existing.vehicleType)) throw new ApiError(422, "go_needs_moto_or_car");
+    await db.execute(sql`UPDATE couriers SET city_id = ${input.cityId}, offers_flash = ${input.offersFlash}, offers_go = ${input.offersGo},
+        residence_area = coalesce(${input.residenceArea ?? null}, residence_area), updated_at = now()
       WHERE id = ${existing.id}`);
   }
+  return c.json({ ok: true });
+});
+
+/* ---------------- Vehicles ---------------- */
+
+async function ownVehicle(c: Ctx, courierId: string): Promise<VehicleRow> {
+  const id = c.req.param("vehicleId");
+  if (!id || !z.string().uuid().safeParse(id).success) throw new ApiError(404, "vehicle_not_found");
+  const [row] = (await c.var.db.execute(sql`SELECT id, courier_id AS "courierId", category, label, plate, status FROM courier_vehicles
+    WHERE id = ${id} AND courier_id = ${courierId} AND status <> 'withdrawn'`)) as unknown as VehicleRow[];
+  if (!row) throw new ApiError(404, "vehicle_not_found");
+  return row;
+}
+
+/** "Mes véhicules": every vehicle of the driver, with its documents. */
+mobilityRoutes.get("/courier/vehicles", async (c) => {
+  const courier = await requireCourier(c);
+  const db = c.var.db;
+  const [vehicles, documents] = await Promise.all([
+    db.execute(sql`SELECT ${vehicleColumns} FROM courier_vehicles v WHERE v.courier_id = ${courier.id} AND v.status <> 'withdrawn' ORDER BY v.created_at`),
+    db.execute(sql`SELECT id, vehicle_id AS "vehicleId", kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt",
+        to_char(expires_at, 'YYYY-MM-DD') AS "expiresAt"
+      FROM courier_documents WHERE courier_id = ${courier.id} AND vehicle_id IS NOT NULL ORDER BY created_at DESC`),
+  ]);
+  return c.json({ vehicles, documents, activeVehicleId: courier.activeVehicleId, required: VEHICLE_REQUIRED_DOCS, kinds: VEHICLE_DOC_KINDS, max: MAX_VEHICLES });
+});
+
+/** Adds a vehicle. It stays a draft until its papers are sent, then the team checks it. */
+mobilityRoutes.post("/courier/vehicles", async (c) => {
+  const courier = await requireCourier(c);
+  if (courier.rideStatus !== "active") throw new ApiError(403, courier.rideStatus === "disabled" ? "courier_disabled" : "courier_suspended");
+  const input = await parseBody(c, vehicleSchema);
+  const db = c.var.db;
+  const [count] = (await db.execute(sql`SELECT count(*)::int AS n FROM courier_vehicles WHERE courier_id = ${courier.id} AND status <> 'withdrawn'`)) as unknown as { n: number }[];
+  if (count.n >= MAX_VEHICLES) throw new ApiError(422, "too_many_vehicles");
+  const taken = await db.execute(sql`SELECT 1 FROM courier_vehicles WHERE courier_id = ${courier.id} AND plate = ${input.plate} AND status <> 'withdrawn'`);
+  if (taken.length) throw new ApiError(409, "vehicle_plate_exists");
+  const [vehicle] = await db.execute(sql`INSERT INTO courier_vehicles (courier_id, category, brand, model, color, year, label, plate, seats, capacity_kg)
+    VALUES (${courier.id}, ${input.category}, ${input.brand}, ${input.model}, ${input.color}, ${input.year ?? null}, ${vehicleLabelOf(input)},
+            ${input.plate}, ${input.seats ?? null}, ${input.capacityKg ?? null})
+    RETURNING id, category, label, plate, status`);
+  await audit(c, "courier.vehicle_added", "courier", courier.id, { vehicleId: (vehicle as { id: string }).id, plate: input.plate, category: input.category });
+  return c.json({ vehicle }, 201);
+});
+
+/** Corrects a vehicle not yet validated. A validated vehicle cannot be changed: a new one is added instead. */
+mobilityRoutes.patch("/courier/vehicles/:vehicleId", async (c) => {
+  const courier = await requireCourier(c);
+  const vehicle = await ownVehicle(c, courier.id);
+  if (vehicle.status !== "draft" && vehicle.status !== "rejected") throw new ApiError(409, "vehicle_locked");
+  const input = await parseBody(c, vehicleSchema);
+  const taken = await c.var.db.execute(sql`SELECT 1 FROM courier_vehicles WHERE courier_id = ${courier.id} AND plate = ${input.plate}
+    AND status <> 'withdrawn' AND id <> ${vehicle.id}`);
+  if (taken.length) throw new ApiError(409, "vehicle_plate_exists");
+  await c.var.db.execute(sql`UPDATE courier_vehicles SET category = ${input.category}, brand = ${input.brand}, model = ${input.model},
+      color = ${input.color}, year = ${input.year ?? null}, label = ${vehicleLabelOf(input)}, plate = ${input.plate}, seats = ${input.seats ?? null},
+      capacity_kg = ${input.capacityKg ?? null}, updated_at = now()
+    WHERE id = ${vehicle.id}`);
+  if (courier.activeVehicleId === vehicle.id) {
+    await useVehicle(c.var.db, courier.id, { id: vehicle.id, category: input.category, label: vehicleLabelOf(input), plate: input.plate });
+  }
+  return c.json({ ok: true });
+});
+
+/** Sends a vehicle and its papers to the team. */
+mobilityRoutes.post("/courier/vehicles/:vehicleId/submit", async (c) => {
+  const courier = await requireCourier(c);
+  if (courier.rideStatus !== "active") throw new ApiError(403, courier.rideStatus === "disabled" ? "courier_disabled" : "courier_suspended");
+  const vehicle = await ownVehicle(c, courier.id);
+  if (vehicle.status !== "draft" && vehicle.status !== "rejected") throw new ApiError(409, "already_submitted");
+  const missing = await missingVehicleDocs(c.var.db, vehicle.id);
+  if (missing.length) throw new ApiError(422, "vehicle_documents_missing", missing.join(","));
+  await c.var.db.execute(sql`UPDATE courier_vehicles SET status = 'pending', submitted_at = now(), review_note = NULL, updated_at = now()
+    WHERE id = ${vehicle.id}`);
+  await audit(c, "courier.vehicle_submitted", "courier", courier.id, { vehicleId: vehicle.id, plate: vehicle.plate });
+  return c.json({ ok: true });
+});
+
+/** Chooses the vehicle used for the next missions. Only a validated vehicle, and never during a mission. */
+mobilityRoutes.post("/courier/vehicles/:vehicleId/use", async (c) => {
+  const courier = await requireCourier(c);
+  const vehicle = await ownVehicle(c, courier.id);
+  if (courier.activeVehicleId === vehicle.id) return c.json({ ok: true });
+  // Before the file is approved, the driver may still choose which vehicle goes with it.
+  if (courier.verificationStatus === "approved" && vehicle.status !== "approved") throw new ApiError(409, "vehicle_not_approved");
+  const busy = await c.var.db.execute(sql`SELECT 1 FROM rides WHERE courier_id = ${courier.id} AND status IN ('accepted', 'in_progress') LIMIT 1`);
+  if (busy.length) throw new ApiError(409, "ride_in_progress");
+  if (courier.offersGo && !canCarryPassengers(vehicle.category)) throw new ApiError(409, "vehicle_not_for_go");
+  await useVehicle(c.var.db, courier.id, vehicle);
+  await audit(c, "courier.vehicle_used", "courier", courier.id, { vehicleId: vehicle.id, plate: vehicle.plate });
+  return c.json({ ok: true });
+});
+
+/** Withdraws a vehicle the driver no longer uses. It stays in the history; the vehicle in use cannot be withdrawn. */
+mobilityRoutes.post("/courier/vehicles/:vehicleId/withdraw", async (c) => {
+  const courier = await requireCourier(c);
+  const vehicle = await ownVehicle(c, courier.id);
+  if (courier.activeVehicleId === vehicle.id) throw new ApiError(409, "vehicle_in_use");
+  await c.var.db.execute(sql`UPDATE courier_vehicles SET status = 'withdrawn', updated_at = now() WHERE id = ${vehicle.id}`);
+  await audit(c, "courier.vehicle_withdrawn", "courier", courier.id, { vehicleId: vehicle.id, plate: vehicle.plate });
   return c.json({ ok: true });
 });
 
@@ -685,13 +820,24 @@ mobilityRoutes.post("/courier/documents", async (c) => {
   const expiresAt = rawExpiry ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).safeParse(rawExpiry) : null;
   if (expiresAt && !expiresAt.success) throw new ApiError(422, "expiry_date_invalid");
   if (expiresAt?.success && expiresAt.data < new Date().toISOString().slice(0, 10)) throw new ApiError(422, "document_expired");
+  // Registration, insurance, inspection and photo of a vehicle belong to that vehicle (the one in use when none is named).
+  let vehicleId: string | null = null;
+  if ((VEHICLE_DOC_KINDS as readonly string[]).includes(kind.data)) {
+    const named = String(form!.get("vehicleId") ?? "").trim();
+    if (named) {
+      if (!z.string().uuid().safeParse(named).success) throw new ApiError(404, "vehicle_not_found");
+      const own = await c.var.db.execute(sql`SELECT 1 FROM courier_vehicles WHERE id = ${named} AND courier_id = ${courier.id} AND status <> 'withdrawn'`);
+      if (!own.length) throw new ApiError(404, "vehicle_not_found");
+      vehicleId = named;
+    } else vehicleId = courier.activeVehicleId;
+  }
   const count = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM courier_documents WHERE courier_id = ${courier.id}`);
-  if (Number((count[0] as { n: number }).n) >= 20) throw new ApiError(422, "too_many_documents");
+  if (Number((count[0] as { n: number }).n) >= 80) throw new ApiError(422, "too_many_documents");
   const key = `private/couriers/${courier.id}/${randomToken(16)}.${ext}`;
   await putObject(c.env, c.var.db, key, file);
-  const [doc] = await c.var.db.execute(sql`INSERT INTO courier_documents (courier_id, kind, object_key, file_name, expires_at)
-    VALUES (${courier.id}, ${kind.data}, ${key}, ${file.name.slice(0, 200) || "document"}, ${expiresAt?.success ? expiresAt.data : null}::date)
-    RETURNING id, kind, status, to_char(expires_at, 'YYYY-MM-DD') AS "expiresAt"`);
+  const [doc] = await c.var.db.execute(sql`INSERT INTO courier_documents (courier_id, kind, object_key, file_name, expires_at, vehicle_id)
+    VALUES (${courier.id}, ${kind.data}, ${key}, ${file.name.slice(0, 200) || "document"}, ${expiresAt?.success ? expiresAt.data : null}::date, ${vehicleId})
+    RETURNING id, kind, status, to_char(expires_at, 'YYYY-MM-DD') AS "expiresAt", vehicle_id AS "vehicleId"`);
   return c.json({ document: doc }, 201);
 });
 
@@ -707,6 +853,9 @@ mobilityRoutes.post("/courier/submit", async (c) => {
   if (!REQUIRED_DOCS.every((k) => have.has(k))) throw new ApiError(422, "courier_documents_missing");
   await c.var.db.execute(sql`UPDATE couriers SET verification_status = 'pending', rejection_reason = NULL, submitted_at = now(),
       info_request = NULL, info_requested_at = NULL, info_request_documents = NULL, updated_at = now() WHERE id = ${courier.id}`);
+  // The vehicle in use goes with the file.
+  await c.var.db.execute(sql`UPDATE courier_vehicles SET status = 'pending', submitted_at = now(), review_note = NULL, updated_at = now()
+    WHERE id = ${courier.activeVehicleId} AND status IN ('draft', 'rejected')`);
   await audit(c, "courier.submitted", "courier", courier.id);
   return c.json({ ok: true });
 });
@@ -1016,13 +1165,14 @@ mobilityRoutes.get("/complaints", async (c) => {
 mobilityAdminRoutes.get("/couriers", async (c) => {
   requirePermission(c, "pros.verify");
   const { status, q } = parseQuery(c, z.object({
-    status: z.enum([...RIDE_STATUS_FILTERS, "approved", "draft", "all"]).default("pending"),
+    status: z.enum([...RIDE_STATUS_FILTERS, "vehicles", "approved", "draft", "all"]).default("pending"),
     q: z.string().trim().max(80).optional(),
   }));
   // "approved" and "draft" are the names used before NOHIVO RIDE.
   const wanted = status === "approved" ? "active" : status === "draft" ? "documents_incomplete" : status;
   const filters = [sql`TRUE`];
-  if (wanted !== "all") filters.push(sql`${rideAccountStatusSql} = ${wanted}`);
+  if (wanted === "vehicles") filters.push(sql`EXISTS (SELECT 1 FROM courier_vehicles v WHERE v.courier_id = co.id AND ${vehicleToCheck})`);
+  else if (wanted !== "all") filters.push(sql`${rideAccountStatusSql} = ${wanted}`);
   if (q) {
     const term = `%${q}%`;
     filters.push(sql`(u.member_id ILIKE ${term} OR u.email ILIKE ${term} OR u.phone ILIKE ${term} OR co.plate ILIKE ${term}
@@ -1035,6 +1185,8 @@ mobilityAdminRoutes.get("/couriers", async (c) => {
            ci.name AS city, u.first_name || ' ' || u.last_name AS name, u.email, u.phone, u.member_id AS "memberId",
            co.rating_avg::float8 AS "ratingAvg", co.rating_count AS "ratingCount",
            (SELECT count(*) FROM courier_documents d WHERE d.courier_id = co.id)::int AS documents,
+           (SELECT count(*) FROM courier_vehicles v WHERE v.courier_id = co.id AND v.status <> 'withdrawn')::int AS vehicles,
+           (SELECT count(*) FROM courier_vehicles v WHERE v.courier_id = co.id AND ${vehicleToCheck})::int AS "vehiclesPending",
            (SELECT min(d.expires_at) FROM courier_documents d WHERE d.courier_id = co.id AND d.status = 'approved' AND d.expires_at IS NOT NULL) AS "nextExpiry",
            (SELECT max(s.ends_at) FROM courier_subscriptions s WHERE s.courier_id = co.id) AS "subscribedUntil",
            ${coveredSql()} AS "canWork"
@@ -1042,7 +1194,9 @@ mobilityAdminRoutes.get("/couriers", async (c) => {
     WHERE ${sql.join(filters, sql` AND `)}
     ORDER BY coalesce(co.submitted_at, co.updated_at) ASC LIMIT 200`);
   const counts = await c.var.db.execute(sql`SELECT ${rideAccountStatusSql} AS status, count(*)::int AS n
-    FROM couriers co JOIN users u ON u.id = co.user_id GROUP BY 1`);
+    FROM couriers co JOIN users u ON u.id = co.user_id GROUP BY 1
+    UNION ALL
+    SELECT 'vehicles', count(DISTINCT v.courier_id)::int FROM courier_vehicles v JOIN couriers co ON co.id = v.courier_id WHERE ${vehicleToCheck}`);
   return c.json({ couriers: rows, counts });
 });
 
@@ -1063,8 +1217,10 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
     WHERE co.id = ${id}`);
   if (!courier) throw new ApiError(404, "courier_not_found");
   const documents = await c.var.db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt",
-      to_char(expires_at, 'YYYY-MM-DD') AS "expiresAt", expires_at < current_date AS expired
+      to_char(expires_at, 'YYYY-MM-DD') AS "expiresAt", expires_at < current_date AS expired, vehicle_id AS "vehicleId"
     FROM courier_documents WHERE courier_id = ${id} ORDER BY created_at DESC`);
+  const vehicles = await c.var.db.execute(sql`SELECT ${vehicleColumns}, (v.id = co.active_vehicle_id) AS active
+    FROM courier_vehicles v JOIN couriers co ON co.id = v.courier_id WHERE v.courier_id = ${id} ORDER BY v.status = 'withdrawn', v.created_at`);
   const [ref] = (await c.var.db.execute(sql`SELECT id, city_id AS "cityId", offers_go AS "offersGo", offers_flash AS "offersFlash", vehicle_type AS "vehicleType" FROM couriers WHERE id = ${id}`)) as unknown as {
     id: string; cityId: string; offersGo: boolean; offersFlash: boolean; vehicleType: string;
   }[];
@@ -1076,7 +1232,8 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
       coalesce(u.first_name || ' ' || u.last_name, '') AS actor
     FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
     WHERE a.entity_type = 'courier' AND a.entity_id = ${id} ORDER BY a.created_at DESC LIMIT 50`);
-  return c.json({ courier, documents, subscription, subscriptions, history, expiredDocuments: await expiredDocumentKinds(c.var.db, id) });
+  return c.json({ courier, documents, vehicles, requiredVehicleDocuments: VEHICLE_REQUIRED_DOCS, subscription, subscriptions, history,
+    expiredDocuments: await expiredDocumentKinds(c.var.db, id) });
 });
 
 /** Records a subscription paid in cash to the NOHIVO team. */
@@ -1133,7 +1290,7 @@ mobilityAdminRoutes.get("/subscriptions", async (c) => {
         count(*) FILTER (WHERE x.covered AND x.until < now() + interval '3 days')::int AS "toRenew",
         count(*) FILTER (WHERE NOT x.covered AND x.until IS NOT NULL)::int AS expired,
         count(*) FILTER (WHERE NOT x.covered AND x.until IS NULL)::int AS "neverPaid"
-      FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type = 'car' THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'
+      FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type <> 'moto' THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'
                         WHEN co.offers_go THEN 'driver_moto' ELSE 'delivery' END AS plan,
                    ${coveredSql()} AS covered,
                    (SELECT max(s.ends_at) FROM courier_subscriptions s WHERE s.courier_id = co.id) AS until
@@ -1297,6 +1454,11 @@ mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
   const rows = await db.execute(update);
   const row = rows[0] as { userId: string } | undefined;
   if (!row) throw new ApiError(409, decision === "approved" ? "not_pending" : "courier_status_unchanged");
+  // The vehicle given with the file is checked with it.
+  if (decision === "approved") {
+    await db.execute(sql`UPDATE courier_vehicles v SET status = 'approved', reviewed_at = now(), reviewed_by = ${actor.id}, review_note = NULL, updated_at = now()
+      FROM couriers co WHERE co.id = ${id} AND v.id = co.active_vehicle_id AND v.status IN ('draft', 'pending')`);
+  }
   await audit(c, `courier.${decision}`, "courier", id, { reason, documents });
   const body = decision === "approved"
     ? { fr: "Passez en ligne pour recevoir des missions.", en: "Go online to receive missions." }
@@ -1305,6 +1467,45 @@ mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
     : { fr: reason!, en: reason! };
   await notify(db, row.userId, `courier.${decision}`, DECISION_MESSAGES[decision], body, RIDE_HOME);
   await sendPushToUser(c.env, db, row.userId, { kind: "notice", title: DECISION_MESSAGES[decision].fr, body: body.fr, tag: `ride-account-${id}`, url: RIDE_HOME },
+    { ttl: 86_400, urgency: "normal" }).catch(() => 0);
+  return c.json({ ok: true });
+});
+
+/**
+ * Decision on one vehicle: validate it (its registration, insurance and photo must be approved and valid) or refuse it with a reason.
+ * Refusing the vehicle in use takes the driver offline until another validated vehicle is chosen.
+ */
+mobilityAdminRoutes.post("/vehicles/:vehicleId/decision", async (c) => {
+  const actor = requirePermission(c, "pros.verify");
+  const vehicleId = c.req.param("vehicleId");
+  if (!z.string().uuid().safeParse(vehicleId).success) throw new ApiError(404, "vehicle_not_found");
+  const { decision, reason } = await parseBody(c, z.object({ decision: z.enum(["approved", "rejected"]), reason: z.string().trim().max(1000).optional() }));
+  const db = c.var.db;
+  const [vehicle] = (await db.execute(sql`SELECT v.id, v.courier_id AS "courierId", v.plate, v.label, v.status, co.user_id AS "userId",
+      (co.active_vehicle_id = v.id) AS active
+    FROM courier_vehicles v JOIN couriers co ON co.id = v.courier_id WHERE v.id = ${vehicleId}`)) as unknown as {
+    id: string; courierId: string; plate: string; label: string; status: string; userId: string; active: boolean;
+  }[];
+  if (!vehicle || vehicle.status === "withdrawn") throw new ApiError(404, "vehicle_not_found");
+  if (decision === "rejected" && !reason) throw new ApiError(422, "reason_required");
+  if (decision === "approved") {
+    if (vehicle.status === "approved") throw new ApiError(409, "vehicle_status_unchanged");
+    if ((await missingVehicleDocs(db, vehicle.id, true)).length) throw new ApiError(422, "vehicle_documents_not_approved");
+  } else if (vehicle.status === "rejected") throw new ApiError(409, "vehicle_status_unchanged");
+  await db.execute(sql`UPDATE courier_vehicles SET status = ${decision}, review_note = ${decision === "rejected" ? reason! : null},
+      reviewed_at = now(), reviewed_by = ${actor.id}, updated_at = now() WHERE id = ${vehicle.id}`);
+  if (decision === "rejected" && vehicle.active) {
+    await db.execute(sql`UPDATE couriers SET available = false, updated_at = now() WHERE id = ${vehicle.courierId}`);
+  }
+  await audit(c, `courier.vehicle_${decision}`, "courier", vehicle.courierId, { vehicleId: vehicle.id, plate: vehicle.plate, reason });
+  const title = decision === "approved"
+    ? { fr: `Véhicule ${vehicle.plate} validé`, en: `Vehicle ${vehicle.plate} approved` }
+    : { fr: `Véhicule ${vehicle.plate} refusé`, en: `Vehicle ${vehicle.plate} declined` };
+  const body = decision === "approved"
+    ? { fr: "Vous pouvez l'utiliser pour vos prochaines missions.", en: "You can use it for your next missions." }
+    : { fr: reason!, en: reason! };
+  await notify(db, vehicle.userId, `courier.vehicle_${decision}`, title, body, RIDE_HOME);
+  await sendPushToUser(c.env, db, vehicle.userId, { kind: "notice", title: title.fr, body: body.fr, tag: `ride-vehicle-${vehicle.id}`, url: RIDE_HOME },
     { ttl: 86_400, urgency: "normal" }).catch(() => 0);
   return c.json({ ok: true });
 });
@@ -1342,6 +1543,8 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
   const db = c.var.db;
   const [country] = (await db.execute(sql`SELECT currency_code AS "currencyCode" FROM countries WHERE code = ${input.countryCode}`)) as unknown as { currencyCode: string }[];
   if (!country) throw new ApiError(422, "country_unavailable");
+  // GO prices only for vehicles that carry passengers (moto, voiture, berline, SUV, minibus).
+  if (input.service === "go" && !canCarryPassengers(input.vehicleType)) throw new ApiError(422, "vehicle_not_for_go");
   if (input.cityId) {
     const ok = await db.execute(sql`SELECT 1 FROM cities WHERE id = ${input.cityId} AND country_code = ${input.countryCode}`);
     if (!ok.length) throw new ApiError(422, "city_invalid");

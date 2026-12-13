@@ -123,6 +123,7 @@ step("même adresse réseau que le parrain : lien signalé");
 
 for (const n of ["didier", "diane", "dorine"]) {
   sqlRun(`UPDATE couriers SET verification_status = 'approved', verified_at = now() WHERE user_id = (SELECT id FROM users WHERE email = '${n}.p${stamp}@exemple.cm')`);
+  sqlRun(`UPDATE courier_vehicles v SET status = 'approved' FROM couriers co WHERE co.id = v.courier_id AND co.verification_status = 'approved' AND v.status IN ('draft', 'pending')`); // NOHIVO RIDE : le véhicule en service est validé avec le compte.
 }
 const courierId = (n) => sqlValue(`SELECT co.id FROM couriers co JOIN users u ON u.id = co.user_id WHERE u.email = '${n}.p${stamp}@exemple.cm'`);
 
