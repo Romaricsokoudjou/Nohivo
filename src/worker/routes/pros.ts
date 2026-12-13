@@ -9,6 +9,7 @@ import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { BUSINESS_KINDS, proFileStatus } from "../lib/proFile";
+import { proAccountStatus, proPubliclyVisibleSql } from "../lib/proAccount";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
 export const proRoutes = new Hono<AppEnv>();
@@ -51,7 +52,8 @@ proRoutes.get("/search", async (c) => {
   const point = origin ? sql`ST_SetSRID(ST_MakePoint(${origin.lng}, ${origin.lat}), 4326)::geography` : null;
   const proPoint = sql`coalesce(pp.location, ci.location)`;
 
-  const filters = [sql`pp.published`, sql`u.status = 'active'`];
+  // Only accounts approved by an administrator are shown to clients.
+  const filters = [proPubliclyVisibleSql];
   if (p.trade) {
     filters.push(sql`EXISTS (SELECT 1 FROM pro_trades x JOIN trades t ON t.id = x.trade_id WHERE x.pro_id = pp.id AND t.slug = ${p.trade})`);
   }
@@ -128,7 +130,7 @@ proRoutes.get("/:slug", async (c) => {
            pp.offers_workshop_service AS "offersWorkshop", pp.public_phone AS "publicPhone",
            pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt", u.blue_badge_at IS NOT NULL AS "blueBadge",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
-           pp.published, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
+           pp.published, ${proPubliclyVisibleSql} AS visible, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
            ci.id AS "cityId", ci.name AS city, co.code AS "countryCode",
            CASE WHEN ${lang} = 'en' THEN co.name_en ELSE co.name_fr END AS country,
            ST_Y(pp.location::geometry) AS lat, ST_X(pp.location::geometry) AS lng,
@@ -140,7 +142,9 @@ proRoutes.get("/:slug", async (c) => {
     LEFT JOIN companies comp ON comp.id = pp.company_id
     WHERE pp.slug = ${slug} AND u.status = 'active'`);
   const pro = rows[0] as Record<string, unknown> | undefined;
-  if (!pro || (!pro.published && pro.userId !== c.var.user?.id)) throw new ApiError(404, "pro_not_found");
+  // The owner can preview the page before approval; clients only see approved accounts.
+  if (!pro || (!pro.visible && pro.userId !== c.var.user?.id)) throw new ApiError(404, "pro_not_found");
+  delete pro.visible;
 
   const [trades, areas, availability, prices, photos, reviews, branches] = await Promise.all([
     db.execute(sql`SELECT t.id, t.slug, tt.name, x.is_primary AS "isPrimary" FROM pro_trades x JOIN trades t ON t.id = x.trade_id
@@ -378,10 +382,10 @@ myProRoutes.post("/publish", async (c) => {
   return c.json({ ok: true, published });
 });
 
-/** Sends the file for review. The badge only appears after an administrator approves it. */
+/** Sends the file for review. The account only becomes public after an administrator approves it. */
 myProRoutes.post("/submit-verification", async (c) => {
   const { profile } = await requireOwnProfile(c);
-  if (profile.verificationStatus === "pending" || profile.verificationStatus === "approved") {
+  if (profile.verificationStatus === "pending" || profile.verificationStatus === "in_review" || profile.verificationStatus === "approved") {
     throw new ApiError(409, "already_" + profile.verificationStatus);
   }
   // The file is only sent once every required element is there; the badge needs an administrator's approval on top.
@@ -389,18 +393,89 @@ myProRoutes.post("/submit-verification", async (c) => {
   if (!file.complete) return c.json({ error: "pro_file_incomplete", missing: file.missing }, 422);
   await c.var.db
     .update(schema.proProfiles)
-    .set({ verificationStatus: "pending", rejectionReason: null, updatedAt: new Date() })
+    .set({
+      verificationStatus: "pending",
+      rejectionReason: null,
+      submittedAt: new Date(),
+      reviewStartedAt: null,
+      reviewStartedBy: null,
+      infoRequest: null,
+      infoRequestedAt: null,
+      infoRequestDocuments: null,
+      updatedAt: new Date(),
+    })
     .where(eq(schema.proProfiles.id, profile.id));
-  return c.json({ ok: true, status: "pending" });
+  return c.json({ ok: true, status: "pending", accountStatus: "pending_review" });
 });
+
+/** State of the professional account: one of the eight NOHIVO PRO statuses, with what the professional must do next. */
+async function accountState(c: Parameters<typeof requireUser>[0], profile: typeof schema.proProfiles.$inferSelect) {
+  const [u] = await c.var.db
+    .select({ status: schema.users.status, memberId: schema.users.memberId, avatarKey: schema.users.avatarKey })
+    .from(schema.users)
+    .where(eq(schema.users.id, profile.userId));
+  const [docs] = (await c.var.db.execute(sql`SELECT count(*)::int AS n FROM pro_documents WHERE pro_id = ${profile.id}`)) as unknown as { n: number }[];
+  return {
+    memberId: u?.memberId ?? null,
+    avatarKey: u?.avatarKey ?? null,
+    accountStatus: proAccountStatus({ verificationStatus: profile.verificationStatus, userStatus: u?.status ?? "active", documents: docs?.n ?? 0 }),
+    submittedAt: profile.submittedAt,
+    reviewStartedAt: profile.reviewStartedAt,
+    verifiedAt: profile.verifiedAt,
+    rejectionReason: profile.rejectionReason,
+    infoRequest: profile.infoRequest ? { message: profile.infoRequest, documents: profile.infoRequestDocuments ?? [], requestedAt: profile.infoRequestedAt } : null,
+  };
+}
 
 /** Checklist of the professional file: what is done and what is still missing for verification. */
 myProRoutes.get("/checklist", async (c) => {
-  const { user, profile } = await getOwnProfile(c);
+  const { profile } = await getOwnProfile(c);
   if (!profile) return c.json({ profile: null, items: [], complete: false, missing: [] });
   const file = await proFileStatus(c.var.db, profile.id);
-  const [u] = await c.var.db.select({ avatarKey: schema.users.avatarKey }).from(schema.users).where(eq(schema.users.id, user.id));
-  return c.json({ status: profile.verificationStatus, published: profile.published, avatarKey: u?.avatarKey ?? null, ...file });
+  const state = await accountState(c, profile);
+  return c.json({ status: profile.verificationStatus, published: profile.published, ...state, ...file });
+});
+
+/**
+ * Home screen of NOHIVO PRO: account status, what is waiting for the professional and this month's figures.
+ * Every number comes from the shared NOHIVO tables (requests, bookings, messages, wallet).
+ */
+myProRoutes.get("/home", async (c) => {
+  const { user, profile } = await getOwnProfile(c);
+  if (!profile) return c.json({ profile: null });
+  const db = c.var.db;
+  const [file, state, counts, month, wallet] = await Promise.all([
+    proFileStatus(db, profile.id),
+    accountState(c, profile),
+    db.execute(sql`SELECT
+        (SELECT count(*) FROM service_requests r WHERE r.pro_id = ${profile.id} AND r.status = 'open'
+           AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.request_id = r.id AND q.pro_id = ${profile.id}))::int AS "newRequests",
+        (SELECT count(*) FROM bookings b WHERE b.pro_id = ${profile.id} AND b.status IN ('pending', 'accepted', 'in_progress'))::int AS "activeJobs",
+        (SELECT count(*) FROM bookings b WHERE b.pro_id = ${profile.id} AND b.status IN ('completed', 'confirmed'))::int AS "doneJobs",
+        (SELECT count(*) FROM messages m JOIN conversations cv ON cv.id = m.conversation_id
+           WHERE cv.pro_id = ${profile.id} AND m.sender_id <> ${user.id} AND m.read_at IS NULL)::int AS "unreadMessages"`),
+    db.execute(sql`SELECT coalesce(sum(price_minor), 0)::float8 AS "revenueMinor", count(*)::int AS jobs
+      FROM bookings WHERE pro_id = ${profile.id} AND status = 'confirmed' AND confirmed_at >= date_trunc('month', now())`),
+    db.execute(sql`SELECT w.currency_code AS currency, w.balance_minor::float8 AS "balanceMinor"
+      FROM wallets w WHERE w.user_id = ${user.id} ORDER BY w.created_at LIMIT 1`).catch(() => []),
+  ]);
+  const [country] = await db.select({ currency: schema.countries.currencyCode }).from(schema.countries).where(eq(schema.countries.code, profile.countryCode));
+  return c.json({
+    profile: {
+      id: profile.id,
+      slug: profile.slug,
+      displayName: profile.displayName,
+      kind: profile.kind,
+      published: profile.published,
+      ratingAvg: Number(profile.ratingAvg),
+      ratingCount: profile.ratingCount,
+    },
+    ...state,
+    file,
+    counts: counts[0],
+    month: { ...(month[0] as object), currency: country?.currency ?? null },
+    wallet: wallet[0] ?? null,
+  });
 });
 
 /* ---------------- Files: portfolio photos and verification documents ---------------- */

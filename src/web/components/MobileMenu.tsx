@@ -3,6 +3,7 @@ import { Link, NavLink } from "react-router";
 import { LogOut, Settings, UserRound, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "./Logo";
+import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
 import { useI18n } from "../lib/i18n";
@@ -22,6 +23,7 @@ export function MobileMenu({
   signedIn,
   showRegister,
   onLogout,
+  pro = false,
 }: {
   open: boolean;
   items: MenuItem[];
@@ -30,6 +32,8 @@ export function MobileMenu({
   signedIn: boolean;
   showRegister: boolean;
   onLogout: () => void;
+  /** NOHIVO PRO: PRO logo, and sign-up leads to the professional sign-up. */
+  pro?: boolean;
 }) {
   const { t, lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
@@ -71,7 +75,7 @@ export function MobileMenu({
         style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-          <Link to="/" replace aria-label="NOHIVO" onClick={onLeave}><Logo /></Link>
+          <Link to={pro ? "/pro" : "/"} replace aria-label={pro ? "NOHIVO PRO" : "NOHIVO"} onClick={onLeave}><Logo pro={pro} /></Link>
           <button type="button" onClick={onClose} aria-label={l("Fermer le menu", "Close menu")} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
             <X className="h-5 w-5" />
           </button>
@@ -106,7 +110,9 @@ export function MobileMenu({
               </>
             ) : (
               showRegister && (
-                <Link to="/inscription" replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>{t("nav.register")}</Link>
+                <Link to={pro ? PRO_SIGNUP_PATH : "/inscription"} replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>
+                  {pro ? l("Créer mon compte pro", "Create my pro account") : t("nav.register")}
+                </Link>
               )
             )}
           </div>

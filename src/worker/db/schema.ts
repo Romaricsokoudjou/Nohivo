@@ -49,6 +49,7 @@ export const proKind = pgEnum("pro_kind", ["independent", "artisan", "technician
 export const verificationStatus = pgEnum("verification_status", [
   "draft",
   "pending",
+  "in_review",
   "approved",
   "rejected",
 ]);
@@ -522,6 +523,15 @@ export const proProfiles = pgTable(
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     verifiedBy: uuid("verified_by").references(() => users.id),
     rejectionReason: text("rejection_reason"),
+    /** When the file was last sent for verification. */
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    /** An administrator opened the file: the account shows "Vérification en cours". */
+    reviewStartedAt: timestamp("review_started_at", { withTimezone: true }),
+    reviewStartedBy: uuid("review_started_by").references(() => users.id),
+    /** Additional documents or information requested by an administrator, with the reason. */
+    infoRequest: text("info_request"),
+    infoRequestedAt: timestamp("info_requested_at", { withTimezone: true }),
+    infoRequestDocuments: text("info_request_documents").array(),
     published: boolean("published").notNull().default(false),
     ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
     ratingCount: integer("rating_count").notNull().default(0),

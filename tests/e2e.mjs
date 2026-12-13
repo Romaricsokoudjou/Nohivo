@@ -125,11 +125,16 @@ r = await pro("POST", "/me/pro/publish", { published: true });
 assert.equal(r.status, 200);
 step("dossier soumis, profil publié");
 
+// NOHIVO PRO : un professionnel n'est visible des clients qu'après l'approbation de son compte.
 r = await visitor("GET", `/pros/search?trade=electricien-batiment&city=${douala.id}`);
-let hit = r.data.results.find((p) => p.slug === slug);
-assert.ok(hit, "pro visible dans la recherche");
-assert.equal(hit.verified, false, "pas de badge avant validation");
-step("visible en recherche, sans badge");
+assert.ok(!r.data.results.some((p) => p.slug === slug), "pro masqué avant approbation");
+r = await visitor("GET", `/pros/${slug}`);
+assert.equal(r.status, 404, "page publique masquée avant approbation");
+r = await pro("GET", `/pros/${slug}`);
+assert.equal(r.status, 200, "le pro voit sa propre page");
+const proId = r.data.id ?? r.data.pro?.id;
+let hit = { id: proId };
+step("masqué des clients avant approbation");
 
 // Administrateur
 r = await admin("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Admin", lastName: "Nohivo", email: `admin${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM" });

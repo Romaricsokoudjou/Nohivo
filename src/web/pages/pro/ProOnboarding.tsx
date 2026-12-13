@@ -925,11 +925,11 @@ function FinishStep({ data, checklist, reload, go, onDone }: {
   return (
     <section className="card p-6 sm:p-8">
       {status === "approved" ? (
-        <Header tone="green" icon={BadgeCheck} title={l("Votre profil est vérifié", "Your profile is verified")} text={l("Le badge vert est visible sur votre profil et vous apparaissez dans la liste des professionnels vérifiés.", "The green badge shows on your profile and you appear in the verified professionals list.")} />
-      ) : status === "pending" ? (
-        <Header tone="green" icon={ShieldCheck} title={l("Dossier envoyé, merci !", "File sent, thank you!")} text={l("Votre compte professionnel est créé et votre dossier est complet. Notre équipe contrôle vos documents ; le badge vert apparaîtra dès qu'il sera validé. Vous recevrez une notification.", "Your professional account is created and your file is complete. Our team is checking your documents; the green badge appears as soon as it is approved. You will get a notification.")} />
+        <Header tone="green" icon={BadgeCheck} title={l("Votre compte est approuvé", "Your account is approved")} text={l("Votre profil est visible des clients NOHIVO, avec le badge vert Vérifié.", "Your profile is visible to NOHIVO clients, with the green Verified badge.")} />
+      ) : status === "pending" || status === "in_review" ? (
+        <Header tone="green" icon={ShieldCheck} title={l("Dossier envoyé, merci !", "File sent, thank you!")} text={l("Votre compte professionnel est créé et votre dossier est complet. Notre équipe contrôle vos documents ; votre profil sera visible des clients dès que votre compte sera approuvé. Vous recevrez une notification.", "Your professional account is created and your file is complete. Our team is checking your documents; your profile becomes visible to clients as soon as your account is approved. You will get a notification.")} />
       ) : (
-        <Header tone="gold" icon={Circle} title={l("Votre compte professionnel est créé", "Your professional account is created")} text={l("Vous pouvez déjà recevoir des demandes. Mais pour être vérifié et obtenir le badge vert, complétez les éléments ci-dessous.", "You can already receive requests. To be verified and get the green badge, complete the items below.")} />
+        <Header tone="gold" icon={Circle} title={l("Votre compte professionnel est créé", "Your professional account is created")} text={l("Votre profil sera visible des clients dès que votre compte sera approuvé. Pour envoyer votre dossier en vérification, complétez les éléments ci-dessous.", "Your profile becomes visible to clients once your account is approved. To send your file for verification, complete the items below.")} />
       )}
       {error && <div className="mt-4"><Alert>{error}</Alert></div>}
       <ul className="mt-6 divide-y divide-slate-100 rounded-2xl border border-slate-200">
@@ -947,7 +947,7 @@ function FinishStep({ data, checklist, reload, go, onDone }: {
         ))}
       </ul>
       <div className="mt-8 flex flex-wrap gap-3">
-        <button type="button" className="btn-primary px-6" onClick={onDone}>{l("Aller à mon espace professionnel", "Go to my professional space")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className="btn-primary px-6" onClick={onDone}>{l("Ouvrir NOHIVO PRO", "Open NOHIVO PRO")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
         <Link to={`/p/${p.slug}`} className="btn-outline">{l("Voir ma page publique", "View my public page")}</Link>
       </div>
     </section>

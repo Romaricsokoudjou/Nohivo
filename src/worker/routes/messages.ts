@@ -10,6 +10,7 @@ import { getObject, putObject } from "../lib/storage";
 import { pushToUser } from "../realtime";
 import { sendPushToUser } from "../lib/webpush";
 import { isLessonPair, maskContacts } from "./lessons";
+import { proPubliclyVisibleSql } from "../lib/proAccount";
 
 /** Client and professional messaging. One conversation per client and professional pair. */
 export const messageRoutes = new Hono<AppEnv>();
@@ -57,7 +58,7 @@ messageRoutes.post("/conversations", async (c) => {
   }
   const { proSlug } = input;
   const pros = await c.var.db.execute(sql`SELECT pp.id, pp.user_id AS "userId" FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
-    WHERE pp.slug = ${proSlug} AND pp.published AND u.status = 'active'`);
+    WHERE pp.slug = ${proSlug} AND ${proPubliclyVisibleSql}`);
   const pro = pros[0] as { id: string; userId: string } | undefined;
   if (!pro) throw new ApiError(404, "pro_not_found");
   if (pro.userId === user.id) throw new ApiError(422, "cannot_message_self");

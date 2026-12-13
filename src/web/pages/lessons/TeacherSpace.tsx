@@ -437,7 +437,7 @@ export function TeacherSpacePage() {
           {!data.published && (
             <Alert kind="info">
               {l("Votre profil n'est pas encore publié : les clients ne vous verront qu'une fois le profil publié depuis l'espace pro. ", "Your profile is not published yet: clients will only see you once it is published from the pro space. ")}
-              <Link to="/pro" className="font-semibold underline">{l("Publier mon profil", "Publish my profile")}</Link>
+              <Link to="/pro/profil" className="font-semibold underline">{l("Publier mon profil", "Publish my profile")}</Link>
             </Alert>
           )}
           <ol className="grid gap-3 text-sm sm:grid-cols-4">

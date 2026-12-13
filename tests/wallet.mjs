@@ -50,6 +50,8 @@ assert.equal(r.status, 200, JSON.stringify(r.data));
 const slug = r.data.slug;
 await pro("PUT", "/me/pro/trades", { trades: [{ tradeId: elec.id, isPrimary: true }] });
 r = await pro("POST", "/me/pro/publish", { published: true });
+// NOHIVO PRO : seuls les comptes approuvés reçoivent des commandes. Le parcours de vérification est testé dans nohivo-pro.mjs.
+sqlRun(`UPDATE pro_profiles SET verification_status = 'approved' WHERE slug = '${slug}'`);
 assert.equal(r.status, 200, JSON.stringify(r.data));
 r = await cli("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Marie", lastName: "Ndi", email: `marie${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
 assert.equal(r.status, 201);

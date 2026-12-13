@@ -8,12 +8,32 @@ export const WEBSITE_URL = "https://nohivo.space";
 /** Android APK, rebuilt and republished at the same address on every release. */
 export const ANDROID_APK_URL = "https://github.com/Romaricsokoudjou/Nohivo/releases/download/android/nohivo.apk";
 
+const PRO_APP_KEY = "nohivo-app";
+
 /**
- * True inside the Android app (Capacitor) or the iPhone app (site added to the home screen).
+ * True inside NOHIVO PRO, the professionals' application: the PRO Android app (user agent NohivoProApp),
+ * or the site installed from NOHIVO PRO (it opens on /pro?source=pro-app). The flag lives in sessionStorage,
+ * so a professional who opens the PRO app never turns the consumer site of the same browser into PRO.
+ */
+export function isProApp(): boolean {
+  if (typeof window === "undefined") return false;
+  if (/NohivoProApp/.test(navigator.userAgent)) return true;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "pro-app") sessionStorage.setItem(PRO_APP_KEY, "pro");
+    return sessionStorage.getItem(PRO_APP_KEY) === "pro";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True inside the consumer Android app (Capacitor) or the consumer iPhone app (site added to the home screen).
+ * NOHIVO PRO is not a consumer app: professionals can sign up and manage everything there.
  * In the apps, only client accounts can be created: professionals sign up on the website.
  */
 export function isMobileApp(): boolean {
   if (typeof window === "undefined") return false;
+  if (isProApp()) return false;
   const cap = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
   if (cap?.isNativePlatform?.()) return true;
   if (/NohivoApp/.test(navigator.userAgent)) return true;

@@ -12,7 +12,10 @@ export type ProFileItemKey =
   | "prices";
 
 export interface ProFileChecklist {
-  status?: "draft" | "pending" | "approved" | "rejected";
+  status?: "draft" | "pending" | "in_review" | "approved" | "rejected";
+  accountStatus?: import("./proAccount").ProAccountStatus;
+  memberId?: string | null;
+  infoRequest?: { message: string; documents: string[]; requestedAt: string | null } | null;
   published?: boolean;
   avatarKey?: string | null;
   items: { key: ProFileItemKey; required: boolean; done: boolean }[];
