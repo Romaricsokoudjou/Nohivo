@@ -65,3 +65,19 @@ export function isAdminApp(): boolean {
     return false;
   }
 }
+
+const STORE_APP_KEY = "nohivo-store-app";
+
+/**
+ * True inside NOHIVO STORE installed on the home screen (it opens on /store?source=store-app).
+ * The flag lives in sessionStorage, like the other NOHIVO applications.
+ */
+export function isStoreApp(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "store-app") sessionStorage.setItem(STORE_APP_KEY, "store");
+    return sessionStorage.getItem(STORE_APP_KEY) === "store";
+  } catch {
+    return false;
+  }
+}

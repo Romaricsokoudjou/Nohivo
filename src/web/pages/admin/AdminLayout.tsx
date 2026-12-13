@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import {
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
-  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, type LucideIcon,
+  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -39,6 +39,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/prestations", label: "Prestations des professionnels", icon: Tags, perm: "moderation.manage" },
       { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
       { to: "/admin/boutique", label: "Boutique", icon: Smartphone, perm: "pros.verify" },
+      { to: "/admin/store", label: "NOHIVO STORE · Vendeurs", icon: Store, perm: "store.read" },
       { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },
       { to: "/admin/care", label: "NOHIVO HOME SERVICES", icon: HeartHandshake, perm: "care.manage" },
       { to: "/admin/formation", label: "Vidéos de formation", icon: Video, perm: "pros.verify" },
@@ -96,6 +97,13 @@ const ROLE_LABELS: Record<string, string> = {
   finance: "Finance",
   support: "Support",
   catalog_manager: "Gestion du catalogue",
+  store_commercial: "STORE · Administrateur commercial",
+  store_sellers: "STORE · Responsable des vendeurs",
+  store_products: "STORE · Responsable des produits",
+  store_finance: "STORE · Responsable financier",
+  store_logistics: "STORE · Responsable logistique",
+  store_support: "STORE · Service client",
+  store_auditor: "STORE · Auditeur",
 };
 
 function Sidebar({ permissions, onNavigate }: { permissions: string[]; onNavigate?: () => void }) {

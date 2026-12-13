@@ -45,7 +45,11 @@ import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
 import { isProApp } from "./lib/platform";
-import { isAdminApp, rememberSpace } from "./lib/space";
+import { isAdminApp, isStoreApp, rememberSpace } from "./lib/space";
+import { StoreLayout } from "./pages/store/StoreLayout";
+import { StoreHomePage } from "./pages/store/StoreHome";
+import { StoreSellerPage } from "./pages/store/StoreSeller";
+import { AdminStore, AdminStoreDetail, AdminStoreSettings } from "./pages/admin/AdminStore";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
@@ -92,6 +96,8 @@ function HomeOrProSpace() {
   if (isRideApp()) return <Navigate to="/ride" replace />;
   // The NOHIVO ADMIN app opens on the administration, never on NOHIVO or NOHIVO PRO.
   if (isAdminApp()) return <Navigate to="/admin" replace />;
+  // NOHIVO STORE installed on the home screen opens on the store.
+  if (isStoreApp()) return <Navigate to="/store" replace />;
   // The NOHIVO PRO app opens on the professionals' space. Anywhere else, the home page is the clients' one,
   // even for a professional: NOHIVO PRO has its own icon and address (/pro).
   if (isProApp()) return <Navigate to="/pro" replace />;
@@ -180,6 +186,12 @@ export function App() {
         <Route path="partenaire" element={<PartnerToRide />} />
         <Route path="*" element={<NotFound />} />
       </Route>
+      {/* NOHIVO STORE: the marketplace of new devices, with its own frame and icon; the account is the NOHIVO account. */}
+      <Route path="store" element={<StoreLayout />}>
+        <Route index element={<StoreHomePage />} />
+        <Route path="vendeur" element={<StoreSellerPage />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
       <Route path="admin" element={<AdminLayout />}>
         <Route index element={<AdminHome />} />
@@ -191,6 +203,9 @@ export function App() {
         <Route path="langues/:offerId" element={<AdminLessonDetail />} />
         <Route path="boutique" element={<AdminShop />} />
         <Route path="boutique/marques" element={<AdminShopBrands />} />
+        <Route path="store" element={<AdminStore />} />
+        <Route path="store/parametres" element={<AdminStoreSettings />} />
+        <Route path="store/:shopId" element={<AdminStoreDetail />} />
         <Route path="boutique/:productId" element={<AdminShopDetail />} />
         <Route path="annonces" element={<AdminListings />} />
         <Route path="prestations" element={<AdminServices />} />

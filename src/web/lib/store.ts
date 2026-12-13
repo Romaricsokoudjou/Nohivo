@@ -1,0 +1,203 @@
+import { useCallback, useState } from "react";
+import { ApiRequestError } from "./api";
+import { useI18n } from "./i18n";
+
+/** NOHIVO STORE: shared types and labels of the seller space and of the administration. */
+
+export type ShopStatus =
+  | "draft" | "submitted" | "pending_review" | "incomplete" | "under_review" | "accepted" | "refused"
+  | "suspended" | "contract_pending" | "contract_signed" | "active";
+
+export type SellerType = "physical_shop" | "authorized_distributor" | "importer" | "wholesaler" | "company";
+export type DocKind = "identity" | "rccm" | "tax" | "activity_proof" | "shop_photo" | "provenance" | "other";
+
+export const SELLER_TYPES: SellerType[] = ["physical_shop", "authorized_distributor", "importer", "wholesaler", "company"];
+export const DOC_KINDS: DocKind[] = ["identity", "rccm", "activity_proof", "shop_photo", "provenance", "tax", "other"];
+export const REQUIRED_DOCS: DocKind[] = ["identity", "rccm", "activity_proof", "shop_photo", "provenance"];
+
+type T = { fr: string; en: string };
+
+export const STATUS_LABELS: Record<ShopStatus, T> = {
+  draft: { fr: "Brouillon", en: "Draft" },
+  submitted: { fr: "Dossier soumis", en: "File submitted" },
+  pending_review: { fr: "En attente de vérification", en: "Awaiting review" },
+  incomplete: { fr: "Documents incomplets", en: "Documents missing" },
+  under_review: { fr: "Vérification en cours", en: "Under review" },
+  accepted: { fr: "Accepté", en: "Accepted" },
+  refused: { fr: "Refusé", en: "Refused" },
+  suspended: { fr: "Suspendu", en: "Suspended" },
+  contract_pending: { fr: "Contrat à signer", en: "Contract to sign" },
+  contract_signed: { fr: "Contrat signé", en: "Contract signed" },
+  active: { fr: "Boutique activée", en: "Shop activated" },
+};
+
+export const STATUS_TONE: Record<ShopStatus, string> = {
+  draft: "bg-slate-100 text-slate-700",
+  submitted: "bg-sky-100 text-sky-800",
+  pending_review: "bg-sky-100 text-sky-800",
+  incomplete: "bg-amber-100 text-amber-900",
+  under_review: "bg-sky-100 text-sky-800",
+  accepted: "bg-emerald-100 text-emerald-800",
+  refused: "bg-red-100 text-red-800",
+  suspended: "bg-red-100 text-red-800",
+  contract_pending: "bg-amber-100 text-amber-900",
+  contract_signed: "bg-emerald-100 text-emerald-800",
+  active: "bg-emerald-600 text-white",
+};
+
+export const SELLER_TYPE_LABELS: Record<SellerType, T> = {
+  physical_shop: { fr: "Boutique physique", en: "Physical shop" },
+  authorized_distributor: { fr: "Distributeur agréé", en: "Authorized distributor" },
+  importer: { fr: "Importateur", en: "Importer" },
+  wholesaler: { fr: "Grossiste", en: "Wholesaler" },
+  company: { fr: "Entreprise de vente électronique", en: "Electronics retail company" },
+};
+
+export const DOC_LABELS: Record<DocKind, T> = {
+  identity: { fr: "Pièce d'identité du responsable", en: "Manager's ID document" },
+  rccm: { fr: "RCCM ou registre du commerce", en: "Trade register (RCCM or equivalent)" },
+  tax: { fr: "Identifiant fiscal", en: "Tax identification" },
+  activity_proof: { fr: "Justificatif d'activité", en: "Proof of business activity" },
+  shop_photo: { fr: "Photos de la boutique", en: "Shop photos" },
+  provenance: { fr: "Provenance des marchandises", en: "Proof of goods origin" },
+  other: { fr: "Autre document", en: "Other document" },
+};
+
+export const FIELD_LABELS: Record<string, T> = {
+  sellerType: { fr: "Type de vendeur", en: "Seller type" },
+  firstName: { fr: "Prénom du responsable", en: "Manager's first name" },
+  lastName: { fr: "Nom du responsable", en: "Manager's last name" },
+  phone: { fr: "Téléphone", en: "Phone" },
+  email: { fr: "E-mail", en: "E-mail" },
+  countryCode: { fr: "Pays", en: "Country" },
+  city: { fr: "Ville", en: "City" },
+  address: { fr: "Adresse du responsable", en: "Manager's address" },
+  companyName: { fr: "Nom de l'entreprise", en: "Company name" },
+  tradeName: { fr: "Nom commercial de la boutique", en: "Shop trade name" },
+  rccm: { fr: "Numéro RCCM ou équivalent", en: "RCCM or equivalent number" },
+  shopAddress: { fr: "Adresse de la boutique", en: "Shop address" },
+  payoutMethod: { fr: "Mode de paiement du vendeur", en: "Payout method" },
+  payoutDetails: { fr: "Coordonnées de paiement", en: "Payout details" },
+};
+
+export function missingLabel(key: string, lang: string) {
+  const en = lang === "en";
+  if (key.startsWith("doc:")) {
+    const d = DOC_LABELS[key.slice(4) as DocKind];
+    return d ? (en ? d.en : d.fr) : key;
+  }
+  const f = FIELD_LABELS[key];
+  return f ? (en ? f.en : f.fr) : key;
+}
+
+export const percent = (bp: number) => {
+  const v = bp / 100;
+  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "");
+};
+
+export interface StoreShop {
+  id: string;
+  code: string;
+  ownerId: string;
+  status: ShopStatus;
+  sellerType: SellerType | null;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  email: string | null;
+  countryCode: string | null;
+  countryName: string | null;
+  city: string | null;
+  address: string | null;
+  companyName: string | null;
+  tradeName: string | null;
+  slug: string | null;
+  rccm: string | null;
+  taxId: string | null;
+  shopAddress: string | null;
+  description: string | null;
+  payoutMethod: "mobile_money" | "bank" | null;
+  payoutDetails: Record<string, string>;
+  commissionBp: number;
+  reviewNote: string | null;
+  requestedDocuments: DocKind[];
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  activatedAt: string | null;
+  suspendedAt: string | null;
+  suspensionReason: string | null;
+  createdAt: string;
+}
+
+export interface StoreDocument {
+  id: string;
+  kind: DocKind;
+  fileName: string;
+  contentType: string;
+  size: number;
+  status: "pending" | "approved" | "rejected";
+  reviewNote: string | null;
+  createdAt: string;
+}
+
+export interface StoreContract {
+  id: string;
+  status: "sent" | "signed" | "void";
+  body: string;
+  sha256: string;
+  commissionBp: number;
+  sentAt: string;
+  signedAt: string | null;
+  signerName: string | null;
+  version: number;
+  title: string;
+}
+
+export interface StoreEvent {
+  id: string;
+  fromStatus: ShopStatus | null;
+  toStatus: ShopStatus;
+  note: string | null;
+  createdAt: string;
+  actorName: string;
+}
+
+const ERRORS: Record<string, T> = {
+  store_shop_locked: { fr: "Le dossier ne peut plus être modifié à cette étape.", en: "The file can no longer be changed at this stage." },
+  store_file_incomplete: { fr: "Le dossier n'est pas complet.", en: "The file is not complete." },
+  store_signer_name_mismatch: { fr: "Écrivez exactement le prénom et le nom du responsable du dossier.", en: "Type exactly the first and last name of the file's manager." },
+  store_contract_not_pending: { fr: "Ce contrat n'attend plus de signature.", en: "This contract no longer awaits a signature." },
+  store_status_conflict: { fr: "Cette action n'est pas possible au statut actuel.", en: "This action is not possible at the current status." },
+  store_note_required: { fr: "Écrivez la raison.", en: "Write the reason." },
+  store_commission_invalid: { fr: "Taux de commission invalide.", en: "Invalid commission rate." },
+  file_type_not_allowed: { fr: "Format accepté : PDF, JPG, PNG ou WEBP.", en: "Accepted formats: PDF, JPG, PNG or WEBP." },
+  file_too_large: { fr: "Fichier trop lourd (10 Mo au plus).", en: "File too large (10 MB at most)." },
+  too_many_documents: { fr: "Nombre maximal de documents atteint.", en: "Maximum number of documents reached." },
+  forbidden: { fr: "Votre rôle ne permet pas cette action.", en: "Your role does not allow this action." },
+};
+
+/** Runs an action and keeps a message, with the STORE error texts first. */
+export function useStoreAction() {
+  const { lang, errorText } = useI18n();
+  const [msg, setMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (fn: () => Promise<unknown>, success?: string) => {
+    setMsg(null);
+    setBusy(true);
+    try {
+      await fn();
+      if (success) setMsg({ kind: "success", text: success });
+      return true;
+    } catch (e) {
+      const err = e as ApiRequestError;
+      const own = ERRORS[err.code];
+      const text = own ? (lang === "en" ? own.en : own.fr) : err.issues?.length ? errorText("validation_failed") : errorText(err.code);
+      const missing = (err.data?.missing as string[] | undefined) ?? [];
+      setMsg({ kind: "error", text: missing.length ? `${text} ${missing.map((m) => missingLabel(m, lang)).join(", ")}.` : text });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, [lang, errorText]);
+  return { msg, setMsg, busy, run };
+}

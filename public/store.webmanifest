@@ -1,0 +1,22 @@
+{
+  "id": "/store",
+  "name": "NOHIVO STORE - La technologie en toute confiance",
+  "short_name": "NOHIVO STORE",
+  "description": "La place de marché NOHIVO des appareils électroniques neufs et garantis : smartphones, ordinateurs, tablettes et accessoires, vendus par des boutiques agréées.",
+  "lang": "fr",
+  "start_url": "/store?source=store-app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070a09",
+  "theme_color": "#070a09",
+  "categories": ["shopping", "business"],
+  "icons": [
+    { "src": "/icons/store-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/store-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/store-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Espace vendeur", "short_name": "Vendeur", "url": "/store/vendeur?source=store-app" }
+  ]
+}

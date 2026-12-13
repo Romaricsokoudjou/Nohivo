@@ -29,6 +29,7 @@ import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/w
 export { SignalHub } from "./realtime";
 import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lessons";
 import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
+import { adminStoreRoutes, myStoreRoutes, storeRoutes } from "./routes/store";
 import { adminListingRoutes, listingRoutes, myListingRequestRoutes, myListingRoutes } from "./routes/listings";
 import { foodRoutes, myRestaurantRoutes } from "./routes/food";
 import { careAdminRoutes, careRoutes } from "./routes/care";
@@ -78,6 +79,9 @@ api.route("/admin/lessons", adminLessonRoutes);
 api.route("/me/shop", myShopRoutes);
 api.route("/shop", shopRoutes);
 api.route("/admin/shop", adminShopRoutes);
+api.route("/me/store", myStoreRoutes);
+api.route("/store", storeRoutes);
+api.route("/admin/store", adminStoreRoutes);
 api.route("/me/listing-requests", myListingRequestRoutes);
 api.route("/me/listings", myListingRoutes);
 api.route("/listings", listingRoutes);
@@ -184,6 +188,8 @@ for (const path of ["/pro", "/pro/*", "/devenir-pro", "/devenir-pro/*"]) app.get
 const adminPage = appPage({ manifest: "/admin.webmanifest", icon: "/icons/admin-apple-touch-icon.png", name: "NOHIVO ADMIN", title: "NOHIVO ADMIN - Contrôle et gestion de la plateforme" });
 for (const path of ["/ride", "/ride/*"]) app.get(path, ridePage);
 for (const path of ["/admin", "/admin/*"]) app.get(path, adminPage);
+const storePage = appPage({ manifest: "/store.webmanifest", icon: "/icons/store-apple-touch-icon.png", name: "NOHIVO STORE", title: "NOHIVO STORE - La technologie en toute confiance" });
+for (const path of ["/store", "/store/*"]) app.get(path, storePage);
 
 // Everything else is the web application.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
