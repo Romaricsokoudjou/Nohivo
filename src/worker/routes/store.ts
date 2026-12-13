@@ -16,10 +16,10 @@ import { DEFAULT_CONTRACT_BODY, DEFAULT_CONTRACT_TITLE, percentText, renderContr
 /**
  * NOHIVO STORE, lot 1: sellers' shops.
  *
- * A seller signs in with their NOHIVO account, fills a complete file (identity, company, documents, payout account)
- * and submits it. Signing up never opens the shop: the administration checks the file, can ask for more documents,
- * accepts or refuses it, then sends the commercial contract. The seller reads and signs it electronically; the shop is
- * activated only after that signature and a final validation by the administration.
+ * A seller signs in with their NOHIVO account and opens their shop in one step (POST /me/store/open): a shop name,
+ * a city and their own acceptance of the contract, which is frozen with its fingerprint. No official document is asked
+ * (Romaric, 2026-12-13). Each product still waits for the administration's check before it is shown to clients, and
+ * the administration can suspend a shop. The former file, review and contract-sending flow stays for older shops.
  *
  * Each shop has its own NOHIVO commission (store_shops.commission_bp, 15 % by default for new shops). Only the
  * administration can change it, with a reason, and every change is kept in store_commission_changes and the audit log.
@@ -37,7 +37,8 @@ export type ShopStatus = (typeof SHOP_STATUSES)[number];
 export const SELLER_TYPES = ["physical_shop", "authorized_distributor", "importer", "wholesaler", "company"] as const;
 export const DOC_KINDS = ["identity", "rccm", "tax", "activity_proof", "shop_photo", "provenance", "other"] as const;
 /** Pieces without which a file cannot be submitted. */
-const REQUIRED_DOCS = ["identity", "rccm", "activity_proof", "shop_photo", "provenance"] as const;
+/** No official document is asked of sellers (Romaric, 2026-12-13): documents already sent are kept, none is required. */
+const REQUIRED_DOCS: readonly (typeof DOC_KINDS)[number][] = [];
 const EDITABLE: ShopStatus[] = ["draft", "incomplete"];
 const DOC_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
 const MAX_DOC = 10 * 1024 * 1024;
@@ -162,7 +163,7 @@ function missingForSubmit(shop: ShopRow, docKinds: string[]) {
   const missing: string[] = [];
   const need: [keyof ShopRow, string][] = [["sellerType", "sellerType"], ["firstName", "firstName"], ["lastName", "lastName"], ["phone", "phone"],
     ["email", "email"], ["countryCode", "countryCode"], ["city", "city"], ["address", "address"], ["companyName", "companyName"],
-    ["tradeName", "tradeName"], ["rccm", "rccm"], ["shopAddress", "shopAddress"], ["payoutMethod", "payoutMethod"]];
+    ["tradeName", "tradeName"], ["shopAddress", "shopAddress"], ["payoutMethod", "payoutMethod"]];
   for (const [k, label] of need) if (!shop[k]) missing.push(label);
   const p = shop.payoutDetails ?? {};
   if (shop.payoutMethod === "mobile_money" && (!p.operator || !p.number || !p.holder)) missing.push("payoutDetails");
@@ -348,6 +349,90 @@ myStoreRoutes.post("/submit", async (c) => {
       { fr: shop.tradeName ?? shop.code, en: shop.tradeName ?? shop.code }, `/admin/store/${shop.id}`);
   }
   return c.json({ ok: true, status: to });
+});
+
+/* ---------------- Quick opening, like creating an account ---------------- */
+
+/** Statuses from which a seller can open their shop at once (shops started with the former, longer file). */
+const QUICK_OPEN_FROM: ShopStatus[] = ["draft", "submitted", "pending_review", "incomplete", "under_review", "accepted", "contract_pending", "contract_signed"];
+
+/** The contract the seller accepts when opening their shop, filled with their name and the commission of new shops. */
+myStoreRoutes.get("/terms", async (c) => {
+  const { user, shop } = await ownShop(c);
+  const db = c.var.db;
+  const version = await activeContractVersion(db, null);
+  const tradeName = c.req.query("nom")?.trim().slice(0, 120) || shop?.tradeName || null;
+  const city = c.req.query("ville")?.trim().slice(0, 120) || shop?.city || null;
+  const [country] = (await db.execute(sql`SELECT name_fr AS name FROM countries WHERE code = ${shop?.countryCode ?? user.countryCode ?? ""}`)) as unknown as { name: string }[];
+  const body = renderContract(version.body, {
+    code: shop?.code ?? "(attribué à l'ouverture)", companyName: shop?.companyName ?? null, tradeName, sellerType: shop?.sellerType ?? null,
+    rccm: shop?.rccm ?? null, taxId: shop?.taxId ?? null, shopAddress: shop?.shopAddress ?? null, city,
+    countryName: shop?.countryName ?? country?.name ?? null, firstName: user.firstName, lastName: user.lastName,
+    commissionBp: shop?.commissionBp ?? (await defaultCommission(db)),
+  }, version.version);
+  return c.json({ title: version.title, version: version.version, body });
+});
+
+/**
+ * Opens the shop in one step, as simply as creating an account (Romaric, 2026-12-13): a shop name, the city, and the
+ * seller's own acceptance of the contract. No official document is asked and no file is reviewed: the shop is active
+ * at once. Every product still waits for the administration's check before it is shown to clients, and the
+ * administration can suspend a shop at any time.
+ */
+myStoreRoutes.post("/open", async (c) => {
+  const { user, shop: existing } = await ownShop(c);
+  const input = await parseBody(c, z.object({
+    tradeName: z.string().trim().min(2).max(120),
+    city: z.string().trim().min(2).max(120),
+    description: optText(2000),
+    accept: z.literal(true),
+  }));
+  const db = c.var.db;
+  if (existing && !QUICK_OPEN_FROM.includes(existing.status)) throw new ApiError(409, "store_shop_locked");
+  let shopId = existing?.id;
+  if (!shopId) {
+    const bp = await defaultCommission(db);
+    const [row] = (await db.execute(sql`INSERT INTO store_shops (owner_id, first_name, last_name, phone, email, country_code, commission_bp)
+      VALUES (${user.id}, ${user.firstName}, ${user.lastName}, ${user.phone}, ${user.email}, ${user.countryCode}, ${bp}) RETURNING id`)) as unknown as { id: string }[];
+    shopId = row.id;
+    await db.execute(sql`INSERT INTO store_shop_events (shop_id, from_status, to_status, actor_id, note) VALUES (${shopId}, NULL, 'draft', ${user.id}, NULL)`);
+    await db.execute(sql`INSERT INTO store_commission_changes (shop_id, old_bp, new_bp, reason, actor_id)
+      VALUES (${shopId}, NULL, ${bp}, 'Taux par défaut des nouvelles boutiques', NULL)`);
+  }
+  const base = slugify(input.tradeName).slice(0, 100);
+  const [codeRow] = (await db.execute(sql`SELECT code FROM store_shops WHERE id = ${shopId}`)) as unknown as { code: string }[];
+  const taken = base ? await db.execute(sql`SELECT 1 FROM store_shops WHERE slug = ${base} AND id <> ${shopId}`) : [1];
+  const slug = base && !taken.length ? base : `${base || "boutique"}-${codeRow.code.toLowerCase()}`;
+  await db.execute(sql`UPDATE store_shops SET trade_name = ${input.tradeName}, slug = ${slug}, city = ${input.city},
+    description = coalesce(${input.description}, description),
+    first_name = coalesce(first_name, ${user.firstName}), last_name = coalesce(last_name, ${user.lastName}), updated_at = now()
+    WHERE id = ${shopId}`);
+  const shop = await loadShop(db, shopId);
+  if (!shop) throw new ApiError(404, "store_shop_not_found");
+  // The contract accepted by the seller is frozen with its fingerprint, like a contract sent by the administration.
+  const version = await activeContractVersion(db, null);
+  const body = renderContract(version.body, {
+    code: shop.code, companyName: shop.companyName, tradeName: shop.tradeName, sellerType: shop.sellerType, rccm: shop.rccm,
+    taxId: shop.taxId, shopAddress: shop.shopAddress, city: shop.city, countryName: shop.countryName, firstName: shop.firstName,
+    lastName: shop.lastName, commissionBp: shop.commissionBp,
+  }, version.version);
+  const hash = await sha256Hex(body);
+  const ip = c.req.header("cf-connecting-ip") ?? null;
+  const ua = (c.req.header("user-agent") ?? "").slice(0, 500);
+  const signer = [user.firstName, user.lastName].filter(Boolean).join(" ");
+  await db.execute(sql`UPDATE store_contracts SET status = 'void', voided_at = now() WHERE shop_id = ${shopId} AND status = 'sent'`);
+  await db.execute(sql`INSERT INTO store_contracts (shop_id, version_id, body, body_sha256, commission_bp, sent_by, status, signed_at, signer_name, signer_ip, signer_user_agent)
+    VALUES (${shopId}, ${version.id}, ${body}, ${hash}, ${shop.commissionBp}, NULL, 'signed', now(), ${signer}, ${ip}, ${ua})`);
+  const ok = await moveStatus(c, shopId, QUICK_OPEN_FROM, "active", "Boutique ouverte par le vendeur (contrat accepté)",
+    sql`, activated_at = now(), submitted_at = coalesce(submitted_at, now()), requested_documents = '[]'::jsonb`);
+  if (!ok) throw new ApiError(409, "store_shop_locked");
+  const admins = await db.execute<{ id: string }>(sql`SELECT DISTINCT u.id FROM users u JOIN admin_role_permissions p ON p.role_id = u.admin_role_id
+    WHERE p.permission = 'store.sellers' AND u.status = 'active'`);
+  for (const a of admins) {
+    await notify(db, a.id, "store.admin.shop_opened", { fr: "NOHIVO STORE : nouvelle boutique ouverte", en: "NOHIVO STORE: new shop opened" },
+      { fr: input.tradeName, en: input.tradeName }, `/admin/store/${shopId}`);
+  }
+  return c.json({ ok: true, id: shopId });
 });
 
 /** Electronic signature of the contract that waits: typed full name, explicit acceptance, date, IP and browser kept. */

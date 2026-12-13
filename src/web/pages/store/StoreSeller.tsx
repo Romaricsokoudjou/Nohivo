@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { CheckCircle2, FileSignature, FileText, Package, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, FileSignature, Package } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
-import { PhoneInput } from "../../components/PhoneInput";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
-import { useCountries, flag } from "../../lib/ref";
 import { formatDate, formatDateTime } from "../../lib/jobs";
 import { SellerDashboard } from "./StoreSellerOrders";
 import {
-  DOC_KINDS, DOC_LABELS, REQUIRED_DOCS, SELLER_TYPES, SELLER_TYPE_LABELS, STATUS_LABELS, STATUS_TONE, missingLabel, percent, useStoreAction,
-  type DocKind, type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
+  DOC_LABELS, SELLER_TYPE_LABELS, STATUS_LABELS, STATUS_TONE, percent, useStoreAction,
+  type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
 } from "../../lib/store";
 
 interface MineResponse {
@@ -22,7 +20,8 @@ interface MineResponse {
   missing?: string[];
 }
 
-const EDITABLE: ShopStatus[] = ["draft", "incomplete"];
+/** Shops started with the former, longer file: they open in one step like a new shop. */
+const QUICK_OPEN: ShopStatus[] = ["draft", "submitted", "pending_review", "incomplete", "under_review", "accepted", "contract_pending", "contract_signed"];
 
 export function StatusChip({ status }: { status: ShopStatus }) {
   const { lang } = useI18n();
@@ -44,7 +43,6 @@ export function StoreSellerPage() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [data, setData] = useState<MineResponse | null>(null);
-  const action = useStoreAction();
   const load = useCallback(() => api.get<MineResponse>("/me/store").then(setData).catch(() => setData({ shop: null })), []);
   useEffect(() => { if (user) load(); }, [user, load]);
 
@@ -61,25 +59,10 @@ export function StoreSellerPage() {
   }
   if (!data) return <Spinner />;
 
-  if (!data.shop) {
-    return (
-      <div className="card mx-auto max-w-lg space-y-4 p-6">
-        <h1 className="font-display text-2xl font-bold text-ink">{l("Ouvrir ma boutique NOHIVO STORE", "Open my NOHIVO STORE shop")}</h1>
-        <ul className="space-y-2 text-sm text-slate-700">
-          <li className="flex gap-2"><CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />{l("Appareils neufs uniquement, garantie de 12 mois minimum", "New devices only, 12-month warranty minimum")}</li>
-          <li className="flex gap-2"><CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />{l("Aucun abonnement, une commission sur chaque vente", "No subscription, a commission on each sale")}</li>
-          <li className="flex gap-2"><CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />{l("Dossier vérifié par NOHIVO, puis contrat à signer", "File checked by NOHIVO, then a contract to sign")}</li>
-        </ul>
-        {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-        <button className="btn-primary w-full" disabled={action.busy} onClick={() => action.run(() => api.post("/me/store").then(load))}>
-          {l("Commencer mon dossier", "Start my file")}
-        </button>
-      </div>
-    );
-  }
+  // Opening a shop is as simple as creating an account: a name, a city and the contract, accepted by the seller.
+  if (!data.shop || QUICK_OPEN.includes(data.shop.status)) return <QuickOpen shop={data.shop} />;
 
   const shop = data.shop;
-  const editable = EDITABLE.includes(shop.status);
   const pending = (data.contracts ?? []).find((c) => c.status === "sent");
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -124,26 +107,7 @@ export function StoreSellerPage() {
 
       {pending && <ContractToSign contract={pending} shop={shop} onSigned={load} />}
 
-      {editable ? (
-        <>
-          <ApplicationForm shop={shop} onSaved={load} />
-          <Documents shop={shop} documents={data.documents ?? []} onChange={load} />
-          <Section title={l("Envoyer le dossier", "Send the file")}>
-            {(data.missing ?? []).length > 0 && (
-              <ul className="space-y-1 text-sm text-amber-900">
-                {data.missing!.map((m) => <li key={m}>• {missingLabel(m, lang)}</li>)}
-              </ul>
-            )}
-            {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-            <button className="btn-primary w-full" disabled={action.busy || (data.missing ?? []).length > 0}
-              onClick={() => action.run(() => api.post("/me/store/submit").then(load))}>
-              {l("Soumettre mon dossier", "Submit my file")}
-            </button>
-          </Section>
-        </>
-      ) : (
-        <Summary shop={shop} documents={data.documents ?? []} />
-      )}
+      <Summary shop={shop} documents={data.documents ?? []} />
 
       {(data.contracts ?? []).some((c) => c.status === "signed") && (
         <Section title={l("Contrats signés", "Signed contracts")}>
@@ -176,146 +140,6 @@ export function StoreSellerPage() {
   );
 }
 
-function ApplicationForm({ shop, onSaved }: { shop: StoreShop; onSaved: () => void }) {
-  const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const countries = useCountries();
-  const action = useStoreAction();
-  const [f, setF] = useState({
-    sellerType: shop.sellerType ?? "", firstName: shop.firstName ?? "", lastName: shop.lastName ?? "", phone: shop.phone ?? "",
-    email: shop.email ?? "", countryCode: shop.countryCode ?? "", city: shop.city ?? "", address: shop.address ?? "",
-    companyName: shop.companyName ?? "", tradeName: shop.tradeName ?? "", rccm: shop.rccm ?? "", taxId: shop.taxId ?? "",
-    shopAddress: shop.shopAddress ?? "", description: shop.description ?? "", payoutMethod: shop.payoutMethod ?? "",
-  });
-  const [payout, setPayout] = useState<Record<string, string>>(shop.payoutDetails ?? {});
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
-  const setP = (k: string) => (e: { target: { value: string } }) => setPayout((p) => ({ ...p, [k]: e.target.value }));
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    action.run(() => api.put("/me/store/application", {
-      ...f, sellerType: f.sellerType || null, countryCode: f.countryCode || null, payoutMethod: f.payoutMethod || null, payoutDetails: payout,
-    }).then(onSaved), l("Enregistré.", "Saved."));
-  };
-  return (
-    <form onSubmit={submit} className="space-y-5">
-      <Section title={l("Responsable", "Manager")}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={l("Prénom", "First name")}><input className="input" value={f.firstName} onChange={set("firstName")} maxLength={80} /></Field>
-          <Field label={l("Nom", "Last name")}><input className="input" value={f.lastName} onChange={set("lastName")} maxLength={80} /></Field>
-          <Field label={l("Téléphone", "Phone")}><PhoneInput value={f.phone} onChange={(v) => setF((p) => ({ ...p, phone: v }))} country={f.countryCode || undefined} /></Field>
-          <Field label={l("E-mail", "E-mail")}><input className="input" type="email" value={f.email} onChange={set("email")} maxLength={254} /></Field>
-          <Field label={l("Pays", "Country")}>
-            <select className="input" value={f.countryCode} onChange={set("countryCode")}>
-              <option value="">—</option>
-              {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
-            </select>
-          </Field>
-          <Field label={l("Ville", "City")}><input className="input" value={f.city} onChange={set("city")} maxLength={120} /></Field>
-        </div>
-        <Field label={l("Adresse", "Address")}><input className="input" value={f.address} onChange={set("address")} maxLength={255} /></Field>
-      </Section>
-      <Section title={l("Entreprise et boutique", "Company and shop")}>
-        <Field label={l("Type de vendeur", "Seller type")}>
-          <select className="input" value={f.sellerType} onChange={set("sellerType")}>
-            <option value="">—</option>
-            {SELLER_TYPES.map((t) => <option key={t} value={t}>{SELLER_TYPE_LABELS[t][lang === "en" ? "en" : "fr"]}</option>)}
-          </select>
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={l("Nom de l'entreprise", "Company name")}><input className="input" value={f.companyName} onChange={set("companyName")} maxLength={160} /></Field>
-          <Field label={l("Nom commercial de la boutique", "Shop trade name")}><input className="input" value={f.tradeName} onChange={set("tradeName")} maxLength={120} /></Field>
-          <Field label={l("RCCM ou équivalent", "RCCM or equivalent")}><input className="input" value={f.rccm} onChange={set("rccm")} maxLength={80} /></Field>
-          <Field label={l("Identifiant fiscal (si applicable)", "Tax ID (if applicable)")}><input className="input" value={f.taxId} onChange={set("taxId")} maxLength={80} /></Field>
-        </div>
-        <Field label={l("Adresse physique de la boutique", "Shop physical address")}><input className="input" value={f.shopAddress} onChange={set("shopAddress")} maxLength={255} /></Field>
-        <Field label={l("Présentation de la boutique", "About the shop")}><textarea className="input min-h-24" value={f.description} onChange={set("description")} maxLength={2000} /></Field>
-      </Section>
-      <Section title={l("Paiement du vendeur", "Seller payout")}>
-        <Field label={l("Recevoir mes paiements par", "Receive my payouts by")}>
-          <select className="input" value={f.payoutMethod} onChange={(e) => { set("payoutMethod")(e); setPayout({}); }}>
-            <option value="">—</option>
-            <option value="mobile_money">Mobile Money</option>
-            <option value="bank">{l("Virement bancaire", "Bank transfer")}</option>
-          </select>
-        </Field>
-        {f.payoutMethod === "mobile_money" && (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label={l("Opérateur", "Operator")}><input className="input" value={payout.operator ?? ""} onChange={setP("operator")} placeholder="MTN, Orange…" maxLength={120} /></Field>
-            <Field label={l("Numéro", "Number")}><input className="input" inputMode="tel" value={payout.number ?? ""} onChange={setP("number")} maxLength={120} /></Field>
-            <Field label={l("Titulaire", "Holder")}><input className="input" value={payout.holder ?? ""} onChange={setP("holder")} maxLength={120} /></Field>
-          </div>
-        )}
-        {f.payoutMethod === "bank" && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={l("Banque", "Bank")}><input className="input" value={payout.bank ?? ""} onChange={setP("bank")} maxLength={120} /></Field>
-            <Field label={l("Titulaire du compte", "Account holder")}><input className="input" value={payout.holder ?? ""} onChange={setP("holder")} maxLength={120} /></Field>
-            <Field label={l("Numéro de compte", "Account number")}><input className="input" value={payout.account ?? ""} onChange={setP("account")} maxLength={120} /></Field>
-            <Field label="IBAN / SWIFT"><input className="input" value={payout.iban ?? ""} onChange={setP("iban")} maxLength={120} /></Field>
-          </div>
-        )}
-      </Section>
-      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <button className="btn-outline w-full" disabled={action.busy}>{l("Enregistrer", "Save")}</button>
-    </form>
-  );
-}
-
-function Documents({ shop, documents, onChange }: { shop: StoreShop; documents: StoreDocument[]; onChange: () => void }) {
-  const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const action = useStoreAction();
-  const upload = (kind: DocKind, file: File | undefined) => {
-    if (!file) return;
-    const form = new FormData();
-    form.set("kind", kind);
-    form.set("file", file);
-    action.run(() => api.post("/me/store/documents", form).then(onChange));
-  };
-  return (
-    <Section title={l("Documents", "Documents")}>
-      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <ul className="divide-y divide-slate-100">
-        {DOC_KINDS.map((kind) => {
-          const mine = documents.filter((d) => d.kind === kind);
-          const asked = shop.requestedDocuments.includes(kind);
-          return (
-            <li key={kind} className="py-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className={`text-sm font-semibold ${asked ? "text-amber-800" : "text-ink"}`}>
-                  {DOC_LABELS[kind][lang === "en" ? "en" : "fr"]}{REQUIRED_DOCS.includes(kind) && <span className="text-red-600"> *</span>}
-                </p>
-                <label className="btn-outline cursor-pointer px-3 py-1.5 text-sm">
-                  <Upload className="h-4 w-4" aria-hidden="true" />
-                  <span className="sr-only">{l("Ajouter", "Add")}</span>
-                  <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" disabled={action.busy}
-                    onChange={(e) => { upload(kind, e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-              </div>
-              {mine.map((d) => (
-                <div key={d.id} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-ivory px-3 py-2 text-sm">
-                  <a href={`/api/v1/me/store/documents/${d.id}/file`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 text-brand-700">
-                    <FileText className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="truncate">{d.fileName}</span>
-                  </a>
-                  <span className="flex items-center gap-2">
-                    {d.status === "rejected" && <span className="text-xs font-semibold text-red-700">{l("Refusé", "Rejected")}</span>}
-                    {d.status === "approved" && <span className="text-xs font-semibold text-emerald-700">{l("Validé", "Approved")}</span>}
-                    {d.status !== "approved" && (
-                      <button type="button" className="rounded p-1 text-slate-500 hover:text-red-700" aria-label={l("Supprimer", "Delete")}
-                        onClick={() => action.run(() => api.del(`/me/store/documents/${d.id}`).then(onChange))}>
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </span>
-                </div>
-              ))}
-            </li>
-          );
-        })}
-      </ul>
-    </Section>
-  );
-}
-
 function Summary({ shop, documents }: { shop: StoreShop; documents: StoreDocument[] }) {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
@@ -326,7 +150,7 @@ function Summary({ shop, documents }: { shop: StoreShop; documents: StoreDocumen
     ["RCCM", shop.rccm],
     [l("Adresse de la boutique", "Shop address"), [shop.shopAddress, shop.city, shop.countryName].filter(Boolean).join(", ")],
     [l("Dossier envoyé", "File sent"), shop.submittedAt ? formatDate(shop.submittedAt, lang) : null],
-    [l("Documents", "Documents"), String(documents.length)],
+    [l("Documents", "Documents"), documents.length ? String(documents.length) : null],
   ];
   return (
     <Section title={l("Mon dossier", "My file")}>
@@ -363,5 +187,59 @@ function ContractToSign({ contract, shop, onSigned }: { contract: StoreContract;
         <FileSignature className="h-4 w-4" aria-hidden="true" />{l("Signer le contrat", "Sign the contract")}
       </button>
     </Section>
+  );
+}
+
+/** One-step opening of a NOHIVO STORE shop: shop name, city, short description and the seller's acceptance of the contract. */
+function QuickOpen({ shop }: { shop: StoreShop | null }) {
+  const { user } = useAuth();
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const action = useStoreAction();
+  const [tradeName, setTradeName] = useState(shop?.tradeName ?? "");
+  const [city, setCity] = useState(shop?.city ?? "");
+  const [description, setDescription] = useState(shop?.description ?? "");
+  const [accept, setAccept] = useState(false);
+  const [terms, setTerms] = useState<{ title: string; body: string } | null>(null);
+  const readTerms = () => api.get<{ title: string; body: string }>(`/me/store/terms?nom=${encodeURIComponent(tradeName)}&ville=${encodeURIComponent(city)}`).then(setTerms).catch(() => setTerms(null));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    action.run(() => api.post("/me/store/open", { tradeName, city, description, accept: true }).then(() => window.location.assign("/store")));
+  };
+  return (
+    <form onSubmit={submit} className="card mx-auto max-w-lg space-y-4 p-6">
+      <div>
+        <h1 className="font-display text-2xl font-bold text-ink">{l("Ouvrir ma boutique", "Open my shop")}</h1>
+        <p className="mt-1 text-sm text-slate-600">{[user?.firstName, user?.lastName].filter(Boolean).join(" ")}</p>
+      </div>
+      <ul className="space-y-2 text-sm text-slate-700">
+        <li className="flex gap-2"><CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />{l("Appareils neufs uniquement, garantie de 12 mois minimum", "New devices only, 12-month warranty minimum")}</li>
+        <li className="flex gap-2"><CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />{l("Aucun abonnement, une commission sur chaque vente", "No subscription, a commission on each sale")}</li>
+        <li className="flex gap-2"><CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />{l("Chaque produit est vérifié par NOHIVO avant d'être en vente", "Each product is checked by NOHIVO before it goes on sale")}</li>
+      </ul>
+      <Field label={l("Nom de la boutique", "Shop name")}>
+        <input className="input" value={tradeName} onChange={(e) => setTradeName(e.target.value)} required minLength={2} maxLength={120} />
+      </Field>
+      <Field label={l("Ville", "City")}>
+        <input className="input" value={city} onChange={(e) => setCity(e.target.value)} required minLength={2} maxLength={120} />
+      </Field>
+      <Field label={l("Présentation (facultatif)", "Description (optional)")}>
+        <textarea className="input min-h-20" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
+      </Field>
+      <div className="space-y-2">
+        <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700" onClick={readTerms}>
+          <FileSignature className="h-4 w-4" aria-hidden="true" />{l("Lire le contrat vendeur", "Read the seller contract")}
+        </button>
+        {terms && <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-ivory p-3 font-sans text-xs text-slate-700">{terms.body}</pre>}
+        <label className="flex items-start gap-2 text-sm text-ink">
+          <input type="checkbox" className="mt-1" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+          {l("J'accepte le contrat vendeur NOHIVO STORE", "I accept the NOHIVO STORE seller contract")}
+        </label>
+      </div>
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      <button className="btn-primary w-full" disabled={action.busy || !accept || tradeName.trim().length < 2 || city.trim().length < 2}>
+        {l("Ouvrir ma boutique", "Open my shop")}
+      </button>
+    </form>
   );
 }
