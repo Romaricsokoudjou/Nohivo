@@ -1,6 +1,8 @@
-import { Link, NavLink, Outlet } from "react-router";
-import { Bell, ShoppingBag, Search, Store, UserRound } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { Bell, Heart, Home, LifeBuoy, Menu, Package, Search, ShieldCheck, ShoppingBag, Store, UserRound, Wallet } from "lucide-react";
 import { Logo } from "../../components/Logo";
+import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
 import { ScrollToTop } from "../../components/ScrollToTop";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -11,10 +13,40 @@ import { useAppInstallMetadata } from "../../lib/proApp";
  * The account is the NOHIVO account: signing in uses the NOHIVO sign-in page and comes back here.
  */
 export function StoreLayout() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const navigate = useNavigate();
   useAppInstallMetadata("store");
+  // Menu with three lines, on every screen size, like the NOHIVO application. The phone's back button closes it.
+  const [open, setOpen] = useState(false);
+  const menuEntry = useRef(false);
+  const openMenu = () => {
+    window.history.pushState({ ...window.history.state, nohivoMenu: true }, "");
+    menuEntry.current = true;
+    setOpen(true);
+  };
+  const closeMenu = useCallback(() => {
+    setOpen(false);
+    if (menuEntry.current) { menuEntry.current = false; window.history.back(); }
+  }, []);
+  const leaveMenu = useCallback(() => { menuEntry.current = false; setOpen(false); }, []);
+  useEffect(() => {
+    const onPop = () => { if (menuEntry.current) { menuEntry.current = false; setOpen(false); } };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const menuItems: MenuItem[] = [
+    { to: "/store", label: l("Accueil", "Home"), icon: Store, end: true },
+    { to: "/store/recherche", label: l("Rechercher", "Search"), icon: Search },
+    { to: "/store/favoris", label: l("Favoris", "Wishlist"), icon: Heart },
+    { to: "/store/commandes", label: l("Mes commandes", "My orders"), icon: ShoppingBag },
+    { to: "/store/garanties", label: l("Mes garanties", "My warranties"), icon: ShieldCheck },
+    { to: "/store/sav", label: l("Service après-vente", "After-sales service"), icon: LifeBuoy },
+    { to: "/store/vendeur", label: l("Espace vendeur", "Seller space"), icon: Package },
+    ...(user ? [{ to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet }] : []),
+    { to: "/", label: "NOHIVO", icon: Home, end: true },
+  ];
   const tab = ({ isActive }: { isActive: boolean }) =>
     `flex flex-col items-center gap-0.5 px-3 py-1 text-[0.7rem] font-semibold ${isActive ? "text-gold-300" : "text-white/70"}`;
   return (
@@ -45,9 +77,24 @@ export function StoreLayout() {
                 {l("Se connecter", "Sign in")}
               </Link>
             )}
+            <button className="rounded-full p-2 text-white hover:bg-white/10" onClick={openMenu} aria-label="Menu" aria-expanded={open}>
+              <Menu className="h-6 w-6" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </header>
+      <MobileMenu
+        open={open}
+        items={menuItems}
+        onClose={closeMenu}
+        onLeave={leaveMenu}
+        signedIn={!!user}
+        showRegister
+        store
+        always
+        settingsPath="/store/parametres"
+        onLogout={async () => { leaveMenu(); await logout(); navigate("/store", { replace: true }); }}
+      />
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Outlet />
       </main>
