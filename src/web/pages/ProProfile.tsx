@@ -11,6 +11,7 @@ import { L, useAction } from "../lib/jobs";
 import { ProLessons } from "./lessons/Languages";
 import { ProShop } from "./shop/Shop";
 import { spokenLanguageName } from "../components/ProFields";
+import { useCountries } from "../lib/ref";
 
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
@@ -21,7 +22,7 @@ interface ProDetail {
   trades: { id: string; name: string; isPrimary: boolean }[];
   serviceAreas: { id: string; name: string }[];
   availability: { weekday: number; start: string; end: string }[];
-  prices: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
+  prices: { id: string; label: string; unit: string; amountMinor: number | null; currency: string; description?: string | null; conditions?: string | null; approx?: { amountMinor: number; currency: string } }[];
   photos: { id: string; objectKey: string; caption: string | null }[];
   branches: { id: string; name: string; city: string; address: string; phone: string | null; isWorkshop: boolean }[];
   reviews: { id: string; rating: number; comment: string | null; proReply: string | null; createdAt: string; author: string; authorBlueBadge: boolean }[];
@@ -40,9 +41,13 @@ export function ProProfilePage() {
   const [reportDetails, setReportDetails] = useState("");
   const l = L(lang);
 
+  // A visitor from another country also sees prices converted into their own currency (approximate).
+  const countries = useCountries();
+  const myCurrency = user ? countries.find((c) => c.code === user.countryCode)?.currencyCode : undefined;
   useEffect(() => {
-    api.get<{ pro: ProDetail }>(`/pros/${slug}?lang=${lang}`).then((r) => setPro(r.pro)).catch((e) => setError(e.status === 404 ? t("notFound") : errorText(e.code)));
-  }, [slug, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (user && !countries.length) return;
+    api.get<{ pro: ProDetail }>(`/pros/${slug}?lang=${lang}${myCurrency ? `&currency=${myCurrency}` : ""}`).then((r) => setPro(r.pro)).catch((e) => setError(e.status === 404 ? t("notFound") : errorText(e.code)));
+  }, [slug, lang, myCurrency, user, countries.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <div className="mx-auto max-w-3xl px-4 py-16"><Alert>{error}</Alert></div>;
   if (!pro) return <Spinner />;
@@ -111,11 +116,18 @@ export function ProProfilePage() {
               <h2 className="font-display font-bold text-lg text-ink">{t("pro.prices")}</h2>
               <ul className="mt-3 divide-y divide-slate-100">
                 {pro.prices.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between py-2.5 text-sm">
-                    <span>{p.label}</span>
-                    <span className="font-semibold text-brand-700">
-                      {p.unit === "on_quote" ? t("unit.on_quote") : `${p.unit === "from" ? t("unit.from") + " " : ""}${formatMoney(p.amountMinor, p.currency, lang)}${p.unit === "hourly" ? " / h" : ""}`}
-                    </span>
+                  <li key={p.id} className="py-3 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="font-medium text-ink">{p.label}</span>
+                      <span className="shrink-0 text-right font-semibold text-brand-700">
+                        {p.unit === "on_quote"
+                          ? t("unit.on_quote")
+                          : `${p.unit === "from" ? t("unit.from") + " " : ""}${formatMoney(p.amountMinor, p.currency, lang)}${p.unit === "hourly" ? " / h" : p.unit === "daily" ? (lang === "en" ? " / day" : " / jour") : p.unit === "per_job" ? (lang === "en" ? " / job" : " / intervention") : ""}`}
+                        {p.approx && <span className="block text-xs font-normal text-slate-500">{lang === "en" ? "about" : "environ"} {formatMoney(p.approx.amountMinor, p.approx.currency, lang)}</span>}
+                      </span>
+                    </div>
+                    {p.description && <p className="mt-1 whitespace-pre-line text-slate-600">{p.description}</p>}
+                    {p.conditions && <p className="mt-1 whitespace-pre-line text-xs text-slate-500">{lang === "en" ? "Conditions" : "Conditions"} : {p.conditions}</p>}
                   </li>
                 ))}
               </ul>

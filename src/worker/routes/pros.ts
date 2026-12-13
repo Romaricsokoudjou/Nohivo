@@ -1,7 +1,7 @@
 import { deleteObject, putObject } from "../lib/storage";
 import { isAppRequest } from "../lib/client";
 import { Hono } from "hono";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
@@ -10,6 +10,7 @@ import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { BUSINESS_KINDS, proFileStatus } from "../lib/proFile";
 import { proAccountStatus, proPubliclyVisibleSql } from "../lib/proAccount";
+import { convertMinor } from "../lib/money";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
 export const proRoutes = new Hono<AppEnv>();
@@ -92,7 +93,7 @@ proRoutes.get("/search", async (c) => {
            (SELECT json_agg(tt.name ORDER BY x.is_primary DESC, tt.name) FROM pro_trades x
               JOIN trade_translations tt ON tt.trade_id = x.trade_id AND tt.language = ${lang} WHERE x.pro_id = pp.id) AS trades,
            (SELECT json_build_object('amountMinor', pr.amount_minor, 'currency', pr.currency_code, 'unit', pr.unit)
-              FROM pro_prices pr WHERE pr.pro_id = pp.id AND pr.amount_minor IS NOT NULL ORDER BY pr.amount_minor LIMIT 1) AS "priceFrom",
+              FROM pro_prices pr WHERE pr.pro_id = pp.id AND pr.amount_minor IS NOT NULL AND pr.hidden_at IS NULL ORDER BY pr.amount_minor LIMIT 1) AS "priceFrom",
            coalesce(pp.banner_key, (SELECT ph.object_key FROM pro_photos ph WHERE ph.pro_id = pp.id ORDER BY ph.sort_order, ph.created_at LIMIT 1)) AS "coverKey",
            count(*) OVER() AS total
     FROM pro_profiles pp
@@ -153,7 +154,8 @@ proRoutes.get("/:slug", async (c) => {
     db.execute(sql`SELECT ci.id, ci.name FROM pro_service_areas a JOIN cities ci ON ci.id = a.city_id WHERE a.pro_id = ${pro.id} ORDER BY ci.name`),
     db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end"
       FROM pro_availability WHERE pro_id = ${pro.id} ORDER BY weekday, start_time`),
-    db.execute(sql`SELECT id, label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${pro.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency, description, conditions
+      FROM pro_prices WHERE pro_id = ${pro.id} AND hidden_at IS NULL ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${pro.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt",
       u.first_name || ' ' || left(u.last_name, 1) || '.' AS author, u.blue_badge_at IS NOT NULL AS "authorBlueBadge"
@@ -163,6 +165,15 @@ proRoutes.get("/:slug", async (c) => {
       FROM company_branches b JOIN cities ci ON ci.id = b.city_id JOIN pro_profiles pp ON pp.company_id = b.company_id
       WHERE pp.id = ${pro.id} ORDER BY b.created_at`),
   ]);
+  // Prices stay in the professional's currency; a visitor from another country also sees an approximate amount in theirs.
+  const display = c.req.query("currency")?.toUpperCase();
+  if (display && /^[A-Z]{3}$/.test(display)) {
+    for (const p of prices as unknown as { amountMinor: number | null; currency: string; approx?: { amountMinor: number; currency: string } }[]) {
+      if (p.amountMinor == null || p.currency === display) continue;
+      const conv = await convertMinor(db, p.amountMinor, p.currency, display).catch(() => null);
+      if (conv) p.approx = { amountMinor: conv.amountMinor, currency: display };
+    }
+  }
   const { userId: _u, ...publicPro } = pro;
   return c.json({ pro: { ...publicPro, isOwner: pro.userId === c.var.user?.id, trades, serviceAreas: areas, availability, prices, photos, reviews, branches } });
 });
@@ -195,7 +206,9 @@ myProRoutes.get("/", async (c) => {
     db.execute(sql`SELECT trade_id AS "tradeId", is_primary AS "isPrimary" FROM pro_trades WHERE pro_id = ${profile.id}`),
     db.execute(sql`SELECT city_id AS "cityId" FROM pro_service_areas WHERE pro_id = ${profile.id}`),
     db.execute(sql`SELECT weekday, to_char(start_time, 'HH24:MI') AS "start", to_char(end_time, 'HH24:MI') AS "end" FROM pro_availability WHERE pro_id = ${profile.id} ORDER BY weekday, start_time`),
-    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency FROM pro_prices WHERE pro_id = ${profile.id} ORDER BY created_at`),
+    db.execute(sql`SELECT id, trade_id AS "tradeId", label, unit, amount_minor::float8 AS "amountMinor", currency_code AS currency,
+      description, conditions, hidden_at IS NOT NULL AS hidden, hidden_reason AS "hiddenReason"
+      FROM pro_prices WHERE pro_id = ${profile.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT id, object_key AS "objectKey", caption FROM pro_photos WHERE pro_id = ${profile.id} ORDER BY sort_order, created_at`),
     db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt" FROM pro_documents WHERE pro_id = ${profile.id} ORDER BY created_at DESC`),
   ]);
@@ -360,6 +373,12 @@ myProRoutes.put("/availability", async (c) => {
   return c.json({ ok: true });
 });
 
+export const PRICE_UNITS = ["fixed", "from", "hourly", "daily", "per_job", "on_quote"] as const;
+
+/**
+ * Replaces the list of services. A service sent with its id keeps its identity (and an administrator's masking);
+ * services left out are removed. Prices are kept in the currency of the professional's country.
+ */
 myProRoutes.put("/prices", async (c) => {
   const { profile } = await requireOwnProfile(c);
   const { prices } = await parseBody(
@@ -368,10 +387,13 @@ myProRoutes.put("/prices", async (c) => {
       prices: z
         .array(
           z.object({
+            id: z.string().uuid().nullish(),
             tradeId: z.string().uuid().nullish(),
             label: z.string().trim().min(2).max(160),
-            unit: z.enum(["fixed", "hourly", "from", "on_quote"]),
+            unit: z.enum(PRICE_UNITS),
             amountMinor: z.number().int().min(0).max(1e12).nullish(),
+            description: z.string().trim().max(1000).nullish(),
+            conditions: z.string().trim().max(1000).nullish(),
           }),
         )
         .max(30),
@@ -380,19 +402,30 @@ myProRoutes.put("/prices", async (c) => {
   if (prices.some((p) => p.unit !== "on_quote" && p.amountMinor == null)) throw new ApiError(422, "amount_required");
   const db = c.var.db;
   const [country] = await db.select({ currency: schema.countries.currencyCode }).from(schema.countries).where(eq(schema.countries.code, profile.countryCode));
+  const existing = new Set(
+    (await db.select({ id: schema.proPrices.id }).from(schema.proPrices).where(eq(schema.proPrices.proId, profile.id))).map((r) => r.id),
+  );
+  if (prices.some((p) => p.id && !existing.has(p.id))) throw new ApiError(404, "price_not_found");
   await db.transaction(async (tx) => {
-    await tx.delete(schema.proPrices).where(eq(schema.proPrices.proId, profile.id));
-    if (prices.length) {
-      await tx.insert(schema.proPrices).values(
-        prices.map((p) => ({
-          proId: profile.id,
-          tradeId: p.tradeId ?? null,
-          label: p.label,
-          unit: p.unit,
-          amountMinor: p.unit === "on_quote" ? null : (p.amountMinor ?? null),
-          currencyCode: country.currency,
-        })),
-      );
+    const kept = prices.filter((p) => p.id).map((p) => p.id!);
+    const removed = [...existing].filter((id) => !kept.includes(id));
+    if (removed.length) {
+      await tx.delete(schema.proPrices).where(and(eq(schema.proPrices.proId, profile.id), inArray(schema.proPrices.id, removed)));
+    }
+    for (const [i, p] of prices.entries()) {
+      const values = {
+        tradeId: p.tradeId ?? null,
+        label: p.label,
+        unit: p.unit,
+        amountMinor: p.unit === "on_quote" ? null : (p.amountMinor ?? null),
+        currencyCode: country.currency,
+        description: p.description || null,
+        conditions: p.conditions || null,
+        sortOrder: i,
+        updatedAt: new Date(),
+      };
+      if (p.id) await tx.update(schema.proPrices).set(values).where(and(eq(schema.proPrices.id, p.id), eq(schema.proPrices.proId, profile.id)));
+      else await tx.insert(schema.proPrices).values({ ...values, proId: profile.id });
     }
   });
   return c.json({ ok: true });

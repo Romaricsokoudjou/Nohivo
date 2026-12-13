@@ -6,6 +6,7 @@ const items = [
   { to: "/admin", label: "Tableau de bord", icon: LayoutDashboard, perm: "stats.read", end: true },
   { to: "/admin/taches", label: "Tâches", icon: ClipboardList, perm: null },
   { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
+  { to: "/admin/prestations", label: "Prestations des professionnels", icon: Tags, perm: "moderation.manage" },
   { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
   { to: "/admin/boutique", label: "Boutique", icon: Smartphone, perm: "pros.verify" },
   { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },

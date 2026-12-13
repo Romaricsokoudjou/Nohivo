@@ -3,13 +3,14 @@ import { isBusinessKind } from "../../lib/business";
 import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { Link, Navigate } from "react-router";
-import { BadgeCheck, Eye, FileText, Plus, Trash2, Upload } from "lucide-react";
+import { BadgeCheck, Eye, FileText, Trash2, Upload } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner, VerifiedBadge } from "../../components/ui";
-import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/api";
+import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { PhoneVerifyBox, SpokenLanguagesPicker } from "../../components/ProFields";
+import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
 
 interface ProfileData {
   profile: null | {
@@ -23,7 +24,7 @@ interface ProfileData {
   trades?: { tradeId: string; isPrimary: boolean }[];
   serviceAreas?: { cityId: string }[];
   availability?: { weekday: number; start: string; end: string }[];
-  prices?: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
+  prices?: ServicePrice[];
   photos?: { id: string; objectKey: string; caption: string | null }[];
   documents?: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
 }
@@ -296,38 +297,31 @@ function ZonesAndHours({ data, onSaved }: { data: ProfileData; onSaved: () => vo
 /* ---------------- Prices ---------------- */
 
 function PricesForm({ data, currency, onSaved }: { data: ProfileData; currency: string; onSaved: () => void }) {
-  const { t, lang } = useI18n();
-  const [rows, setRows] = useState(
-    (data.prices ?? []).map((p) => ({ label: p.label, unit: p.unit, amount: p.amountMinor == null ? "" : String(["XAF", "XOF"].includes(p.currency) ? p.amountMinor : p.amountMinor / 100) })),
-  );
+  const { lang } = useI18n();
+  const catalog = useCatalog();
+  const services = useServiceRows(data.prices ?? [], currency);
   const { msg, run } = useMsg();
-  const units = ["fixed", "from", "hourly", "on_quote"] as const;
-  const save = () =>
+  const [problem, setProblem] = useState<string | null>(null);
+  const trades = (catalog ?? []).flatMap((c) => c.trades).filter((tr) => data.trades?.some((x) => x.tradeId === tr.id)).map((tr) => ({ id: tr.id, name: tr.name }));
+  const save = () => {
+    const issue = services.check();
+    setProblem(issue);
+    if (issue) return;
     run(async () => {
-      await api.put("/me/pro/prices", {
-        prices: rows.map((r) => ({ label: r.label, unit: r.unit, amountMinor: r.unit === "on_quote" || r.amount === "" ? null : toMinor(Number(r.amount), currency) })),
-      });
+      await api.put("/me/pro/prices", { prices: services.payload() });
       onSaved();
     });
+  };
   return (
-    <Section title={`${t("pro.prices")} (${currency})`} msg={msg}>
-      {rows.map((r, i) => (
-        <div key={i} className="grid gap-2 sm:grid-cols-[1fr_150px_140px_auto]">
-          <input className="input" placeholder={lang === "en" ? "Service" : "Prestation"} value={r.label} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-          <select className="input" value={r.unit} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}>
-            {units.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-          </select>
-          <input className="input" type="number" min={0} disabled={r.unit === "on_quote"} value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-          <button className="btn-outline" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t("common.remove")}><Trash2 className="h-4 w-4" /></button>
-        </div>
-      ))}
-      <div className="flex gap-2">
-        <button className="btn-outline" onClick={() => setRows([...rows, { label: "", unit: "fixed", amount: "" }])}><Plus className="h-4 w-4" />{t("common.add")}</button>
-        <button className="btn-primary" onClick={save}>{t("common.save")}</button>
-      </div>
-      {rows.some((r) => r.amount) && (
-        <p className="text-xs text-slate-500">{lang === "en" ? "Preview: " : "Aperçu : "}{formatMoney(toMinor(Number(rows.find((r) => r.amount)!.amount), currency), currency, lang)}</p>
-      )}
+    <Section title={`${lang === "en" ? "Services and prices" : "Prestations et tarifs"} (${currency})`} msg={msg}>
+      <p className="text-sm text-slate-600">
+        {lang === "en"
+          ? "Each service has its own price, description and conditions. Prices on quote are agreed with the client before the work starts."
+          : "Chaque prestation a son prix, sa description et ses conditions. Les prestations sur devis sont chiffrées et acceptées par le client avant le début des travaux."}
+      </p>
+      <ServiceRows state={services} currency={currency} trades={trades} />
+      {problem && <Alert>{problem}</Alert>}
+      <div><button className="btn-primary" onClick={save}>{lang === "en" ? "Save my services" : "Enregistrer mes prestations"}</button></div>
     </Section>
   );
 }
@@ -463,7 +457,7 @@ export function ProDashboard() {
         <>
           {!isBusinessKind(data.profile.kind) && <TradesForm data={data} onSaved={load} />}
           <ZonesAndHours data={data} onSaved={load} />
-          {!isBusinessKind(data.profile.kind) && <PricesForm data={data} currency={currency} onSaved={load} />}
+          {!isBusinessKind(data.profile.kind) && <PricesForm key={(data.prices ?? []).map((p) => p.id).join()} data={data} currency={currency} onSaved={load} />}
           <Uploads data={data} onSaved={load} />
         </>
       ) : (

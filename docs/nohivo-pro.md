@@ -62,13 +62,26 @@ SMS : le fournisseur se choisit par secrets Cloudflare, sans changer le code. Tw
 Sans eux, la confirmation par SMS est affichée « en attente d'intégration » en production ; hors production, le code
 revient dans la réponse pour les tests.
 
+### Prestations et tarifs (lot 3)
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| PUT | `/me/pro/prices` | `{ prices: [{ id?, tradeId?, label, unit, amountMinor?, description?, conditions? }] }` : liste complète, dans l'ordre d'affichage. Un `id` existant est modifié (son masquage éventuel reste), sans `id` = nouvelle prestation, absente = supprimée. `unit` : `fixed` (forfait), `from` (à partir de), `hourly`, `daily`, `per_job`, `on_quote` (sur devis, sans montant) |
+| GET | `/pros/:slug?currency=EUR` | Prestations visibles avec description et conditions ; `approx` donne le montant approximatif dans la devise du visiteur |
+| GET | `/admin/services` | Toutes les prestations (`q` : prestation, professionnel ou identifiant PR ; `hidden=1/0` ; `country`) |
+| POST | `/admin/services/:id/hide` | `{ reason }` (5 caractères minimum) : la prestation disparaît du profil public et du « prix à partir de » ; le professionnel est notifié avec le motif |
+| POST | `/admin/services/:id/unhide` | Rend la prestation visible, le professionnel est notifié |
+
+Les montants restent dans la devise du pays du professionnel. Page d'administration : `/admin/prestations`
+(permission `moderation.manage`).
+
 Entreprises et équipes : tout professionnel ouvre « Entreprise et équipe » depuis le menu NOHIVO PRO
 (création de l'entreprise, agences, membres, affectation des interventions : API `/me/company`, existante).
 
 ## Déploiement
 
 1. Sauvegarde : créer une branche Neon de la base de production.
-2. Appliquer `db/migrations/0027_nohivo_pro_statuts.sql` puis `0028_nohivo_pro_inscription.sql` (ajouts seulement : une valeur d'énumération, des colonnes).
+2. Appliquer `db/migrations/0027_nohivo_pro_statuts.sql` puis `0028_nohivo_pro_inscription.sql` et `0029_nohivo_pro_prestations.sql` (ajouts seulement : des valeurs d'énumération, des colonnes, un index).
 3. Fusionner sur `main` : Cloudflare redéploie automatiquement.
 
 Tests : `PSQL_URL=... node tests/nohivo-pro.mjs http://localhost:8787`.

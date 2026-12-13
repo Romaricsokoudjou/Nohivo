@@ -61,6 +61,7 @@ import { MyOrdersPage, ProductPage, ShopPage } from "./pages/shop/Shop";
 import { SellerSpacePage } from "./pages/shop/SellerSpace";
 import { AdminShop, AdminShopBrands, AdminShopDetail } from "./pages/admin/AdminShop";
 import { AdminListings } from "./pages/admin/AdminListings";
+import { AdminServices } from "./pages/admin/AdminServices";
 import { MyListingRequestsPage, PropertyPage, RealEstateListPage, RentalListPage, VehiclePage } from "./pages/business/Listings";
 import { ListingSpacePage } from "./pages/business/ListingSpace";
 import { FoodOrderPage, RestaurantPage, RestaurantsPage } from "./pages/food/Restaurants";
@@ -167,6 +168,7 @@ export function App() {
           <Route path="boutique/marques" element={<AdminShopBrands />} />
           <Route path="boutique/:productId" element={<AdminShopDetail />} />
           <Route path="annonces" element={<AdminListings />} />
+          <Route path="prestations" element={<AdminServices />} />
           <Route path="care" element={<AdminCare />} />
           <Route path="care/candidats/:id" element={<AdminCareCandidate />} />
           <Route path="care/demandes/:id" element={<AdminCareRequest />} />

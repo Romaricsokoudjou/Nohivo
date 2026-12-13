@@ -62,7 +62,7 @@ export const documentKind = pgEnum("document_kind", [
 ]);
 export const documentStatus = pgEnum("document_status", ["pending", "approved", "rejected"]);
 export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop", "online"]);
-export const priceUnit = pgEnum("price_unit", ["fixed", "hourly", "from", "on_quote"]);
+export const priceUnit = pgEnum("price_unit", ["fixed", "hourly", "from", "on_quote", "daily", "per_job"]);
 export const requestStatus = pgEnum("request_status", [
   "open",
   "quoted",
@@ -610,7 +610,17 @@ export const proPrices = pgTable("pro_prices", {
   unit: priceUnit("unit").notNull().default("fixed"),
   amountMinor: bigint("amount_minor", { mode: "number" }),
   currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+  /** What the service includes. */
+  description: text("description"),
+  /** Conditions: travel costs, parts not included, deposit, guarantee... */
+  conditions: text("conditions"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  /** Hidden by an administrator (non-compliant service): clients no longer see it. */
+  hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+  hiddenBy: uuid("hidden_by").references(() => users.id),
+  hiddenReason: text("hidden_reason"),
   createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 /* ------------------------------------------------------------------ */

@@ -402,6 +402,62 @@ adminRoutes.post("/verifications/:proId/decision", async (c) => {
   return c.json({ ok: true });
 });
 
+/* ---------------- Professional services (NOHIVO PRO) ---------------- */
+
+/** Every service and price offered by professionals, to check them and mask a non-compliant one. */
+adminRoutes.get("/services", async (c) => {
+  requirePermission(c, "moderation.manage");
+  const p = parseQuery(c, z.object({
+    q: z.string().trim().max(100).optional(),
+    hidden: z.enum(["1", "0"]).optional(),
+    country: z.string().length(2).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+  }));
+  const filters = [sql`true`];
+  if (p.q) {
+    const term = `%${p.q}%`;
+    filters.push(sql`(pr.label ILIKE ${term} OR pr.description ILIKE ${term} OR pp.display_name ILIKE ${term} OR u.member_id ILIKE ${term})`);
+  }
+  if (p.hidden === "1") filters.push(sql`pr.hidden_at IS NOT NULL`);
+  if (p.hidden === "0") filters.push(sql`pr.hidden_at IS NULL`);
+  if (p.country) filters.push(sql`pp.country_code = ${p.country.toUpperCase()}`);
+  const rows = await c.var.db.execute(sql`
+    SELECT pr.id, pr.label, pr.unit, pr.amount_minor::float8 AS "amountMinor", pr.currency_code AS currency,
+           pr.description, pr.conditions, pr.hidden_at AS "hiddenAt", pr.hidden_reason AS "hiddenReason", pr.updated_at AS "updatedAt",
+           pp.id AS "proId", pp.display_name AS "proName", pp.slug AS "proSlug", pp.country_code AS "countryCode", u.member_id AS "memberId",
+           ci.name AS city, count(*) OVER() AS total
+    FROM pro_prices pr JOIN pro_profiles pp ON pp.id = pr.pro_id JOIN users u ON u.id = pp.user_id JOIN cities ci ON ci.id = pp.city_id
+    WHERE ${sql.join(filters, sql` AND `)}
+    ORDER BY pr.updated_at DESC LIMIT 50 OFFSET ${(p.page - 1) * 50}`);
+  return c.json({ services: rows.map(({ total: _t, ...r }) => r), total: rows.length ? Number((rows[0] as { total: number }).total) : 0 });
+});
+
+adminRoutes.post("/services/:id/hide", async (c) => {
+  const actor = requirePermission(c, "moderation.manage");
+  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().min(5).max(500) }));
+  const id = c.req.param("id");
+  const [row] = (await c.var.db.execute(sql`UPDATE pro_prices pr SET hidden_at = now(), hidden_by = ${actor.id}, hidden_reason = ${reason}
+    FROM pro_profiles pp WHERE pr.id = ${id} AND pp.id = pr.pro_id RETURNING pp.user_id AS "userId", pr.label`)) as unknown as { userId: string; label: string }[];
+  if (!row) throw new ApiError(404, "price_not_found");
+  await notify(c.var.db, row.userId, "service.hidden",
+    { fr: `Prestation masquée : ${row.label}`, en: `Service hidden: ${row.label}` },
+    { fr: reason, en: reason }, "/pro/profil");
+  await audit(c, "service.hidden", "pro_price", id, { reason });
+  return c.json({ ok: true });
+});
+
+adminRoutes.post("/services/:id/unhide", async (c) => {
+  requirePermission(c, "moderation.manage");
+  const id = c.req.param("id");
+  const [row] = (await c.var.db.execute(sql`UPDATE pro_prices pr SET hidden_at = NULL, hidden_by = NULL, hidden_reason = NULL
+    FROM pro_profiles pp WHERE pr.id = ${id} AND pp.id = pr.pro_id RETURNING pp.user_id AS "userId", pr.label`)) as unknown as { userId: string; label: string }[];
+  if (!row) throw new ApiError(404, "price_not_found");
+  await notify(c.var.db, row.userId, "service.visible",
+    { fr: `Prestation de nouveau visible : ${row.label}`, en: `Service visible again: ${row.label}` }, null, "/pro/profil");
+  await audit(c, "service.unhidden", "pro_price", id);
+  return c.json({ ok: true });
+});
+
 /* ---------------- Catalogue ---------------- */
 
 const translationsSchema = z.object({ fr: z.string().trim().min(2).max(120), en: z.string().trim().min(2).max(120) });

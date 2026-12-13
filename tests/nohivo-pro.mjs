@@ -1,4 +1,4 @@
-// NOHIVO PRO, lot 1 : accueil de l'application des professionnels, huit statuts de compte,
+// NOHIVO PRO, lots 1 à 3 : accueil de l'application des professionnels, huit statuts de compte,
 // examen et demande de documents par l'administrateur, visibilité réservée aux comptes approuvés.
 // Usage : PSQL_URL=postgres://... node tests/nohivo-pro.mjs http://localhost:8787
 import assert from "node:assert/strict";
@@ -226,6 +226,72 @@ r = await visitor("GET", `/pros/search?city=${douala.id}`);
 assert.ok(r.data.results.some((p) => p.slug === slug && p.verified));
 step("compte approuvé : visible des clients avec le badge");
 
+// Lot 3 : prestations, tarifs flexibles, description, conditions, masquage par l'administrateur.
+r = await pro("PUT", "/me/pro/prices", { prices: [
+  { label: "Débouchage d'évier", unit: "fixed", amountMinor: 15000, tradeId: plombier.id, description: "Débouchage mécanique, test d'écoulement.", conditions: "Déplacement inclus dans Douala." },
+  { label: "Chantier plomberie", unit: "daily", amountMinor: 40000 },
+  { label: "Remplacement de chauffe-eau", unit: "per_job", amountMinor: 30000, conditions: "Pièces non comprises." },
+  { label: "Rénovation de salle de bain", unit: "on_quote" },
+] });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await pro("PUT", "/me/pro/prices", { prices: [{ label: "Sans prix", unit: "daily" }] });
+assert.equal(r.data.error, "amount_required");
+r = await pro("PUT", "/me/pro/prices", { prices: [{ id: "00000000-0000-4000-8000-000000000000", label: "Inconnue", unit: "on_quote" }] });
+assert.equal(r.status, 404);
+r = await pro("GET", "/me/pro");
+let mine = r.data.prices;
+assert.equal(mine.length, 4);
+assert.deepEqual(mine.map((p) => p.unit), ["fixed", "daily", "per_job", "on_quote"]);
+assert.equal(mine[0].description, "Débouchage mécanique, test d'écoulement.");
+// Réordonner et modifier conserve les identifiants (un masquage reste attaché à sa prestation).
+const ids = mine.map((p) => p.id);
+r = await pro("PUT", "/me/pro/prices", { prices: [
+  { ...mine[1], amountMinor: 45000 }, { ...mine[0] }, { ...mine[2] }, { ...mine[3] },
+].map(({ hidden: _h, hiddenReason: _r, ...p }) => p) });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await pro("GET", "/me/pro");
+mine = r.data.prices;
+assert.deepEqual(mine.map((p) => p.id), [ids[1], ids[0], ids[2], ids[3]]);
+assert.equal(mine[0].amountMinor, 45000);
+r = await visitor("GET", `/pros/${slug}?currency=EUR`);
+assert.equal(r.data.pro.prices.length, 4);
+const debouchage = r.data.pro.prices.find((p) => p.id === ids[0]);
+assert.equal(debouchage.conditions, "Déplacement inclus dans Douala.");
+assert.equal(debouchage.approx.currency, "EUR");
+assert.ok(debouchage.approx.amountMinor > 0);
+step("prestations : forfait, par jour, par intervention, sur devis, description et conditions");
+
+r = await admin("GET", `/admin/services?q=${memberId}`);
+assert.equal(r.status, 200);
+assert.equal(r.data.total, 4);
+r = await admin("POST", `/admin/services/${ids[0]}/hide`, { reason: "abc" });
+assert.equal(r.status, 422, "motif obligatoire");
+r = await admin("POST", `/admin/services/${ids[0]}/hide`, { reason: "Tarif trompeur, à corriger." });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await visitor("GET", `/pros/${slug}`);
+assert.ok(!r.data.pro.prices.some((p) => p.id === ids[0]), "prestation masquée invisible des clients");
+r = await visitor("GET", `/pros/search?city=${douala.id}`);
+assert.equal(r.data.results.find((p) => p.slug === slug).priceFrom.amountMinor, 30000, "prix de départ sans la prestation masquée");
+r = await pro("GET", "/me/pro");
+const masked = r.data.prices.find((p) => p.id === ids[0]);
+assert.equal(masked.hidden, true);
+assert.equal(masked.hiddenReason, "Tarif trompeur, à corriger.");
+// Le professionnel la modifie : elle reste masquée jusqu'à la décision de l'administrateur.
+r = await pro("PUT", "/me/pro/prices", { prices: r.data.prices.map(({ hidden: _h, hiddenReason: _r, ...p }) => (p.id === ids[0] ? { ...p, amountMinor: 18000 } : p)) });
+r = await visitor("GET", `/pros/${slug}`);
+assert.ok(!r.data.pro.prices.some((p) => p.id === ids[0]));
+r = await pro("GET", "/me/notifications");
+assert.ok(JSON.stringify(r.data).includes("Tarif trompeur"), "le professionnel reçoit le motif");
+r = await admin("GET", "/admin/services?hidden=1");
+assert.ok(r.data.services.some((s) => s.id === ids[0]));
+r = await admin("POST", `/admin/services/${ids[0]}/unhide`);
+assert.equal(r.status, 200);
+r = await visitor("GET", `/pros/${slug}`);
+assert.equal(r.data.pro.prices.find((p) => p.id === ids[0]).amountMinor, 18000);
+r = await pro("GET", "/admin/services");
+assert.equal(r.status, 403, "réservé à l'administration");
+step("admin : prestation masquée avec motif puis rendue visible");
+
 // Suspension et désactivation (compte utilisateur).
 r = await admin("GET", `/admin/users?q=${memberId}`);
 const userId = r.data.users[0].id;
@@ -245,7 +311,7 @@ step("compte suspendu, désactivé puis réactivé");
 
 r = await admin("GET", "/admin/audit");
 const actions = r.data.entries.map((e) => e.action);
-for (const a of ["pro.verification_started", "pro.verification_info_requested", "pro.verification_rejected", "pro.verification_approved"]) assert.ok(actions.includes(a), a);
+for (const a of ["service.hidden", "service.unhidden", "pro.verification_started", "pro.verification_info_requested", "pro.verification_rejected", "pro.verification_approved"]) assert.ok(actions.includes(a), a);
 step("journal d'audit complet");
 
-console.log("NOHIVO PRO lots 1 et 2 : tous les tests passent.");
+console.log("NOHIVO PRO lots 1 à 3 : tous les tests passent.");
