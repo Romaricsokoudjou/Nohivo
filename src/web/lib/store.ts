@@ -163,6 +163,17 @@ export interface StoreEvent {
 }
 
 const ERRORS: Record<string, T> = {
+  store_claim_open: { fr: "Une demande SAV est ouverte sur cette commande : le paiement du vendeur attend sa décision.", en: "An after-sales request is open on this order: the seller's payout waits for its decision." },
+  store_claim_already_open: { fr: "Une demande est déjà ouverte pour cette commande.", en: "A request is already open for this order." },
+  store_claim_closed: { fr: "Cette demande est terminée.", en: "This request is closed." },
+  store_claim_not_allowed: { fr: "Cette demande n'est pas possible à cette étape de la commande.", en: "This request is not possible at this stage of the order." },
+  store_return_period_over: { fr: "Le délai de retour est passé.", en: "The return period is over." },
+  store_warranty_over: { fr: "La garantie n'est plus valable.", en: "The warranty is no longer valid." },
+  store_refund_after_payout: { fr: "Le vendeur a déjà été payé : pas de remboursement automatique.", en: "The seller was already paid: no automatic refund." },
+  store_refund_too_high: { fr: "Le remboursement dépasse le montant payé.", en: "The refund is more than the amount paid." },
+  store_review_exists: { fr: "Vous avez déjà donné votre avis.", en: "You already reviewed this order." },
+  store_review_not_allowed: { fr: "Vous pourrez donner votre avis après la réception.", en: "You can review after reception." },
+  store_promotion_dates_invalid: { fr: "Vérifiez les dates de la promotion.", en: "Check the promotion dates." },
   store_own_product: { fr: "Vous ne pouvez pas acheter un produit de votre propre boutique.", en: "You can't buy a product from your own shop." },
   store_delivery_unavailable: { fr: "La livraison n'est pas encore ouverte dans cette ville.", en: "Delivery is not open in this city yet." },
   store_out_of_stock: { fr: "Il n'en reste plus assez en stock.", en: "Not enough left in stock." },

@@ -18,11 +18,12 @@ export interface ProductCard {
   id: string; code: string; name: string; model: string; category: string; brandCode: string; brand: string; currency: string;
   warrantyMonths: number; publishedAt: string | null; shopName: string | null; shopSlug: string | null; shopCity: string | null;
   priceMinor: number | null; available: number; photoKey: string | null;
+  basePriceMinor?: number | null; promoBp?: number; rating?: number | null; reviews?: number;
 }
 
 export interface Variant {
   id: string; color: string | null; storage: string | null; ram: string | null; size: string | null; config: string | null;
-  priceMinor: number; available?: number; onHand?: number; reserved?: number; lowStockThreshold?: number; active?: boolean; sku?: string | null;
+  priceMinor: number; basePriceMinor?: number; available?: number; onHand?: number; reserved?: number; lowStockThreshold?: number; active?: boolean; sku?: string | null;
 }
 
 let metaCache: Promise<StoreMeta> | null = null;

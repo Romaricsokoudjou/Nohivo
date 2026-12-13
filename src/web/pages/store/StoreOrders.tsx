@@ -9,6 +9,7 @@ import { useI18n } from "../../lib/i18n";
 import { formatDate, formatDateTime } from "../../lib/jobs";
 import { flag, useCountries } from "../../lib/ref";
 import { useStoreAction } from "../../lib/store";
+import { OrderAfterSales } from "./StoreAfterSales";
 import { ORDER_STATUS, orderStatusLabel, type ClientOrder, type StoreOrderStatus } from "../../lib/storeOrders";
 
 interface Quote {
@@ -121,6 +122,7 @@ export function StoreMyOrdersPage() {
         <h1 className="font-display text-2xl font-bold text-ink">{l("Mes commandes", "My orders")}</h1>
         <span className="flex gap-4">
           <Link to="/store/favoris" className="text-sm font-semibold text-brand-700">{l("Favoris", "Wishlist")}</Link>
+          <Link to="/store/sav" className="text-sm font-semibold text-brand-700">{l("SAV", "After-sales")}</Link>
           <Link to="/store/garanties" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{l("Mes garanties", "My warranties")}</Link>
         </span>
       </div>
@@ -208,6 +210,7 @@ export function StoreOrderPage() {
           <p className="mt-1 text-slate-600">{l(`Garantie ${o.warrantyMonths} mois`, `${o.warrantyMonths}-month warranty`)}</p>
         </div>
       )}
+      <OrderAfterSales orderId={o.id} />
       <ol className="card space-y-2 p-5 text-sm">
         {d.events.map((e, i) => (
           <li key={i} className="flex flex-wrap gap-2"><span className="text-xs text-slate-500">{formatDateTime(e.createdAt, lang)}</span>

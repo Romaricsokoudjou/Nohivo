@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Heart, PackageCheck, RotateCcw, ShieldCheck, Store, Truck } from "lucide-react";
+import { Heart, PackageCheck, RotateCcw, ShieldCheck, Star, Store, Truck } from "lucide-react";
 import { Spinner } from "../../components/ui";
 import { api, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -15,6 +15,17 @@ export interface PublicProduct {
   returnDays: number; returnPolicy: string; deliveryDaysMin: number; deliveryDaysMax: number; publishedAt: string | null;
   shopId: string; shopName: string; shopSlug: string; shopCity: string | null; shopCountry: string | null; shopLogoKey: string | null;
   photos: { id: string; objectKey: string }[]; variants: Variant[];
+  promoBp: number; promoEndsAt: string | null; rating: number | null; reviewsCount: number; shopRating: number | null;
+}
+
+interface PublicReview { id: string; rating: number; comment: string | null; sellerReply: string | null; createdAt: string; author: string; variantLabel: string }
+
+export function Stars({ value, size = "h-4 w-4" }: { value: number; size?: string }) {
+  return (
+    <span className="inline-flex" aria-label={`${value}/5`}>
+      {[1, 2, 3, 4, 5].map((i) => <Star key={i} className={`${size} ${i <= Math.round(value) ? "fill-gold-400 text-gold-400" : "text-slate-300"}`} aria-hidden="true" />)}
+    </span>
+  );
 }
 
 function Block({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
@@ -38,11 +49,13 @@ export function StoreProductPage() {
   const [wish, setWish] = useState(false);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [variantId, setVariantId] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<PublicReview[]>([]);
   useEffect(() => {
     setP(null);
-    api.get<{ product: PublicProduct; inWishlist: boolean }>(`/store/catalog/products/${id}`)
+    api.get<{ product: PublicProduct; inWishlist: boolean; reviews: PublicReview[] }>(`/store/catalog/products/${id}`)
       .then((r) => {
         setP(r.product);
+        setReviews(r.reviews ?? []);
         setWish(r.inWishlist);
         setPhotoIdx(0);
         const first = r.product.variants.find((v) => (v.available ?? 0) > 0) ?? r.product.variants[0];
@@ -94,8 +107,15 @@ export function StoreProductPage() {
               </button>
             </div>
             <p className="text-sm text-slate-500">{l("Modèle", "Model")} {p.model} · {p.code}</p>
+            {p.reviewsCount > 0 && <a href="#avis" className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><Stars value={p.rating ?? 0} />{p.rating?.toString().replace(".", ",")} · {p.reviewsCount} {l("avis", "reviews")}</a>}
           </div>
-          {v && <p className="font-display text-3xl font-bold text-ink">{formatMoney(v.priceMinor, p.currency, lang)}</p>}
+          {v && (
+            <div>
+              <p className="font-display text-3xl font-bold text-ink">{formatMoney(v.priceMinor, p.currency, lang)}
+                {p.promoBp > 0 && v.basePriceMinor != null && <span className="ml-2 text-base font-normal text-slate-400 line-through">{formatMoney(v.basePriceMinor, p.currency, lang)}</span>}</p>
+              {p.promoBp > 0 && <p className="text-sm font-semibold text-red-700">−{Math.round(p.promoBp / 100)} %{p.promoEndsAt ? l(` jusqu'au ${new Date(p.promoEndsAt).toLocaleDateString("fr-FR")}`, ` until ${new Date(p.promoEndsAt).toLocaleDateString("en-GB")}`) : ""}</p>}
+            </div>
+          )}
           {p.variants.length > 1 && (
             <div className="flex flex-wrap gap-2">
               {p.variants.map((x) => (
@@ -131,7 +151,7 @@ export function StoreProductPage() {
               </span>
               <span className="min-w-0 text-sm">
                 <span className="block font-semibold text-ink">{p.shopName}</span>
-                <span className="block text-slate-500">{[p.shopCity, p.shopCountry].filter(Boolean).join(", ")}</span>
+                <span className="block text-slate-500">{[p.shopCity, p.shopCountry].filter(Boolean).join(", ")}{p.shopRating != null ? ` · ★ ${p.shopRating.toString().replace(".", ",")}` : ""}</span>
               </span>
             </Link>
           </div>
@@ -155,6 +175,21 @@ export function StoreProductPage() {
           </dl>
         </section>
       )}
+      <section id="avis" className="card space-y-3 p-5">
+        <h2 className="font-display text-lg font-bold text-ink">{l("Avis des acheteurs", "Buyer reviews")}</h2>
+        {reviews.length === 0 ? <p className="text-sm text-slate-500">{l("Pas encore d'avis. Seuls les clients qui ont reçu ce produit peuvent en donner.", "No review yet. Only clients who received this product can review it.")}</p> : (
+          <ul className="divide-y divide-slate-100">
+            {reviews.map((r) => (
+              <li key={r.id} className="space-y-1 py-3 text-sm">
+                <p className="flex flex-wrap items-center gap-2"><Stars value={r.rating} /><span className="font-semibold text-ink">{r.author}</span>
+                  <span className="text-xs text-slate-500">{new Date(r.createdAt).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR")} · {r.variantLabel}</span></p>
+                {r.comment && <p className="whitespace-pre-wrap text-slate-700">{r.comment}</p>}
+                {r.sellerReply && <p className="rounded-xl bg-slate-50 p-2 text-slate-600"><span className="font-semibold">{p.shopName} : </span>{r.sellerReply}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
@@ -164,7 +199,7 @@ export function StoreShopPage() {
   const { slug } = useParams();
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  type ShopView = { shop: { name: string; description: string | null; city: string | null; countryName: string | null; logoKey: string | null; shopAddress: string | null }; products: ProductCard[] };
+  type ShopView = { shop: { name: string; description: string | null; city: string | null; countryName: string | null; logoKey: string | null; shopAddress: string | null; rating: number | null; reviews: number }; products: ProductCard[] };
   const [d, setD] = useState<ShopView | null | false>(null);
   useEffect(() => { api.get<ShopView>(`/store/catalog/shops/${slug}`).then(setD).catch(() => setD(false)); }, [slug]);
   if (d === null) return <Spinner />;
@@ -178,6 +213,7 @@ export function StoreShopPage() {
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-bold text-ink">{d.shop.name}</h1>
           <p className="text-sm text-slate-500">{[d.shop.shopAddress, d.shop.city, d.shop.countryName].filter(Boolean).join(", ")}</p>
+          {d.shop.reviews > 0 && <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><Stars value={d.shop.rating ?? 0} />{d.shop.rating?.toString().replace(".", ",")} · {d.shop.reviews} {l("avis", "reviews")}</p>}
         </div>
       </div>
       {d.shop.description && <p className="whitespace-pre-wrap text-sm text-slate-700">{d.shop.description}</p>}

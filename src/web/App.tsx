@@ -57,6 +57,8 @@ import { AdminStore, AdminStoreDetail, AdminStoreSettings } from "./pages/admin/
 import { AdminStoreFinance, AdminStoreOrderDetail, AdminStoreOrders, AdminStoreSalesSettings } from "./pages/admin/AdminStoreOrders";
 import { StoreCheckoutPage, StoreMyOrdersPage, StoreOrderPage, StoreWarrantiesPage } from "./pages/store/StoreOrders";
 import { StoreSellerOrderPage, StoreSellerOrdersPage } from "./pages/store/StoreSellerOrders";
+import { StoreClaimPage, StoreClaimsPage, StoreSellerClaimPage, StoreSellerClaimsPage, StoreSellerPromotionsPage, StoreSellerReviewsPage } from "./pages/store/StoreAfterSales";
+import { AdminStoreClaimDetail, AdminStoreClaims, AdminStorePromotions, AdminStoreReviews } from "./pages/admin/AdminStoreAfterSales";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
@@ -206,6 +208,12 @@ export function App() {
         <Route path="garanties" element={<RequireAuth><StoreWarrantiesPage /></RequireAuth>} />
         <Route path="vendeur/commandes" element={<RequireAuth><StoreSellerOrdersPage /></RequireAuth>} />
         <Route path="vendeur/commandes/:id" element={<RequireAuth><StoreSellerOrderPage /></RequireAuth>} />
+        <Route path="sav" element={<RequireAuth><StoreClaimsPage /></RequireAuth>} />
+        <Route path="sav/:id" element={<RequireAuth><StoreClaimPage /></RequireAuth>} />
+        <Route path="vendeur/sav" element={<RequireAuth><StoreSellerClaimsPage /></RequireAuth>} />
+        <Route path="vendeur/sav/:id" element={<RequireAuth><StoreSellerClaimPage /></RequireAuth>} />
+        <Route path="vendeur/avis" element={<RequireAuth><StoreSellerReviewsPage /></RequireAuth>} />
+        <Route path="vendeur/promotions" element={<RequireAuth><StoreSellerPromotionsPage /></RequireAuth>} />
         <Route path="*" element={<NotFound />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
@@ -228,6 +236,10 @@ export function App() {
         <Route path="store/commandes/:orderId" element={<AdminStoreOrderDetail />} />
         <Route path="store/finance" element={<AdminStoreFinance />} />
         <Route path="store/ventes" element={<AdminStoreSalesSettings />} />
+        <Route path="store/sav" element={<AdminStoreClaims />} />
+        <Route path="store/sav/:claimId" element={<AdminStoreClaimDetail />} />
+        <Route path="store/avis" element={<AdminStoreReviews />} />
+        <Route path="store/promotions" element={<AdminStorePromotions />} />
         <Route path="store/:shopId" element={<AdminStoreDetail />} />
         <Route path="annonces" element={<AdminListings />} />
         <Route path="prestations" element={<AdminServices />} />

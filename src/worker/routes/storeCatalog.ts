@@ -49,7 +49,11 @@ const langOf = (c: Ctx, q?: string): Lang => (q === "en" || q === "fr" ? q : c.v
 const cardSelect = sql`p.id, p.code, p.name, p.model, p.category_code AS "category", p.brand_code AS "brandCode", b.name AS brand,
   p.currency_code AS currency, p.warranty_months AS "warrantyMonths", p.published_at AS "publishedAt",
   s.trade_name AS "shopName", s.slug AS "shopSlug", s.city AS "shopCity",
-  (SELECT min(v.price_minor)::float8 FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS "priceMinor",
+  store_promo_price((SELECT min(v.price_minor) FROM store_product_variants v WHERE v.product_id = p.id AND v.active), store_promo_bp(p.id))::float8 AS "priceMinor",
+  (SELECT min(v.price_minor)::float8 FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS "basePriceMinor",
+  store_promo_bp(p.id) AS "promoBp",
+  (SELECT round(avg(r.rating), 1)::float8 FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS rating,
+  (SELECT count(*)::int FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS reviews,
   (SELECT coalesce(sum(v.stock_on_hand - v.stock_reserved), 0)::int FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS available,
   (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = p.id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "photoKey"`;
 const visible = sql`p.status = 'approved' AND s.status = 'active'`;
@@ -68,7 +72,7 @@ storeCatalogRoutes.get("/meta", async (c) => {
 storeCatalogRoutes.get("/home", async (c) => {
   const db = c.var.db;
   const user = c.var.user;
-  const [newest, popular, shops, bestSellers] = await Promise.all([
+  const [newest, popular, shops, bestSellers, promotions] = await Promise.all([
     db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} ORDER BY p.published_at DESC NULLS LAST LIMIT 12`),
     db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND p.views > 0 ORDER BY p.views DESC LIMIT 12`),
     db.execute(sql`SELECT s.id, s.trade_name AS "name", s.slug, s.city, co.name_fr AS "countryName", s.logo_key AS "logoKey",
@@ -78,9 +82,11 @@ storeCatalogRoutes.get("/home", async (c) => {
       ORDER BY products DESC, s.activated_at LIMIT 10`),
     // Best sellers: units actually sold (orders not cancelled) over the last 90 days.
     db.execute(sql`SELECT ${cardSelect} ${cardFrom}
-      JOIN (SELECT product_id, sum(quantity)::int AS sold FROM store_orders WHERE status <> 'cancelled' AND created_at > now() - interval '90 days'
+      JOIN (SELECT product_id, sum(quantity)::int AS sold FROM store_orders WHERE status NOT IN ('cancelled', 'returned') AND created_at > now() - interval '90 days'
         GROUP BY product_id) so ON so.product_id = p.id
       WHERE ${visible} ORDER BY so.sold DESC LIMIT 12`),
+    // Promotions: only those approved by NOHIVO and running now.
+    db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND store_promo_bp(p.id) > 0 ORDER BY store_promo_bp(p.id) DESC, p.published_at DESC LIMIT 12`),
   ]);
   let recent: unknown[] = [];
   let suggested: unknown[] = [];
@@ -95,7 +101,7 @@ storeCatalogRoutes.get("/home", async (c) => {
         ORDER BY p.views DESC, p.published_at DESC LIMIT 12`),
     ]);
   }
-  return c.json({ newest, popular, bestSellers, shops, recent, suggested });
+  return c.json({ newest, popular, bestSellers, promotions, shops, recent, suggested });
 });
 
 const searchSchema = z.object({
@@ -175,8 +181,15 @@ storeCatalogRoutes.get("/products/:id", async (c) => {
       (SELECT coalesce(json_agg(json_build_object('id', ph.id, 'objectKey', ph.object_key) ORDER BY ph.sort_order, ph.created_at), '[]'::json)
         FROM store_product_photos ph WHERE ph.product_id = p.id) AS photos,
       (SELECT coalesce(json_agg(json_build_object('id', v.id, 'color', v.color, 'storage', v.storage, 'ram', v.ram, 'size', v.size,
-          'config', v.config, 'priceMinor', v.price_minor, 'available', v.stock_on_hand - v.stock_reserved) ORDER BY v.price_minor), '[]'::json)
-        FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS variants
+          'config', v.config, 'priceMinor', store_promo_price(v.price_minor, store_promo_bp(p.id)), 'basePriceMinor', v.price_minor,
+          'available', v.stock_on_hand - v.stock_reserved) ORDER BY v.price_minor), '[]'::json)
+        FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS variants,
+      store_promo_bp(p.id) AS "promoBp",
+      (SELECT pr.ends_at FROM store_promotions pr WHERE pr.status = 'approved' AND pr.starts_at <= now() AND pr.ends_at > now() AND pr.shop_id = p.shop_id
+        AND (pr.product_id IS NULL OR pr.product_id = p.id) ORDER BY pr.percent_bp DESC LIMIT 1) AS "promoEndsAt",
+      (SELECT round(avg(r.rating), 1)::float8 FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS rating,
+      (SELECT count(*)::int FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS "reviewsCount",
+      (SELECT round(avg(r.shop_rating), 1)::float8 FROM store_reviews r WHERE r.shop_id = s.id AND r.status = 'visible') AS "shopRating"
     ${cardFrom} LEFT JOIN countries co ON co.code = s.country_code
     WHERE p.id = ${id} AND ${visible}`);
   const product = rows[0];
@@ -192,13 +205,19 @@ storeCatalogRoutes.get("/products/:id", async (c) => {
   const inWishlist = user
     ? (await db.execute(sql`SELECT 1 FROM store_wishlist WHERE user_id = ${user.id} AND product_id = ${id}`)).length > 0
     : false;
-  return c.json({ product, inWishlist });
+  const reviews = await db.execute(sql`SELECT r.id, r.rating, r.comment, r.seller_reply AS "sellerReply", r.created_at AS "createdAt",
+      coalesce(u.first_name, '') || ' ' || left(coalesce(u.last_name, ''), 1) || '.' AS author, o.variant_label AS "variantLabel"
+    FROM store_reviews r JOIN users u ON u.id = r.client_id JOIN store_orders o ON o.id = r.order_id
+    WHERE r.product_id = ${id} AND r.status = 'visible' ORDER BY r.created_at DESC LIMIT 30`);
+  return c.json({ product, inWishlist, reviews });
 });
 
 storeCatalogRoutes.get("/shops/:slug", async (c) => {
   const db = c.var.db;
   const rows = await db.execute(sql`SELECT s.id, s.code, s.trade_name AS "name", s.slug, s.description, s.city, co.name_fr AS "countryName",
-      s.shop_address AS "shopAddress", s.logo_key AS "logoKey", s.activated_at AS "activatedAt", s.seller_type AS "sellerType"
+      s.shop_address AS "shopAddress", s.logo_key AS "logoKey", s.activated_at AS "activatedAt", s.seller_type AS "sellerType",
+      (SELECT round(avg(r.shop_rating), 1)::float8 FROM store_reviews r WHERE r.shop_id = s.id AND r.status = 'visible') AS rating,
+      (SELECT count(*)::int FROM store_reviews r WHERE r.shop_id = s.id AND r.status = 'visible') AS reviews
     FROM store_shops s LEFT JOIN countries co ON co.code = s.country_code WHERE s.slug = ${c.req.param("slug")} AND s.status = 'active'`);
   const shop = rows[0] as { id: string } | undefined;
   if (!shop) throw new ApiError(404, "store_shop_not_found");

@@ -104,6 +104,14 @@ export function StoreSellerPage() {
 
       {shop.status === "active" && <SellerDashboard />}
 
+      {shop.status === "active" && (
+        <div className="grid gap-2 sm:grid-cols-4">
+          {([["/store/vendeur/commandes", l("Commandes", "Orders")], ["/store/vendeur/sav", l("SAV", "After-sales")], ["/store/vendeur/avis", l("Avis clients", "Reviews")], ["/store/vendeur/promotions", l("Promotions", "Promotions")]] as const).map(([to, t]) => (
+            <Link key={to} to={to} className="card p-4 text-center font-semibold text-ink transition hover:shadow-md">{t}</Link>
+          ))}
+        </div>
+      )}
+
       {["accepted", "contract_pending", "contract_signed", "active"].includes(shop.status) && (
         <Link to="/store/vendeur/produits" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
           <span>
