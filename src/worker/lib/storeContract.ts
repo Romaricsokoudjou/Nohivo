@@ -25,7 +25,7 @@ Article 2 – Conditions d'utilisation de la place de marché
 Le Vendeur utilise son compte NOHIVO pour accéder à son espace vendeur. Il s'engage à fournir des informations exactes et à jour, à respecter les règles de publication de NOHIVO et à ne pas contourner la plateforme pour conclure une vente avec un client rencontré sur NOHIVO STORE. NOHIVO peut contrôler, masquer ou suspendre toute fiche produit.
 
 Article 3 – Commission
-Pour chaque vente réalisée sur NOHIVO STORE, NOHIVO perçoit une commission de {{commission_percent}} % du prix de vente éligible. Le Vendeur reçoit {{seller_percent}} % de ce prix. Les frais de livraison sont gérés séparément, sauf accord écrit contraire. La commission est calculée automatiquement à chaque transaction. Tout changement du taux est notifié au Vendeur et formalisé par un nouveau contrat ou un avenant.
+Pour chaque vente réalisée sur NOHIVO STORE, NOHIVO perçoit une commission de {{commission_percent}} % du prix de vente éligible. Le Vendeur reçoit {{seller_percent}} % de ce prix. La livraison au client est prise en charge par NOHIVO : elle n'est facturée ni au client ni au Vendeur. La commission est calculée automatiquement à chaque transaction. Tout changement du taux est notifié au Vendeur et formalisé par un nouveau contrat ou un avenant.
 
 Article 4 – Absence d'abonnement
 Aucun abonnement mensuel ni frais d'inscription mensuel n'est demandé au Vendeur.
@@ -43,7 +43,7 @@ Article 8 – Conditions de vente et facturation
 Le Vendeur confirme la disponibilité de chaque commande, prépare le produit et transmet à NOHIVO sa facture correspondant à la transaction. NOHIVO établit la facture destinée au client selon le modèle commercial et fiscal applicable, sans que cela fasse de NOHIVO le propriétaire du produit, sauf mention contraire.
 
 Article 9 – Livraison
-NOHIVO coordonne l'acheminement des commandes jusqu'au client, par ses services logistiques ou par un transporteur agréé. Le Vendeur suit l'état de la livraison sans pouvoir modifier les informations de réception du client.
+NOHIVO coordonne et prend en charge l'acheminement des commandes jusqu'au client, par ses services logistiques ou par un transporteur agréé, sans frais pour le Vendeur. Le Vendeur suit l'état de la livraison sans pouvoir modifier les informations de réception du client.
 
 Article 10 – Retours et remboursements
 Les retours, remplacements et remboursements suivent la politique de retour affichée sur la fiche produit et les règles de NOHIVO STORE. Lorsqu'un remboursement est validé, le montant reversé au Vendeur et la commission correspondante sont annulés ou corrigés.

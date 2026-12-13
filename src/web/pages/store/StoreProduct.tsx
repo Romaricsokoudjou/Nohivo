@@ -139,7 +139,7 @@ export function StoreProductPage() {
               <p className="whitespace-pre-wrap">{p.warrantyTerms}</p>
               {p.warrantyExclusions && <p className="whitespace-pre-wrap text-xs">{l("Exclusions", "Exclusions")} : {p.warrantyExclusions}</p>}
             </Block>
-            <Block icon={<Truck className="h-5 w-5" aria-hidden="true" />} title={l("Livraison", "Delivery")}>
+            <Block icon={<Truck className="h-5 w-5" aria-hidden="true" />} title={l("Livraison offerte par NOHIVO", "Free delivery, paid by NOHIVO")}>
               <p>{p.deliveryDaysMin === p.deliveryDaysMax ? l(`${p.deliveryDaysMax} jour(s)`, `${p.deliveryDaysMax} day(s)`) : l(`${p.deliveryDaysMin} à ${p.deliveryDaysMax} jours`, `${p.deliveryDaysMin} to ${p.deliveryDaysMax} days`)}</p>
             </Block>
             <Block icon={<RotateCcw className="h-5 w-5" aria-hidden="true" />} title={p.returnDays ? l(`Retour sous ${p.returnDays} jours`, `Return within ${p.returnDays} days`) : l("Retours", "Returns")}>

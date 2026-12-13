@@ -54,8 +54,11 @@ const getInvoiceMode = (db: Executor) => getSetting<"agent" | "reseller">(db, "s
 const getIdentity = (db: Executor) => getSetting<InvoiceIdentity>(db, "store_invoice_identity", { name: "NOHIVO", address: "", taxId: "", email: "no-reply@nohivo.space" });
 const getTaxRates = (db: Executor) => getSetting<Record<string, number>>(db, "store_tax_rates", {});
 
-/** Delivery fee of a city: the city's own fee, otherwise the country's; null when NOHIVO STORE does not deliver there yet. */
-async function deliveryFee(db: Executor, country: string, city: string) {
+/**
+ * Delivery is paid by NOHIVO (Romaric, 2026-12-13): the client and the seller pay nothing for it.
+ * The zones only record what a delivery costs NOHIVO in a city (or the country), to follow that cost; null when none is set.
+ */
+async function deliveryCost(db: Executor, country: string, city: string) {
   const [row] = (await db.execute(sql`SELECT fee_minor::float8 AS fee FROM store_delivery_zones
     WHERE active AND country_code = ${country} AND (lower(city) = lower(${city}) OR city IS NULL)
     ORDER BY (city IS NOT NULL) DESC LIMIT 1`)) as unknown as { fee: number }[];
@@ -179,11 +182,11 @@ storeOrderRoutes.get("/quote", async (c) => {
   const db = c.var.db;
   const v = await variantForSale(db, q.variantId);
   if (!v) throw new ApiError(404, "product_not_found");
-  const fee = await deliveryFee(db, q.country, q.city);
+  const fee = 0;
   const [w] = (await db.execute(sql`SELECT balance_minor::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${v.currency}`)) as unknown as { balance: number }[];
   const items = v.priceMinor * q.quantity;
   return c.json({
-    currency: v.currency, unitPriceMinor: v.priceMinor, itemsMinor: items, deliveryMinor: fee, totalMinor: fee === null ? null : items + fee,
+    currency: v.currency, unitPriceMinor: v.priceMinor, itemsMinor: items, deliveryMinor: fee, totalMinor: items + fee, deliveryFree: true,
     available: v.available, walletMinor: Number(w?.balance ?? 0), variantLabel: variantText(v), productName: v.productName,
   });
 });
@@ -196,8 +199,9 @@ storeOrderRoutes.post("/", async (c) => {
     const v = await variantForSale(tx, input.variantId);
     if (!v) throw new ApiError(404, "product_not_found");
     if (v.ownerId === user.id) throw new ApiError(422, "store_own_product");
-    const fee = await deliveryFee(tx, input.deliveryCountry, input.deliveryCity);
-    if (fee === null) throw new ApiError(422, "store_delivery_unavailable");
+    // Free delivery for the client: NOHIVO pays it. Its cost, when NOHIVO set one for this city, is recorded below.
+    const fee = 0;
+    const cost = await deliveryCost(tx, input.deliveryCountry, input.deliveryCity);
     // Reservation: in the same statement as the availability check, so the last unit can only be sold once.
     const reserved = await tx.execute(sql`UPDATE store_product_variants SET stock_reserved = stock_reserved + ${input.quantity}, updated_at = now()
       WHERE id = ${v.variantId} AND stock_on_hand - stock_reserved >= ${input.quantity} RETURNING stock_on_hand AS "onHand", stock_reserved AS reserved`);
@@ -229,7 +233,7 @@ storeOrderRoutes.post("/", async (c) => {
     await financeEntry(tx, core, "payment_received", total, user.id);
     await financeEntry(tx, core, "commission", commission, null, `${v.commissionBp / 100} %`);
     await financeEntry(tx, core, "seller_due", seller, null);
-    if (fee > 0) await financeEntry(tx, core, "delivery_fee", fee, null);
+    if (cost && cost > 0) await financeEntry(tx, core, "delivery_fee", -cost, null, "Livraison payée par NOHIVO");
     await tx.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
     return o;
   });
@@ -377,7 +381,7 @@ td.n{text-align:right}.total td{font-weight:700;font-size:16px}.muted{color:#647
 <p class="muted">Date de facture : ${new Date(String(o.invoiced_at)).toLocaleDateString("fr-FR")} · Commande ${esc(o.number)} du ${new Date(String(o.created_at)).toLocaleDateString("fr-FR")} · Référence de paiement : ${esc(o.payment_ref)}</p>
 <table><thead><tr><th>Désignation</th><th>Qté</th><th class="n">Prix unitaire</th><th class="n">Montant</th></tr></thead><tbody>
 <tr><td><strong>${esc(o.product_name)}</strong><br><span class="muted">Marque ${esc(o.brand_name)} · Modèle ${esc(o.product_model)} · ${esc(o.variant_label)}</span></td><td>${esc(o.quantity)}</td><td class="n">${money(Number(o.unit), cur)}</td><td class="n">${money(Number(o.items), cur)}</td></tr>
-<tr><td>Livraison</td><td>1</td><td class="n">${money(Number(o.delivery), cur)}</td><td class="n">${money(Number(o.delivery), cur)}</td></tr>
+<tr><td>Livraison${Number(o.delivery) === 0 ? " offerte par NOHIVO" : ""}</td><td>1</td><td class="n">${money(Number(o.delivery), cur)}</td><td class="n">${money(Number(o.delivery), cur)}</td></tr>
 ${taxBp > 0 ? `<tr><td colspan="3">Dont taxes (${(taxBp / 100).toString().replace(".", ",")} %)</td><td class="n">${money(tax, cur)}</td></tr>` : ""}
 <tr class="total"><td colspan="3">Total payé</td><td class="n">${money(total, cur)}</td></tr></tbody></table>
 <div class="box"><strong>Garantie</strong><br>${esc(o.warranty_months)} mois à compter de la réception.${serials.length ? `<br>${serials.map((s) => `${s.kind === "imei" ? "IMEI" : "N° de série"} ${esc(s.value)}`).join("<br>")}` : ""}</div>
@@ -750,7 +754,7 @@ adminStoreOrderRoutes.get("/finance", async (c) => {
   const sums = sql`o.currency_code AS currency, count(*) FILTER (WHERE o.status NOT IN ('cancelled', 'returned'))::int AS orders,
     coalesce(sum(o.items_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned')), 0)::float8 AS "salesMinor",
     coalesce(sum(o.commission_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned')), 0)::float8 AS "commissionMinor",
-    coalesce(sum(o.delivery_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned')), 0)::float8 AS "deliveryMinor",
+    coalesce(sum((SELECT -sum(f.amount_minor) FROM store_finance_entries f WHERE f.order_id = o.id AND f.kind = 'delivery_fee' AND f.amount_minor < 0)), 0)::float8 AS "deliveryMinor",
     coalesce(sum(o.seller_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned', 'closed')), 0)::float8 AS "sellerPendingMinor",
     coalesce(sum(o.seller_minor) FILTER (WHERE o.status = 'closed'), 0)::float8 AS "sellerPaidMinor",
     (coalesce(sum(o.total_minor) FILTER (WHERE o.status = 'cancelled'), 0) + coalesce(sum(o.refunded_minor), 0))::float8 AS "refundedMinor"`;

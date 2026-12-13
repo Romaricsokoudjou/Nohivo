@@ -13,7 +13,7 @@ import { OrderChip } from "../store/StoreOrders";
 const STATUS_ORDER: StoreOrderStatus[] = ["paid", "confirmed", "prepared", "invoiced", "shipping", "received", "closed", "cancelled", "returned"];
 const FINANCE_LABELS: Record<string, string> = {
   payment_received: "Paiement reçu", commission: "Commission NOHIVO", seller_due: "Dû au vendeur", seller_paid: "Versé au vendeur",
-  delivery_fee: "Frais de livraison", refund: "Remboursement", cancellation: "Annulation", correction: "Correction",
+  delivery_fee: "Livraison payée par NOHIVO", refund: "Remboursement", cancellation: "Annulation", correction: "Correction",
 };
 const CARRIERS: [string, string][] = [["nohivo", "Livreurs NOHIVO"], ["carrier", "Transporteur partenaire"], ["seller", "Le vendeur lui-même"]];
 
@@ -128,7 +128,7 @@ export function AdminStoreOrderDetail() {
         <p className="text-sm text-slate-600">{o.brand} · {o.model} · {o.variantLabel} × {o.quantity}</p>
         <div className="space-y-1 border-t border-slate-100 pt-2 text-sm">
           <div className="flex justify-between"><span>Articles</span><span>{m(o.itemsMinor)}</span></div>
-          <div className="flex justify-between"><span>Livraison</span><span>{m(o.deliveryMinor)}</span></div>
+          <div className="flex justify-between"><span>Livraison</span><span>{o.deliveryMinor ? m(o.deliveryMinor) : "Offerte par NOHIVO"}</span></div>
           <div className="flex justify-between font-semibold"><span>Payé par le client</span><span>{m(o.totalMinor)}</span></div>
           <div className="flex justify-between text-slate-600"><span>Commission NOHIVO ({percent(o.commissionBp)} %)</span><span>{m(o.commissionMinor)}</span></div>
           <div className="flex justify-between text-slate-600"><span>Part du vendeur</span><span>{m(o.sellerMinor)}</span></div>
@@ -264,7 +264,7 @@ export function AdminStoreFinance() {
           {d.total.length === 0 ? <p className="card p-6 text-center text-slate-600">Aucune vente sur la période.</p> : d.total.map((t) => (
             <div key={t.currency} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {([["Ventes", String(t.orders)], ["Montant des ventes", formatMoney(t.salesMinor, t.currency, "fr")], ["Commission NOHIVO", formatMoney(t.commissionMinor, t.currency, "fr")],
-                ["Frais de livraison", formatMoney(t.deliveryMinor, t.currency, "fr")], ["À payer aux vendeurs", formatMoney(t.sellerPendingMinor, t.currency, "fr")],
+                ["Livraisons payées par NOHIVO", formatMoney(t.deliveryMinor, t.currency, "fr")], ["À payer aux vendeurs", formatMoney(t.sellerPendingMinor, t.currency, "fr")],
                 ["Payé aux vendeurs", formatMoney(t.sellerPaidMinor, t.currency, "fr")], ["Remboursé", formatMoney(t.refundedMinor, t.currency, "fr")]] as [string, string][]).map(([k, v]) => (
                 <div key={k} className="card p-3"><p className="font-display text-lg font-bold text-ink">{v}</p><p className="text-xs text-slate-500">{k}</p></div>
               ))}
@@ -306,8 +306,8 @@ export function AdminStoreSalesSettings() {
       <PageTitle>NOHIVO STORE · Livraison et factures</PageTitle>
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
 
-      <Box title="Frais de livraison par zone">
-        {zones.length === 0 && <Alert kind="info">Aucune zone : les clients ne peuvent pas encore commander.</Alert>}
+      <Box title="Coût de livraison payé par NOHIVO">
+        <p className="text-sm text-slate-600">La livraison est offerte : ni le client ni le vendeur ne la paient. Ces montants servent seulement à suivre ce qu'elle coûte à NOHIVO (facultatif).</p>
         <ul className="divide-y divide-slate-100 text-sm">
           {zones.map((z) => (
             <li key={z.id} className="flex justify-between gap-2 py-1.5">
@@ -322,7 +322,7 @@ export function AdminStoreSalesSettings() {
               {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </select></Field>
             <Field label="Ville (vide = tout le pays)"><input className="input" value={zone.city} onChange={(e) => setZone({ ...zone, city: e.target.value })} maxLength={120} /></Field>
-            <Field label={`Frais (${zoneCurrency})`}><input className="input" inputMode="decimal" value={zone.fee} onChange={(e) => setZone({ ...zone, fee: e.target.value })} /></Field>
+            <Field label={`Coût (${zoneCurrency})`}><input className="input" inputMode="decimal" value={zone.fee} onChange={(e) => setZone({ ...zone, fee: e.target.value })} /></Field>
             <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={zone.active} onChange={(e) => setZone({ ...zone, active: e.target.checked })} />Ouverte</label>
             <button className="btn-primary sm:col-span-4" disabled={action.busy || zone.fee.trim() === ""}
               onClick={() => action.run(() => api.post("/admin/store/sales/delivery-zones", {
