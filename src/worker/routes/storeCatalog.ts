@@ -438,6 +438,21 @@ myStoreCatalogRoutes.put("/products/:id", async (c) => {
   return c.json({ ok: true, status: back ? (p.status === "approved" ? "pending" : "draft") : p.status });
 });
 
+/**
+ * Romaric (2026-12-13): nothing a seller changes is shown before NOHIVO checks it. A product in sale whose photos or
+ * variants (colour, storage, price...) change goes back to the check, out of sale until approved again.
+ * Stock, IMEI and serial numbers stay with the seller: they change what is available, not what is shown.
+ */
+async function backToCheck(c: Ctx, productId: string, note: string) {
+  const db = c.var.db;
+  const rows = (await db.execute(sql`UPDATE store_products SET status = 'pending', submitted_at = now(), updated_at = now()
+    WHERE id = ${productId} AND status = 'approved' RETURNING name`)) as unknown as { name: string }[];
+  if (!rows[0]) return false;
+  await productEvent(db, productId, "approved", "pending", c.var.user!.id, note);
+  await tellProductTeam(c, productId, rows[0].name);
+  return true;
+}
+
 async function tellProductTeam(c: Ctx, productId: string, name: string) {
   const admins = await c.var.db.execute<{ id: string }>(sql`SELECT DISTINCT u.id FROM users u JOIN admin_role_permissions p ON p.role_id = u.admin_role_id
     WHERE p.permission = 'store.products' AND u.status = 'active'`);
@@ -495,6 +510,7 @@ myStoreCatalogRoutes.post("/products/:id/photos", async (c) => {
   await putObject(c.env, db, key, file);
   const [row] = (await db.execute(sql`INSERT INTO store_product_photos (product_id, object_key, sort_order) VALUES (${p.id}, ${key}, ${count.last + 1})
     RETURNING id`)) as unknown as { id: string }[];
+  await backToCheck(c, p.id, "Photo ajoutée par le vendeur");
   return c.json({ id: row.id, objectKey: key }, 201);
 });
 
@@ -505,6 +521,7 @@ myStoreCatalogRoutes.delete("/products/:id/photos/:photoId", async (c) => {
     RETURNING object_key AS key`);
   if (!rows[0]) throw new ApiError(404, "photo_not_found");
   await deleteObject(c.env, c.var.db, rows[0].key).catch(() => undefined);
+  await backToCheck(c, p.id, "Photo retirée par le vendeur");
   return c.json({ ok: true });
 });
 
@@ -514,6 +531,7 @@ myStoreCatalogRoutes.post("/products/:id/photos/:photoId/first", async (c) => {
   const p = await ownProduct(c, shop, c.req.param("id"));
   await c.var.db.execute(sql`UPDATE store_product_photos SET sort_order = CASE WHEN id = ${c.req.param("photoId")} THEN 0 ELSE sort_order + 1 END
     WHERE product_id = ${p.id}`);
+  await backToCheck(c, p.id, "Photo principale changée par le vendeur");
   return c.json({ ok: true });
 });
 
@@ -538,6 +556,7 @@ myStoreCatalogRoutes.post("/products/:id/variants", async (c) => {
   const [row] = (await c.var.db.execute(sql`INSERT INTO store_product_variants (product_id, sku, color, storage, ram, size, config, price_minor, low_stock_threshold, active)
     VALUES (${p.id}, ${v.sku}, ${v.color}, ${v.storage ?? null}, ${v.ram ?? null}, ${v.size}, ${v.config}, ${v.priceMinor}, ${v.lowStockThreshold}, ${v.active})
     RETURNING id`)) as unknown as { id: string }[];
+  await backToCheck(c, p.id, "Variante ajoutée par le vendeur");
   return c.json({ id: row.id }, 201);
 });
 
@@ -546,7 +565,10 @@ myStoreCatalogRoutes.put("/variants/:variantId", async (c) => {
   const variant = await ownVariant(c, shop, c.req.param("variantId"));
   const v = await parseBody(c, variantSchema);
   const db = c.var.db;
-  const [old] = (await db.execute(sql`SELECT price_minor::float8 AS price FROM store_product_variants WHERE id = ${variant.id}`)) as unknown as { price: number }[];
+  const [old] = (await db.execute(sql`SELECT price_minor::float8 AS price, sku, color, storage, ram, size, config FROM store_product_variants WHERE id = ${variant.id}`)) as unknown as
+    { price: number; sku: string | null; color: string | null; storage: string | null; ram: string | null; size: string | null; config: string | null }[];
+  const shownChanged = Number(old.price) !== v.priceMinor || old.sku !== v.sku || old.color !== v.color || old.storage !== (v.storage ?? null)
+    || old.ram !== (v.ram ?? null) || old.size !== v.size || old.config !== v.config;
   await db.execute(sql`UPDATE store_product_variants SET sku = ${v.sku}, color = ${v.color}, storage = ${v.storage ?? null}, ram = ${v.ram ?? null},
     size = ${v.size}, config = ${v.config}, price_minor = ${v.priceMinor}, low_stock_threshold = ${v.lowStockThreshold}, active = ${v.active}, updated_at = now()
     WHERE id = ${variant.id}`);
@@ -555,6 +577,7 @@ myStoreCatalogRoutes.put("/variants/:variantId", async (c) => {
     const [st] = (await db.execute(sql`SELECT status FROM store_products WHERE id = ${variant.productId}`)) as unknown as { status: string }[];
     await productEvent(db, variant.productId, st.status, st.status, c.var.user!.id, `Prix ${Number(old.price)} → ${v.priceMinor}`);
   }
+  if (shownChanged) await backToCheck(c, variant.productId, "Variante modifiée par le vendeur");
   return c.json({ ok: true });
 });
 
