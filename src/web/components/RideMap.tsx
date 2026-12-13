@@ -30,12 +30,20 @@ interface Props {
   zoomControl?: boolean;
   /** The phone's position, shown as a dot. */
   me?: Point | null;
+  /** NOHIVO RIDE: live position of the driver or rider, shown with a vehicle marker. */
+  driver?: Point | null;
   /** False: the parent moves the map itself (see onReady). */
   autoFit?: boolean;
   onReady?: (map: MapHandle) => void;
 }
 
 const GREEN = "#144535";
+/** Driver marker: anthracite badge with a vehicle drawn in the NOHIVO RIDE green. */
+const DRIVER_SVG = `<svg width="34" height="34" viewBox="0 0 34 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <circle cx="17" cy="17" r="16" fill="#15171a" stroke="#fff" stroke-width="2"/>
+  <path d="M10 19.5l1.6-4.6A2 2 0 0 1 13.5 13.5h7a2 2 0 0 1 1.9 1.4l1.6 4.6v3.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1h-8v1a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1z" fill="#4fbf8c"/>
+  <circle cx="13" cy="20" r="1.2" fill="#15171a"/><circle cx="21" cy="20" r="1.2" fill="#15171a"/>
+</svg>`;
 const GOLD = "#bb9043";
 const pinSvg = (color: string, letter: string) =>
   `<svg width="30" height="40" viewBox="0 0 30 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -62,10 +70,10 @@ export function RideMap(props: Props) {
 /* Google Maps                                                         */
 /* ------------------------------------------------------------------ */
 
-function GoogleMap({ g, box, center, pickup, dropoff, target = null, onPick, zoomControl = true, me = null, autoFit = true, onReady }: Props & { box: string; g: GoogleNs }) {
+function GoogleMap({ g, box, center, pickup, dropoff, target = null, onPick, zoomControl = true, me = null, driver = null, autoFit = true, onReady }: Props & { box: string; g: GoogleNs }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<GoogleNs>(null);
-  const marks = useRef<{ a?: GoogleNs; b?: GoogleNs; line?: GoogleNs; me?: GoogleNs }>({});
+  const marks = useRef<{ a?: GoogleNs; b?: GoogleNs; line?: GoogleNs; me?: GoogleNs; driver?: GoogleNs }>({});
   const pickRef = useRef({ target, onPick });
   pickRef.current = { target, onPick };
 
@@ -134,6 +142,17 @@ function GoogleMap({ g, box, center, pickup, dropoff, target = null, onPick, zoo
   useEffect(() => {
     const m = map.current;
     if (!m) return;
+    if (!driver) { marks.current.driver?.setMap(null); marks.current.driver = undefined; return; }
+    if (marks.current.driver) marks.current.driver.setPosition(driver);
+    else marks.current.driver = new g.maps.Marker({
+      map: m, position: driver, clickable: false, zIndex: 4,
+      icon: { url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(DRIVER_SVG)}`, scaledSize: new g.maps.Size(34, 34), anchor: new g.maps.Point(17, 17) },
+    });
+  }, [driver?.lat, driver?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
     const mk = marks.current;
     mk.a?.setMap(null);
     mk.b?.setMap(null);
@@ -162,6 +181,7 @@ const leafletPin = (color: string, letter: string) =>
   Leaflet.divIcon({ className: "", iconSize: [30, 40], iconAnchor: [15, 40], html: pinSvg(color, letter) });
 const pickupIcon = leafletPin(GREEN, "A");
 const dropoffIcon = leafletPin(GOLD, "B");
+const driverIcon = Leaflet.divIcon({ className: "", iconSize: [34, 34], iconAnchor: [17, 17], html: DRIVER_SVG });
 const meIcon = Leaflet.divIcon({
   className: "",
   iconSize: [22, 22],
@@ -169,10 +189,10 @@ const meIcon = Leaflet.divIcon({
   html: `<span style="display:block;width:22px;height:22px;border-radius:9999px;background:rgb(42 108 83 / .25)"><span style="position:absolute;left:5px;top:5px;width:12px;height:12px;border-radius:9999px;background:#2a6c53;border:2px solid #fff;box-shadow:0 1px 3px rgb(0 0 0 / .3)"></span></span>`,
 });
 
-function LeafletMap({ box, center, pickup, dropoff, target = null, onPick, zoomControl = true, me = null, autoFit = true, onReady }: Props & { box: string }) {
+function LeafletMap({ box, center, pickup, dropoff, target = null, onPick, zoomControl = true, me = null, driver = null, autoFit = true, onReady }: Props & { box: string }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
-  const markers = useRef<{ a?: Leaflet.Marker; b?: Leaflet.Marker; line?: Leaflet.Polyline; me?: Leaflet.Marker }>({});
+  const markers = useRef<{ a?: Leaflet.Marker; b?: Leaflet.Marker; line?: Leaflet.Polyline; me?: Leaflet.Marker; driver?: Leaflet.Marker }>({});
   const pickRef = useRef({ target, onPick });
   pickRef.current = { target, onPick };
 
@@ -215,6 +235,14 @@ function LeafletMap({ box, center, pickup, dropoff, target = null, onPick, zoomC
     markers.current.me?.remove();
     markers.current.me = me ? Leaflet.marker([me.lat, me.lng], { icon: meIcon, interactive: false, zIndexOffset: -100 }).addTo(m) : undefined;
   }, [me?.lat, me?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (!driver) { markers.current.driver?.remove(); markers.current.driver = undefined; return; }
+    if (markers.current.driver) markers.current.driver.setLatLng([driver.lat, driver.lng]);
+    else markers.current.driver = Leaflet.marker([driver.lat, driver.lng], { icon: driverIcon, interactive: false, zIndexOffset: 500 }).addTo(m);
+  }, [driver?.lat, driver?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const m = map.current;

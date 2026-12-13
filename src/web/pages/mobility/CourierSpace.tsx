@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, CalendarClock, CircleDot, FileUp, MapPin, Navigation, Power, Star } from "lucide-react";
+import { BadgeCheck, CalendarClock, CircleDot, FileUp, LocateFixed, MapPin, Navigation, Power, Star } from "lucide-react";
 import { Alert, Spinner } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { ShareCode } from "../../lib/referral";
+import { useShareLocation } from "../../lib/rideTracking";
+import { EarningsCard } from "../ride/RideEarnings";
 import { formatKm, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 export interface Courier {
@@ -62,6 +64,8 @@ export function CourierDashboard({ courier, reload, onEdit, hideDocuments = fals
   const [rides, setRides] = useState<Ride[] | null>(null);
   const [kind, setKind] = useState<string>("identity");
   const approved = courier.verificationStatus === "approved";
+  // Online or on a mission: the phone shares its position (passed on to the client during a mission only).
+  const sharing = useShareLocation(approved && (courier.available || !!courier.activeRideId));
   const sub = courier.subscription;
   const canWork = !sub.required || sub.active;
   const money = (v: number) => formatMoney(v, courier.stats.currencyCode ?? "XAF", lang);
@@ -127,6 +131,23 @@ export function CourierDashboard({ courier, reload, onEdit, hideDocuments = fals
 
       {sub.required && <SubscriptionCard sub={sub} approved={approved} busy={action.busy}
         onPay={() => act(() => api.post("/mobility/courier/subscription"), l("Abonnement payé. Vous pouvez passer en ligne.", "Subscription paid. You can go online."))} />}
+
+      {approved && <EarningsCard refreshKey={courier} />}
+
+      {approved && courier.available && (
+        <section className="card p-5">
+          <h2 className="flex items-center gap-2 font-display text-lg font-bold"><LocateFixed className="h-5 w-5 text-ride-500" aria-hidden="true" />{l("Ma position", "My position")}</h2>
+          {sharing.position ? (
+            <RideMap className="mt-3 h-56" center={sharing.position} pickup={null} dropoff={null} me={sharing.position} />
+          ) : (
+            <p className="mt-2 text-sm text-slate-600">
+              {sharing.state === "denied" || sharing.state === "unavailable"
+                ? l("Autorisez la localisation sur ce téléphone : les clients vous suivent sur la carte pendant la mission.", "Allow location on this phone: clients follow you on the map during the mission.")
+                : l("Recherche de votre position…", "Finding your position…")}
+            </p>
+          )}
+        </section>
+      )}
 
       {approved && <PerformanceCard />}
 
