@@ -14,6 +14,7 @@ import { ProfileBanner } from "../components/ProfileBanner";
 import { PhoneInput } from "../components/PhoneInput";
 import { LANGUAGES } from "../components/LanguageMenu";
 import { CallRingingCard } from "../components/CallRingingCard";
+import { ProNotificationChannels } from "../components/ProNotificationChannels";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme, type ThemeChoice } from "../lib/theme";
@@ -580,7 +581,12 @@ export function SettingsPage() {
           {screen === "biometrie" && <BiometricSettings />}
           {screen === "langue" && <LanguageSettings />}
           {screen === "apparence" && <AppearanceSettings />}
-          {screen === "notifications" && <CallRingingCard />}
+          {screen === "notifications" && (
+            <>
+              {u.roles.includes("pro") && <ProNotificationChannels />}
+              <CallRingingCard />
+            </>
+          )}
           {screen === "supprimer" && <DeleteSettings user={u} />}
         </div>
       </div>

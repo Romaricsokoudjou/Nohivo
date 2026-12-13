@@ -129,3 +129,26 @@ Entreprises et équipes : tout professionnel ouvre « Entreprise et équipe » d
 3. Fusionner sur `main` : Cloudflare redéploie automatiquement.
 
 Tests : `PSQL_URL=... node tests/nohivo-pro.mjs http://localhost:8787` et `tests/nohivo-pro-commandes.mjs`.
+
+## Lot 7 : notifications par e-mail et SMS
+
+Chaque notification est d'abord écrite dans l'application (`lib/notify.ts`). Une tâche planifiée qui tourne chaque minute
+(`wrangler.jsonc`, déclencheur `* * * * *` ; les autres tâches gardent leur rythme de 10 minutes) relaie les notifications
+importantes des professionnels (`lib/proNotifications.ts`) :
+
+- par e-mail (Resend, secret `RESEND_API_KEY`) : nouvelles demandes et commandes, annulations, paiements, avis,
+  réclamations, décisions sur le compte (vérification, suspension, réactivation), prestations masquées ou rétablies ;
+- par SMS (Twilio ou Africa's Talking, voir `lib/sms.ts`) : seulement l'urgent (nouvelles demandes et commandes,
+  annulations, décisions sur le compte).
+
+Règles :
+
+- seuls les comptes professionnels sont concernés ; chauffeurs, livreurs, messages et tâches d'administration ne sont pas relayés ;
+- l'e-mail part seulement vers une adresse vérifiée, le SMS seulement vers un numéro vérifié ;
+- chaque canal est actif par défaut et peut être coupé dans Paramètres > Notifications (`GET/PUT /api/v1/me/pro/notification-channels`) ;
+- un canal sans fournisseur configuré est affiché « en attente d'intégration » et n'envoie rien ;
+- une notification n'est relayée qu'une fois (`notifications.relay_state`), et jamais plus d'une heure après sa création ;
+- chaque envoi est journalisé dans `notification_deliveries` (envoyé ou échec), visible du professionnel (20 derniers).
+
+Migration : `0032_nohivo_pro_notifications.sql` (ajouts seulement). Tests : `tests/nohivo-pro-notifications.mjs`
+(serveur lancé avec `wrangler dev --test-scheduled`) et `src/worker/lib/proNotifications.test.ts`.

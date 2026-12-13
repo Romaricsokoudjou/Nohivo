@@ -1,4 +1,5 @@
 import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
+import { relayNotifications } from "./lib/proNotifications";
 import { sendSubscriptionNotices } from "./lib/subscriptions";
 import { Hono, type Context } from "hono";
 import { sql } from "drizzle-orm";
@@ -185,8 +186,20 @@ export default {
   async scheduled(event, env, ctx) {
     const { db, client } = createDbFromEnv(env);
     const daily = event.cron === "0 5 * * *";
+    // The other trigger runs every minute: notifications are relayed each time, the rest every 10 minutes.
+    const tenMinutes = daily || new Date(event.scheduledTime).getUTCMinutes() % 10 === 0;
+    if (!daily && !tenMinutes) {
+      ctx.waitUntil(
+        relayNotifications(env, db)
+          .catch((e) => console.error("notification relay failed", e))
+          .finally(() => client.end()),
+      );
+      return;
+    }
     ctx.waitUntil(
-      (daily ? refreshExchangeRates(db) : Promise.resolve(0))
+      relayNotifications(env, db)
+        .catch((e) => console.error("notification relay failed", e))
+        .then(() => (daily ? refreshExchangeRates(db) : 0))
         .catch((e) => console.error("exchange rates refresh failed", e))
         // Every 10 minutes: bonuses and commissions whose waiting time is over are credited, even if nobody opens their wallet.
         .then(() => releaseDueRewards(db))

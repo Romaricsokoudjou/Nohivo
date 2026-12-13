@@ -91,6 +91,21 @@ adminRoutes.get("/users", async (c) => {
   return c.json({ users: rows, total: rows.length ? Number((rows[0] as { total: number }).total) : 0 });
 });
 
+const ACCOUNT_STATUS_MESSAGES = {
+  active: {
+    title: { fr: "Votre compte est réactivé", en: "Your account is active again" },
+    body: { fr: "Vous pouvez de nouveau vous connecter à NOHIVO.", en: "You can sign in to NOHIVO again." },
+  },
+  suspended: {
+    title: { fr: "Votre compte est suspendu", en: "Your account is suspended" },
+    body: { fr: "Pour en connaître la raison ou contester, écrivez au support NOHIVO.", en: "To know why or to appeal, write to NOHIVO support." },
+  },
+  disabled: {
+    title: { fr: "Votre compte est désactivé", en: "Your account is disabled" },
+    body: { fr: "Pour en connaître la raison ou contester, écrivez au support NOHIVO.", en: "To know why or to appeal, write to NOHIVO support." },
+  },
+} as const;
+
 adminRoutes.post("/users/:id/status", async (c) => {
   const actor = requirePermission(c, "users.manage");
   const id = c.req.param("id");
@@ -109,6 +124,8 @@ adminRoutes.post("/users/:id/status", async (c) => {
     .returning({ id: schema.users.id });
   if (!updated) throw new ApiError(404, "user_not_found");
   if (status !== "active") await c.var.db.delete(schema.sessions).where(eq(schema.sessions.userId, id));
+  // The person is told; for a professional, NOHIVO PRO also sends it by e-mail and SMS (the session is closed).
+  await notify(c.var.db, id, "account." + status, ACCOUNT_STATUS_MESSAGES[status].title, ACCOUNT_STATUS_MESSAGES[status].body, "/notifications");
   await audit(c, "user.status_changed", "user", id, { status, reason });
   return c.json({ ok: true });
 });

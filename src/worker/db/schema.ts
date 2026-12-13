@@ -838,9 +838,25 @@ export const notifications = pgTable(
     body: text("body"),
     link: varchar("link", { length: 255 }),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** NOHIVO PRO relay by e-mail/SMS: null = not looked at yet, "seen" = handled, "old" = written before the relay. */
+    relayState: varchar("relay_state", { length: 12 }),
     createdAt: createdAt(),
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Every e-mail or SMS sent for a notification (NOHIVO PRO relay). */
+export const notificationDeliveries = pgTable(
+  "notification_deliveries",
+  {
+    id: id(),
+    notificationId: uuid("notification_id").notNull().references(() => notifications.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    channel: notificationChannel("channel").notNull(),
+    status: varchar("status", { length: 12 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notification_deliveries_user_idx").on(t.userId, t.createdAt)],
 );
 
 /** Devices registered for Web Push (calls ring even when the app is closed). */
