@@ -54,6 +54,9 @@ import { StoreProductPage, StoreShopPage, StoreWishlistPage } from "./pages/stor
 import { StoreSellerProductPage, StoreSellerProductsPage } from "./pages/store/StoreSellerCatalog";
 import { AdminStoreBrands, AdminStoreProductDetail, AdminStoreProducts } from "./pages/admin/AdminStoreProducts";
 import { AdminStore, AdminStoreDetail, AdminStoreSettings } from "./pages/admin/AdminStore";
+import { AdminStoreFinance, AdminStoreOrderDetail, AdminStoreOrders, AdminStoreSalesSettings } from "./pages/admin/AdminStoreOrders";
+import { StoreCheckoutPage, StoreMyOrdersPage, StoreOrderPage, StoreWarrantiesPage } from "./pages/store/StoreOrders";
+import { StoreSellerOrderPage, StoreSellerOrdersPage } from "./pages/store/StoreSellerOrders";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
@@ -197,6 +200,12 @@ export function App() {
         <Route path="produit/:id" element={<StoreProductPage />} />
         <Route path="boutique/:slug" element={<StoreShopPage />} />
         <Route path="favoris" element={<StoreWishlistPage />} />
+        <Route path="commande" element={<RequireAuth><StoreCheckoutPage /></RequireAuth>} />
+        <Route path="commandes" element={<RequireAuth><StoreMyOrdersPage /></RequireAuth>} />
+        <Route path="commandes/:id" element={<RequireAuth><StoreOrderPage /></RequireAuth>} />
+        <Route path="garanties" element={<RequireAuth><StoreWarrantiesPage /></RequireAuth>} />
+        <Route path="vendeur/commandes" element={<RequireAuth><StoreSellerOrdersPage /></RequireAuth>} />
+        <Route path="vendeur/commandes/:id" element={<RequireAuth><StoreSellerOrderPage /></RequireAuth>} />
         <Route path="*" element={<NotFound />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
@@ -215,6 +224,10 @@ export function App() {
         <Route path="store/produits" element={<AdminStoreProducts />} />
         <Route path="store/produits/:productId" element={<AdminStoreProductDetail />} />
         <Route path="store/marques" element={<AdminStoreBrands />} />
+        <Route path="store/commandes" element={<AdminStoreOrders />} />
+        <Route path="store/commandes/:orderId" element={<AdminStoreOrderDetail />} />
+        <Route path="store/finance" element={<AdminStoreFinance />} />
+        <Route path="store/ventes" element={<AdminStoreSalesSettings />} />
         <Route path="store/:shopId" element={<AdminStoreDetail />} />
         <Route path="annonces" element={<AdminListings />} />
         <Route path="prestations" element={<AdminServices />} />

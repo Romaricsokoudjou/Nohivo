@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from "react-router";
-import { Bell, Heart, Search, Store, UserRound } from "lucide-react";
+import { Bell, ShoppingBag, Search, Store, UserRound } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { ScrollToTop } from "../../components/ScrollToTop";
 import { useAuth } from "../../lib/auth";
@@ -27,6 +27,7 @@ export function StoreLayout() {
             <NavLink to="/store" end className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Accueil", "Home")}</NavLink>
             <NavLink to="/store/recherche" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Rechercher", "Search")}</NavLink>
             <NavLink to="/store/favoris" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Favoris", "Wishlist")}</NavLink>
+            <NavLink to="/store/commandes" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Mes commandes", "My orders")}</NavLink>
             <NavLink to="/store/vendeur" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Espace vendeur", "Seller space")}</NavLink>
           </nav>
           <div className="flex items-center gap-2">
@@ -55,7 +56,7 @@ export function StoreLayout() {
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }} aria-label="NOHIVO STORE">
         <NavLink to="/store" end className={tab}><Store className="h-5 w-5" aria-hidden="true" />{l("Accueil", "Home")}</NavLink>
         <NavLink to="/store/recherche" className={tab}><Search className="h-5 w-5" aria-hidden="true" />{l("Rechercher", "Search")}</NavLink>
-        <NavLink to="/store/favoris" className={tab}><Heart className="h-5 w-5" aria-hidden="true" />{l("Favoris", "Wishlist")}</NavLink>
+        <NavLink to="/store/commandes" className={tab}><ShoppingBag className="h-5 w-5" aria-hidden="true" />{l("Commandes", "Orders")}</NavLink>
         <NavLink to="/store/vendeur" className={tab}><UserRound className="h-5 w-5" aria-hidden="true" />{l("Vendeur", "Seller")}</NavLink>
       </nav>
     </div>

@@ -40,6 +40,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
       { to: "/admin/store", label: "NOHIVO STORE · Vendeurs", icon: Store, perm: "store.read" },
       { to: "/admin/store/produits", label: "NOHIVO STORE · Produits", icon: Smartphone, perm: "store.read" },
+      { to: "/admin/store/commandes", label: "NOHIVO STORE · Commandes", icon: ClipboardList, perm: "store.read" },
       { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },
       { to: "/admin/care", label: "NOHIVO HOME SERVICES", icon: HeartHandshake, perm: "care.manage" },
       { to: "/admin/formation", label: "Vidéos de formation", icon: Video, perm: "pros.verify" },

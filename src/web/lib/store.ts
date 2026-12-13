@@ -163,6 +163,17 @@ export interface StoreEvent {
 }
 
 const ERRORS: Record<string, T> = {
+  store_own_product: { fr: "Vous ne pouvez pas acheter un produit de votre propre boutique.", en: "You can't buy a product from your own shop." },
+  store_delivery_unavailable: { fr: "La livraison n'est pas encore ouverte dans cette ville.", en: "Delivery is not open in this city yet." },
+  store_out_of_stock: { fr: "Il n'en reste plus assez en stock.", en: "Not enough left in stock." },
+  insufficient_funds: { fr: "Solde du portefeuille insuffisant. Rechargez-le puis réessayez.", en: "Not enough in your wallet. Top it up and try again." },
+  store_order_cannot_cancel: { fr: "La commande ne peut plus être annulée à cette étape.", en: "The order can no longer be cancelled at this stage." },
+  store_serials_required: { fr: "Choisissez le numéro IMEI ou de série de chaque appareil remis.", en: "Pick the IMEI or serial number of each device handed over." },
+  store_serials_unavailable: { fr: "Un des numéros choisis n'est plus disponible.", en: "One of the chosen numbers is no longer available." },
+  store_seller_invoice_required: { fr: "Ajoutez votre facture.", en: "Add your invoice." },
+  store_handover_code_invalid: { fr: "Code de remise incorrect.", en: "Wrong handover code." },
+  store_payout_not_due: { fr: "Le délai de retour n'est pas encore passé.", en: "The return period is not over yet." },
+  store_invoice_not_ready: { fr: "La facture n'est pas encore prête.", en: "The invoice is not ready yet." },
   store_shop_locked: { fr: "Le dossier ne peut plus être modifié à cette étape.", en: "The file can no longer be changed at this stage." },
   store_file_incomplete: { fr: "Le dossier n'est pas complet.", en: "The file is not complete." },
   store_signer_name_mismatch: { fr: "Écrivez exactement le prénom et le nom du responsable du dossier.", en: "Type exactly the first and last name of the file's manager." },

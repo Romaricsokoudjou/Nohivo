@@ -68,7 +68,7 @@ storeCatalogRoutes.get("/meta", async (c) => {
 storeCatalogRoutes.get("/home", async (c) => {
   const db = c.var.db;
   const user = c.var.user;
-  const [newest, popular, shops] = await Promise.all([
+  const [newest, popular, shops, bestSellers] = await Promise.all([
     db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} ORDER BY p.published_at DESC NULLS LAST LIMIT 12`),
     db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND p.views > 0 ORDER BY p.views DESC LIMIT 12`),
     db.execute(sql`SELECT s.id, s.trade_name AS "name", s.slug, s.city, co.name_fr AS "countryName", s.logo_key AS "logoKey",
@@ -76,6 +76,11 @@ storeCatalogRoutes.get("/home", async (c) => {
       FROM store_shops s LEFT JOIN countries co ON co.code = s.country_code
       WHERE s.status = 'active' AND EXISTS (SELECT 1 FROM store_products p WHERE p.shop_id = s.id AND p.status = 'approved')
       ORDER BY products DESC, s.activated_at LIMIT 10`),
+    // Best sellers: units actually sold (orders not cancelled) over the last 90 days.
+    db.execute(sql`SELECT ${cardSelect} ${cardFrom}
+      JOIN (SELECT product_id, sum(quantity)::int AS sold FROM store_orders WHERE status <> 'cancelled' AND created_at > now() - interval '90 days'
+        GROUP BY product_id) so ON so.product_id = p.id
+      WHERE ${visible} ORDER BY so.sold DESC LIMIT 12`),
   ]);
   let recent: unknown[] = [];
   let suggested: unknown[] = [];
@@ -90,8 +95,7 @@ storeCatalogRoutes.get("/home", async (c) => {
         ORDER BY p.views DESC, p.published_at DESC LIMIT 12`),
     ]);
   }
-  // Best sellers come from real orders (lot 3); until then the list stays empty rather than invented.
-  return c.json({ newest, popular, bestSellers: [], shops, recent, suggested });
+  return c.json({ newest, popular, bestSellers, shops, recent, suggested });
 });
 
 const searchSchema = z.object({

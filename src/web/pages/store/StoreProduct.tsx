@@ -27,7 +27,7 @@ function Block({ icon, title, children }: { icon: ReactNode; title: string; chil
 }
 
 /** Product sheet: photos, variants, price, stock, shop, warranty, delivery time and return policy. */
-export function StoreProductPage({ buy }: { buy?: (p: PublicProduct, v: Variant) => ReactNode }) {
+export function StoreProductPage() {
   const { id } = useParams();
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
@@ -110,7 +110,9 @@ export function StoreProductPage({ buy }: { buy?: (p: PublicProduct, v: Variant)
           <p className={`text-sm font-semibold ${available > 0 ? "text-emerald-700" : "text-red-700"}`}>
             {available > 0 ? (available <= 3 ? l(`Plus que ${available} en stock`, `Only ${available} left`) : l("En stock", "In stock")) : l("Rupture de stock", "Out of stock")}
           </p>
-          {buy && v && available > 0 && buy(p, v)}
+          {v && available > 0 && (
+            <Link to={`/store/commande?variante=${v.id}`} className="btn-primary w-full justify-center py-3 text-base">{l("Commander", "Order")}</Link>
+          )}
           <div className="grid gap-3">
             <Block icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />} title={l(`Garantie ${p.warrantyMonths} mois`, `${p.warrantyMonths}-month warranty`)}>
               <p>{p.warrantyType === "manufacturer" ? l("Garantie constructeur", "Manufacturer warranty") : l("Garantie commerciale", "Commercial warranty")} · {p.warrantyProvider}</p>
