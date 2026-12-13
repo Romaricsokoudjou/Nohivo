@@ -140,7 +140,7 @@ export async function payBooking(db: Database, bookingId: string, clientId: stri
   return db.transaction(async (tx) => {
     const rows = await tx.execute(sql`UPDATE bookings SET payment_state = 'held', paid_minor = price_minor, updated_at = now()
       WHERE id = ${bookingId} AND client_id = ${clientId} AND payment_state = 'unpaid' AND price_minor > 0
-        AND status IN ('accepted', 'in_progress', 'completed')
+        AND status IN ('accepted', 'on_the_way', 'arrived', 'in_progress', 'completed')
       RETURNING paid_minor::float8 AS "paidMinor", currency_code AS currency`);
     const b = rows[0] as { paidMinor: number; currency: string } | undefined;
     if (!b) throw new ApiError(409, "booking_not_payable");

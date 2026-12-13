@@ -11,7 +11,7 @@ interface BookingRow {
   id: string; status: string; scheduledAt: string; priceMinor: number | null; currency: string; createdAt: string; title: string;
   proName: string; proSlug: string; clientName: string; city: string; countryCode: string; commissionMinor: number | null; commissionStatus: string | null;
 }
-const bookingStatuses = ["accepted", "in_progress", "completed", "confirmed", "cancelled", "disputed"];
+const bookingStatuses = ["accepted", "on_the_way", "arrived", "in_progress", "completed", "confirmed", "cancelled", "disputed"];
 
 export function AdminBookings() {
   const [status, setStatus] = useState("");

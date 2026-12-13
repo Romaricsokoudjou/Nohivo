@@ -94,7 +94,7 @@ function offerSelect(lang: "fr" | "en", currency?: string) {
     (SELECT count(*)::int FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
       WHERE lr.offer_id = o.id AND b.status = 'confirmed') AS "lessonsGiven",
     (SELECT count(*)::int FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
-      WHERE lr.offer_id = o.id AND b.status IN ('accepted', 'in_progress', 'completed', 'confirmed')) AS "lessonsSold",
+      WHERE lr.offer_id = o.id AND b.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress', 'completed', 'confirmed')) AS "lessonsSold",
     (SELECT coalesce(json_agg(rv ORDER BY rv."createdAt" DESC), '[]'::json) FROM (
        SELECT r.rating, r.comment, r.created_at AS "createdAt", cu.first_name || ' ' || left(cu.last_name, 1) || '.' AS author
        FROM reviews r JOIN users cu ON cu.id = r.client_id

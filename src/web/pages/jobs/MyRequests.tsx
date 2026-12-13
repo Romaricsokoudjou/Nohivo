@@ -10,7 +10,19 @@ import { formatDateTime, L, statusColor, statusLabel } from "../../lib/jobs";
 interface Row {
   id: string; title: string; status: string; location: string; wantsQuote: boolean; createdAt: string;
   trade: string; city: string; proName: string; proSlug: string; clientName: string;
-  bookingId: string | null; bookingStatus: string | null; scheduledAt: string | null; pendingQuotes: number;
+  bookingId: string | null; bookingStatus: string | null; scheduledAt: string | null; pendingQuotes: number; distanceKm: number | null;
+}
+
+/** Order tabs of the professional: each request falls in exactly one. */
+const PRO_TABS = ["new", "scheduled", "ongoing", "done", "closed"] as const;
+type ProTab = (typeof PRO_TABS)[number];
+function proTab(r: Row): ProTab {
+  const s = r.bookingStatus ?? r.status;
+  if (["open", "quoted"].includes(s)) return "new";
+  if (["pending", "accepted"].includes(s)) return "scheduled";
+  if (["on_the_way", "arrived", "in_progress"].includes(s)) return "ongoing";
+  if (["completed", "confirmed"].includes(s)) return "done";
+  return "closed";
 }
 
 export function MyRequestsPage() {
@@ -22,6 +34,7 @@ export function MyRequestsPage() {
   const as = params.get("vue") === "pro" && isPro ? "pro" : "client";
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<ProTab | "">("");
 
   useEffect(() => {
     setRows(null);
@@ -39,6 +52,20 @@ export function MyRequestsPage() {
           <button className={`rounded-lg px-4 py-1.5 ${as === "client" ? "bg-brand-700 text-white" : ""}`} onClick={() => setParams({})}>{l("Envoyées", "Sent")}</button>
         </div>
       )}
+      {as === "pro" && rows && rows.length > 0 && (
+        <div className="mb-4 flex gap-2 overflow-x-auto pb-1 text-sm">
+          {(["", ...PRO_TABS] as const).map((k) => {
+            const n = k ? rows.filter((r) => proTab(r) === k).length : rows.length;
+            const label = { "": l("Toutes", "All"), new: l("Nouvelles", "New"), scheduled: l("Programmées", "Scheduled"), ongoing: l("En cours", "Ongoing"), done: l("Terminées", "Finished"), closed: l("Annulées et litiges", "Cancelled and disputes") }[k];
+            return (
+              <button key={k} type="button" onClick={() => setTab(k)}
+                className={`shrink-0 rounded-full border px-3 py-1.5 ${tab === k ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 bg-white text-slate-700"}`}>
+                {label} <span className="opacity-70">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {error && <Alert>{error}</Alert>}
       {!rows && !error && <Spinner />}
       {rows && rows.length === 0 && (
@@ -48,7 +75,7 @@ export function MyRequestsPage() {
         </div>
       )}
       <ul className="space-y-3">
-        {rows?.map((r) => {
+        {rows?.filter((r) => as !== "pro" || !tab || proTab(r) === tab).map((r) => {
           const status = r.bookingStatus ?? r.status;
           return (
             <li key={r.id}>
@@ -65,6 +92,7 @@ export function MyRequestsPage() {
                   <p className="mt-1 flex flex-wrap gap-3 text-xs text-slate-500">
                     <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{r.city}</span>
                     {r.scheduledAt && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{formatDateTime(r.scheduledAt, lang)}</span>}
+                    {r.distanceKm != null && <span>{l(`à ${r.distanceKm} km`, `${r.distanceKm} km away`)}</span>}
                   </p>
                 </div>
                 <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
