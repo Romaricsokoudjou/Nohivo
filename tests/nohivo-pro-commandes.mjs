@@ -1,4 +1,4 @@
-// NOHIVO PRO, lot 4 : suivi des commandes (programmée, en route, arrivé), refus motivé,
+// NOHIVO PRO, lots 4 et 5 : revenus du professionnel, suivi des commandes (programmée, en route, arrivé), refus motivé,
 // position du client, distance et onglets de commandes du professionnel.
 // Usage : PSQL_URL=postgres://... node tests/nohivo-pro-commandes.mjs http://localhost:8787
 import assert from "node:assert/strict";
@@ -119,6 +119,36 @@ r = await cli("GET", `/requests/${req2}`);
 assert.equal(r.data.booking.status, "completed");
 step("intervention programmée, en route (heure estimée), arrivé, en cours, terminée");
 
+// Lot 5 : revenus (jour, semaine, mois, total), en attente, payé, commission et net, séries.
+r = await pro("GET", "/pro/earnings");
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.data.currency, "XAF");
+assert.equal(r.data.summary.awaitingConfirmationMinor, 20000, "terminée, en attente de la confirmation du client");
+assert.equal(r.data.summary.today.revenueMinor, 0);
+r = await cli("POST", `/bookings/${bookingId}/confirm`);
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await pro("GET", "/pro/earnings");
+const e = r.data;
+for (const k of ["today", "week", "month", "total"]) {
+  assert.equal(e.summary[k].revenueMinor, 20000, k);
+  assert.equal(e.summary[k].jobs, 1, k);
+}
+assert.equal(e.summary.awaitingConfirmationMinor, 0);
+assert.equal(e.summary.cashMinor, 20000, "payée hors portefeuille");
+assert.equal(e.summary.walletMinor, 0);
+assert.ok(e.summary.total.commissionMinor >= 0 && e.summary.total.commissionMinor < 20000);
+assert.equal(e.daily.length, 30);
+assert.equal(e.daily.at(-1).revenueMinor, 20000);
+assert.equal(e.monthly.length, 12);
+assert.equal(e.monthly.at(-1).revenueMinor, 20000);
+const job = e.recent.find((x) => x.id === bookingId);
+assert.equal(job.status, "confirmed");
+assert.equal(job.priceMinor, 20000);
+assert.equal(job.commissionMinor, e.summary.total.commissionMinor);
+r = await cli("GET", "/pro/earnings");
+assert.equal(r.status, 404, "réservé aux professionnels");
+step("revenus : jour, semaine, mois, total, en attente, espèces, commission, séries 30 jours et 12 mois");
+
 // Annulation possible pendant le trajet, avec motif.
 r = await cli("POST", "/requests", { ...base, title: "Prise électrique" });
 const req3 = r.data.request.id;
@@ -133,4 +163,4 @@ r = await pro("GET", `/requests/${req3}`);
 assert.equal(r.data.booking.status, "cancelled");
 step("annulation pendant le trajet, avec motif");
 
-console.log("NOHIVO PRO lot 4 : tous les tests passent.");
+console.log("NOHIVO PRO lots 4 et 5 : tous les tests passent.");
