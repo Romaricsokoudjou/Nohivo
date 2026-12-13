@@ -33,7 +33,7 @@ export function StoreHomePage() {
         <div className="relative space-y-4 px-5 pb-6 pt-20 sm:px-10 sm:pt-32">
           <div>
             <p className="font-display text-sm font-extrabold tracking-[0.3em] text-gold-300">NOHIVO STORE</p>
-            <h1 className="mt-1 max-w-xl font-display text-3xl font-bold sm:text-5xl">{l("La technologie en toute confiance", "Technology you can trust")}</h1>
+            <h1 className="mt-1 max-w-xl font-display text-3xl font-bold text-white sm:text-5xl">{l("La technologie en toute confiance", "Technology you can trust")}</h1>
           </div>
           <div className="max-w-xl text-ink"><StoreSearchBar /></div>
           <div className="flex flex-wrap gap-2 text-xs font-semibold">
