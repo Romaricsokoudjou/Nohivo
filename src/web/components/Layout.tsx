@@ -108,7 +108,6 @@ export function Layout() {
         { to: "/pro/boutique", label: l("Ma boutique", "My shop"), icon: Store },
         // Every professional can register a company and its team from here.
         { to: "/entreprise", label: l("Entreprise et équipe", "Company and team"), icon: Building2 },
-        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : proChrome
@@ -153,7 +152,6 @@ export function Layout() {
       <NavLink to="/pro/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/pro/boutique" className={navCls}>{l("Ma boutique", "My shop")}</NavLink>
       <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>
-      {user?.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   ) : proChrome ? null : (
     <>
