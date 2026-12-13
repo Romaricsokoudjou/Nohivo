@@ -5,6 +5,7 @@ import { Alert, Field, PageTitle, Spinner } from "../components/ui";
 import { api, formatMoney, toMinor } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { formatDateTime, L, useAction } from "../lib/jobs";
+import { isPayoutPending, PayoutCodeBox, type PayoutPending } from "../components/PayoutCode";
 import { ShareCode } from "../lib/referral";
 
 interface WalletData {
@@ -85,7 +86,7 @@ export function WalletPage() {
   if (error) return <div className="mx-auto max-w-3xl px-4 py-16"><Alert>{error}</Alert></div>;
   if (!data) return <Spinner />;
 
-  const act = (fn: () => Promise<unknown>, success: string) => action.run(fn, success).then((ok) => { load(); return ok; });
+  const act = (fn: () => Promise<unknown>, success: string | ((r: unknown) => string | undefined)) => action.run(fn, success).then((ok) => { load(); return ok; });
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
@@ -181,7 +182,7 @@ export function WalletPage() {
   );
 }
 
-type Act = (fn: () => Promise<unknown>, success: string) => Promise<boolean>;
+type Act = (fn: () => Promise<unknown>, success: string | ((r: unknown) => string | undefined)) => Promise<boolean>;
 
 /** Round button in the top corner of a balance tile: top up (+) in "Rechargé", withdraw (−) in "Disponible pour retrait". */
 function WalletAction({ kind, panel, onPick }: { kind: "topup" | "withdraw"; panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
@@ -381,6 +382,10 @@ function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boo
   const [amount, setAmount] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
+  // Bank or Mobile Money details not yet confirmed: a code is sent by e-mail and must be entered before the request goes.
+  const [pending, setPending] = useState<PayoutPending | null>(null);
+  const [code, setCode] = useState("");
+  useEffect(() => { setPending(null); setCode(""); }, [method, accountNumber, accountName]);
   if (!wallet) return null;
   const available = commission ? wallet.commissionMinor : wallet.balanceMinor;
   const threshold = commission ? data.commissionThresholds[wallet.currency] ?? 0 : data.earningsThresholds?.[wallet.currency] ?? 0;
@@ -389,11 +394,23 @@ function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boo
   const fee = amountMinor > 0 ? Math.floor((amountMinor * data.withdrawalFee.bp) / 10000) + data.withdrawalFee.fixedMinor : 0;
   const net = amountMinor - fee;
 
-  const submit = async (e: FormEvent) => {
+  const send = async (withCode: boolean) => {
+    let waiting = false;
+    const ok = await act(async () => {
+      const r = await api.post("/me/wallet/withdrawals", {
+        source, amountMinor, currency: wallet.currency, method, accountNumber, accountName, payoutCode: withCode && code ? code : undefined,
+      });
+      waiting = isPayoutPending(r);
+      if (isPayoutPending(r)) setPending(r);
+      return r;
+    }, (r) => isPayoutPending(r)
+      ? l("Un code de confirmation vient de vous être envoyé par e-mail.", "A confirmation code has just been sent to you by e-mail.")
+      : l("Demande de retrait envoyée. Le montant est réservé et vous sera envoyé par l'équipe NOHIVO.", "Withdrawal request sent. The amount is set aside and will be sent to you by the NOHIVO team."));
+    if (ok && !waiting) { setAmount(""); setPending(null); setCode(""); }
+  };
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    const ok = await act(() => api.post("/me/wallet/withdrawals", { source, amountMinor, currency: wallet.currency, method, accountNumber, accountName }),
-      l("Demande de retrait envoyée. Le montant est réservé et vous sera envoyé par l'équipe NOHIVO.", "Withdrawal request sent. The amount is set aside and will be sent to you by the NOHIVO team."));
-    if (ok) setAmount("");
+    void send(!!pending);
   };
 
   return (
@@ -429,7 +446,10 @@ function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boo
           <div><dt className="text-xs text-slate-500">{l("Net à recevoir", "Net received")}</dt><dd className="font-semibold text-brand-700">{formatMoney(Math.max(0, net), wallet.currency, lang)}</dd></div>
         </dl>
       )}
-      <button className="btn-primary w-full" disabled={busy || available <= 0}>{l("Demander le retrait", "Request withdrawal")}</button>
+      {pending && <PayoutCodeBox pending={pending} code={code} setCode={setCode} busy={busy} onResend={() => { setCode(""); void send(false); }} />}
+      <button className="btn-primary w-full" disabled={busy || available <= 0 || (!!pending && code.length !== 6)}>
+        {pending ? l("Confirmer et demander le retrait", "Confirm and request withdrawal") : l("Demander le retrait", "Request withdrawal")}
+      </button>
     </form>
   );
 }

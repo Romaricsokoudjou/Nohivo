@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import type { Database } from "../db/client";
+import { confirmPayoutDetails } from "../lib/payoutCode";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { randomToken, sha256Hex } from "../lib/crypto";
@@ -247,11 +248,12 @@ const applicationSchema = z.object({
   description: optText(2000),
   payoutMethod: z.enum(["mobile_money", "bank"]).nullable().optional(),
   payoutDetails: z.record(z.string(), z.string().trim().max(120)).optional(),
+  payoutCode: z.string().trim().regex(/^\d{6}$/).optional(),
 });
 
 /** Saves the file (only while it is a draft or documents were asked for). */
 myStoreRoutes.put("/application", async (c) => {
-  const { shop } = await requireOwnShop(c);
+  const { user, shop } = await requireOwnShop(c);
   if (!EDITABLE.includes(shop.status)) throw new ApiError(409, "store_shop_locked");
   const input = await parseBody(c, applicationSchema);
   const db = c.var.db;
@@ -261,6 +263,13 @@ myStoreRoutes.put("/application", async (c) => {
   }
   const allowedKeys = input.payoutMethod === "bank" ? ["bank", "account", "holder", "iban", "swift"] : ["operator", "number", "holder"];
   const payout = Object.fromEntries(Object.entries(input.payoutDetails ?? {}).filter(([k, v]) => allowedKeys.includes(k) && v));
+  // New or changed bank / Mobile Money details are saved only once confirmed by the code sent by e-mail.
+  const same = (a: Record<string, string>, b: Record<string, string>) =>
+    Object.keys({ ...a, ...b }).every((k) => (a[k] ?? "").trim() === (b[k] ?? "").trim());
+  if (Object.keys(payout).length && ((input.payoutMethod ?? null) !== shop.payoutMethod || !same(payout, shop.payoutDetails ?? {}))) {
+    const pending = await confirmPayoutDetails(c, user, { method: input.payoutMethod ?? "", ...payout }, input.payoutCode);
+    if (pending) return c.json(pending, 202);
+  }
   // A slug that reads well in links: trade name, then the shop code if that name is already taken.
   let slug = shop.slug;
   if (input.tradeName) {

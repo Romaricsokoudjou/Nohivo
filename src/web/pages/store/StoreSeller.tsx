@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { isPayoutPending, PayoutCodeBox, type PayoutPending } from "../../components/PayoutCode";
 import { Link } from "react-router";
 import { CheckCircle2, FileSignature, FileText, Package, Trash2, Upload } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
@@ -190,11 +191,26 @@ function ApplicationForm({ shop, onSaved }: { shop: StoreShop; onSaved: () => vo
   const [payout, setPayout] = useState<Record<string, string>>(shop.payoutDetails ?? {});
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const setP = (k: string) => (e: { target: { value: string } }) => setPayout((p) => ({ ...p, [k]: e.target.value }));
+  // New or changed payout details: a code is sent by e-mail and must be entered before the file is saved.
+  const [pending, setPending] = useState<PayoutPending | null>(null);
+  const [code, setCode] = useState("");
+  useEffect(() => { setPending(null); setCode(""); }, [f.payoutMethod, payout]);
+  const save = (withCode: boolean) => action.run(async () => {
+    const r = await api.put("/me/store/application", {
+      ...f, sellerType: f.sellerType || null, countryCode: f.countryCode || null, payoutMethod: f.payoutMethod || null, payoutDetails: payout,
+      payoutCode: withCode && code ? code : undefined,
+    });
+    if (isPayoutPending(r)) { setPending(r); return r; }
+    setPending(null);
+    setCode("");
+    onSaved();
+    return r;
+  }, (r) => isPayoutPending(r)
+    ? l("Un code de confirmation vient de vous être envoyé par e-mail pour vos coordonnées de paiement.", "A confirmation code has just been sent to you by e-mail for your payout details.")
+    : l("Enregistré.", "Saved."));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    action.run(() => api.put("/me/store/application", {
-      ...f, sellerType: f.sellerType || null, countryCode: f.countryCode || null, payoutMethod: f.payoutMethod || null, payoutDetails: payout,
-    }).then(onSaved), l("Enregistré.", "Saved."));
+    void save(!!pending);
   };
   return (
     <form onSubmit={submit} className="space-y-5">
@@ -253,9 +269,12 @@ function ApplicationForm({ shop, onSaved }: { shop: StoreShop; onSaved: () => vo
             <Field label="IBAN / SWIFT"><input className="input" value={payout.iban ?? ""} onChange={setP("iban")} maxLength={120} /></Field>
           </div>
         )}
+        {pending && <PayoutCodeBox pending={pending} code={code} setCode={setCode} busy={action.busy} onResend={() => { setCode(""); void save(false); }} />}
       </Section>
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <button className="btn-outline w-full" disabled={action.busy}>{l("Enregistrer", "Save")}</button>
+      <button className="btn-outline w-full" disabled={action.busy || (!!pending && code.length !== 6)}>
+        {pending ? l("Confirmer et enregistrer", "Confirm and save") : l("Enregistrer", "Save")}
+      </button>
     </form>
   );
 }

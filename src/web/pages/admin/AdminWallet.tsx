@@ -6,6 +6,7 @@ import { api, formatMoney, qs } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
 import { methodLabel, moneyStatus } from "../Wallet";
+import { isPayoutPending, PayoutCodeBox, type PayoutPending } from "../../components/PayoutCode";
 import { flag } from "../../lib/ref";
 
 interface Summary {
@@ -293,13 +294,29 @@ function WithdrawToBank({ data, onDone }: { data: { wallets: Balance[]; own: Bal
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
   const [reference, setReference] = useState("");
+  // Bank or Mobile Money details not yet confirmed: a code is sent by e-mail and must be entered before the withdrawal is recorded.
+  const [pending, setPending] = useState<PayoutPending | null>(null);
+  const [code, setCode] = useState("");
+  useEffect(() => { setPending(null); setCode(""); }, [method, bankName, accountNumber, accountName]);
   const cur = currencies.includes(currency) ? currency : currencies[0] ?? "";
-  const submit = () => run(() => api.post("/admin/finance/withdrawals", {
-    from, currency: cur, amountMinor: Math.round(Number(amount.replace(",", ".")) * 100), method,
-    bankName: method === "bank_transfer" ? bankName : undefined, accountNumber, accountName, reference: reference || undefined,
-  }), reference ? "Retrait enregistré comme envoyé." : "Retrait enregistré : il attend dans Retraits > À envoyer.").then((ok) => {
-    if (ok) { setAmount(""); setReference(""); onDone(); }
-  });
+  const send = (withCode: boolean) => {
+    let waiting = false;
+    return run(async () => {
+      const r = await api.post("/admin/finance/withdrawals", {
+        from, currency: cur, amountMinor: Math.round(Number(amount.replace(",", ".")) * 100), method,
+        bankName: method === "bank_transfer" ? bankName : undefined, accountNumber, accountName, reference: reference || undefined,
+        payoutCode: withCode && code ? code : undefined,
+      });
+      waiting = isPayoutPending(r);
+      if (isPayoutPending(r)) setPending(r);
+      return r;
+    }, (r) => isPayoutPending(r)
+      ? "Un code de confirmation vient de vous être envoyé par e-mail."
+      : reference ? "Retrait enregistré comme envoyé." : "Retrait enregistré : il attend dans Retraits > À envoyer.").then((ok) => {
+      if (ok && !waiting) { setAmount(""); setReference(""); setPending(null); setCode(""); onDone(); }
+    });
+  };
+  const submit = () => send(!!pending);
   return (
     <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <h2 className="font-display text-lg font-bold text-ink">Retrait vers une banque ou un Mobile Money</h2>
@@ -322,7 +339,8 @@ function WithdrawToBank({ data, onDone }: { data: { wallets: Balance[]; own: Bal
       <Field label="Référence du virement" hint="Seulement si le virement est déjà fait.">
         <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} />
       </Field>
-      <button className="btn-primary w-full" disabled={busy || !cur}>Retirer</button>
+      {pending && <PayoutCodeBox pending={pending} code={code} setCode={setCode} busy={busy} onResend={() => { setCode(""); void send(false); }} />}
+      <button className="btn-primary w-full" disabled={busy || !cur || (!!pending && code.length !== 6)}>{pending ? "Confirmer et retirer" : "Retirer"}</button>
     </form>
   );
 }

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
+import { confirmPayoutDetails } from "../lib/payoutCode";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
@@ -347,6 +348,7 @@ walletRoutes.post("/withdrawals", async (c) => {
     method: z.enum(WITHDRAW_METHODS),
     accountNumber: z.string().trim().min(6).max(64),
     accountName: z.string().trim().min(2).max(120),
+    payoutCode: z.string().trim().regex(/^\d{6}$/).optional(),
   }));
   const db = c.var.db;
   if (!(await withdrawMethodsOf(db, user.countryCode)).includes(input.method)) throw new ApiError(422, "withdrawal_method_unavailable");
@@ -358,6 +360,10 @@ walletRoutes.post("/withdrawals", async (c) => {
   if (input.amountMinor < (await withdrawalMinimumMinor(db, input.currency, input.source))) throw new ApiError(422, "withdrawal_below_threshold");
   const { feeMinor, netMinor } = await withdrawalFee(db, user.countryCode, input.amountMinor);
   if (netMinor <= 0) throw new ApiError(422, "withdrawal_fee_too_high");
+  // Bank or Mobile Money details never confirmed by this person: confirmed first with the code sent by e-mail.
+  const pending = await confirmPayoutDetails(c, user,
+    { method: input.method, account: input.accountNumber, holder: input.accountName }, input.payoutCode);
+  if (pending) return c.json(pending, 202);
   const created = await db.transaction(async (tx) => {
     const ws = await tx.execute(sql`SELECT id FROM wallets WHERE user_id = ${user.id} AND currency_code = ${input.currency}`);
     const wallet = (ws[0] as { id: string } | undefined)?.id;

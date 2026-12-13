@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
+import { confirmPayoutDetails } from "../lib/payoutCode";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission } from "../lib/session";
 import { audit } from "../lib/audit";
@@ -395,8 +396,14 @@ financeAdminRoutes.post("/withdrawals", async (c) => {
     accountName: z.string().trim().min(2).max(120),
     reference: z.string().trim().max(120).optional(),
     note: z.string().trim().max(300).optional(),
+    payoutCode: z.string().trim().regex(/^\d{6}$/).optional(),
   }));
   if (input.method === "bank_transfer" && !input.bankName) throw new ApiError(422, "bank_name_required");
+  // Bank or Mobile Money details never confirmed by this administrator: confirmed first with the code sent by e-mail.
+  const pending = await confirmPayoutDetails(c, actor,
+    { method: input.method, bank: input.method === "bank_transfer" ? input.bankName : "", account: input.accountNumber, holder: input.accountName },
+    input.payoutCode);
+  if (pending) return c.json(pending, 202);
   const note = [input.bankName ? `Banque : ${input.bankName}` : "", input.note ?? ""].filter(Boolean).join(" · ") || null;
   const sent = !!input.reference;
   const source = input.from === "platform" ? "platform" : "admin";
