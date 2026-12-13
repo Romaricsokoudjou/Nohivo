@@ -477,11 +477,13 @@ async function accountState(c: Parameters<typeof requireUser>[0], profile: typeo
     .select({ status: schema.users.status, memberId: schema.users.memberId, avatarKey: schema.users.avatarKey })
     .from(schema.users)
     .where(eq(schema.users.id, profile.userId));
-  const [docs] = (await c.var.db.execute(sql`SELECT count(*)::int AS n FROM pro_documents WHERE pro_id = ${profile.id}`)) as unknown as { n: number }[];
+  const [docs] = (await c.var.db.execute(sql`SELECT count(*)::int AS n,
+      (SELECT CASE WHEN suspended_until = 'infinity' THEN 'infinity' ELSE suspended_until::text END FROM pro_profiles WHERE id = ${profile.id}) AS "suspendedUntil"
+    FROM pro_documents WHERE pro_id = ${profile.id}`)) as unknown as { n: number; suspendedUntil: string | null }[];
   return {
     memberId: u?.memberId ?? null,
     avatarKey: u?.avatarKey ?? null,
-    accountStatus: proAccountStatus({ verificationStatus: profile.verificationStatus, userStatus: u?.status ?? "active", documents: docs?.n ?? 0 }),
+    accountStatus: proAccountStatus({ verificationStatus: profile.verificationStatus, userStatus: u?.status ?? "active", documents: docs?.n ?? 0, suspendedUntil: docs?.suspendedUntil }),
     submittedAt: profile.submittedAt,
     reviewStartedAt: profile.reviewStartedAt,
     verifiedAt: profile.verifiedAt,

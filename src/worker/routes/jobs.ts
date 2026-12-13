@@ -13,6 +13,7 @@ import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
 import { lessonForRequest } from "./lessons";
 import { requireLaunchedCity } from "../lib/launch";
 import { proPubliclyVisibleSql } from "../lib/proAccount";
+import { alertAdminsOfReports } from "./cases";
 
 /**
  * Service requests, quotes, bookings, reviews, disputes and reports.
@@ -625,6 +626,10 @@ jobsRoutes.post("/bookings/:id/dispute", async (c) => {
   const other = role === "client" ? req.proUserId : req.clientId;
   await notify(c.var.db, other, "dispute.opened", { fr: "Réclamation ouverte", en: "Complaint opened" },
     { fr: "L'équipe NOHIVO va examiner la situation.", en: "The NOHIVO team will review the situation." }, link(req.id));
+  if (role === "client") {
+    const [b] = (await c.var.db.execute(sql`SELECT pro_id AS "proId" FROM bookings WHERE id = ${booking.id}`)) as unknown as { proId: string }[];
+    if (b) await alertAdminsOfReports(c.var.db, "pro", b.proId);
+  }
   return c.json({ ok: true }, 201);
 });
 
@@ -640,6 +645,7 @@ jobsRoutes.post("/reports", async (c) => {
   if (Number((recent[0] as { n: number }).n) >= 20) throw new ApiError(429, "too_many_reports");
   await c.var.db.execute(sql`INSERT INTO reports (reporter_id, entity_type, entity_id, reason, details)
     VALUES (${user.id}, ${input.entityType}, ${input.entityId}, ${input.reason}, ${input.details ?? null})`);
+  if (input.entityType === "pro") await alertAdminsOfReports(c.var.db, "pro", input.entityId);
   return c.json({ ok: true }, 201);
 });
 

@@ -58,6 +58,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/interventions", label: "Interventions", icon: CalendarCheck, perm: "bookings.read" },
       { to: "/admin/reclamations", label: "Réclamations", icon: ShieldAlert, perm: "disputes.manage" },
       { to: "/admin/plaintes-professionnels", label: "Signalements des chauffeurs et livreurs", icon: ShieldAlert, perm: "disputes.manage" },
+      { to: "/admin/comptes-signales", label: "Pros et HOME SERVICES signalés", icon: ShieldAlert, perm: "disputes.manage" },
       { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
     ],
   },

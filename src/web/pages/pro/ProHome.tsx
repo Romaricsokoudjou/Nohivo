@@ -6,6 +6,7 @@ import { LogoMark } from "../../components/Logo";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { CallRingingCard } from "../../components/CallRingingCard";
 import { TrainingVideo } from "../../components/TrainingVideo";
+import { CaseExplanation } from "../../components/CaseExplanation";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -226,6 +227,7 @@ export function ProHomePage() {
 
       <CallRingingCard compact />
       <AccountCard data={data} onChanged={load} />
+      <CaseExplanation subject="pro" />
       {data.accountStatus === "approved" && <TrainingVideo kind="pro" />}
 
       <section aria-label={l("Mon activité", "My activity")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">

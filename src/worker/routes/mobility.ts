@@ -1257,7 +1257,7 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
            co.info_request AS "infoRequest", co.info_requested_at AS "infoRequestedAt", co.residence_area AS "residenceArea",
            co.suspended_until AS "suspendedUntil", co.explanation_request AS "explanationRequest", co.explanation_requested_at AS "explanationRequestedAt",
            co.explanation_reply AS "explanationReply", co.explanation_replied_at AS "explanationRepliedAt",
-           ${reportsInAlertSql} AS "reportsInAlert", ${REPORTS_BEFORE_ALERT} AS "alertThreshold",
+           ${reportsInAlertSql} AS "reportsInAlert", ${REPORTS_BEFORE_ALERT}::int AS "alertThreshold",
            ru.member_id AS "recommendedById", CASE WHEN ru.id IS NULL THEN NULL ELSE ru.first_name || ' ' || ru.last_name END AS "recommendedByName",
            ci.name AS city, u.first_name || ' ' || u.last_name AS name, u.email, u.phone, u.member_id AS "memberId",
            u.phone_verified_at IS NOT NULL AS "phoneVerified", u.status AS "userStatus"
