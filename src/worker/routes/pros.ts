@@ -11,6 +11,7 @@ import { randomToken } from "../lib/crypto";
 import { BUSINESS_KINDS, proFileStatus } from "../lib/proFile";
 import { proAccountStatus, proPubliclyVisibleSql } from "../lib/proAccount";
 import { proReputation } from "../lib/proReputation";
+import { proChannels } from "../lib/proNotifications";
 import { convertMinor } from "../lib/money";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
@@ -500,10 +501,6 @@ myProRoutes.get("/checklist", async (c) => {
 });
 
 /**
- * Home screen of NOHIVO PRO: account status, what is waiting for the professional and this month's figures.
- * Every number comes from the shared NOHIVO tables (requests, bookings, messages, wallet).
- */
-/**
  * Reputation of the professional (last 12 months): ratings, answers to requests, acceptance, cancellations,
  * punctuality, disputes and a reliability score, with the latest reviews. Reviews cannot be edited or removed here.
  */
@@ -520,6 +517,39 @@ myProRoutes.get("/reputation", async (c) => {
   return c.json({ reputation, reviews });
 });
 
+/**
+ * E-mail and SMS copies of important notifications (new requests, account decisions, payments...).
+ * The professional can turn each channel off; a channel without provider shows as awaiting integration.
+ */
+myProRoutes.get("/notification-channels", async (c) => {
+  const { user } = await requireOwnProfile(c);
+  const db = c.var.db;
+  const [channels, recent] = await Promise.all([
+    proChannels(c.env, db, user.id),
+    db.execute(sql`SELECT d.id, d.channel, d.status, d.created_at AS "createdAt", n.title
+      FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
+      WHERE d.user_id = ${user.id} ORDER BY d.created_at DESC LIMIT 20`),
+  ]);
+  return c.json({ channels, recent });
+});
+
+myProRoutes.put("/notification-channels", async (c) => {
+  const { user } = await requireOwnProfile(c);
+  const input = await parseBody(c, z.object({ email: z.boolean().optional(), sms: z.boolean().optional() }));
+  for (const channel of ["email", "sms"] as const) {
+    const enabled = input[channel];
+    if (enabled === undefined) continue;
+    await c.var.db.execute(sql`INSERT INTO notification_preferences (user_id, channel, enabled)
+      VALUES (${user.id}, ${channel}, ${enabled})
+      ON CONFLICT (user_id, channel) DO UPDATE SET enabled = EXCLUDED.enabled`);
+  }
+  return c.json({ channels: await proChannels(c.env, c.var.db, user.id) });
+});
+
+/**
+ * Home screen of NOHIVO PRO: account status, what is waiting for the professional and this month's figures.
+ * Every number comes from the shared NOHIVO tables (requests, bookings, messages, wallet).
+ */
 myProRoutes.get("/home", async (c) => {
   const { user, profile } = await getOwnProfile(c);
   if (!profile) return c.json({ profile: null });
