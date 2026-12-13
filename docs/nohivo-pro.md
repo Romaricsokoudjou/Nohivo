@@ -150,5 +150,5 @@ Règles :
 - une notification n'est relayée qu'une fois (`notifications.relay_state`), et jamais plus d'une heure après sa création ;
 - chaque envoi est journalisé dans `notification_deliveries` (envoyé ou échec), visible du professionnel (20 derniers).
 
-Migration : `0032_nohivo_pro_notifications.sql` (ajouts seulement). Tests : `tests/nohivo-pro-notifications.mjs`
+Migration : `0033_nohivo_pro_notifications.sql` (ajouts seulement). Tests : `tests/nohivo-pro-notifications.mjs`
 (serveur lancé avec `wrangler dev --test-scheduled`) et `src/worker/lib/proNotifications.test.ts`.
