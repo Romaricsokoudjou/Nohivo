@@ -82,7 +82,7 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
   );
 }
 
-function describeError(e: unknown, errorText: (c: string) => string) {
+export function describeError(e: unknown, errorText: (c: string) => string) {
   if (e instanceof ApiRequestError) {
     if (e.issues?.length) return e.issues.map((i) => i.message).join(" ");
     return errorText(e.code);
@@ -171,7 +171,7 @@ export function LoginPage() {
 
   const enter = (user: User) => {
     setUser(user);
-    navigate(params.get("next") ?? (user.adminRole ? "/admin" : user.roles.includes("pro") ? "/pro" : "/"));
+    navigate(params.get("next") ?? (user.roles.includes("pro") ? "/pro" : "/"));
   };
   const [canPasskey, setCanPasskey] = useState(false);
   useEffect(() => { void passkeysAvailable().then(setCanPasskey); }, []);
@@ -247,6 +247,9 @@ export function ForgotPasswordPage() {
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
   const navigate = useNavigate();
+  // NOHIVO ADMIN sends its administrators here with ?next=/admin, and gets them back once the password is changed.
+  const [params] = useSearchParams();
+  const next = params.get("next");
   const en = lang === "en";
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -276,7 +279,7 @@ export function ForgotPasswordPage() {
     try {
       const { user } = await api.post<{ user: User }>("/auth/password/reset", { email, code, password });
       setUser(user);
-      navigate(user.adminRole ? "/admin" : user.roles.includes("pro") ? "/pro" : "/");
+      navigate(next?.startsWith("/") ? next : user.roles.includes("pro") ? "/pro" : "/");
     } catch (err) {
       setError(describeError(err, errorText));
     } finally {

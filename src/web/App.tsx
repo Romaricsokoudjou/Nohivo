@@ -71,12 +71,11 @@ import { CarePage, CareProPage, CareRequestPage, CareTermsPage, MyCareRequestsPa
 import { CareCandidatePage } from "./pages/care/CareCandidate";
 import { AdminCare, AdminCareCandidate, AdminCareRequest } from "./pages/admin/AdminCare";
 
-function RequireAuth({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
+function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <Spinner />;
   if (!user) return <Navigate to={`/connexion?next=${encodeURIComponent(location.pathname)}`} replace />;
-  if (admin && !user.adminRole) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -167,46 +166,47 @@ export function App() {
         {/* NOHIVO RIDE: drivers and riders (welcome screen for visitors). The former partner space leads there. */}
         <Route path="ride" element={<Lazy><RideHomePage /></Lazy>} />
         <Route path="partenaire" element={<PartnerToRide />} />
-        <Route path="admin" element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
-          <Route index element={<AdminHome />} />
-          <Route path="verifications" element={<AdminVerifications />} />
-          <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
-          <Route path="catalogue" element={<AdminCatalog />} />
-          <Route path="langues" element={<AdminLessons />} />
-          <Route path="langues/parametres" element={<AdminLessonSettings />} />
-          <Route path="langues/:offerId" element={<AdminLessonDetail />} />
-          <Route path="boutique" element={<AdminShop />} />
-          <Route path="boutique/marques" element={<AdminShopBrands />} />
-          <Route path="boutique/:productId" element={<AdminShopDetail />} />
-          <Route path="annonces" element={<AdminListings />} />
-          <Route path="prestations" element={<AdminServices />} />
-          <Route path="care" element={<AdminCare />} />
-          <Route path="care/candidats/:id" element={<AdminCareCandidate />} />
-          <Route path="care/demandes/:id" element={<AdminCareRequest />} />
-          <Route path="utilisateurs" element={<AdminUsers />} />
-          <Route path="pays" element={<AdminCountries />} />
-          <Route path="commissions" element={<AdminCommissions />} />
-          <Route path="journal" element={<AdminAudit />} />
-          <Route path="interventions" element={<AdminBookings />} />
-          <Route path="reclamations" element={<AdminDisputes />} />
-          <Route path="signalements" element={<AdminReports />} />
-          <Route path="encaissements" element={<AdminPayments />} />
-          <Route path="livreurs" element={<AdminCouriers />} />
-          <Route path="tarifs-courses" element={<AdminMobilityTariffs />} />
-          <Route path="lieux" element={<AdminPlaces />} />
-          <Route path="abonnements-partenaires" element={<AdminPartnerSubscriptions />} />
-          <Route path="repartition" element={<AdminRepartition />} />
-          <Route path="litiges-courses" element={<AdminRideDisputes />} />
-          <Route path="plaintes-professionnels" element={<AdminProComplaints />} />
-          <Route path="performances" element={<AdminPerformance />} />
-          <Route path="modele" element={<AdminModelDashboard />} />
-          <Route path="courses" element={<AdminRides />} />
-          <Route path="taches" element={<AdminTasks />} />
-          <Route path="taches/:id" element={<AdminTaskDetail />} />
-          <Route path="portefeuilles" element={<AdminWallet />} />
-          <Route path="parrainage" element={<AdminReferrals />} />
-        </Route>
         <Route path="*" element={<NotFound />} />
+      </Route>
+      {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
+      <Route path="admin" element={<AdminLayout />}>
+        <Route index element={<AdminHome />} />
+        <Route path="verifications" element={<AdminVerifications />} />
+        <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
+        <Route path="catalogue" element={<AdminCatalog />} />
+        <Route path="langues" element={<AdminLessons />} />
+        <Route path="langues/parametres" element={<AdminLessonSettings />} />
+        <Route path="langues/:offerId" element={<AdminLessonDetail />} />
+        <Route path="boutique" element={<AdminShop />} />
+        <Route path="boutique/marques" element={<AdminShopBrands />} />
+        <Route path="boutique/:productId" element={<AdminShopDetail />} />
+        <Route path="annonces" element={<AdminListings />} />
+        <Route path="prestations" element={<AdminServices />} />
+        <Route path="care" element={<AdminCare />} />
+        <Route path="care/candidats/:id" element={<AdminCareCandidate />} />
+        <Route path="care/demandes/:id" element={<AdminCareRequest />} />
+        <Route path="utilisateurs" element={<AdminUsers />} />
+        <Route path="pays" element={<AdminCountries />} />
+        <Route path="commissions" element={<AdminCommissions />} />
+        <Route path="journal" element={<AdminAudit />} />
+        <Route path="interventions" element={<AdminBookings />} />
+        <Route path="reclamations" element={<AdminDisputes />} />
+        <Route path="signalements" element={<AdminReports />} />
+        <Route path="encaissements" element={<AdminPayments />} />
+        <Route path="livreurs" element={<AdminCouriers />} />
+        <Route path="tarifs-courses" element={<AdminMobilityTariffs />} />
+        <Route path="lieux" element={<AdminPlaces />} />
+        <Route path="abonnements-partenaires" element={<AdminPartnerSubscriptions />} />
+        <Route path="repartition" element={<AdminRepartition />} />
+        <Route path="litiges-courses" element={<AdminRideDisputes />} />
+        <Route path="plaintes-professionnels" element={<AdminProComplaints />} />
+        <Route path="performances" element={<AdminPerformance />} />
+        <Route path="modele" element={<AdminModelDashboard />} />
+        <Route path="courses" element={<AdminRides />} />
+        <Route path="taches" element={<AdminTasks />} />
+        <Route path="taches/:id" element={<AdminTaskDetail />} />
+        <Route path="portefeuilles" element={<AdminWallet />} />
+        <Route path="parrainage" element={<AdminReferrals />} />
       </Route>
     </Routes>
   );

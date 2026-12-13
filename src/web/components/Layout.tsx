@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, Car, Info, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
+import { Activity, Bell, Building2, Car, Info, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -96,7 +96,6 @@ export function Layout() {
   // The bottom bar of NOHIVO RIDE holds Tableau de bord, Portefeuille and Messages, the header the notifications: the menu does not repeat them.
   const menuItems: MenuItem[] = (rideChrome
     ? ([
-        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : isPro
@@ -107,7 +106,6 @@ export function Layout() {
         { to: "/pro/boutique", label: l("Ma boutique", "My shop"), icon: Store },
         // Every professional can register a company and its team from here.
         { to: "/entreprise", label: l("Entreprise et équipe", "Company and team"), icon: Building2 },
-        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : proChrome
@@ -123,7 +121,6 @@ export function Layout() {
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         user?.roles.includes("company_member") && { to: "/entreprise", label: l("Entreprise", "Company"), icon: Building2 },
         !isMobileApp() && { to: "/application", label: l("Application", "App"), icon: Smartphone },
-        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
   ).filter((x): x is MenuItem => !!x);
@@ -135,7 +132,6 @@ export function Layout() {
         {l("Messages", "Messages")}
         {unread > 0 && <span className="rounded-full bg-ride-400 px-1.5 text-xs font-bold text-anthracite">{unread}</span>}
       </NavLink>
-      {user.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   ) : null) : isPro ? (
     <>
@@ -151,7 +147,6 @@ export function Layout() {
       <NavLink to="/pro/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/pro/boutique" className={navCls}>{l("Ma boutique", "My shop")}</NavLink>
       <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>
-      {user?.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   ) : proChrome ? null : (
     <>
@@ -171,7 +166,6 @@ export function Layout() {
       {user && <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>}
       {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>}
       {!isMobileApp() && <NavLink to="/application" className={navCls}>{l("Application", "App")}</NavLink>}
-      {user?.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   );
 

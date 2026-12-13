@@ -20,15 +20,16 @@ export function useProChrome(): boolean {
   return PRO_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
 }
 
-export type AppKind = "nohivo" | "pro" | "ride";
+export type AppKind = "nohivo" | "pro" | "ride" | "admin";
 
 const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; title: string }> = {
   nohivo: { manifest: "/manifest.webmanifest", icon: "/icons/apple-touch-icon.png", name: "NOHIVO", title: "NOHIVO - Le bon professionnel, partout dans le monde" },
   pro: { manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "NOHIVO PRO", title: "NOHIVO PRO - Le bon professionnel, partout dans le monde" },
   ride: { manifest: "/ride.webmanifest", icon: "/icons/ride-apple-touch-icon.png", name: "NOHIVO RIDE", title: "NOHIVO RIDE - Votre activité, votre liberté" },
+  admin: { manifest: "/admin.webmanifest", icon: "/icons/admin-apple-touch-icon.png", name: "NOHIVO ADMIN", title: "NOHIVO ADMIN - Contrôle et gestion de la plateforme" },
 };
 
-/** Points the install metadata (manifest, home screen name and icon) at the application shown: NOHIVO, NOHIVO PRO or NOHIVO RIDE. */
+/** Points the install metadata (manifest, home screen name and icon) at the application shown: NOHIVO, NOHIVO PRO, NOHIVO RIDE or NOHIVO ADMIN. */
 export function useAppInstallMetadata(app: AppKind) {
   useEffect(() => {
     const set = (selector: string, attr: string, value: string) => document.querySelector(selector)?.setAttribute(attr, value);
