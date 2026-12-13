@@ -14,7 +14,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
-import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
+import { ITEM_STEP, itemLabel, MAX_TRADES, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { SpokenLanguagesPicker } from "../../components/ProFields";
 import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
@@ -707,7 +707,7 @@ function TradesStep({ initial, catalog, busy, error, onBack, onSave }: {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const names = useMemo(() => new Map(catalog.flatMap((c) => c.trades.map((t) => [t.id, t.name] as const))), [catalog]);
-  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 10 ? s : [...s, id]));
+  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= MAX_TRADES ? s : [...s, id]));
   const q = query.trim().toLowerCase();
   const matches = q ? catalog.flatMap((c) => c.trades.filter((t) => t.name.toLowerCase().includes(q))).slice(0, 30) : [];
 
@@ -715,7 +715,7 @@ function TradesStep({ initial, catalog, busy, error, onBack, onSave }: {
     <StepFrame
       icon={Wrench}
       title={l("Quels métiers exercez-vous ?", "Which trades do you practise?")}
-      intro={l("Choisissez jusqu'à 10 métiers. Le premier choisi est votre métier principal.", "Choose up to 10 trades. The first one is your main trade.")}
+      intro={l("Choisissez 1 ou 2 métiers (2 au maximum). Le premier choisi est votre métier principal.", "Choose 1 or 2 trades (2 at most). The first one is your main trade.")}
       onBack={onBack}
       onNext={() => onSave(selected)}
       busy={busy}
@@ -729,6 +729,9 @@ function TradesStep({ initial, catalog, busy, error, onBack, onSave }: {
             </button>
           ))}
         </div>
+      )}
+      {selected.length >= MAX_TRADES && (
+        <p className="text-xs text-slate-500">{l("2 métiers au maximum : retirez-en un pour en choisir un autre.", "2 trades at most: remove one to choose another.")}</p>
       )}
       <label className="relative block">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />

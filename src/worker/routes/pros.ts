@@ -323,7 +323,7 @@ myProRoutes.put("/trades", async (c) => {
   const { profile } = await requireOwnProfile(c);
   const { trades } = await parseBody(
     c,
-    z.object({ trades: z.array(z.object({ tradeId: z.string().uuid(), isPrimary: z.boolean().default(false) })).min(1).max(10) }),
+    z.object({ trades: z.array(z.object({ tradeId: z.string().uuid(), isPrimary: z.boolean().default(false) })).min(1).max(2) }),
   );
   const ids = [...new Set(trades.map((t) => t.tradeId))];
   const db = c.var.db;
