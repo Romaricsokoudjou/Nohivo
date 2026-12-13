@@ -1185,6 +1185,7 @@ mobilityRoutes.post("/rides/:id/complaints", async (c) => {
   }
   await notify(db, user.id, "complaint.received", { fr: `Signalement reçu (${complaint.reference})`, en: `Report received (${complaint.reference})` },
     { fr: "L'équipe NOHIVO l'examine et vous répondra ici.", en: "The NOHIVO team will review it and reply here." }, "/mes-plaintes");
+  await alertAdmins(c, ride.courierId);
   return c.json({ complaint }, 201);
 });
 
@@ -1206,13 +1207,14 @@ mobilityRoutes.get("/complaints", async (c) => {
 mobilityAdminRoutes.get("/couriers", async (c) => {
   requirePermission(c, "pros.verify");
   const { status, q } = parseQuery(c, z.object({
-    status: z.enum([...RIDE_STATUS_FILTERS, "vehicles", "approved", "draft", "all"]).default("pending"),
+    status: z.enum([...RIDE_STATUS_FILTERS, "vehicles", "flagged", "approved", "draft", "all"]).default("pending"),
     q: z.string().trim().max(80).optional(),
   }));
   // "approved" and "draft" are the names used before NOHIVO RIDE.
   const wanted = status === "approved" ? "active" : status === "draft" ? "documents_incomplete" : status;
   const filters = [sql`TRUE`];
   if (wanted === "vehicles") filters.push(sql`EXISTS (SELECT 1 FROM courier_vehicles v WHERE v.courier_id = co.id AND ${vehicleToCheck})`);
+  else if (wanted === "flagged") filters.push(sql`${reportsInAlertSql} >= ${REPORTS_BEFORE_ALERT}`);
   else if (wanted !== "all") filters.push(sql`${rideAccountStatusSql} = ${wanted}`);
   if (q) {
     const term = `%${q}%`;
@@ -1230,14 +1232,16 @@ mobilityAdminRoutes.get("/couriers", async (c) => {
            (SELECT count(*) FROM courier_vehicles v WHERE v.courier_id = co.id AND ${vehicleToCheck})::int AS "vehiclesPending",
            (SELECT min(d.expires_at) FROM courier_documents d WHERE d.courier_id = co.id AND d.status = 'approved' AND d.expires_at IS NOT NULL) AS "nextExpiry",
            (SELECT max(s.ends_at) FROM courier_subscriptions s WHERE s.courier_id = co.id) AS "subscribedUntil",
-           ${coveredSql()} AS "canWork"
+           ${coveredSql()} AS "canWork", ${reportsInAlertSql} AS "reportsInAlert"
     FROM couriers co JOIN users u ON u.id = co.user_id JOIN cities ci ON ci.id = co.city_id
     WHERE ${sql.join(filters, sql` AND `)}
-    ORDER BY coalesce(co.submitted_at, co.updated_at) ASC LIMIT 200`);
+    ORDER BY (${reportsInAlertSql} >= ${REPORTS_BEFORE_ALERT}) DESC, coalesce(co.submitted_at, co.updated_at) ASC LIMIT 200`);
   const counts = await c.var.db.execute(sql`SELECT ${rideAccountStatusSql} AS status, count(*)::int AS n
     FROM couriers co JOIN users u ON u.id = co.user_id GROUP BY 1
     UNION ALL
-    SELECT 'vehicles', count(DISTINCT v.courier_id)::int FROM courier_vehicles v JOIN couriers co ON co.id = v.courier_id WHERE ${vehicleToCheck}`);
+    SELECT 'vehicles', count(DISTINCT v.courier_id)::int FROM courier_vehicles v JOIN couriers co ON co.id = v.courier_id WHERE ${vehicleToCheck}
+    UNION ALL
+    SELECT 'flagged', count(*)::int FROM couriers co WHERE ${reportsInAlertSql} >= ${REPORTS_BEFORE_ALERT}`);
   return c.json({ couriers: rows, counts });
 });
 
@@ -1253,6 +1257,7 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
            co.info_request AS "infoRequest", co.info_requested_at AS "infoRequestedAt", co.residence_area AS "residenceArea",
            co.suspended_until AS "suspendedUntil", co.explanation_request AS "explanationRequest", co.explanation_requested_at AS "explanationRequestedAt",
            co.explanation_reply AS "explanationReply", co.explanation_replied_at AS "explanationRepliedAt",
+           ${reportsInAlertSql} AS "reportsInAlert", ${REPORTS_BEFORE_ALERT} AS "alertThreshold",
            ru.member_id AS "recommendedById", CASE WHEN ru.id IS NULL THEN NULL ELSE ru.first_name || ' ' || ru.last_name END AS "recommendedByName",
            ci.name AS city, u.first_name || ' ' || u.last_name AS name, u.email, u.phone, u.member_id AS "memberId",
            u.phone_verified_at IS NOT NULL AS "phoneVerified", u.status AS "userStatus"
@@ -1275,7 +1280,10 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
       coalesce(u.first_name || ' ' || u.last_name, '') AS actor
     FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
     WHERE a.entity_type = 'courier' AND a.entity_id = ${id} ORDER BY a.created_at DESC LIMIT 50`);
-  return c.json({ courier, documents, vehicles, requiredVehicleDocuments: VEHICLE_REQUIRED_DOCS, subscription, subscriptions, history,
+  const reports = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.category, p.motif, p.urgency, p.status, p.description,
+      p.created_at AS "createdAt", p.created_at > coalesce(co.complaints_counted_from, '-infinity'::timestamptz) AND p.status <> 'unfounded' AS "inAlert"
+    FROM pro_complaints p JOIN couriers co ON co.id = p.courier_id WHERE p.courier_id = ${id} ORDER BY p.created_at DESC LIMIT 30`);
+  return c.json({ courier, documents, vehicles, requiredVehicleDocuments: VEHICLE_REQUIRED_DOCS, subscription, subscriptions, history, reports,
     expiredDocuments: await expiredDocumentKinds(c.var.db, id) });
 });
 
@@ -1781,7 +1789,8 @@ mobilityAdminRoutes.get("/complaints", async (c) => {
   const rows = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.status, p.created_at AS "createdAt", p.updated_at AS "updatedAt",
       p.category, p.motif, p.urgency, p.anonymous, p.contact_requested AS "contactRequested",
       cu.first_name || ' ' || cu.last_name AS "clientName", pu.first_name || ' ' || pu.last_name AS "proName", co.plate,
-      (SELECT count(*) FROM pro_complaints x WHERE x.courier_id = p.courier_id AND x.status = 'resolved')::int AS "proConfirmedComplaints"
+      (SELECT count(*) FROM pro_complaints x WHERE x.courier_id = p.courier_id AND x.status = 'resolved')::int AS "proConfirmedComplaints",
+      ${reportsInAlertSql} AS "reportsInAlert"
     FROM pro_complaints p JOIN users cu ON cu.id = p.client_id JOIN couriers co ON co.id = p.courier_id JOIN users pu ON pu.id = co.user_id
     WHERE ${status === "open" ? sql`p.status IN ('received', 'in_review')` : sql`p.status = ${status}`}
     ORDER BY ${status === "open" ? sql`CASE p.urgency WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END, p.created_at ASC` : sql`p.created_at DESC`} LIMIT 200`);
@@ -1856,44 +1865,82 @@ mobilityAdminRoutes.post("/complaints/:id", async (c) => {
   const label = { in_review: { fr: "en cours d'examen", en: "under review" }, resolved: { fr: "traitée", en: "resolved" }, unfounded: { fr: "classée non fondée", en: "closed as unfounded" } }[input.status];
   await notify(db, out.clientId, "complaint.updated", { fr: `Plainte ${out.reference} ${label.fr}`, en: `Complaint ${out.reference} ${label.en}` },
     { fr: input.response, en: input.response }, "/mes-plaintes");
-  const suspension = input.status === "resolved" ? await applyComplaintRule(c, out.courierId, actor.id) : null;
-  if (input.status === "resolved" && input.warnPro && !suspension) {
+  if (input.status === "resolved" && input.warnPro) {
     const [pro] = (await db.execute(sql`SELECT user_id AS "userId" FROM couriers WHERE id = ${out.courierId}`)) as unknown as { userId: string }[];
     if (pro) await notify(db, pro.userId, "complaint.warning", { fr: "Avertissement de NOHIVO", en: "Warning from NOHIVO" },
       { fr: input.measures || "Une plainte à votre sujet a été vérifiée et retenue.", en: input.measures || "A complaint about you was checked and upheld." }, RIDE_HOME);
   }
-  return c.json({ ok: true, suspendedUntil: suspension });
+  return c.json({ ok: true });
 });
 
-/** Upheld complaints that suspend a driver, and length of the suspension. */
-const COMPLAINTS_BEFORE_SUSPENSION = 2;
+/**
+ * Reports that put a driver's account on alert (in red for the administration). Nothing happens to the driver automatically:
+ * the administrator reads the reports and decides (ask for an explanation, warn by phone, suspend 30 days, take out of service,
+ * pass the file to the police, or close the alert). Reports classed unfounded do not count; a closing decision restarts the count.
+ */
+const REPORTS_BEFORE_ALERT = 2;
 const SUSPENSION_DAYS = 30;
+const reportsInAlertSql = sql`(SELECT count(*) FROM pro_complaints p WHERE p.courier_id = co.id AND p.status <> 'unfounded'
+  AND p.created_at > coalesce(co.complaints_counted_from, '-infinity'::timestamptz))::int`;
+
+/** Tells the administrators who handle reports that a driver's account has just been put on alert. */
+async function alertAdmins(c: Ctx, courierId: string): Promise<void> {
+  const db = c.var.db;
+  const [row] = (await db.execute(sql`SELECT ${reportsInAlertSql} AS n, u.first_name || ' ' || u.last_name AS name, co.plate
+    FROM couriers co JOIN users u ON u.id = co.user_id WHERE co.id = ${courierId}`)) as unknown as { n: number; name: string; plate: string }[];
+  if (!row || row.n < REPORTS_BEFORE_ALERT) return;
+  const admins = (await db.execute(sql`SELECT DISTINCT u.id FROM users u JOIN admin_role_permissions p ON p.role_id = u.admin_role_id
+    WHERE p.permission = 'disputes.manage' AND u.status = 'active'`)) as unknown as { id: string }[];
+  for (const a of admins) {
+    await notify(db, a.id, "courier.flagged", { fr: `Chauffeur signalé ${row.n} fois`, en: `Driver reported ${row.n} times` },
+      { fr: `${row.name} (${row.plate}) : compte en rouge, à examiner.`, en: `${row.name} (${row.plate}): account flagged, to review.` }, "/admin/livreurs");
+  }
+}
+
+const caseLabels = {
+  explain: { fr: "Demande d'explication de NOHIVO", en: "NOHIVO asks for an explanation" },
+  warn_call: null,
+  suspend: { fr: `Compte suspendu ${SUSPENSION_DAYS} jours`, en: `Account suspended for ${SUSPENSION_DAYS} days` },
+  disable: { fr: "Compte mis hors service", en: "Account taken out of service" },
+  police: null,
+  close: null,
+} as const;
 
 /**
- * Two complaints upheld by NOHIVO (counted since the last suspension) suspend the driver for 30 days and ask for an
- * explanation. The team can instead take the account out of service from the driver's file. Returns the end of the suspension.
+ * Decision of the administrator on a driver whose account is on alert, recorded in the file's history. Only "explain",
+ * "suspend" and "disable" reach the driver; a phone warning and a referral to the police are records, nothing is sent.
+ * "suspend", "disable" and "close" end the alert.
  */
-async function applyComplaintRule(c: Ctx, courierId: string, actorId: string): Promise<string | null> {
+mobilityAdminRoutes.post("/couriers/:id/case", async (c) => {
+  const actor = requirePermission(c, "disputes.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
+  const { action, note } = await parseBody(c, z.object({
+    action: z.enum(["explain", "warn_call", "suspend", "disable", "police", "close"]),
+    note: z.string().trim().max(2000).optional(),
+  }));
+  if (action !== "close" && !note) throw new ApiError(422, "reason_required");
   const db = c.var.db;
-  const [row] = (await db.execute(sql`SELECT co.user_id AS "userId", co.ride_status AS "rideStatus",
-      (SELECT count(*) FROM pro_complaints p WHERE p.courier_id = co.id AND p.status = 'resolved'
-        AND p.updated_at > coalesce(co.complaints_counted_from, '-infinity'::timestamptz))::int AS upheld,
-      (SELECT string_agg(coalesce(p.motif, p.reason), ', ' ORDER BY p.updated_at) FROM pro_complaints p WHERE p.courier_id = co.id AND p.status = 'resolved'
-        AND p.updated_at > coalesce(co.complaints_counted_from, '-infinity'::timestamptz)) AS motifs
-    FROM couriers co WHERE co.id = ${courierId}`)) as unknown as { userId: string; rideStatus: string; upheld: number; motifs: string | null }[];
-  if (!row || row.rideStatus !== "active" || row.upheld < COMPLAINTS_BEFORE_SUSPENSION) return null;
-  const request = `Deux signalements à votre sujet ont été vérifiés et retenus par NOHIVO. Votre compte est suspendu ${SUSPENSION_DAYS} jours. Expliquez-nous ce qui s'est passé.`;
-  const [done] = (await db.execute(sql`UPDATE couriers SET ride_status = 'suspended', available = false,
-      suspended_until = now() + make_interval(days => ${SUSPENSION_DAYS}), complaints_counted_from = now(),
-      status_reason = ${"Deux signalements retenus"}, status_changed_at = now(), status_changed_by = ${actorId},
-      explanation_request = ${request}, explanation_requested_at = now(), explanation_reply = NULL, explanation_replied_at = NULL, updated_at = now()
-    WHERE id = ${courierId} AND ride_status = 'active' RETURNING suspended_until AS "until"`)) as unknown as { until: string }[];
-  if (!done) return null;
-  await audit(c, "courier.suspended_after_complaints", "courier", courierId, { upheld: row.upheld, until: done.until });
-  await notify(db, row.userId, "courier.suspended", { fr: "Compte suspendu 30 jours", en: "Account suspended for 30 days" },
-    { fr: "Deux signalements ont été retenus. Envoyez votre explication depuis NOHIVO RIDE.", en: "Two reports were upheld. Send your explanation from NOHIVO RIDE." }, RIDE_HOME);
-  return done.until;
-}
+  const ask = action === "explain" || action === "suspend" || action === "disable";
+  const ends = action === "suspend" || action === "disable" || action === "close";
+  const [row] = (await db.execute(sql`UPDATE couriers SET
+      ${action === "suspend" ? sql`ride_status = 'suspended', available = false, suspended_until = now() + make_interval(days => ${SUSPENSION_DAYS}),
+        status_reason = ${note!}, status_changed_at = now(), status_changed_by = ${actor.id},`
+      : action === "disable" ? sql`ride_status = 'disabled', available = false, suspended_until = NULL,
+        status_reason = ${note!}, status_changed_at = now(), status_changed_by = ${actor.id},` : sql``}
+      ${ask ? sql`explanation_request = ${note!}, explanation_requested_at = now(), explanation_reply = NULL, explanation_replied_at = NULL,` : sql``}
+      ${ends ? sql`complaints_counted_from = now(),` : sql``}
+      updated_at = now()
+    WHERE id = ${id} RETURNING user_id AS "userId", suspended_until AS "suspendedUntil"`)) as unknown as { userId: string; suspendedUntil: string | null }[];
+  if (!row) throw new ApiError(404, "courier_not_found");
+  await audit(c, `courier.case_${action}`, "courier", id, { reason: note ?? null });
+  const title = caseLabels[action];
+  if (title) {
+    await notify(db, row.userId, `courier.case_${action}`, title,
+      { fr: `${note} Répondez depuis NOHIVO RIDE.`, en: `${note} Reply from NOHIVO RIDE.` }, RIDE_HOME);
+  }
+  return c.json({ ok: true, suspendedUntil: action === "suspend" ? row.suspendedUntil : null });
+});
 
 /* ---------------- Surprise bonus of the month ---------------- */
 
