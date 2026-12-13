@@ -151,6 +151,8 @@ export function StoreSellerProductPage() {
         {d && <ProductStatusChip status={d.product.status} />}
       </div>
       {d?.product.reviewNote && <Alert kind={d.product.status === "approved" ? "info" : "error"}>{d.product.reviewNote}</Alert>}
+      {d?.product.status === "approved" && <Alert kind="info">{l("En vente. Toute modification de la fiche, des photos, des variantes ou des prix retire le produit de la vente jusqu'à la validation de NOHIVO. Le stock et les IMEI se mettent à jour sans contrôle.", "On sale. Any change to the sheet, photos, variants or prices takes the product off sale until NOHIVO approves it. Stock and IMEI update without a check.")}</Alert>}
+      {d?.product.status === "pending" && <Alert kind="info">{l("En cours de contrôle par NOHIVO : le produit sera mis en ligne après validation.", "Being checked by NOHIVO: the product goes online once approved.")}</Alert>}
 
       <form onSubmit={save} className="space-y-5">
         <Section title={l("Produit", "Product")}>
