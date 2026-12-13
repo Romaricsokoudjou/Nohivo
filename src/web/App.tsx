@@ -32,6 +32,7 @@ import { MyRequestsPage } from "./pages/jobs/MyRequests";
 import { RequestDetailPage } from "./pages/jobs/RequestDetail";
 import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
+import { ReputationPage } from "./pages/pro/Reputation";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
 import { WalletPage } from "./pages/Wallet";
 import { ActivityPage } from "./pages/Activity";
@@ -153,6 +154,7 @@ export function App() {
         <Route path="pro/profil" element={<RequireAuth><ProDashboard /></RequireAuth>} />
         <Route path="entreprise" element={<RequireAuth><CompanySpacePage /></RequireAuth>} />
         <Route path="pro/revenus" element={<RequireAuth><EarningsPage /></RequireAuth>} />
+        <Route path="pro/reputation" element={<RequireAuth><ReputationPage /></RequireAuth>} />
         <Route path="p/:slug/demande" element={<RequireAuth><NewRequestPage /></RequireAuth>} />
         <Route path="demandes" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
         <Route path="demandes/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />

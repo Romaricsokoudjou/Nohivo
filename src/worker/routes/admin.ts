@@ -15,6 +15,7 @@ import { refreshRating } from "./jobs";
 import { mobilityAdminRoutes } from "./mobility";
 import { adminOverviewRoutes } from "./adminOverview";
 import { missingApprovedDocuments, proFileStatus } from "../lib/proFile";
+import { proReputation } from "../lib/proReputation";
 import { loadProAccountStatus, PRO_ACCOUNT_STATUSES, proAccountStatusSql } from "../lib/proAccount";
 
 export const adminRoutes = new Hono<AppEnv>();
@@ -277,8 +278,8 @@ adminRoutes.get("/verifications/:proId", async (c) => {
   const documents = await c.var.db.execute(sql`
     SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt"
     FROM pro_documents WHERE pro_id = ${proId} ORDER BY created_at DESC`);
-  const file = await proFileStatus(c.var.db, proId);
-  return c.json({ pro, documents, file });
+  const [file, reputation] = await Promise.all([proFileStatus(c.var.db, proId), proReputation(c.var.db, proId)]);
+  return c.json({ pro, documents, file, reputation });
 });
 
 /** An administrator opens a file: the professional sees "Vérification en cours". */
