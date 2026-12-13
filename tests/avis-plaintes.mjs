@@ -54,6 +54,7 @@ assert.equal((await admin("POST", "/auth/login", { identifier: email("admin"), p
 const proId = sql(`SELECT id FROM users WHERE email = '${email("pascal")}'`);
 assert.equal((await pro("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "moto", vehicleLabel: "Moto", plate: `AP ${stamp % 10000}`, offersFlash: false, offersGo: true })).status, 200);
 sql(`UPDATE couriers SET verification_status = 'approved', verified_at = now(), available = true WHERE user_id = '${proId}'`);
+sql(`UPDATE courier_vehicles v SET status = 'approved' FROM couriers co WHERE co.id = v.courier_id AND co.verification_status = 'approved' AND v.status IN ('draft', 'pending')`); // NOHIVO RIDE : le véhicule en service est validé avec le compte.
 const courierId = sql(`SELECT id FROM couriers WHERE user_id = '${proId}'`);
 // Abonnement enregistré directement pour le test.
 sql(`INSERT INTO courier_subscriptions (courier_id, plan, price_minor, currency_code, starts_at, ends_at, method) VALUES ('${courierId}', 'driver_car', 0, 'XAF', now(), now() + interval '30 days', 'cash')`);
