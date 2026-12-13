@@ -96,9 +96,10 @@ export function WalletPage() {
       </PageTitle>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
 
-      {data.wallets.map((w) => <Balances key={w.id} data={data} w={w} />)}
-
-      <WalletActions panel={panel} onPick={(p) => { setPanel(panel === p ? null : p); setTimeout(() => document.getElementById("panneau-portefeuille")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }} />
+      {data.wallets.map((w) => (
+        <Balances key={w.id} data={data} w={w} panel={panel}
+          onPick={(p) => { setPanel(panel === p ? null : p); setTimeout(() => document.getElementById("panneau-portefeuille")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }} />
+      ))}
       {panel === "topup" && (
         <div id="panneau-portefeuille" className="mx-auto mt-4 max-w-xl">
           <TopupForm data={data} busy={action.busy} act={act} />
@@ -182,27 +183,23 @@ export function WalletPage() {
 
 type Act = (fn: () => Promise<unknown>, success: string) => Promise<boolean>;
 
-/** The two round buttons under the balance: top up (+) and withdraw (−). */
-function WalletActions({ panel, onPick }: { panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
+/** Round button in the top corner of a balance tile: top up (+) in "Rechargé", withdraw (−) in "Disponible pour retrait". */
+function WalletAction({ kind, panel, onPick }: { kind: "topup" | "withdraw"; panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
   const { lang } = useI18n();
   const l = L(lang);
-  const button = (key: "topup" | "withdraw", label: string, Badge: typeof Plus) => (
-    <button type="button" onClick={() => onPick(key)} aria-expanded={panel === key} aria-controls="panneau-portefeuille"
-      className="group flex flex-col items-center gap-2 text-sm font-semibold text-ink">
-      <span className={`relative flex h-16 w-16 items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,var(--color-brand-500),var(--color-brand-800)_70%)] shadow-[0_12px_24px_-10px_rgba(6,26,20,0.7)] ring-2 transition group-hover:scale-105 sm:h-20 sm:w-20 ${panel === key ? "ring-gold-300" : "ring-gold-400/70"}`}>
-        <CreditCard className="h-8 w-8 text-gold-300 sm:h-9 sm:w-9" strokeWidth={2.2} aria-hidden="true" />
-        <span className="absolute bottom-3 right-3 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 ring-2 ring-brand-800 sm:bottom-4 sm:right-4">
-          <Badge className="h-4 w-4 text-brand-900" strokeWidth={3} aria-hidden="true" />
+  const Badge = kind === "topup" ? Plus : Minus;
+  const label = kind === "topup" ? l("Recharger", "Top up") : l("Retirer", "Withdraw");
+  return (
+    <button type="button" onClick={() => onPick(kind)} aria-expanded={panel === kind} aria-controls="panneau-portefeuille" aria-label={label} title={label}
+      className="group absolute right-2 top-2 flex flex-col items-center gap-1 text-[11px] font-semibold text-ink sm:right-3 sm:top-3">
+      <span className={`relative flex h-11 w-11 items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,var(--color-brand-500),var(--color-brand-800)_70%)] shadow-[0_8px_16px_-8px_rgba(6,26,20,0.7)] ring-2 transition group-hover:scale-105 sm:h-12 sm:w-12 ${panel === kind ? "ring-gold-300" : "ring-gold-400/70"}`}>
+        <CreditCard className="h-5 w-5 text-gold-300 sm:h-6 sm:w-6" strokeWidth={2.2} aria-hidden="true" />
+        <span className="absolute bottom-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 ring-2 ring-brand-800 sm:bottom-2 sm:right-2">
+          <Badge className="h-3 w-3 text-brand-900" strokeWidth={3} aria-hidden="true" />
         </span>
       </span>
       {label}
     </button>
-  );
-  return (
-    <div className="mt-6 flex justify-center gap-12">
-      {button("topup", l("Recharger", "Top up"), Plus)}
-      {button("withdraw", l("Retirer", "Withdraw"), Minus)}
-    </div>
   );
 }
 
@@ -289,7 +286,7 @@ function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: 
 type WalletRow = WalletData["wallets"][number];
 
 /** The five amounts a wallet keeps apart: top-ups, bonuses, commissions, pending, and what can be withdrawn. */
-function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
+function Balances({ data, w, panel, onPick }: { data: WalletData; w: WalletRow; panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
   const { lang } = useI18n();
   const l = L(lang);
   const money = (v: number) => formatMoney(v, w.currency, lang);
@@ -300,8 +297,9 @@ function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
   const commissionOut = w.commissionMinor >= threshold ? w.commissionMinor : 0;
   const withdrawable = commissionOut + (data.canWithdraw && w.balanceMinor >= earningsMin ? w.balanceMinor : 0);
   const rate = `${(data.referral.bonusRateBp / 100).toLocaleString(lang)} %`;
-  const tile = (label: string, value: string, hint: string, strong = false) => (
-    <div className={`rounded-2xl p-3 sm:p-4 ${strong ? "col-span-2 bg-brand-900 text-white lg:col-span-1" : "border border-slate-200 bg-white"}`}>
+  const tile = (label: string, value: string, hint: string, strong = false, action?: "topup" | "withdraw") => (
+    <div className={`relative rounded-2xl p-3 sm:p-4 ${action ? "pr-16 sm:pr-20" : ""} ${strong ? "col-span-2 bg-brand-900 text-white lg:col-span-1" : "border border-slate-200 bg-white"}`}>
+      {action && <WalletAction kind={action} panel={panel} onPick={onPick} />}
       <p className={`text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{label}</p>
       <p className={`mt-1 font-display font-bold ${strong ? "text-2xl" : "text-lg text-ink sm:text-2xl"}`}>{value}</p>
       <p className={`mt-1 text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{hint}</p>
@@ -311,12 +309,12 @@ function Balances({ data, w }: { data: WalletData; w: WalletRow }) {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {tile(data.canWithdraw ? l("Solde : recharges et gains", "Balance: top-ups and earnings") : l("Solde des recharges", "Top-up balance"), money(w.balanceMinor),
         w.pendingWithdrawalMinor > 0 ? l("Retrait en cours : ", "Withdrawal in progress: ") + money(w.pendingWithdrawalMinor) : l("Pour payer courses, livraisons et interventions", "To pay rides, deliveries and jobs"), true)}
-      {tile(l("Rechargé", "Topped up"), money(w.toppedUpMinor ?? 0), l("Dépensé : ", "Spent: ") + money(w.spentMinor ?? 0) + ((w.refundedMinor ?? 0) > 0 ? l(" · remboursé : ", " · refunded: ") + money(w.refundedMinor ?? 0) : ""))}
+      {tile(l("Rechargé", "Topped up"), money(w.toppedUpMinor ?? 0), l("Dépensé : ", "Spent: ") + money(w.spentMinor ?? 0) + ((w.refundedMinor ?? 0) > 0 ? l(" · remboursé : ", " · refunded: ") + money(w.refundedMinor ?? 0) : ""), false, "topup")}
       {tile(l("Bonus", "Bonuses"), money(w.bonusMinor), l(`${rate} de chaque course payée par portefeuille · reçu au total : `, `${rate} of every wallet ride · received in total: `) + money(w.bonusEarnedMinor ?? 0))}
       {tile(l("Commissions de parrainage", "Referral commissions"), money(w.commissionMinor), l("Gagné au total : ", "Earned in total: ") + money(w.commissionEarnedMinor))}
       {pendingTotal > 0 && tile(l("En attente de validation", "Pending validation"), money(pendingTotal), l("Anciens bonus et commissions", "Earlier bonuses and commissions"))}
       {tile(l("Disponible pour retrait", "Available to withdraw"), money(withdrawable),
-        data.canWithdraw ? l("Retrait dès ", "Withdrawal from ") + money(earningsMin) : w.commissionMinor < threshold ? l("Commissions retirables dès ", "Commissions withdrawable from ") + money(threshold) : l("Commissions", "Commissions"))}
+        data.canWithdraw ? l("Retrait dès ", "Withdrawal from ") + money(earningsMin) : w.commissionMinor < threshold ? l("Commissions retirables dès ", "Commissions withdrawable from ") + money(threshold) : l("Commissions", "Commissions"), false, "withdraw")}
     </div>
   );
 }
