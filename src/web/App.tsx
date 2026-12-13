@@ -49,6 +49,10 @@ import { isAdminApp, isStoreApp, rememberSpace } from "./lib/space";
 import { StoreLayout } from "./pages/store/StoreLayout";
 import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
+import { StoreSearchPage } from "./pages/store/StoreSearch";
+import { StoreProductPage, StoreShopPage, StoreWishlistPage } from "./pages/store/StoreProduct";
+import { StoreSellerProductPage, StoreSellerProductsPage } from "./pages/store/StoreSellerCatalog";
+import { AdminStoreBrands, AdminStoreProductDetail, AdminStoreProducts } from "./pages/admin/AdminStoreProducts";
 import { AdminStore, AdminStoreDetail, AdminStoreSettings } from "./pages/admin/AdminStore";
 
 // The map library is only downloaded when a delivery or ride page is opened.
@@ -67,9 +71,6 @@ import { LanguagesPage } from "./pages/lessons/Languages";
 import { BookLessonPage } from "./pages/lessons/BookLesson";
 import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
 import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/admin/AdminLessons";
-import { MyOrdersPage, ProductPage, ShopPage } from "./pages/shop/Shop";
-import { SellerSpacePage } from "./pages/shop/SellerSpace";
-import { AdminShop, AdminShopBrands, AdminShopDetail } from "./pages/admin/AdminShop";
 import { AdminListings } from "./pages/admin/AdminListings";
 import { AdminServices } from "./pages/admin/AdminServices";
 import { MyListingRequestsPage, PropertyPage, RealEstateListPage, RentalListPage, VehiclePage } from "./pages/business/Listings";
@@ -134,10 +135,10 @@ export function App() {
         <Route path="langues" element={<LanguagesPage />} />
         <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
         <Route path="pro/langues" element={<RequireAuth><TeacherSpacePage /></RequireAuth>} />
-        <Route path="boutique" element={<ShopPage />} />
-        <Route path="boutique/commandes" element={<RequireAuth><MyOrdersPage /></RequireAuth>} />
-        <Route path="boutique/:id" element={<ProductPage />} />
-        <Route path="pro/boutique" element={<RequireAuth><SellerSpacePage /></RequireAuth>} />
+        {/* Device sales moved from NOHIVO PRO to NOHIVO STORE: the former shop addresses lead there. */}
+        <Route path="boutique" element={<Navigate to="/store" replace />} />
+        <Route path="boutique/*" element={<Navigate to="/store" replace />} />
+        <Route path="pro/boutique" element={<Navigate to="/store/vendeur" replace />} />
         <Route path="location" element={<RentalListPage />} />
         <Route path="location/:id" element={<VehiclePage />} />
         <Route path="immobilier" element={<RealEstateListPage />} />
@@ -190,6 +191,12 @@ export function App() {
       <Route path="store" element={<StoreLayout />}>
         <Route index element={<StoreHomePage />} />
         <Route path="vendeur" element={<StoreSellerPage />} />
+        <Route path="vendeur/produits" element={<RequireAuth><StoreSellerProductsPage /></RequireAuth>} />
+        <Route path="vendeur/produits/:productId" element={<RequireAuth><StoreSellerProductPage /></RequireAuth>} />
+        <Route path="recherche" element={<StoreSearchPage />} />
+        <Route path="produit/:id" element={<StoreProductPage />} />
+        <Route path="boutique/:slug" element={<StoreShopPage />} />
+        <Route path="favoris" element={<StoreWishlistPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
@@ -201,12 +208,14 @@ export function App() {
         <Route path="langues" element={<AdminLessons />} />
         <Route path="langues/parametres" element={<AdminLessonSettings />} />
         <Route path="langues/:offerId" element={<AdminLessonDetail />} />
-        <Route path="boutique" element={<AdminShop />} />
-        <Route path="boutique/marques" element={<AdminShopBrands />} />
+        <Route path="boutique" element={<Navigate to="/admin/store/produits" replace />} />
+        <Route path="boutique/*" element={<Navigate to="/admin/store/produits" replace />} />
         <Route path="store" element={<AdminStore />} />
         <Route path="store/parametres" element={<AdminStoreSettings />} />
+        <Route path="store/produits" element={<AdminStoreProducts />} />
+        <Route path="store/produits/:productId" element={<AdminStoreProductDetail />} />
+        <Route path="store/marques" element={<AdminStoreBrands />} />
         <Route path="store/:shopId" element={<AdminStoreDetail />} />
-        <Route path="boutique/:productId" element={<AdminShopDetail />} />
         <Route path="annonces" element={<AdminListings />} />
         <Route path="prestations" element={<AdminServices />} />
         <Route path="care" element={<AdminCare />} />

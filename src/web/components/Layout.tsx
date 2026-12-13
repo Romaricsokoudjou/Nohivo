@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, Car, Info, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Star, Store, Wallet, Zap } from "lucide-react";
+import { Activity, Bell, Building2, Car, Info, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Star, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -104,7 +104,6 @@ export function Layout() {
         { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         { to: "/activite", label: l("Activité", "Activity"), icon: Activity },
         { to: "/pro/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
-        { to: "/pro/boutique", label: l("Ma boutique", "My shop"), icon: Store },
         // Every professional can register a company and its team from here.
         { to: "/entreprise", label: l("Entreprise et équipe", "Company and team"), icon: Building2 },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
@@ -116,7 +115,7 @@ export function Layout() {
         { to: "/go", label: "GO", icon: Car },
         { to: "/care", label: "HOME SERVICES", icon: HandHeart },
         { to: "/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
-        { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
+        { to: "/store", label: "NOHIVO STORE", icon: ShoppingBag },
         user && { to: "/demandes", label: l("Mes demandes", "My requests"), icon: ClipboardList, end: true },
         user && { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
@@ -147,7 +146,6 @@ export function Layout() {
       <NavLink to="/pro/profil" className={navCls}>{l("Profil", "Profile")}</NavLink>
       <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>
       <NavLink to="/pro/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
-      <NavLink to="/pro/boutique" className={navCls}>{l("Ma boutique", "My shop")}</NavLink>
       <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>
     </>
   ) : proChrome ? null : (
@@ -157,7 +155,7 @@ export function Layout() {
       <NavLink to="/go" className={navCls}>GO</NavLink>
       <NavLink to="/care" className={navCls}>HOME SERVICES</NavLink>
       <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
-      <NavLink to="/boutique" className={navCls}>{l("Boutique", "Shop")}</NavLink>
+      <NavLink to="/store" className={navCls}>STORE</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>

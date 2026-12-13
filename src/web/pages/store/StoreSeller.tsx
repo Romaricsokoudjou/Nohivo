@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { CheckCircle2, FileSignature, FileText, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, FileSignature, FileText, Package, Trash2, Upload } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
 import { PhoneInput } from "../../components/PhoneInput";
 import { api } from "../../lib/api";
@@ -100,6 +100,16 @@ export function StoreSellerPage() {
         {shop.status === "refused" && shop.reviewNote && <Alert>{shop.reviewNote}</Alert>}
         {shop.status === "suspended" && shop.suspensionReason && <Alert>{shop.suspensionReason}</Alert>}
       </div>
+
+      {["accepted", "contract_pending", "contract_signed", "active"].includes(shop.status) && (
+        <Link to="/store/vendeur/produits" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
+          <span>
+            <span className="block font-display text-lg font-bold text-ink">{l("Mes produits et mes stocks", "My products and stock")}</span>
+            <span className="block text-sm text-slate-600">{shop.status === "active" ? l("Catalogue, variantes, prix, stocks, IMEI", "Catalogue, variants, prices, stock, IMEI") : l("Préparez vos produits dès maintenant", "Prepare your products now")}</span>
+          </span>
+          <Package className="h-6 w-6 shrink-0 text-gold-600" aria-hidden="true" />
+        </Link>
+      )}
 
       {pending && <ContractToSign contract={pending} shop={shop} onSigned={load} />}
 

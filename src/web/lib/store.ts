@@ -174,6 +174,21 @@ const ERRORS: Record<string, T> = {
   file_too_large: { fr: "Fichier trop lourd (10 Mo au plus).", en: "File too large (10 MB at most)." },
   too_many_documents: { fr: "Nombre maximal de documents atteint.", en: "Maximum number of documents reached." },
   forbidden: { fr: "Votre rôle ne permet pas cette action.", en: "Your role does not allow this action." },
+  store_shop_not_ready: { fr: "Votre boutique doit d'abord être acceptée.", en: "Your shop must be accepted first." },
+  store_shop_not_active: { fr: "La boutique doit être activée pour envoyer des produits au contrôle.", en: "The shop must be activated to send products for checking." },
+  store_product_locked: { fr: "Ce produit ne peut pas être modifié à cette étape.", en: "This product cannot be changed at this stage." },
+  store_product_incomplete: { fr: "La fiche produit n'est pas complète.", en: "The product sheet is not complete." },
+  store_category_invalid: { fr: "Catégorie invalide.", en: "Invalid category." },
+  store_brand_invalid: { fr: "Marque invalide.", en: "Invalid brand." },
+  store_brand_exists: { fr: "Cette marque existe déjà.", en: "This brand already exists." },
+  store_delivery_invalid: { fr: "Le délai de livraison maximum doit être au moins égal au minimum.", en: "The maximum delivery time must be at least the minimum." },
+  store_spec_invalid: { fr: "Une caractéristique technique est invalide.", en: "A technical specification is invalid." },
+  store_stock_below_reserved: { fr: "Le stock ne peut pas descendre sous les unités réservées par des commandes.", en: "Stock cannot go below the units reserved by orders." },
+  store_quantity_invalid: { fr: "Quantité invalide.", en: "Invalid quantity." },
+  store_imei_invalid: { fr: "IMEI invalide (15 chiffres).", en: "Invalid IMEI (15 digits)." },
+  store_serial_taken: { fr: "Ce numéro est déjà déclaré sur NOHIVO STORE.", en: "This number is already declared on NOHIVO STORE." },
+  too_many_photos: { fr: "Nombre maximal de photos atteint.", en: "Maximum number of photos reached." },
+  image_type_not_allowed: { fr: "Format accepté : JPG, PNG ou WEBP.", en: "Accepted formats: JPG, PNG or WEBP." },
 };
 
 /** Runs an action and keeps a message, with the STORE error texts first. */
@@ -193,7 +208,8 @@ export function useStoreAction() {
       const own = ERRORS[err.code];
       const text = own ? (lang === "en" ? own.en : own.fr) : err.issues?.length ? errorText("validation_failed") : errorText(err.code);
       const missing = (err.data?.missing as string[] | undefined) ?? [];
-      setMsg({ kind: "error", text: missing.length ? `${text} ${missing.map((m) => missingLabel(m, lang)).join(", ")}.` : text });
+      const values = (err.data?.values as string[] | undefined) ?? [];
+      setMsg({ kind: "error", text: missing.length ? `${text} ${missing.map((m) => missingLabel(m, lang)).join(", ")}.` : values.length ? `${text} ${values.join(", ")}` : text });
       return false;
     } finally {
       setBusy(false);
