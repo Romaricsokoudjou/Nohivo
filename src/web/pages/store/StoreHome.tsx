@@ -39,7 +39,7 @@ export function StoreHomePage() {
           <div className="flex flex-wrap gap-2 text-xs font-semibold">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><BadgeCheck className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Neuf uniquement", "New only")}</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><ShieldCheck className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Garantie 12 mois minimum", "12-month warranty minimum")}</span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><Store className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Boutiques agréées", "Approved shops")}</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><Store className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Vendu par NOHIVO", "Sold by NOHIVO")}</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><Truck className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Livraison offerte", "Free delivery")}</span>
           </div>
         </div>
