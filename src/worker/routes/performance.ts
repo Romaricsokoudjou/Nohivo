@@ -206,7 +206,7 @@ performanceAdminRoutes.post("/programs/:id/awards", async (c) => {
   await audit(c, "reward_awards.created", "reward_program", p.id, { month: input.month, courierIds: input.courierIds, pay: input.pay });
   for (const w of created) {
     await notify(db, w.userId, "performance.reward", { fr: "Récompense NOHIVO", en: "NOHIVO reward" },
-      { fr: `${p.name} : félicitations !${p.rewardLabel ? ` ${p.rewardLabel}` : ""}`, en: `${p.name}: congratulations!${p.rewardLabel ? ` ${p.rewardLabel}` : ""}` }, "/partenaire");
+      { fr: `${p.name} : félicitations !${p.rewardLabel ? ` ${p.rewardLabel}` : ""}`, en: `${p.name}: congratulations!${p.rewardLabel ? ` ${p.rewardLabel}` : ""}` }, "/ride");
   }
   return c.json({ awarded: created.length }, 201);
 });

@@ -52,7 +52,7 @@ for (const [who, n] of [[admin, "admin"], [pro, "pascal"], [cli, "carine"], [oth
 sql(`UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'support') WHERE email = '${email("admin")}'`);
 assert.equal((await admin("POST", "/auth/login", { identifier: email("admin"), password: "motdepasse1" })).status, 200);
 const proId = sql(`SELECT id FROM users WHERE email = '${email("pascal")}'`);
-assert.equal((await pro("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: "moto", vehicleLabel: "Moto", plate: `AP ${stamp % 10000}`, offersFlash: false, offersGo: true })).status, 200);
+assert.equal((await pro("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "moto", vehicleLabel: "Moto", plate: `AP ${stamp % 10000}`, offersFlash: false, offersGo: true })).status, 200);
 sql(`UPDATE couriers SET verification_status = 'approved', verified_at = now(), available = true WHERE user_id = '${proId}'`);
 const courierId = sql(`SELECT id FROM couriers WHERE user_id = '${proId}'`);
 // Abonnement enregistré directement pour le test.

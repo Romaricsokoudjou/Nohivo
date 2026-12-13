@@ -29,7 +29,8 @@ const registerSchema = z
     countryCode: z.string().length(2).toUpperCase(),
     cityId: z.string().uuid().optional(),
     language: z.enum(["fr", "en"]).default("fr"),
-    accountType: z.enum(["client", "pro"]).default("client"),
+    /** "driver": a driver or rider signing up from NOHIVO RIDE (identifier PR, client account, driver profile created next). */
+    accountType: z.enum(["client", "pro", "driver"]).default("client"),
     /** Identifier of the active member who introduces the new account (AD00001, PR00001, UL00001). */
     intermediary: z.string().trim().min(1, "Identifiant de l'intermédiaire requis").max(20),
   });
@@ -125,7 +126,7 @@ authRoutes.post("/register", async (c) => {
   if (!(await activeMember(db, intermediary))) throw new ApiError(422, "intermediary_invalid");
 
   const passwordHash = await hashPassword(input.password);
-  const prefix = input.accountType === "pro" ? "PR" : "UL";
+  const prefix = input.accountType === "client" ? "UL" : "PR";
   // One transaction: the identifier number is only used if the whole sign-up succeeds, so numbers follow each other.
   const createAccount = (phone: string | null) => db.transaction(async (tx) => {
     const [created] = await tx

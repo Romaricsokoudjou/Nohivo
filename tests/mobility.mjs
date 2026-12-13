@@ -109,9 +109,9 @@ step("commande FLASH avec code de remise");
 // Le livreur s'inscrit : rien n'est possible avant la vérification.
 r = await rider("GET", "/mobility/courier");
 assert.equal(r.data.courier, null);
-r = await rider("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: "tricycle", vehicleLabel: "Tricycle", plate: "lt 1", offersFlash: false, offersGo: true });
+r = await rider("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "tricycle", vehicleLabel: "Tricycle", plate: "lt 1", offersFlash: false, offersGo: true });
 assert.equal(r.status, 422);
-r = await rider("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: "moto", vehicleLabel: "Moto Nanfang rouge", plate: "lt 1234 a", offersFlash: true, offersGo: true });
+r = await rider("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "moto", vehicleLabel: "Moto Nanfang rouge", plate: "lt 1234 a", offersFlash: true, offersGo: true });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 r = await rider("GET", "/mobility/courier");
 assert.equal(r.data.courier.plate, "LT 1234 A");
@@ -122,7 +122,7 @@ r = await rider("POST", `/mobility/rides/${flashId}/accept`);
 assert.equal(r.status, 403);
 r = await rider("POST", "/mobility/courier/submit");
 assert.equal(r.data.error, "courier_documents_missing");
-for (const kind of ["identity", "driving_license"]) {
+for (const kind of ["identity", "driving_license", "photo"]) {
   const form = new FormData();
   form.append("kind", kind);
   form.append("file", new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], { type: "application/pdf" }), `${kind}.pdf`);
@@ -326,7 +326,7 @@ assert.equal(r.data.priceMinor, flashPrice);
 step("tarif propre à Douala appliqué puis retiré");
 
 // Un changement de véhicule renvoie le dossier en vérification.
-r = await rider("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota Yaris grise", plate: "LT 9999 B", offersFlash: true, offersGo: true });
+r = await rider("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota Yaris grise", plate: "LT 9999 B", offersFlash: true, offersGo: true });
 assert.equal(r.status, 200);
 r = await rider("GET", "/mobility/courier");
 assert.equal(r.data.courier.verificationStatus, "draft");

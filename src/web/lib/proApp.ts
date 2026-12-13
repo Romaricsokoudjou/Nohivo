@@ -20,14 +20,23 @@ export function useProChrome(): boolean {
   return PRO_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
 }
 
-/** Points the install metadata (manifest, home screen name and icon) at NOHIVO PRO while it is shown. */
-export function useProInstallMetadata(pro: boolean) {
+export type AppKind = "nohivo" | "pro" | "ride";
+
+const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; title: string }> = {
+  nohivo: { manifest: "/manifest.webmanifest", icon: "/icons/apple-touch-icon.png", name: "NOHIVO", title: "NOHIVO - Le bon professionnel, partout dans le monde" },
+  pro: { manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "NOHIVO PRO", title: "NOHIVO PRO - Le bon professionnel, partout dans le monde" },
+  ride: { manifest: "/ride.webmanifest", icon: "/icons/ride-apple-touch-icon.png", name: "NOHIVO RIDE", title: "NOHIVO RIDE - Votre activité, votre liberté" },
+};
+
+/** Points the install metadata (manifest, home screen name and icon) at the application shown: NOHIVO, NOHIVO PRO or NOHIVO RIDE. */
+export function useAppInstallMetadata(app: AppKind) {
   useEffect(() => {
     const set = (selector: string, attr: string, value: string) => document.querySelector(selector)?.setAttribute(attr, value);
-    set('link[rel="manifest"]', "href", pro ? "/pro.webmanifest" : "/manifest.webmanifest");
-    set('link[rel="apple-touch-icon"]', "href", pro ? "/icons/pro-apple-touch-icon.png" : "/icons/apple-touch-icon.png");
-    set('meta[name="apple-mobile-web-app-title"]', "content", pro ? "NOHIVO PRO" : "NOHIVO");
-    if (pro && !document.title.startsWith("NOHIVO PRO")) document.title = "NOHIVO PRO - Le bon professionnel, partout dans le monde";
-    if (!pro && document.title.startsWith("NOHIVO PRO")) document.title = "NOHIVO - Le bon professionnel, partout dans le monde";
-  }, [pro]);
+    const meta = APP_META[app];
+    set('link[rel="manifest"]', "href", meta.manifest);
+    set('link[rel="apple-touch-icon"]', "href", meta.icon);
+    set('meta[name="apple-mobile-web-app-title"]', "content", meta.name);
+    const current = (Object.keys(APP_META) as AppKind[]).find((k) => k !== "nohivo" && document.title.startsWith(APP_META[k].name)) ?? "nohivo";
+    if (current !== app) document.title = meta.title;
+  }, [app]);
 }

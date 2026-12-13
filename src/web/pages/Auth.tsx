@@ -328,7 +328,7 @@ export function RegisterPage() {
   const inApp = isMobileApp();
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", password: "",
-    countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : "client",
+    countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : params.get("type") === "driver" ? "driver" : "client",
     intermediary: normalizeMemberId(params.get("parrain") ?? storedReferral()),
   });
   const intermediary = useIntermediary(form.intermediary);
@@ -376,7 +376,7 @@ export function RegisterPage() {
   if (pending) {
     return (
       <AuthShell title={lang === "en" ? "Confirm your e-mail" : "Confirmez votre e-mail"}>
-        <EmailCodeStep pending={pending} onVerified={(user) => { setUser(user); navigate(form.accountType === "pro" ? "/pro" : "/compte"); }} />
+        <EmailCodeStep pending={pending} onVerified={(user) => { setUser(user); navigate(form.accountType === "pro" ? "/pro" : form.accountType === "driver" ? "/ride" : "/compte"); }} />
       </AuthShell>
     );
   }

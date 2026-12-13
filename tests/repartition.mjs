@@ -76,7 +76,7 @@ function credit(userId, amount) {
   sql(`INSERT INTO wallet_transactions (wallet_id, kind, amount_minor, balance_before_minor, balance_after_minor, note) VALUES ('${w}', 'adjustment', ${amount}, ${after - amount}, ${after}, 'Test')`);
 }
 async function makeDriver(who, userId, plate) {
-  assert.equal((await who("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota", plate, offersFlash: false, offersGo: true })).status, 200);
+  assert.equal((await who("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota", plate, offersFlash: false, offersGo: true })).status, 200);
   sql(`UPDATE couriers SET verification_status = 'approved', verified_at = now() WHERE user_id = '${userId}'`);
   credit(userId, 15200);
   r = await who("POST", "/mobility/courier/subscription");

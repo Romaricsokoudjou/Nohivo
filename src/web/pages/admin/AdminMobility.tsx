@@ -4,20 +4,13 @@ import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
 import { useCities, useCountries, flag } from "../../lib/ref";
+import { RIDE_ACCOUNT_STATUSES, RIDE_DOC_KINDS, rideAccountLabel, rideAccountTone, rideDocLabel, type RideAccountStatus } from "../../lib/rideAccount";
 import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
-
-const docLabels: Record<string, string> = {
-  identity: "Pièce d'identité",
-  driving_license: "Permis de conduire",
-  vehicle_registration: "Carte grise",
-  insurance: "Assurance",
-  other: "Autre",
-};
 
 interface CourierRow {
   id: string; name: string; email: string | null; phone: string | null; city: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
-  offersFlash: boolean; offersGo: boolean; status: string; available: boolean; documents: number; ratingAvg: number; ratingCount: number; updatedAt: string;
-  subscribedUntil: string | null; canWork: boolean;
+  offersFlash: boolean; offersGo: boolean; status: RideAccountStatus; available: boolean; documents: number; ratingAvg: number; ratingCount: number; updatedAt: string;
+  subscribedUntil: string | null; canWork: boolean; memberId: string; submittedAt: string | null; nextExpiry: string | null;
 }
 
 type Plan = "driver_car" | "driver_moto" | "delivery";
@@ -33,31 +26,58 @@ interface SubscriptionInfo {
 }
 
 interface CourierDetail {
-  courier: CourierRow & { rejectionReason: string | null };
-  documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null; createdAt: string }[];
+  courier: CourierRow & {
+    rejectionReason: string | null; rideStatus: string; statusReason: string | null; statusChangedAt: string | null; verifiedAt: string | null;
+    infoRequest: string | null; infoRequestedAt: string | null; residenceArea: string | null; recommendedById: string | null; recommendedByName: string | null;
+    phoneVerified: boolean; userStatus: string; verificationStatus: string;
+  };
+  documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null; createdAt: string; expiresAt: string | null; expired: boolean | null }[];
+  history: { action: string; createdAt: string; details: { reason?: string } | null; actor: string }[];
+  expiredDocuments: string[];
   subscription: SubscriptionInfo;
   subscriptions: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string; note: string | null; recordedBy: string | null }[];
 }
 
 /* ---------------- Riders and drivers ---------------- */
 
+const DECISION_LABELS: Record<string, string> = {
+  "courier.submitted": "Dossier envoyé par le chauffeur",
+  "courier.approved": "Compte approuvé",
+  "courier.rejected": "Vérification refusée",
+  "courier.request_info": "Documents demandés",
+  "courier.suspend": "Compte suspendu",
+  "courier.disable": "Compte désactivé",
+  "courier.reactivate": "Compte réactivé",
+};
+
 export function AdminCouriers() {
-  const [status, setStatus] = useState("pending");
+  const [status, setStatus] = useState<RideAccountStatus | "all">("pending");
+  const [q, setQ] = useState("");
   const [rows, setRows] = useState<CourierRow[] | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [open, setOpen] = useState<string | null>(null);
   const load = useCallback(() => {
     setRows(null);
-    api.get<{ couriers: CourierRow[] }>(`/admin/mobility/couriers?status=${status}`).then((r) => setRows(r.couriers));
-  }, [status]);
+    const query = new URLSearchParams({ status, ...(q.trim() ? { q: q.trim() } : {}) });
+    api.get<{ couriers: CourierRow[]; counts: { status: string; n: number }[] }>(`/admin/mobility/couriers?${query}`).then((r) => {
+      setRows(r.couriers);
+      setCounts(Object.fromEntries(r.counts.map((x) => [x.status, x.n])));
+    });
+  }, [status, q]);
   useEffect(load, [load]);
 
   return (
     <>
-      <PageTitle sub="Livreurs NOHIVO DELIVERY et chauffeurs NOHIVO GO. Aucun partenaire ne reçoit de course avant la validation de sa pièce d'identité et de son permis.">Livreurs et chauffeurs</PageTitle>
-      <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
-        {[["pending", "À vérifier"], ["approved", "Vérifiés"], ["rejected", "Refusés"], ["draft", "Dossiers incomplets"]].map(([k, label]) => (
-          <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>{label}</button>
-        ))}
+      <PageTitle sub="Chauffeurs NOHIVO GO et livreurs NOHIVO DELIVERY, inscrits depuis NOHIVO RIDE. Aucun ne reçoit de mission avant l'approbation de son identité, de son permis et de sa photo, ni pendant une suspension ou avec un document expiré.">Chauffeurs et livreurs</PageTitle>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 text-sm">
+          {([...RIDE_ACCOUNT_STATUSES, "all"] as const).map((k) => (
+            <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>
+              {k === "all" ? "Tous" : rideAccountLabel(k, "fr")}{k !== "all" && counts[k] ? ` (${counts[k]})` : ""}
+            </button>
+          ))}
+        </div>
+        <input className="input w-72" placeholder="Nom, identifiant PR, téléphone, plaque" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {!rows ? <Spinner /> : rows.length === 0 ? <div className="card p-6 text-slate-500">Aucun dossier.</div> : (
         <ul className="space-y-3">
@@ -65,13 +85,16 @@ export function AdminCouriers() {
             <li key={c.id} className="card p-4">
               <button className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={() => setOpen(open === c.id ? null : c.id)}>
                 <span>
-                  <b>{c.name}</b> · {c.city} · {vehicleLabel(c.vehicleType, "fr")} {c.vehicleLabel} · <b>{c.plate}</b>
+                  <b>{c.name}</b> <span className="font-mono text-xs text-slate-500">{c.memberId}</span> · {c.city} · {vehicleLabel(c.vehicleType, "fr")} {c.vehicleLabel} · <b>{c.plate}</b>
+                  <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${rideAccountTone(c.status)}`}>{rideAccountLabel(c.status, "fr")}</span>
                   <span className="block text-xs text-slate-500">
                     {[c.offersFlash && "DELIVERY", c.offersGo && "GO"].filter(Boolean).join(" + ")} · {c.documents} document(s) · {c.phone ?? c.email}
-                    {c.ratingCount > 0 && ` · ${c.ratingAvg.toFixed(1)}/5 (${c.ratingCount})`}{c.status === "approved" && (c.available ? " · en ligne" : " · hors ligne")}
-                    {c.status === "approved" && (c.canWork
-                      ? (c.subscribedUntil && new Date(c.subscribedUntil) > new Date() ? ` · 🟢 actif jusqu'au ${formatDateTime(c.subscribedUntil, "fr")}` : " · 🟢 sans abonnement requis")
-                      : c.subscribedUntil ? ` · 🔴 expiré le ${formatDateTime(c.subscribedUntil, "fr")}` : " · 🔴 abonnement à régler")}
+                    {c.submittedAt && ` · envoyé le ${formatDateTime(c.submittedAt, "fr")}`}
+                    {c.nextExpiry && ` · prochaine expiration ${new Date(c.nextExpiry).toLocaleDateString("fr-FR")}`}
+                    {c.ratingCount > 0 && ` · ${c.ratingAvg.toFixed(1)}/5 (${c.ratingCount})`}{c.status === "active" && (c.available ? " · en ligne" : " · hors ligne")}
+                    {c.status === "active" && (c.canWork
+                      ? (c.subscribedUntil && new Date(c.subscribedUntil) > new Date() ? ` · abonnement actif jusqu'au ${formatDateTime(c.subscribedUntil, "fr")}` : " · sans abonnement requis")
+                      : c.subscribedUntil ? ` · abonnement expiré le ${formatDateTime(c.subscribedUntil, "fr")}` : " · abonnement à régler")}
                   </span>
                 </span>
                 <span className="text-sm text-brand-700 underline">{open === c.id ? "Fermer" : "Examiner"}</span>
@@ -88,23 +111,41 @@ export function AdminCouriers() {
 function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
   const [data, setData] = useState<CourierDetail | null>(null);
   const [reason, setReason] = useState("");
+  const [asked, setAsked] = useState<string[]>([]);
   const action = useAction();
   const load = useCallback(() => { api.get<CourierDetail>(`/admin/mobility/couriers/${id}`).then(setData); }, [id]);
   useEffect(load, [load]);
   if (!data) return <Spinner />;
-  const { courier, documents, subscription: sub, subscriptions } = data;
-  const act = (fn: () => Promise<unknown>, ok: string, done = false) => action.run(fn, ok).then((r) => { if (r) { load(); if (done) onDone(); } });
+  const { courier, documents, subscription: sub, subscriptions, history, expiredDocuments } = data;
+  const act = (fn: () => Promise<unknown>, ok: string, done = false) => action.run(fn, ok).then((r) => { if (r) { load(); setReason(""); setAsked([]); if (done) onDone(); } });
+  const decide = (decision: string, ok: string) => act(() => api.post(`/admin/mobility/couriers/${id}/decision`, {
+    decision, reason: reason.trim() || undefined, ...(decision === "request_info" ? { documents: asked } : {}),
+  }), ok, true);
+  const status = courier.status;
+  const reviewable = status === "pending";
+  const blocked = status === "suspended" || status === "disabled";
+  const needReason = !reason.trim();
 
   return (
     <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
-      {courier.rejectionReason && <Alert kind="info">Motif du dernier refus : {courier.rejectionReason}</Alert>}
+      <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <div><dt className="inline text-slate-500">Identifiant : </dt><dd className="inline font-mono">{courier.memberId}</dd></div>
+        <div><dt className="inline text-slate-500">Téléphone : </dt><dd className="inline">{courier.phone ?? "-"} {courier.phoneVerified ? "(confirmé)" : "(non confirmé)"}</dd></div>
+        <div><dt className="inline text-slate-500">Zone de résidence : </dt><dd className="inline">{courier.residenceArea ?? "-"}</dd></div>
+        <div><dt className="inline text-slate-500">Recommandé par : </dt><dd className="inline">{courier.recommendedByName ? `${courier.recommendedByName} (${courier.recommendedById})` : "-"}</dd></div>
+      </dl>
+      {courier.rejectionReason && status === "rejected" && <Alert kind="info">Motif du refus : {courier.rejectionReason}</Alert>}
+      {courier.infoRequest && status === "documents_incomplete" && <Alert kind="info">Documents demandés : {courier.infoRequest}</Alert>}
+      {courier.statusReason && blocked && <Alert>{rideAccountLabel(status, "fr")} : {courier.statusReason}</Alert>}
+      {expiredDocuments.length > 0 && <Alert>Document(s) expiré(s) : {expiredDocuments.map((k) => rideDocLabel(k, "fr")).join(", ")}. Le chauffeur ne peut plus recevoir de missions.</Alert>}
       <table className="w-full text-sm">
         <tbody>
           {documents.length === 0 && <tr><td className="text-slate-500">Aucun document.</td></tr>}
           {documents.map((d) => (
             <tr key={d.id} className="border-t border-slate-100">
-              <td className="py-2">{docLabels[d.kind] ?? d.kind}</td>
+              <td className="py-2">{rideDocLabel(d.kind, "fr")}</td>
               <td className="py-2"><a className="text-brand-700 underline" href={`/api/v1/admin/mobility/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer">{d.fileName}</a></td>
+              <td className={`py-2 ${d.expired ? "font-semibold text-red-700" : ""}`}>{d.expiresAt ? `${d.expired ? "Expiré le" : "Expire le"} ${new Date(d.expiresAt).toLocaleDateString("fr-FR")}` : ""}</td>
               <td className="py-2">{d.status === "approved" ? "Validé" : d.status === "rejected" ? "Refusé" : "En attente"}</td>
               <td className="space-x-2 whitespace-nowrap py-2 text-right">
                 <button className="text-brand-700 underline" onClick={() => act(() => api.post(`/admin/mobility/documents/${d.id}/review`, { status: "approved" }), "Document validé.")}>Valider</button>
@@ -114,21 +155,55 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
           ))}
         </tbody>
       </table>
-      {courier.status === "approved" && <CourierSubscription id={id} sub={sub} history={subscriptions} act={act} busy={action.busy} />}
+      {status === "active" && <CourierSubscription id={id} sub={sub} history={subscriptions} act={act} busy={action.busy} />}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <div className="flex flex-wrap items-center gap-2">
-        {courier.status === "pending" && (
-          <button className="btn-primary" disabled={action.busy} onClick={() => act(() => api.post(`/admin/mobility/couriers/${id}/decision`, { decision: "approved" }), "Partenaire vérifié.", true)}>Vérifier le partenaire</button>
+
+      <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+        <p className="font-semibold">Décision</p>
+        <textarea className="input min-h-[70px]" placeholder="Motif ou message au chauffeur (obligatoire sauf pour approuver ou réactiver)" maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        {(reviewable || status === "active") && (
+          <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <legend className="mb-1 text-xs text-slate-500">Documents à demander</legend>
+            {RIDE_DOC_KINDS.map((k) => (
+              <label key={k} className="flex items-center gap-1.5">
+                <input type="checkbox" checked={asked.includes(k)} onChange={(e) => setAsked((a) => (e.target.checked ? [...a, k] : a.filter((x) => x !== k)))} />{rideDocLabel(k, "fr")}
+              </label>
+            ))}
+          </fieldset>
         )}
-        {(courier.status === "pending" || courier.status === "approved") && (
-          <>
-            <input className="input w-72" placeholder="Motif (obligatoire pour refuser)" value={reason} onChange={(e) => setReason(e.target.value)} />
-            <button className="btn-danger" disabled={action.busy || !reason.trim()} onClick={() => act(() => api.post(`/admin/mobility/couriers/${id}/decision`, { decision: "rejected", reason }), courier.status === "approved" ? "Vérification retirée." : "Dossier refusé.", true)}>
-              {courier.status === "approved" ? "Retirer la vérification" : "Refuser"}
+        <div className="flex flex-wrap gap-2">
+          {reviewable && <button className="btn-primary" disabled={action.busy} onClick={() => decide("approved", "Compte approuvé.")}>Approuver</button>}
+          {(reviewable || status === "active") && (
+            <button className="btn-outline" disabled={action.busy || needReason} onClick={() => decide("request_info", "Documents demandés au chauffeur.")}>Demander des documents</button>
+          )}
+          {(reviewable || status === "active") && (
+            <button className="btn-danger" disabled={action.busy || needReason} onClick={() => decide("rejected", status === "active" ? "Vérification retirée." : "Dossier refusé.")}>
+              {status === "active" ? "Retirer la vérification" : "Refuser"}
             </button>
-          </>
-        )}
+          )}
+          {courier.rideStatus !== "suspended" && courier.rideStatus !== "disabled" && (
+            <button className="btn-outline border-orange-300 text-orange-800" disabled={action.busy || needReason} onClick={() => decide("suspend", "Compte suspendu.")}>Suspendre</button>
+          )}
+          {courier.rideStatus !== "disabled" && (
+            <button className="btn-outline border-red-300 text-red-800" disabled={action.busy || needReason}
+              onClick={() => { if (window.confirm("Désactiver ce compte chauffeur ?")) decide("disable", "Compte désactivé."); }}>Désactiver</button>
+          )}
+          {courier.rideStatus !== "active" && <button className="btn-primary" disabled={action.busy} onClick={() => decide("reactivate", "Compte réactivé.")}>Réactiver</button>}
+        </div>
       </div>
+
+      {history.length > 0 && (
+        <div className="text-sm">
+          <p className="font-semibold">Historique du dossier</p>
+          <ul className="mt-1 divide-y divide-slate-100 text-xs text-slate-600">
+            {history.map((h, i) => (
+              <li key={i} className="py-1.5">
+                {formatDateTime(h.createdAt, "fr")} · {DECISION_LABELS[h.action] ?? h.action}{h.actor ? ` · ${h.actor}` : ""}{h.details?.reason ? ` · ${h.details.reason}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

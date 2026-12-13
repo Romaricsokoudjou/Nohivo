@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { BadgeCheck, CalendarClock, CircleDot, FileUp, MapPin, Navigation, Power, Star } from "lucide-react";
-import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
+import { Alert, Spinner } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
-import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
-import { useCities } from "../../lib/ref";
-import { clearReferral, ShareCode, storedReferral } from "../../lib/referral";
+import { ShareCode } from "../../lib/referral";
 import { formatKm, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
-interface Courier {
+export interface Courier {
   id: string; cityId: string; cityName: string; countryCode: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
-  offersFlash: boolean; offersGo: boolean; verificationStatus: "draft" | "pending" | "approved" | "rejected"; available: boolean;
+  offersFlash: boolean; offersGo: boolean; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; available: boolean;
   rejectionReason: string | null; ratingAvg: number; ratingCount: number; activeRideId: string | null;
   documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
   stats: { completed: number; earnedMinor: number; feesDueMinor: number; feesPaidMinor: number; currencyCode: string };
@@ -54,122 +52,8 @@ function docLabel(kind: string, lang: string) {
   } as Record<string, string>)[kind] ?? kind;
 }
 
-export function CourierSpacePage() {
-  const { lang, errorText } = useI18n();
-  const l = L(lang);
-  const { user } = useAuth();
-  const [courier, setCourier] = useState<Courier | null | undefined>(undefined);
-  const [error, setError] = useState("");
-  const [editing, setEditing] = useState(false);
-
-  const load = useCallback(() => {
-    api.get<{ courier: Courier | null }>("/mobility/courier").then((r) => setCourier(r.courier)).catch((e) => setError(errorText(e.code)));
-  }, [errorText]);
-  useEffect(load, [load]);
-
-  if (error) return <div className="mx-auto max-w-3xl px-4 py-16"><Alert>{error}</Alert></div>;
-  if (courier === undefined) return <Spinner />;
-
-  return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
-      <PageTitle sub={l("Livrez avec NOHIVO DELIVERY et transportez des passagers avec NOHIVO GO.", "Deliver with NOHIVO DELIVERY and carry passengers with NOHIVO GO.")}>
-        {l("Espace livreur et chauffeur", "Rider and driver space")}
-      </PageTitle>
-      {!courier || editing ? (
-        <CourierForm courier={courier} countryCode={courier?.countryCode ?? user?.countryCode ?? "CM"} onSaved={() => { setEditing(false); load(); }} onCancel={courier ? () => setEditing(false) : undefined} />
-      ) : (
-        <CourierDashboard courier={courier} reload={load} onEdit={() => setEditing(true)} />
-      )}
-    </div>
-  );
-}
-
-function CourierForm({ courier, countryCode, onSaved, onCancel }: { courier: Courier | null; countryCode: string; onSaved: () => void; onCancel?: () => void }) {
-  const { lang } = useI18n();
-  const l = L(lang);
-  const cities = useCities(countryCode);
-  const { user } = useAuth();
-  const action = useAction();
-  const [form, setForm] = useState({
-    cityId: courier?.cityId ?? user?.cityId ?? "",
-    vehicleType: (courier?.vehicleType ?? "moto") as Vehicle,
-    vehicleLabel: courier?.vehicleLabel ?? "",
-    plate: courier?.plate ?? "",
-    offersFlash: courier?.offersFlash ?? true,
-    offersGo: courier?.offersGo ?? false,
-  });
-  // Sign-up through a sponsor's link: the sponsor's driver code is mandatory.
-  const viaReferral = !courier && !!storedReferral();
-  const [referralCode, setReferralCode] = useState(courier ? "" : storedReferral());
-  useEffect(() => {
-    if (!form.cityId && cities.length) setForm((f) => ({ ...f, cityId: cities.find((c) => c.slug === "douala")?.id ?? cities[0].id }));
-  }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
-  const goAllowed = form.vehicleType === "moto" || form.vehicleType === "car";
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const ok = await action.run(() => api.put("/mobility/courier", {
-      ...form, offersGo: goAllowed && form.offersGo,
-      ...(courier ? {} : { referralCode: referralCode.trim() || undefined, viaReferral }),
-    }));
-    if (ok) {
-      if (!courier) clearReferral();
-      onSaved();
-    }
-  };
-
-  return (
-    <form onSubmit={submit} className="card max-w-2xl space-y-4 p-6">
-      {!courier && (
-        <p className="text-slate-700">
-          {l("Inscrivez votre véhicule, envoyez vos documents et commencez à recevoir des courses dès que notre équipe a vérifié votre dossier.",
-            "Register your vehicle, upload your documents and start receiving rides as soon as our team has checked your file.")}
-        </p>
-      )}
-      {courier?.verificationStatus === "approved" && (
-        <Alert kind="info">{l("Un changement de véhicule ou de plaque nécessite une nouvelle vérification.", "Changing the vehicle or plate requires a new check.")}</Alert>
-      )}
-      <Field label={l("Ville d'activité", "City")}>
-        <select className="input" value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })} required>
-          {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={l("Véhicule", "Vehicle")}>
-          <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
-            {(["moto", "car", "tricycle", "van"] as const).map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}</option>)}
-          </select>
-        </Field>
-        <Field label={l("Immatriculation", "Licence plate")}>
-          <input className="input uppercase" required minLength={2} maxLength={20} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} />
-        </Field>
-      </div>
-      <Field label={l("Marque, modèle et couleur", "Make, model and colour")}>
-        <input className="input" required minLength={2} maxLength={120} value={form.vehicleLabel} onChange={(e) => setForm({ ...form, vehicleLabel: e.target.value })} placeholder={l("Ex. Moto Nanfang rouge", "e.g. Red Nanfang motorbike")} />
-      </Field>
-      <fieldset className="space-y-2">
-        <legend className="label">{l("Services proposés", "Services offered")}</legend>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> NOHIVO DELIVERY · {l("colis", "parcel delivery")}</label>
-        <label className={`flex items-center gap-2 text-sm ${goAllowed ? "" : "text-slate-400"}`}>
-          <input type="checkbox" disabled={!goAllowed} checked={goAllowed && form.offersGo} onChange={(e) => setForm({ ...form, offersGo: e.target.checked })} /> NOHIVO GO · {l("transport de passagers (moto ou voiture)", "passenger transport (motorbike or car)")}
-        </label>
-      </fieldset>
-      {!courier && (
-        <Field label={viaReferral ? l("Code de parrainage du chauffeur qui vous a recommandé", "Code of the driver who referred you") : l("Code de parrainage d'un chauffeur (facultatif)", "Referral code of a driver (optional)")}
-          hint={l("Le chauffeur qui vous a fait connaître NOHIVO touchera 5 % de vos abonnements.", "The driver who introduced you to NOHIVO earns 5 % of your subscriptions.")}>
-          <input className="input uppercase" required={viaReferral} maxLength={20} value={referralCode} onChange={(e) => setReferralCode(e.target.value.toUpperCase())} placeholder="NV..." />
-        </Field>
-      )}
-      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <div className="flex gap-2">
-        <button className="btn-primary" disabled={action.busy || (!form.offersFlash && !(goAllowed && form.offersGo))}>{courier ? l("Enregistrer", "Save") : l("Créer mon compte partenaire", "Create my partner account")}</button>
-        {onCancel && <button type="button" className="btn-outline" onClick={onCancel}>{l("Annuler", "Cancel")}</button>}
-      </div>
-    </form>
-  );
-}
-
-function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reload: () => void; onEdit: () => void }) {
+/** Vehicle, availability, missions on offer, earnings, referrals and history. NOHIVO RIDE shows the documents and the account status itself. */
+export function CourierDashboard({ courier, reload, onEdit, hideDocuments = false }: { courier: Courier; reload: () => void; onEdit: () => void; hideDocuments?: boolean }) {
   const { lang } = useI18n();
   const l = L(lang);
   const action = useAction();
@@ -208,6 +92,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
   const statusBox = {
     draft: <Alert kind="info">{l("Ajoutez au moins votre pièce d'identité et votre permis de conduire, puis envoyez votre dossier.", "Add at least your ID and driving licence, then submit your file.")}</Alert>,
     pending: <Alert kind="info">{l("Dossier en cours de vérification par notre équipe. Vous recevrez une notification.", "Your file is being checked by our team. You will be notified.")}</Alert>,
+    in_review: <Alert kind="info">{l("Dossier en cours de vérification par notre équipe. Vous recevrez une notification.", "Your file is being checked by our team. You will be notified.")}</Alert>,
     rejected: <Alert>{l("Dossier refusé", "File declined")}{courier.rejectionReason ? ` : ${courier.rejectionReason}` : "."} {l("Corrigez puis renvoyez-le.", "Fix it and submit again.")}</Alert>,
     approved: null,
   }[courier.verificationStatus];
@@ -237,7 +122,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
         </div>
       </section>
 
-      {statusBox}
+      {!hideDocuments && statusBox}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
 
       {sub.required && <SubscriptionCard sub={sub} approved={approved} busy={action.busy}
@@ -290,8 +175,8 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
         </section>
       )}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="card space-y-3 p-5">
+      <div className={`grid gap-6 ${hideDocuments ? "" : "md:grid-cols-2"}`}>
+        {!hideDocuments && <section className="card space-y-3 p-5">
           <h2 className="font-display text-lg font-bold">{l("Documents", "Documents")}</h2>
           <ul className="space-y-2 text-sm">
             {courier.documents.length === 0 && <li className="text-slate-500">{l("Aucun document envoyé.", "No document uploaded.")}</li>}
@@ -319,7 +204,7 @@ function CourierDashboard({ courier, reload, onEdit }: { courier: Courier; reloa
               {l("Envoyer mon dossier pour vérification", "Submit my file for checking")}
             </button>
           )}
-        </section>
+        </section>}
 
         <section className="card space-y-2 p-5">
           <h2 className="font-display text-lg font-bold">{l("Revenus", "Earnings")}</h2>
@@ -501,7 +386,7 @@ function DriverReferrals() {
             {l(`Recommandez NOHIVO à d'autres chauffeurs et livreurs : vous touchez ${data.rateBp / 100} % de chaque abonnement payé par vos filleuls directs.`,
               `Recommend NOHIVO to other drivers and riders: you earn ${data.rateBp / 100} % of every subscription paid by your direct referees.`)}
           </p>
-          <ShareCode code={data.code} path="/partenaire" message={l("Deviens chauffeur NOHIVO avec mon code de parrainage.", "Become a NOHIVO driver with my referral code.")} />
+          <ShareCode code={data.code} path="/ride" message={l("Deviens chauffeur NOHIVO avec mon code de parrainage.", "Become a NOHIVO driver with my referral code.")} />
         </div>
         <div className="grid grid-cols-2 gap-3 self-start">
           <div className="rounded-xl bg-ivory p-4">

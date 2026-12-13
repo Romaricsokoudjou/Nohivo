@@ -52,7 +52,7 @@ for (const [who, n] of [[admin, "admin"], [anne, "anne"], [bruno, "bruno"], [cli
 sql(`UPDATE users SET admin_role_id = (SELECT id FROM admin_roles WHERE key = 'super_admin') WHERE email = '${email("admin")}'`);
 assert.equal((await admin("POST", "/auth/login", { identifier: email("admin"), password: "motdepasse1" })).status, 200);
 async function driver(who, n, vehicle, flash) {
-  assert.equal((await who("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: vehicle, vehicleLabel: vehicle, plate: `PF ${n} ${stamp % 1000}`, offersFlash: flash, offersGo: true })).status, 200);
+  assert.equal((await who("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: vehicle, vehicleLabel: vehicle, plate: `PF ${n} ${stamp % 1000}`, offersFlash: flash, offersGo: true })).status, 200);
   const userId = sql(`SELECT id FROM users WHERE email = '${email(n)}'`);
   sql(`UPDATE couriers SET verification_status = 'approved', verified_at = now(), available = true WHERE user_id = '${userId}'`);
   const id = sql(`SELECT id FROM couriers WHERE user_id = '${userId}'`);
