@@ -4,6 +4,7 @@ import { isMobileApp } from "../lib/platform";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
+import { useProChrome } from "../lib/proApp";
 
 /** Site links, social accounts and credits: the desktop footer, and the À propos page on phones. */
 export function SiteLinks() {
@@ -11,7 +12,7 @@ export function SiteLinks() {
   const { user } = useAuth();
   const catalog = useCatalog();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const isPro = !!user?.roles.includes("pro");
+  const isPro = useProChrome() && !!user?.roles.includes("pro");
   return (
   <div className="mx-auto max-w-7xl px-4 pb-8 pt-14">
     <div className="grid gap-10 md:grid-cols-[1.3fr_1fr_1fr]">

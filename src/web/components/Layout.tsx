@@ -69,8 +69,8 @@ export function Layout() {
   // SEARCH keeps its own pill at the bottom, so the bottom bar steps aside there.
   const noBar = bare || location.pathname === "/chercher";
 
-  // Professionals only see their professional space; everyone else sees the consumer side.
-  const isPro = !!user?.roles.includes("pro") && !rideChrome;
+  // In NOHIVO PRO, a professional sees their professional space; the clients' side stays NOHIVO for everyone.
+  const isPro = proChrome && !!user?.roles.includes("pro");
 
   // Phone menu. Opening adds a history entry, so the phone's back button closes it.
   const menuEntry = useRef(false);

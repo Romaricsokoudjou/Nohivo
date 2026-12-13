@@ -32,6 +32,24 @@ export const PRO_PATHS = ["/pro", "/devenir-pro"];
 export const isProPath = (pathname: string) => PRO_PATHS.some((p) => isUnder(pathname, p));
 export const isRidePath = (pathname: string) => isUnder(pathname, "/ride");
 
+const CLIENT_APP_KEY = "nohivo-client-app";
+
+/**
+ * True inside the clients' NOHIVO app: the icon installed from the home screen (it opens on /?source=app) or the
+ * future store app (its user agent says NohivoApp). This app always opens on the clients' side, even when the
+ * account is also a professional: NOHIVO PRO has its own icon.
+ */
+export function isClientApp(): boolean {
+  if (typeof window === "undefined") return false;
+  if (/NohivoApp/.test(navigator.userAgent)) return true;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "app") sessionStorage.setItem(CLIENT_APP_KEY, "client");
+    return sessionStorage.getItem(CLIENT_APP_KEY) === "client";
+  } catch {
+    return false;
+  }
+}
+
 const ADMIN_APP_KEY = "nohivo-admin-app";
 
 /**
