@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Check, Circle, Upload, X } from "lucide-react";
 import { Avatar } from "../../components/ProCard";
+import { TrainingVideo } from "../../components/TrainingVideo";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
 import { api, fileUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -68,6 +69,7 @@ export function CareCandidatePage() {
           )}
         </div>
       )}
+      {cand?.status === "validated" && <div className="mb-6"><TrainingVideo kind="care" /></div>}
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
       {cand?.status !== "rejected" && <ProfileForm cand={cand} countryCode={cand?.countryCode ?? user?.countryCode ?? "CM"} act={act} busy={action.busy} />}
       {cand && cand.status !== "rejected" && (

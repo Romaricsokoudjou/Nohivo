@@ -32,6 +32,7 @@ import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
 import { adminListingRoutes, listingRoutes, myListingRequestRoutes, myListingRoutes } from "./routes/listings";
 import { foodRoutes, myRestaurantRoutes } from "./routes/food";
 import { careAdminRoutes, careRoutes } from "./routes/care";
+import { trainingAdminRoutes, trainingRoutes } from "./routes/training";
 
 const api = new Hono<AppEnv>();
 
@@ -92,6 +93,8 @@ api.route("/admin/wallet", walletAdminRoutes);
 api.route("/admin/finance", financeAdminRoutes);
 api.route("/admin/performance", performanceAdminRoutes);
 api.route("/admin/places", placesAdminRoutes);
+api.route("/admin/training", trainingAdminRoutes);
+api.route("/training", trainingRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
 api.route("/places", placesRoutes);

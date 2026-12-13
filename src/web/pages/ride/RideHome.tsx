@@ -4,6 +4,7 @@ import { BadgeCheck, Ban, Camera, Check, FileUp, ShieldAlert } from "lucide-reac
 import { Alert, Field, Spinner } from "../../components/ui";
 import { LogoMark } from "../../components/Logo";
 import { Avatar } from "../../components/ProCard";
+import { TrainingVideo } from "../../components/TrainingVideo";
 import { PhoneVerifyBox } from "../../components/ProFields";
 import { api, fileUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -116,6 +117,7 @@ function RideSpace() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
       <RideHeader courier={courier} />
       <AccountCard courier={courier} />
+      {courier.accountStatus === "active" && <TrainingVideo kind="ride" />}
       {editing ? (
         <ProfileForm courier={courier} onSaved={() => { setEditing(false); load(); }} onCancel={() => setEditing(false)} />
       ) : null}
