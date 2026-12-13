@@ -107,12 +107,12 @@ export async function tell(env: Env, db: Database, o: OrderCore, to: OrderStatus
   const t = STATUS_TEXT[to];
   const body = { fr: `${o.number} · ${o.productName}${opts.note ? ` · ${opts.note}` : ""}`, en: `${o.number} · ${o.productName}${opts.note ? ` · ${opts.note}` : ""}` };
   if (opts.client !== false) {
-    await notify(db, o.clientId, `store.order.${to}`, { fr: `NOHIVO STORE : ${t.fr}`, en: `NOHIVO STORE: ${t.en}` }, body, `/store/commandes/${o.id}`);
+    await notify(db, o.clientId, `store.order.${to}`, { fr: `NOHIVO STORE : ${t.fr}`, en: `NOHIVO STORE: ${t.en}` }, body, `/boutique/commandes/${o.id}`);
     const [u] = (await db.execute(sql`SELECT email, language, first_name AS "firstName" FROM users WHERE id = ${o.clientId}`)) as unknown as { email: string | null; language: string; firstName: string }[];
     if (u?.email) {
       const en = u.language === "en";
       const text = [en ? `Hello ${u.firstName},` : `Bonjour ${u.firstName},`, "", `${o.number} · ${o.productName}`, en ? t.en : t.fr, opts.note ? `\n${opts.note}` : "",
-        "", `https://nohivo.space/store/commandes/${o.id}`, "", "NOHIVO STORE"].join("\n");
+        "", `https://nohivo.space/boutique/commandes/${o.id}`, "", "NOHIVO STORE"].join("\n");
       const p = sendMail(env, { to: u.email, subject: `NOHIVO STORE · ${o.number} · ${en ? t.en : t.fr}`, text }).catch(() => false);
       if (opts.ctx) opts.ctx.waitUntil(p); else await p;
     }

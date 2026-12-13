@@ -40,7 +40,7 @@ export function MobileMenu({
   pro?: boolean;
   /** NOHIVO RIDE: RIDE logo, and sign-up leads to the driver sign-up. */
   ride?: boolean;
-  /** NOHIVO STORE: STORE logo and home. */
+  /** NOHIVO STORE (sellers only): STORE logo and home, and sign-up leads back to the seller space. */
   store?: boolean;
   /** Shown on every screen size, not only on phones. */
   always?: boolean;
@@ -122,8 +122,8 @@ export function MobileMenu({
               </>
             ) : (
               showRegister && (
-                <Link to={ride ? "/inscription?type=driver&next=/ride" : pro ? PRO_SIGNUP_PATH : "/inscription"} replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>
-                  {ride ? l("Devenir chauffeur", "Become a driver") : pro ? l("Créer mon compte pro", "Create my pro account") : t("nav.register")}
+                <Link to={ride ? "/inscription?type=driver&next=/ride" : store ? "/inscription?next=/store" : pro ? PRO_SIGNUP_PATH : "/inscription"} replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>
+                  {ride ? l("Devenir chauffeur", "Become a driver") : store ? l("Devenir vendeur", "Become a seller") : pro ? l("Créer mon compte pro", "Create my pro account") : t("nav.register")}
                 </Link>
               )
             )}

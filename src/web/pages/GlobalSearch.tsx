@@ -122,7 +122,7 @@ export function GlobalSearchPage() {
           {show("shop") && !!products?.length && (
             <Section title="STORE">
               {products.map((p) => (
-                <Row key={p.id} to={`/store/produit/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={p.name} sub={p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : p.brand} />
+                <Row key={p.id} to={`/boutique/produit/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={p.name} sub={p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : p.brand} />
               ))}
             </Section>
           )}

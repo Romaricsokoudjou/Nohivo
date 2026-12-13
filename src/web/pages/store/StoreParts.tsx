@@ -9,7 +9,7 @@ export function ProductTile({ p }: { p: ProductCard }) {
   const { lang } = useI18n();
   const out = p.available <= 0;
   return (
-    <Link to={`/store/produit/${p.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:shadow-md">
+    <Link to={`/boutique/produit/${p.id}`} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:shadow-md">
       <div className="relative aspect-square bg-white">
         {p.photoKey ? <img src={fileUrl(p.photoKey)!} alt={p.name} loading="lazy" className="h-full w-full object-contain p-3" />
           : <div className="flex h-full items-center justify-center text-slate-300"><Smartphone className="h-10 w-10" aria-hidden="true" /></div>}
@@ -73,7 +73,7 @@ export function StoreSearchBar({ initial = "", autoFocus = false }: { initial?: 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setOpen(false);
-    navigate(`/store/recherche?q=${encodeURIComponent(q.trim())}`);
+    navigate(`/boutique/recherche?q=${encodeURIComponent(q.trim())}`);
   };
   const go = (to: string) => { setOpen(false); navigate(to); };
   const has = s && (s.products.length || s.brands.length || s.categories.length);
@@ -90,15 +90,15 @@ export function StoreSearchBar({ initial = "", autoFocus = false }: { initial?: 
       {open && has ? (
         <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
           {s!.products.map((p) => (
-            <button key={p.id} className="block w-full px-4 py-2 text-left text-sm hover:bg-ivory" onClick={() => go(`/store/produit/${p.id}`)}>
+            <button key={p.id} className="block w-full px-4 py-2 text-left text-sm hover:bg-ivory" onClick={() => go(`/boutique/produit/${p.id}`)}>
               <span className="font-semibold text-ink">{p.name}</span> <span className="text-slate-500">{p.brand}</span>
             </button>
           ))}
           {s!.brands.map((b) => (
-            <button key={b.code} className="block w-full px-4 py-2 text-left text-sm hover:bg-ivory" onClick={() => go(`/store/recherche?brand=${b.code}`)}>{b.name}</button>
+            <button key={b.code} className="block w-full px-4 py-2 text-left text-sm hover:bg-ivory" onClick={() => go(`/boutique/recherche?brand=${b.code}`)}>{b.name}</button>
           ))}
           {s!.categories.map((cat) => (
-            <button key={cat.code} className="block w-full px-4 py-2 text-left text-sm text-brand-700 hover:bg-ivory" onClick={() => go(`/store/recherche?category=${cat.code}`)}>{cat.name}</button>
+            <button key={cat.code} className="block w-full px-4 py-2 text-left text-sm text-brand-700 hover:bg-ivory" onClick={() => go(`/boutique/recherche?category=${cat.code}`)}>{cat.name}</button>
           ))}
         </div>
       ) : null}

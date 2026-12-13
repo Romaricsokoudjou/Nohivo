@@ -41,7 +41,7 @@ export function StoreSellerProductsPage() {
   const inStock = d.products.filter((p) => p.onHand - p.reserved > 0).length;
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <Link to="/store/vendeur" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
+      <Link to="/store" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold text-ink">{l("Mes produits", "My products")}</h1>
         <Link to="/store/vendeur/produits/nouveau" className="btn-primary"><Plus className="h-4 w-4" aria-hidden="true" />{l("Ajouter", "Add")}</Link>

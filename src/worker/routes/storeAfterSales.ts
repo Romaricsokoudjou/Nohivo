@@ -300,7 +300,7 @@ myStoreAfterSalesRoutes.post("/claims/:id/messages", async (c) => {
   await addMessage(c, cl.id, "seller", msg.body, msg.file);
   if (cl.status === "open") await db.execute(sql`UPDATE store_claims SET status = 'answered' WHERE id = ${cl.id} AND status = 'open'`);
   await notify(db, cl.clientId, "store.claim.message", { fr: "NOHIVO STORE : la boutique vous a répondu", en: "NOHIVO STORE: the shop answered you" },
-    { fr: cl.number, en: cl.number }, `/store/sav/${cl.id}`);
+    { fr: cl.number, en: cl.number }, `/boutique/sav/${cl.id}`);
   return c.json({ ok: true });
 });
 
@@ -416,7 +416,7 @@ adminStoreAfterSalesRoutes.post("/claims/:id/messages", async (c) => {
   const cl = await claimParties(db, c.req.param("id"));
   const msg = await readMessage(c);
   await addMessage(c, cl.id, "admin", msg.body, msg.file);
-  for (const [uid, link] of [[cl.clientId, `/store/sav/${cl.id}`], [cl.ownerId, `/store/vendeur/sav/${cl.id}`]] as const) {
+  for (const [uid, link] of [[cl.clientId, `/boutique/sav/${cl.id}`], [cl.ownerId, `/store/vendeur/sav/${cl.id}`]] as const) {
     await notify(db, uid, "store.claim.admin_message", { fr: "NOHIVO STORE : message de NOHIVO", en: "NOHIVO STORE: message from NOHIVO" }, { fr: cl.number, en: cl.number }, link);
   }
   return c.json({ ok: true });
@@ -469,7 +469,7 @@ adminStoreAfterSalesRoutes.post("/claims/:id/decide", async (c) => {
   const parties = await claimParties(db, cl.id);
   const label = input.decision === "accept" ? { fr: "acceptée", en: "accepted" } : input.decision === "refuse" ? { fr: "refusée", en: "refused" } : { fr: "réglée", en: "settled" };
   await notify(db, parties.clientId, "store.claim.decided", { fr: `NOHIVO STORE : demande ${label.fr}`, en: `NOHIVO STORE: request ${label.en}` },
-    { fr: `${cl.number} · ${input.resolution}`.slice(0, 200), en: `${cl.number} · ${input.resolution}`.slice(0, 200) }, `/store/sav/${cl.id}`);
+    { fr: `${cl.number} · ${input.resolution}`.slice(0, 200), en: `${cl.number} · ${input.resolution}`.slice(0, 200) }, `/boutique/sav/${cl.id}`);
   await notify(db, parties.ownerId, "store.seller.claim_decided", { fr: `NOHIVO STORE : demande ${label.fr}`, en: `NOHIVO STORE: request ${label.en}` },
     { fr: cl.number, en: cl.number }, `/store/vendeur/sav/${cl.id}`);
   if (refund > 0) {

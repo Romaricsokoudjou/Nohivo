@@ -25,7 +25,7 @@ export function ServicesPage() {
     { to: "/restaurants", name: "RESTAURANTS", icon: UtensilsCrossed },
     { to: "/location", name: "CAR RENTAL", icon: KeyRound },
     { to: "/immobilier", name: "REAL ESTATE", icon: Building2 },
-    { to: "/store", name: "STORE", icon: ShoppingBag },
+    { to: "/boutique", name: "STORE", icon: ShoppingBag },
     { to: "/langues", name: l("Cours de langue", "Language lessons"), icon: Languages },
     { to: "/chercher", name: "SEARCH", icon: Search },
   ];

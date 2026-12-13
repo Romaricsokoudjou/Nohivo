@@ -50,7 +50,7 @@ export function StoreHomePage() {
           <h2 className="font-display text-xl font-bold text-ink">{l("Catégories", "Categories")}</h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
             {mains.map((c) => (
-              <Link key={c.code} to={`/store/recherche?category=${c.code}`} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <Link key={c.code} to={`/boutique/recherche?category=${c.code}`} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="aspect-square overflow-hidden bg-slate-100">
                   {c.photo && <img src={photo(c.photo, 300, 300)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />}
                 </div>
@@ -66,15 +66,15 @@ export function StoreHomePage() {
           <ProductRow title={l("Promotions", "Deals")} products={home.promotions ?? []} />
           <ProductRow title={l("Récemment consultés", "Recently viewed")} products={home.recent} />
           <ProductRow title={l("Pour vous", "For you")} products={home.suggested} />
-          <ProductRow title={l("Nouveautés", "New arrivals")} products={home.newest} to="/store/recherche?sort=new" />
+          <ProductRow title={l("Nouveautés", "New arrivals")} products={home.newest} to="/boutique/recherche?sort=new" />
           <ProductRow title={l("Meilleures ventes", "Best sellers")} products={home.bestSellers} />
-          <ProductRow title={l("Produits populaires", "Popular products")} products={home.popular} to="/store/recherche?sort=popular" />
+          <ProductRow title={l("Produits populaires", "Popular products")} products={home.popular} to="/boutique/recherche?sort=popular" />
           {home.shops.length > 0 && (
             <section className="space-y-3">
               <h2 className="font-display text-xl font-bold text-ink">{l("Boutiques recommandées", "Recommended shops")}</h2>
               <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0">
                 {home.shops.map((s) => (
-                  <Link key={s.id} to={`/store/boutique/${s.slug}`} className="card flex w-56 shrink-0 items-center gap-3 p-3 sm:w-auto">
+                  <Link key={s.id} to={`/boutique/magasin/${s.slug}`} className="card flex w-56 shrink-0 items-center gap-3 p-3 sm:w-auto">
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#070a09] text-gold-300">
                       {s.logoKey ? <img src={fileUrl(s.logoKey)!} alt="" className="h-full w-full object-cover" /> : <Store className="h-6 w-6" aria-hidden="true" />}
                     </span>
@@ -90,7 +90,7 @@ export function StoreHomePage() {
         </>
       )}
 
-      <Link to="/store/vendeur" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
+      <Link to="/store" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
         <span>
           <span className="block font-display text-lg font-bold text-ink">{l("Vendre sur NOHIVO STORE", "Sell on NOHIVO STORE")}</span>
           <span className="block text-sm text-slate-600">{l("Sans abonnement, commission sur chaque vente", "No subscription, a commission on each sale")}</span>

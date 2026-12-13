@@ -70,7 +70,7 @@ export function StoreProductPage() {
   const sub = meta?.categories.find((c) => c.code === p.subcategory);
   const specs = (meta?.specFields ?? []).filter((f) => p.specs[f.key] !== undefined);
   const toggleWish = async () => {
-    if (!user) return navigate(`/connexion?next=/store/produit/${p.id}`);
+    if (!user) return navigate(`/connexion?next=/boutique/produit/${p.id}`);
     if (wish) await api.del(`/me/store/catalog/wishlist/${p.id}`); else await api.post(`/me/store/catalog/wishlist/${p.id}`);
     setWish(!wish);
   };
@@ -78,9 +78,9 @@ export function StoreProductPage() {
   return (
     <div className="space-y-6">
       <nav className="flex flex-wrap gap-1 text-xs text-slate-500">
-        <Link to="/store" className="hover:text-brand-700">NOHIVO STORE</Link>
-        {cat && <><span>/</span><Link to={`/store/recherche?category=${cat.code}`} className="hover:text-brand-700">{catName(cat, lang)}</Link></>}
-        {sub && <><span>/</span><Link to={`/store/recherche?category=${sub.code}`} className="hover:text-brand-700">{catName(sub, lang)}</Link></>}
+        <Link to="/boutique" className="hover:text-brand-700">STORE</Link>
+        {cat && <><span>/</span><Link to={`/boutique/recherche?category=${cat.code}`} className="hover:text-brand-700">{catName(cat, lang)}</Link></>}
+        {sub && <><span>/</span><Link to={`/boutique/recherche?category=${sub.code}`} className="hover:text-brand-700">{catName(sub, lang)}</Link></>}
       </nav>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
@@ -131,7 +131,7 @@ export function StoreProductPage() {
             {available > 0 ? (available <= 3 ? l(`Plus que ${available} en stock`, `Only ${available} left`) : l("En stock", "In stock")) : l("Rupture de stock", "Out of stock")}
           </p>
           {v && available > 0 && (
-            <Link to={`/store/commande?variante=${v.id}`} className="btn-primary w-full justify-center py-3 text-base">{l("Commander", "Order")}</Link>
+            <Link to={`/boutique/commande?variante=${v.id}`} className="btn-primary w-full justify-center py-3 text-base">{l("Commander", "Order")}</Link>
           )}
           <div className="grid gap-3">
             <Block icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />} title={l(`Garantie ${p.warrantyMonths} mois`, `${p.warrantyMonths}-month warranty`)}>
@@ -145,7 +145,7 @@ export function StoreProductPage() {
             <Block icon={<RotateCcw className="h-5 w-5" aria-hidden="true" />} title={p.returnDays ? l(`Retour sous ${p.returnDays} jours`, `Return within ${p.returnDays} days`) : l("Retours", "Returns")}>
               <p className="whitespace-pre-wrap">{p.returnPolicy}</p>
             </Block>
-            <Link to={`/store/boutique/${p.shopSlug}`} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+            <Link to={`/boutique/magasin/${p.shopSlug}`} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#070a09] text-gold-300">
                 {p.shopLogoKey ? <img src={fileUrl(p.shopLogoKey)!} alt="" className="h-full w-full object-cover" /> : <Store className="h-5 w-5" aria-hidden="true" />}
               </span>
@@ -230,7 +230,7 @@ export function StoreWishlistPage() {
   const [products, setProducts] = useState<ProductCard[] | null>(null);
   useEffect(() => { if (user) api.get<{ products: ProductCard[] }>("/me/store/catalog/wishlist").then((r) => setProducts(r.products)); }, [user]);
   if (loading) return <Spinner />;
-  if (!user) return <div className="card p-6 text-center"><Link to="/connexion?next=/store/favoris" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link></div>;
+  if (!user) return <div className="card p-6 text-center"><Link to="/connexion?next=/boutique/favoris" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link></div>;
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl font-bold text-ink">{l("Mes favoris", "My wishlist")}</h1>
