@@ -57,6 +57,17 @@ export async function ensureReferralCode(db: Executor, userId: string): Promise<
 export const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, "");
 
 /**
+ * True for a member who works on NOHIVO (driver or rider, professional, home staff, STORE seller) and whose account is
+ * not verified and active yet: their code cannot be used until NOHIVO has checked them. The NOHIVO team's accounts
+ * (administrators) are never held back. Needs the alias u (users).
+ */
+export const unverifiedWorkerSql = sql`(u.admin_role_id IS NULL AND (
+  EXISTS (SELECT 1 FROM couriers xco WHERE xco.user_id = u.id AND NOT (xco.verification_status = 'approved' AND xco.ride_status = 'active'))
+  OR EXISTS (SELECT 1 FROM pro_profiles xpp WHERE xpp.user_id = u.id AND xpp.verification_status <> 'approved')
+  OR EXISTS (SELECT 1 FROM care_candidates xca WHERE xca.user_id = u.id AND xca.status <> 'validated')
+  OR EXISTS (SELECT 1 FROM store_shops xst WHERE xst.owner_id = u.id AND xst.status NOT IN ('accepted', 'contract_pending', 'contract_signed', 'active'))))`;
+
+/**
  * Links a new account (or a new driver) to the person whose code they entered.
  * Refuses unknown codes, self-referral, a second sponsor, and, for the driver programme, a code that is not a driver's.
  * Signals that need a human look (same network address as the sponsor) are kept as flags.
@@ -65,9 +76,11 @@ export async function linkReferral(db: Executor, input: { program: Program; code
   const code = normalizeCode(input.code);
   if (!/^[A-Z0-9]{4,12}$/.test(code)) throw new ApiError(422, "referral_code_invalid");
   const [referrer] = (await db.execute(sql`
-    SELECT u.id, u.status, EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id) AS "isDriver"
-    FROM users u WHERE u.referral_code = ${code}`)) as unknown as { id: string; status: string; isDriver: boolean }[];
+    SELECT u.id, u.status, EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id) AS "isDriver", ${unverifiedWorkerSql} AS unverified
+    FROM users u WHERE u.referral_code = ${code}`)) as unknown as { id: string; status: string; isDriver: boolean; unverified: boolean }[];
   if (!referrer || referrer.status !== "active") throw new ApiError(422, "referral_code_invalid");
+  // A worker's code only works once NOHIVO has verified their account.
+  if (referrer.unverified) throw new ApiError(422, "referral_code_not_verified");
   if (referrer.id === input.refereeId) throw new ApiError(422, "referral_self");
   if (input.program === "driver" && !referrer.isDriver) throw new ApiError(422, "referral_code_not_driver");
   // A referee cannot sponsor their own sponsor back in the same programme.
