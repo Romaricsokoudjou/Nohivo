@@ -7,6 +7,7 @@ import { isActive as rideIsActive, rideRoute, rideStatusLabel, type Ride } from 
 import { statusLabel } from "./jobs";
 import { requestStatusLabel, tradeName } from "./care";
 import { shopLabel, type ShopOrder } from "./shop";
+import { ORDER_ACTIVE, orderStatusLabel, type ClientOrder } from "./storeOrders";
 import { FOOD_ACTIVE, foodStatusLabel, requestStatusLabel as listingRequestLabel, type FoodOrder, type ListingRequest } from "./business";
 
 export type ActivityKind = "delivery" | "ride" | "workers" | "home" | "shop" | "restaurants" | "rental" | "realestate";
@@ -53,7 +54,8 @@ export function useActivity(refreshKey = "") {
       safe(api.get<{ orders: ShopOrder[] }>(`/shop/orders?lang=${lang}`), { orders: [] as ShopOrder[] }),
       safe(api.get<{ orders: FoodOrder[] }>("/food/orders"), { orders: [] as FoodOrder[] }),
       safe(api.get<{ requests: ListingRequest[] }>("/me/listing-requests"), { requests: [] as ListingRequest[] }),
-    ]).then(([rides, jobs, care, shop, food, listings]) => {
+      safe(api.get<{ orders: ClientOrder[] }>("/store/orders"), { orders: [] as ClientOrder[] }),
+    ]).then(([rides, jobs, care, shop, food, listings, store]) => {
       if (!live) return;
       const out: ActivityItem[] = [];
       for (const r of rides.rides) {
@@ -83,7 +85,13 @@ export function useActivity(refreshKey = "") {
         out.push({
           key: `shop:${o.id}`, kind: "shop",
           title: `${o.brand} ${o.model}`.trim() + (o.quantity > 1 ? ` × ${o.quantity}` : ""),
-          sub: shopLabel(o.status, lang), to: "/boutique/commandes", active: SHOP_ACTIVE.includes(o.status), at: o.createdAt,
+          sub: shopLabel(o.status, lang), to: "/store/commandes", active: SHOP_ACTIVE.includes(o.status), at: o.createdAt,
+        });
+      }
+      for (const o of store.orders) {
+        out.push({
+          key: `store:${o.id}`, kind: "shop", title: o.productName + (o.quantity > 1 ? ` × ${o.quantity}` : ""),
+          sub: orderStatusLabel(o.status, lang), to: `/store/commandes/${o.id}`, active: ORDER_ACTIVE.includes(o.status), at: o.createdAt,
         });
       }
       for (const o of food.orders) {

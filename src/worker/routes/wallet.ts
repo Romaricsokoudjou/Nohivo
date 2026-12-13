@@ -138,7 +138,7 @@ walletRoutes.get("/withdrawal-quote", async (c) => {
 const HISTORY_CATEGORIES = [
   "topup", "ride_bonus", "delivery_bonus", "ride_payment", "delivery_payment", "expedition_payment",
   "driver_referral", "user_referral", "withdrawal_request", "withdrawal_paid", "refund", "adjustment",
-  "job_payment", "earning", "subscription", "nohivo_commission",
+  "job_payment", "earning", "subscription", "nohivo_commission", "store_payment",
 ] as const;
 
 /** Ledger kind(s) behind each category of the history. */
@@ -153,20 +153,21 @@ const CATEGORY_KINDS: Record<string, string[]> = {
   user_referral: ["user_referral"],
   withdrawal_request: ["withdrawal"],
   withdrawal_paid: ["withdrawal"],
-  refund: ["booking_refund", "ride_refund", "withdrawal_reversal"],
+  refund: ["booking_refund", "ride_refund", "withdrawal_reversal", "store_refund"],
   adjustment: ["adjustment", "reward_reversal"],
   job_payment: ["booking_payment"],
-  earning: ["booking_earning", "ride_earning"],
+  earning: ["booking_earning", "ride_earning", "store_earning"],
   subscription: ["subscription"],
   nohivo_commission: ["commission"],
+  store_payment: ["store_payment"],
 };
 
 const kindToCategory = sql`CASE t.kind::text
     WHEN 'withdrawal' THEN CASE WHEN wd.status = 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_request' END
-    WHEN 'booking_refund' THEN 'refund' WHEN 'ride_refund' THEN 'refund' WHEN 'withdrawal_reversal' THEN 'refund'
+    WHEN 'booking_refund' THEN 'refund' WHEN 'ride_refund' THEN 'refund' WHEN 'withdrawal_reversal' THEN 'refund' WHEN 'store_refund' THEN 'refund'
     WHEN 'reward_reversal' THEN 'adjustment'
     WHEN 'booking_payment' THEN 'job_payment'
-    WHEN 'booking_earning' THEN 'earning' WHEN 'ride_earning' THEN 'earning'
+    WHEN 'booking_earning' THEN 'earning' WHEN 'ride_earning' THEN 'earning' WHEN 'store_earning' THEN 'earning'
     WHEN 'commission' THEN 'nohivo_commission'
     ELSE t.kind::text END`;
 

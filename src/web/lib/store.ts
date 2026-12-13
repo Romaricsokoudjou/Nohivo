@@ -163,6 +163,28 @@ export interface StoreEvent {
 }
 
 const ERRORS: Record<string, T> = {
+  store_claim_open: { fr: "Une demande SAV est ouverte sur cette commande : le paiement du vendeur attend sa décision.", en: "An after-sales request is open on this order: the seller's payout waits for its decision." },
+  store_claim_already_open: { fr: "Une demande est déjà ouverte pour cette commande.", en: "A request is already open for this order." },
+  store_claim_closed: { fr: "Cette demande est terminée.", en: "This request is closed." },
+  store_claim_not_allowed: { fr: "Cette demande n'est pas possible à cette étape de la commande.", en: "This request is not possible at this stage of the order." },
+  store_return_period_over: { fr: "Le délai de retour est passé.", en: "The return period is over." },
+  store_warranty_over: { fr: "La garantie n'est plus valable.", en: "The warranty is no longer valid." },
+  store_refund_after_payout: { fr: "Le vendeur a déjà été payé : pas de remboursement automatique.", en: "The seller was already paid: no automatic refund." },
+  store_refund_too_high: { fr: "Le remboursement dépasse le montant payé.", en: "The refund is more than the amount paid." },
+  store_review_exists: { fr: "Vous avez déjà donné votre avis.", en: "You already reviewed this order." },
+  store_review_not_allowed: { fr: "Vous pourrez donner votre avis après la réception.", en: "You can review after reception." },
+  store_promotion_dates_invalid: { fr: "Vérifiez les dates de la promotion.", en: "Check the promotion dates." },
+  store_own_product: { fr: "Vous ne pouvez pas acheter un produit de votre propre boutique.", en: "You can't buy a product from your own shop." },
+  store_delivery_unavailable: { fr: "La livraison n'est pas encore ouverte dans cette ville.", en: "Delivery is not open in this city yet." },
+  store_out_of_stock: { fr: "Il n'en reste plus assez en stock.", en: "Not enough left in stock." },
+  insufficient_funds: { fr: "Solde du portefeuille insuffisant. Rechargez-le puis réessayez.", en: "Not enough in your wallet. Top it up and try again." },
+  store_order_cannot_cancel: { fr: "La commande ne peut plus être annulée à cette étape.", en: "The order can no longer be cancelled at this stage." },
+  store_serials_required: { fr: "Choisissez le numéro IMEI ou de série de chaque appareil remis.", en: "Pick the IMEI or serial number of each device handed over." },
+  store_serials_unavailable: { fr: "Un des numéros choisis n'est plus disponible.", en: "One of the chosen numbers is no longer available." },
+  store_seller_invoice_required: { fr: "Ajoutez votre facture.", en: "Add your invoice." },
+  store_handover_code_invalid: { fr: "Code de remise incorrect.", en: "Wrong handover code." },
+  store_payout_not_due: { fr: "Le délai de retour n'est pas encore passé.", en: "The return period is not over yet." },
+  store_invoice_not_ready: { fr: "La facture n'est pas encore prête.", en: "The invoice is not ready yet." },
   store_shop_locked: { fr: "Le dossier ne peut plus être modifié à cette étape.", en: "The file can no longer be changed at this stage." },
   store_file_incomplete: { fr: "Le dossier n'est pas complet.", en: "The file is not complete." },
   store_signer_name_mismatch: { fr: "Écrivez exactement le prénom et le nom du responsable du dossier.", en: "Type exactly the first and last name of the file's manager." },
@@ -174,6 +196,21 @@ const ERRORS: Record<string, T> = {
   file_too_large: { fr: "Fichier trop lourd (10 Mo au plus).", en: "File too large (10 MB at most)." },
   too_many_documents: { fr: "Nombre maximal de documents atteint.", en: "Maximum number of documents reached." },
   forbidden: { fr: "Votre rôle ne permet pas cette action.", en: "Your role does not allow this action." },
+  store_shop_not_ready: { fr: "Votre boutique doit d'abord être acceptée.", en: "Your shop must be accepted first." },
+  store_shop_not_active: { fr: "La boutique doit être activée pour envoyer des produits au contrôle.", en: "The shop must be activated to send products for checking." },
+  store_product_locked: { fr: "Ce produit ne peut pas être modifié à cette étape.", en: "This product cannot be changed at this stage." },
+  store_product_incomplete: { fr: "La fiche produit n'est pas complète.", en: "The product sheet is not complete." },
+  store_category_invalid: { fr: "Catégorie invalide.", en: "Invalid category." },
+  store_brand_invalid: { fr: "Marque invalide.", en: "Invalid brand." },
+  store_brand_exists: { fr: "Cette marque existe déjà.", en: "This brand already exists." },
+  store_delivery_invalid: { fr: "Le délai de livraison maximum doit être au moins égal au minimum.", en: "The maximum delivery time must be at least the minimum." },
+  store_spec_invalid: { fr: "Une caractéristique technique est invalide.", en: "A technical specification is invalid." },
+  store_stock_below_reserved: { fr: "Le stock ne peut pas descendre sous les unités réservées par des commandes.", en: "Stock cannot go below the units reserved by orders." },
+  store_quantity_invalid: { fr: "Quantité invalide.", en: "Invalid quantity." },
+  store_imei_invalid: { fr: "IMEI invalide (15 chiffres).", en: "Invalid IMEI (15 digits)." },
+  store_serial_taken: { fr: "Ce numéro est déjà déclaré sur NOHIVO STORE.", en: "This number is already declared on NOHIVO STORE." },
+  too_many_photos: { fr: "Nombre maximal de photos atteint.", en: "Maximum number of photos reached." },
+  image_type_not_allowed: { fr: "Format accepté : JPG, PNG ou WEBP.", en: "Accepted formats: JPG, PNG or WEBP." },
 };
 
 /** Runs an action and keeps a message, with the STORE error texts first. */
@@ -193,7 +230,8 @@ export function useStoreAction() {
       const own = ERRORS[err.code];
       const text = own ? (lang === "en" ? own.en : own.fr) : err.issues?.length ? errorText("validation_failed") : errorText(err.code);
       const missing = (err.data?.missing as string[] | undefined) ?? [];
-      setMsg({ kind: "error", text: missing.length ? `${text} ${missing.map((m) => missingLabel(m, lang)).join(", ")}.` : text });
+      const values = (err.data?.values as string[] | undefined) ?? [];
+      setMsg({ kind: "error", text: missing.length ? `${text} ${missing.map((m) => missingLabel(m, lang)).join(", ")}.` : values.length ? `${text} ${values.join(", ")}` : text });
       return false;
     } finally {
       setBusy(false);
