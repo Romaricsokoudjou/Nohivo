@@ -93,6 +93,18 @@ Annulation avec motif possible jusqu'au début de l'intervention ; `disputed` = 
 Écrans : onglets Nouvelles, Programmées, En cours, Terminées, Annulées et litiges dans « Commandes » ; carte du lieu
 (Google Maps si la clé est configurée, sinon OpenStreetMap) et bouton « Itinéraire » sur la commande.
 
+### Revenus (lot 5)
+
+`GET /pro/earnings` (clés existantes `totals` et `commissions` conservées) ajoute :
+`currency`, `summary` (`today`, `week`, `month`, `total` : chiffre d'affaires confirmé, commission, nombre d'interventions,
+calculés dans le fuseau horaire du pays ; `walletMinor` payé via le portefeuille, `cashMinor` encaissé directement,
+`awaitingConfirmationMinor` terminé mais pas encore confirmé, `heldMinor` payé d'avance et conservé par NOHIVO,
+`disputedMinor`), `daily` (30 jours), `monthly` (12 mois), `recent` (50 dernières interventions avec prix, commission
+et mode de paiement) et `walletBalanceMinor`. Les retraits passent par le portefeuille existant (`/portefeuille`).
+
+Périmètre : les chauffeurs de course et les livreurs (DELIVERY, GO) ne font pas partie de NOHIVO PRO ; leur application
+viendra séparément.
+
 Entreprises et équipes : tout professionnel ouvre « Entreprise et équipe » depuis le menu NOHIVO PRO
 (création de l'entreprise, agences, membres, affectation des interventions : API `/me/company`, existante).
 

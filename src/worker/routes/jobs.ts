@@ -647,13 +647,28 @@ jobsRoutes.post("/reports", async (c) => {
 /* Professional earnings                                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Earnings of the professional: revenue of confirmed jobs by day, week, month and in total (in the country's time zone),
+ * NOHIVO commission and net amount, how the money arrived (wallet or cash), what is still pending, a 30-day and a
+ * 12-month series and the detail of the latest jobs. Every figure comes from the shared bookings and commissions.
+ */
 jobsRoutes.get("/pro/earnings", async (c) => {
   const user = requireUser(c);
-  const rows = await c.var.db.execute(sql`SELECT id FROM pro_profiles WHERE user_id = ${user.id}`);
-  const proId = (rows[0] as { id: string } | undefined)?.id;
-  if (!proId) throw new ApiError(404, "pro_profile_missing");
+  const rows = await c.var.db.execute(sql`SELECT pp.id, co.currency_code AS currency, co.timezone AS tz
+    FROM pro_profiles pp JOIN countries co ON co.code = pp.country_code WHERE pp.user_id = ${user.id}`);
+  const pro = rows[0] as { id: string; currency: string; tz: string } | undefined;
+  if (!pro) throw new ApiError(404, "pro_profile_missing");
+  const proId = pro.id;
   const db = c.var.db;
-  const [totals, commissions] = await Promise.all([
+  const tz = pro.tz;
+  const local = sql`(b.confirmed_at AT TIME ZONE ${tz})`;
+  const now = sql`(now() AT TIME ZONE ${tz})`;
+  const commission = sql`coalesce((SELECT cm.amount_minor FROM commissions cm WHERE cm.booking_id = b.id AND cm.status <> 'waived'), 0)`;
+  const period = (from: ReturnType<typeof sql>) => sql`json_build_object(
+      'revenueMinor', coalesce(sum(b.price_minor) FILTER (WHERE b.status = 'confirmed' AND ${local} >= ${from}), 0)::float8,
+      'commissionMinor', coalesce(sum(${commission}) FILTER (WHERE b.status = 'confirmed' AND ${local} >= ${from}), 0)::float8,
+      'jobs', count(*) FILTER (WHERE b.status = 'confirmed' AND ${local} >= ${from}))`;
+  const [totals, commissions, summary, daily, monthly, recent, wallet] = await Promise.all([
     db.execute(sql`SELECT currency_code AS currency,
         coalesce(sum(price_minor) FILTER (WHERE status = 'confirmed'), 0)::float8 AS "revenueMinor",
         count(*) FILTER (WHERE status = 'confirmed')::int AS "confirmedJobs",
@@ -663,6 +678,46 @@ jobsRoutes.get("/pro/earnings", async (c) => {
         cm.created_at AS "createdAt", r.id AS "requestId", r.title
       FROM commissions cm JOIN bookings b ON b.id = cm.booking_id JOIN service_requests r ON r.id = b.request_id
       WHERE cm.pro_id = ${proId} ORDER BY cm.created_at DESC LIMIT 100`),
+    db.execute(sql`SELECT
+        ${period(sql`date_trunc('day', ${now})`)} AS today,
+        ${period(sql`date_trunc('week', ${now})`)} AS week,
+        ${period(sql`date_trunc('month', ${now})`)} AS month,
+        ${period(sql`'-infinity'::timestamp`)} AS total,
+        coalesce(sum(b.paid_minor) FILTER (WHERE b.status = 'confirmed' AND b.payment_state = 'released'), 0)::float8 AS "walletMinor",
+        coalesce(sum(b.price_minor) FILTER (WHERE b.status = 'confirmed' AND b.payment_state = 'unpaid'), 0)::float8 AS "cashMinor",
+        coalesce(sum(b.price_minor) FILTER (WHERE b.status = 'completed'), 0)::float8 AS "awaitingConfirmationMinor",
+        count(*) FILTER (WHERE b.status = 'completed')::int AS "awaitingConfirmationJobs",
+        coalesce(sum(b.paid_minor) FILTER (WHERE b.payment_state = 'held' AND b.status NOT IN ('completed', 'disputed')), 0)::float8 AS "heldMinor",
+        coalesce(sum(coalesce(b.paid_minor, b.price_minor)) FILTER (WHERE b.status = 'disputed'), 0)::float8 AS "disputedMinor"
+      FROM bookings b WHERE b.pro_id = ${proId} AND b.currency_code = ${pro.currency}`),
+    db.execute(sql`SELECT to_char(d, 'YYYY-MM-DD') AS period,
+        coalesce(sum(b.price_minor), 0)::float8 AS "revenueMinor", count(b.id)::int AS jobs
+      FROM generate_series(date_trunc('day', ${now}) - interval '29 days', date_trunc('day', ${now}), interval '1 day') d
+      LEFT JOIN bookings b ON b.pro_id = ${proId} AND b.status = 'confirmed' AND b.currency_code = ${pro.currency}
+        AND date_trunc('day', ${local}) = d
+      GROUP BY d ORDER BY d`),
+    db.execute(sql`SELECT to_char(m, 'YYYY-MM') AS period,
+        coalesce(sum(b.price_minor), 0)::float8 AS "revenueMinor", count(b.id)::int AS jobs
+      FROM generate_series(date_trunc('month', ${now}) - interval '11 months', date_trunc('month', ${now}), interval '1 month') m
+      LEFT JOIN bookings b ON b.pro_id = ${proId} AND b.status = 'confirmed' AND b.currency_code = ${pro.currency}
+        AND date_trunc('month', ${local}) = m
+      GROUP BY m ORDER BY m`),
+    db.execute(sql`SELECT b.id, r.id AS "requestId", r.title, b.status, b.payment_state AS "paymentState",
+        coalesce(b.confirmed_at, b.completed_at, b.updated_at) AS "date", b.price_minor::float8 AS "priceMinor", b.currency_code AS currency,
+        ${commission}::float8 AS "commissionMinor"
+      FROM bookings b JOIN service_requests r ON r.id = b.request_id
+      WHERE b.pro_id = ${proId} AND b.status IN ('completed', 'confirmed', 'disputed')
+      ORDER BY coalesce(b.confirmed_at, b.completed_at, b.updated_at) DESC LIMIT 50`),
+    db.execute(sql`SELECT balance_minor::float8 AS "balanceMinor" FROM wallets WHERE user_id = ${user.id} AND currency_code = ${pro.currency} LIMIT 1`).catch(() => []),
   ]);
-  return c.json({ totals, commissions });
+  return c.json({
+    totals,
+    commissions,
+    currency: pro.currency,
+    summary: summary[0],
+    daily,
+    monthly,
+    recent,
+    walletBalanceMinor: (wallet[0] as { balanceMinor: number } | undefined)?.balanceMinor ?? 0,
+  });
 });
