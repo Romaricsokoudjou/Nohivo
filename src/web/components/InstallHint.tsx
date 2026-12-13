@@ -16,12 +16,12 @@ export function isStandalone() {
 }
 
 /** Explains to iPhone users how to add NOHIVO to their home screen. Safari has no install prompt of its own. */
-export function InstallHint({ app = "nohivo" }: { app?: "nohivo" | "pro" | "ride" }) {
+export function InstallHint({ app = "nohivo" }: { app?: "nohivo" | "pro" | "ride" | "admin" }) {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [show, setShow] = useState(false);
   const storageKey = app === "nohivo" ? KEY : `${KEY}.${app}`;
-  const name = app === "ride" ? "NOHIVO RIDE" : app === "pro" ? "NOHIVO PRO" : "NOHIVO";
+  const name = app === "admin" ? "NOHIVO ADMIN" : app === "ride" ? "NOHIVO RIDE" : app === "pro" ? "NOHIVO PRO" : "NOHIVO";
   const icon = app === "nohivo" ? "/icons/apple-touch-icon.png" : `/icons/${app}-apple-touch-icon.png`;
 
   useEffect(() => {
