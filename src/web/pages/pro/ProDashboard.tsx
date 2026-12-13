@@ -11,6 +11,7 @@ import { nameHint, useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { SpokenLanguagesPicker } from "../../components/ProFields";
 import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
+import { MAX_TRADES } from "../../lib/proFile";
 
 interface ProfileData {
   profile: null | {
@@ -208,11 +209,11 @@ function TradesForm({ data, onSaved }: { data: ProfileData; onSaved: () => void 
   const { msg, run } = useMsg();
   const names = useMemo(() => new Map((catalog ?? []).flatMap((c) => c.trades.map((t) => [t.id, t.name] as const))), [catalog]);
 
-  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 10 ? s : [...s, id]));
+  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= MAX_TRADES ? s : [...s, id]));
   const save = () => run(async () => { await api.put("/me/pro/trades", { trades: selected.map((id) => ({ tradeId: id, isPrimary: id === (primary ?? selected[0]) })) }); onSaved(); });
 
   return (
-    <Section title={lang === "en" ? "My trades (up to 10)" : "Mes métiers (10 maximum)"} msg={msg}>
+    <Section title={lang === "en" ? "My trades (2 at most)" : "Mes métiers (2 maximum)"} msg={msg}>
       <div className="flex flex-wrap gap-2">
         {selected.map((id) => (
           <span key={id} className={`badge gap-2 py-1 ${id === (primary ?? selected[0]) ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800"}`}>

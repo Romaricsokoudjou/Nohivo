@@ -70,3 +70,6 @@ const LABELS: Record<ProFileItemKey, [string, string]> = {
 export function itemLabel(key: ProFileItemKey, lang: string) {
   return lang === "en" ? LABELS[key][1] : LABELS[key][0];
 }
+
+/** A professional chooses one or two trades, no more (the server refuses a third). */
+export const MAX_TRADES = 2;
