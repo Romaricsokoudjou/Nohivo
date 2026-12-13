@@ -1,6 +1,6 @@
 import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
 import { sendSubscriptionNotices } from "./lib/subscriptions";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { financeAdminRoutes } from "./routes/financeAdmin";
@@ -155,6 +155,20 @@ app.get("/files/public/*", async (c) => {
 });
 
 app.all("/files/*", (c) => c.notFound());
+
+// NOHIVO PRO pages: the page itself names NOHIVO PRO (manifest, home screen name and icon), so that adding it to the
+// home screen or installing it gives the NOHIVO PRO app, which opens on /pro, and not the client app NOHIVO.
+async function proPage(c: Context<AppEnv>) {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  if (!(res.headers.get("Content-Type") ?? "").includes("text/html")) return res;
+  return new HTMLRewriter()
+    .on('link[rel="manifest"]', { element: (el) => { el.setAttribute("href", "/pro.webmanifest"); } })
+    .on('link[rel="apple-touch-icon"]', { element: (el) => { el.setAttribute("href", "/icons/pro-apple-touch-icon.png"); } })
+    .on('meta[name="apple-mobile-web-app-title"]', { element: (el) => { el.setAttribute("content", "NOHIVO PRO"); } })
+    .on("title", { element: (el) => { el.setInnerContent("NOHIVO PRO - Le bon professionnel, partout dans le monde"); } })
+    .transform(res);
+}
+for (const path of ["/pro", "/pro/*", "/devenir-pro", "/devenir-pro/*"]) app.get(path, proPage);
 
 // Everything else is the web application.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
