@@ -26,7 +26,7 @@ interface WalletData {
   withdrawalFee: { bp: number; fixedMinor: number };
   commissionThresholds: Record<string, number>;
   earningsThresholds?: Record<string, number>;
-  referral: { code: string; userRateBp: number; driverRateBp: number; bonusRateBp: number; referees: number };
+  referral: { code: string; codeActive?: boolean; userRateBp: number; driverRateBp: number; bonusRateBp: number; referees: number };
 }
 
 export function methodLabel(method: string, lang: string) {
@@ -333,7 +333,9 @@ function ReferralCard({ data }: { data: WalletData }) {
             `Your code is your NOHIVO identifier. Every professional who enters it as their intermediary earns you ${(r.userRateBp / 100).toLocaleString(lang)} % of every ride paid to them with the wallet.`)}
         </p>
       </div>
-      <ShareCode code={r.code} message={l("Rejoins NOHIVO : mets mon identifiant comme intermédiaire.", "Join NOHIVO: enter my identifier as your intermediary.")} />
+      {r.codeActive === false
+        ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{l(`Votre code ${r.code} sera actif dès que NOHIVO aura vérifié votre compte. Personne ne peut l'utiliser avant.`, `Your code ${r.code} will work as soon as NOHIVO has verified your account. Nobody can use it before then.`)}</p>
+        : <ShareCode code={r.code} message={l("Rejoins NOHIVO : mets mon identifiant comme intermédiaire.", "Join NOHIVO: enter my identifier as your intermediary.")} />}
       <p className="text-sm text-slate-600">{l("Filleuls inscrits : ", "Referees signed up: ")}<b className="text-ink">{r.referees}</b></p>
       {data.isPartner && (
         <p className="text-xs text-slate-500">{l(`Chauffeur ou livreur : vos chauffeurs parrainés (${r.driverRateBp / 100} %) se trouvent dans `, `Driver or rider: your referred drivers (${r.driverRateBp / 100} %) are in `)}

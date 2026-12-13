@@ -9,7 +9,7 @@ import { hashPassword, verifyPassword } from "../lib/password";
 import { createSession, destroySession, loadUser, requireUser } from "../lib/session";
 import { randomDigits, sha256Hex } from "../lib/crypto";
 import { sendMail } from "../lib/mailer";
-import { linkReferral, normalizeCode } from "../lib/referrals";
+import { linkReferral, normalizeCode, unverifiedWorkerSql } from "../lib/referrals";
 
 const phoneSchema = z
   .string()
@@ -45,12 +45,15 @@ export const authRoutes = new Hono<AppEnv>();
 /** AD00001, PR00001, UL00001 (more digits after 99999). */
 const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
 
-/** Active member with this identifier: account in good standing and activated by a first paid order (or an administrator). */
+/**
+ * Active member with this identifier: account in good standing and activated by a first paid order (or an administrator).
+ * A driver, professional, home staff member or STORE seller counts only once NOHIVO has verified their account.
+ */
 async function activeMember(db: AppEnv["Variables"]["db"], memberId: string) {
   if (!MEMBER_ID.test(memberId)) return null;
   const rows = await db.execute<{ id: string; firstName: string; lastName: string }>(sql`
-    SELECT id, first_name AS "firstName", last_name AS "lastName" FROM users
-    WHERE member_id = ${memberId} AND status = 'active' AND activated_at IS NOT NULL`);
+    SELECT u.id, u.first_name AS "firstName", u.last_name AS "lastName" FROM users u
+    WHERE u.member_id = ${memberId} AND u.status = 'active' AND u.activated_at IS NOT NULL AND NOT ${unverifiedWorkerSql}`);
   return rows[0] ?? null;
 }
 

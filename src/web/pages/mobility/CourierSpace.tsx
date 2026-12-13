@@ -359,7 +359,7 @@ interface Referee {
 function DriverReferrals() {
   const { lang } = useI18n();
   const l = L(lang);
-  const [data, setData] = useState<{ code: string; rateBp: number; currency: string | null; referees: Referee[] } | null>(null);
+  const [data, setData] = useState<{ code: string; codeActive?: boolean; rateBp: number; currency: string | null; referees: Referee[] } | null>(null);
   useEffect(() => { api.get<typeof data>("/mobility/courier/referrals").then(setData).catch(() => setData(null)); }, []);
   if (!data) return null;
   const currency = data.currency ?? "XAF";
@@ -386,7 +386,9 @@ function DriverReferrals() {
             {l(`Recommandez NOHIVO à d'autres chauffeurs et livreurs : vous touchez ${data.rateBp / 100} % de chaque abonnement payé par vos filleuls directs.`,
               `Recommend NOHIVO to other drivers and riders: you earn ${data.rateBp / 100} % of every subscription paid by your direct referees.`)}
           </p>
-          <ShareCode code={data.code} path="/ride" message={l("Deviens chauffeur NOHIVO avec mon code de parrainage.", "Become a NOHIVO driver with my referral code.")} />
+          {data.codeActive === false
+            ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{l(`Votre code ${data.code} sera actif dès que NOHIVO aura vérifié votre compte. Personne ne peut l'utiliser avant.`, `Your code ${data.code} will work as soon as NOHIVO has verified your account. Nobody can use it before then.`)}</p>
+            : <ShareCode code={data.code} path="/ride" message={l("Deviens chauffeur NOHIVO avec mon code de parrainage.", "Become a NOHIVO driver with my referral code.")} />}
         </div>
         <div className="grid grid-cols-2 gap-3 self-start">
           <div className="rounded-xl bg-ivory p-4">

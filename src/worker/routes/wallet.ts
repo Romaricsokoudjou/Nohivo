@@ -7,7 +7,7 @@ import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
 import { creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
-import { ensureReferralCode, RATES_BP, releaseDueRewards, withdrawalFee, withdrawalMinimumMinor } from "../lib/referrals";
+import { ensureReferralCode, RATES_BP, releaseDueRewards, unverifiedWorkerSql, withdrawalFee, withdrawalMinimumMinor } from "../lib/referrals";
 import { getSplit } from "../lib/settlement";
 import { fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
 
@@ -56,6 +56,8 @@ walletRoutes.get("/", async (c) => {
   await walletId(db, user.id, country.currency);
   await releaseDueRewards(db, user.id);
   const code = await ensureReferralCode(db, user.id);
+  // A driver, professional, home staff member or seller: the code works once NOHIVO has verified the account.
+  const [own] = (await db.execute(sql`SELECT NOT ${unverifiedWorkerSql} AS active FROM users u WHERE u.id = ${user.id}`)) as unknown as { active: boolean }[];
   const [wallets, transactions, topups, withdrawals, dueCommissions, rewards, referees, partner, methods] = await Promise.all([
     db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor", bonus_minor::float8 AS "bonusMinor",
         commission_minor::float8 AS "commissionMinor",
@@ -120,6 +122,7 @@ walletRoutes.get("/", async (c) => {
     earningsThresholds,
     referral: {
       code,
+      codeActive: !!own?.active,
       userRateBp: split.referrerBp,
       driverRateBp: RATES_BP.driver_referral,
       bonusRateBp: split.clientBp,

@@ -11,7 +11,7 @@ import { randomToken } from "../lib/crypto";
 import { audit } from "../lib/audit";
 import { requireLaunchedCity } from "../lib/launch";
 import { addSubscription, canWork, coveredSql, planPrice, PLANS, subscriptionState } from "../lib/subscriptions";
-import { cancelRewardsFor, ensureReferralCode, linkReferral } from "../lib/referrals";
+import { cancelRewardsFor, ensureReferralCode, linkReferral, unverifiedWorkerSql } from "../lib/referrals";
 import { settleRide } from "../lib/settlement";
 import { sendPushToUser } from "../lib/webpush";
 import { move, platformWalletId, walletId, type Executor } from "../lib/wallet";
@@ -556,9 +556,9 @@ async function memberByCode(db: Database, code: string) {
   const normal = code.trim().toUpperCase().replace(/\s+/g, "");
   if (!/^[A-Z0-9]{4,12}$/.test(normal)) return null;
   const [row] = (await db.execute(sql`SELECT u.id, u.member_id AS "memberId", u.first_name AS "firstName", u.last_name AS "lastName",
-      EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id) AS "isDriver"
+      EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id) AS "isDriver", ${unverifiedWorkerSql} AS unverified
     FROM users u WHERE (u.member_id = ${normal} OR u.referral_code = ${normal}) AND u.status = 'active' LIMIT 1`)) as unknown as {
-    id: string; memberId: string; firstName: string; lastName: string; isDriver: boolean;
+    id: string; memberId: string; firstName: string; lastName: string; isDriver: boolean; unverified: boolean;
   }[];
   return row ?? null;
 }
@@ -694,6 +694,8 @@ mobilityRoutes.put("/courier", async (c) => {
     const sponsor = await memberByCode(db, input.referralCode);
     if (!sponsor) throw new ApiError(422, "referral_code_invalid");
     if (sponsor.id === user.id) throw new ApiError(422, "referral_self");
+    // A driver who has just signed up cannot recommend anyone before NOHIVO has verified them.
+    if (sponsor.unverified) throw new ApiError(422, "referral_code_not_verified");
     await db.transaction(async (tx) => {
       const [created] = (await tx.execute(sql`INSERT INTO couriers (user_id, city_id, vehicle_type, vehicle_label, plate, offers_flash, offers_go, residence_area, recommended_by)
         VALUES (${user.id}, ${input.cityId}, ${input.vehicleType!}, ${input.vehicleLabel!}, ${input.plate!}, ${input.offersFlash}, ${input.offersGo},
@@ -895,6 +897,7 @@ mobilityRoutes.get("/courier/referrals", async (c) => {
   const courier = await requireCourier(c);
   const db = c.var.db;
   const code = await ensureReferralCode(db, courier.userId);
+  const [own] = (await db.execute(sql`SELECT NOT ${unverifiedWorkerSql} AS active FROM users u WHERE u.id = ${courier.userId}`)) as unknown as { active: boolean }[];
   const referees = await db.execute(sql`
     SELECT r.id, u.first_name || ' ' || u.last_name AS name, u.referral_code AS "partnerCode", co.id AS "partnerId",
            r.created_at AS "joinedAt", co.verification_status AS verification,
@@ -910,7 +913,7 @@ mobilityRoutes.get("/courier/referrals", async (c) => {
     ORDER BY r.created_at DESC`);
   const [country] = (await db.execute(sql`SELECT co.currency_code AS currency FROM cities ci JOIN countries co ON co.code = ci.country_code
     WHERE ci.id = ${courier.cityId}`)) as unknown as { currency: string }[];
-  return c.json({ code, rateBp: 500, currency: country?.currency ?? null, referees });
+  return c.json({ code, codeActive: !!own?.active, rateBp: 500, currency: country?.currency ?? null, referees });
 });
 
 mobilityRoutes.post("/courier/availability", async (c) => {
