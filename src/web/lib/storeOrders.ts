@@ -1,6 +1,6 @@
 /** NOHIVO STORE orders: statuses and labels shared by the client, the seller and the administration. */
 
-export type StoreOrderStatus = "paid" | "confirmed" | "prepared" | "invoiced" | "shipping" | "delivered" | "received" | "closed" | "cancelled";
+export type StoreOrderStatus = "paid" | "confirmed" | "prepared" | "invoiced" | "shipping" | "delivered" | "received" | "closed" | "cancelled" | "returned";
 
 export const ORDER_STATUS: Record<StoreOrderStatus, { fr: string; en: string; tone: string }> = {
   paid: { fr: "Payée, en attente de la boutique", en: "Paid, waiting for the shop", tone: "bg-sky-100 text-sky-800" },
@@ -12,6 +12,7 @@ export const ORDER_STATUS: Record<StoreOrderStatus, { fr: string; en: string; to
   received: { fr: "Reçue", en: "Received", tone: "bg-emerald-100 text-emerald-800" },
   closed: { fr: "Terminée", en: "Completed", tone: "bg-emerald-600 text-white" },
   cancelled: { fr: "Annulée et remboursée", en: "Cancelled and refunded", tone: "bg-slate-100 text-slate-600" },
+  returned: { fr: "Retournée et remboursée", en: "Returned and refunded", tone: "bg-slate-100 text-slate-600" },
 };
 
 export const ORDER_ACTIVE: StoreOrderStatus[] = ["paid", "confirmed", "prepared", "invoiced", "shipping", "delivered"];

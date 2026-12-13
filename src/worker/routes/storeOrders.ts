@@ -34,7 +34,7 @@ export const myStoreOrderRoutes = new Hono<AppEnv>();
 export const adminStoreOrderRoutes = new Hono<AppEnv>();
 
 type Ctx = Context<AppEnv>;
-type OrderStatus = "paid" | "confirmed" | "prepared" | "invoiced" | "shipping" | "delivered" | "received" | "closed" | "cancelled";
+type OrderStatus = "paid" | "confirmed" | "prepared" | "invoiced" | "shipping" | "delivered" | "received" | "closed" | "cancelled" | "returned";
 
 const STATUS_TEXT: Record<OrderStatus, { fr: string; en: string }> = {
   paid: { fr: "Commande payée", en: "Order paid" },
@@ -46,6 +46,7 @@ const STATUS_TEXT: Record<OrderStatus, { fr: string; en: string }> = {
   received: { fr: "Réception confirmée", en: "Reception confirmed" },
   closed: { fr: "Commande clôturée", en: "Order closed" },
   cancelled: { fr: "Commande annulée et remboursée", en: "Order cancelled and refunded" },
+  returned: { fr: "Retour accepté et remboursé", en: "Return accepted and refunded" },
 };
 
 export interface InvoiceIdentity { name: string; address: string; taxId: string; email: string }
@@ -61,16 +62,16 @@ async function deliveryFee(db: Executor, country: string, city: string) {
   return row ? Number(row.fee) : null;
 }
 
-async function recordEvent(db: Executor, orderId: string, from: string | null, to: string, actorId: string | null, note: string | null) {
+export async function recordEvent(db: Executor, orderId: string, from: string | null, to: string, actorId: string | null, note: string | null) {
   await db.execute(sql`INSERT INTO store_order_events (order_id, from_status, to_status, actor_id, note) VALUES (${orderId}, ${from}, ${to}, ${actorId}, ${note})`);
 }
 
-async function financeEntry(db: Executor, o: { id: string; shopId: string; currency: string }, kind: string, amount: number, actorId: string | null, note: string | null = null) {
+export async function financeEntry(db: Executor, o: { id: string; shopId: string; currency: string }, kind: string, amount: number, actorId: string | null, note: string | null = null) {
   await db.execute(sql`INSERT INTO store_finance_entries (order_id, shop_id, kind, amount_minor, currency_code, note, actor_id)
     VALUES (${o.id}, ${o.shopId}, ${kind}, ${amount}, ${o.currency}, ${note}, ${actorId})`);
 }
 
-interface OrderCore {
+export interface OrderCore {
   id: string; number: string; status: OrderStatus; clientId: string; shopId: string; ownerId: string; variantId: string; quantity: number;
   totalMinor: number; itemsMinor: number; deliveryMinor: number; commissionMinor: number; sellerMinor: number; currency: string;
   productName: string; returnDays: number; warrantyMonths: number; handoverCode: string | null; serialIds: string[]; shopEmail: string | null;
@@ -81,7 +82,7 @@ const coreSelect = sql`o.id, o.number, o.status, o.client_id AS "clientId", o.sh
   o.commission_minor::float8 AS "commissionMinor", o.seller_minor::float8 AS "sellerMinor", o.currency_code AS currency, o.product_name AS "productName",
   o.return_days AS "returnDays", o.warranty_months AS "warrantyMonths", o.handover_code AS "handoverCode", o.serial_ids AS "serialIds", s.email AS "shopEmail"`;
 
-async function loadCore(db: Executor, id: string, lock = false) {
+export async function loadCore(db: Executor, id: string, lock = false) {
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "order_not_found");
   const rows = await db.execute(sql`SELECT ${coreSelect} FROM store_orders o JOIN store_shops s ON s.id = o.shop_id WHERE o.id = ${id} ${lock ? sql`FOR UPDATE OF o` : sql``}`);
   const o = rows[0] as unknown as OrderCore | undefined;
@@ -90,7 +91,7 @@ async function loadCore(db: Executor, id: string, lock = false) {
 }
 
 /** Moves the order from one of the allowed statuses; false when it was not in one of them (nothing changed). */
-async function setStatus(db: Executor, o: OrderCore, from: OrderStatus[], to: OrderStatus, actorId: string | null, note: string | null, extra = sql``) {
+export async function setStatus(db: Executor, o: OrderCore, from: OrderStatus[], to: OrderStatus, actorId: string | null, note: string | null, extra = sql``) {
   const rows = await db.execute(sql`UPDATE store_orders SET status = ${to}, updated_at = now() ${extra}
     WHERE id = ${o.id} AND status IN ${sql.raw(`(${from.map((f) => `'${f}'`).join(", ")})`)} RETURNING id`);
   if (!rows[0]) return false;
@@ -99,7 +100,7 @@ async function setStatus(db: Executor, o: OrderCore, from: OrderStatus[], to: Or
 }
 
 /** Tells the client and the seller (in-app, and by e-mail for the client). */
-async function tell(env: Env, db: Database, o: OrderCore, to: OrderStatus, opts: { client?: boolean; seller?: boolean; note?: string | null; ctx?: { waitUntil(p: Promise<unknown>): void } } = {}) {
+export async function tell(env: Env, db: Database, o: OrderCore, to: OrderStatus, opts: { client?: boolean; seller?: boolean; note?: string | null; ctx?: { waitUntil(p: Promise<unknown>): void } } = {}) {
   const t = STATUS_TEXT[to];
   const body = { fr: `${o.number} · ${o.productName}${opts.note ? ` · ${opts.note}` : ""}`, en: `${o.number} · ${o.productName}${opts.note ? ` · ${opts.note}` : ""}` };
   if (opts.client !== false) {
@@ -160,7 +161,7 @@ interface VariantForSale {
 
 async function variantForSale(db: Executor, variantId: string) {
   const rows = await db.execute(sql`SELECT v.id AS "variantId", p.id AS "productId", s.id AS "shopId", s.owner_id AS "ownerId", p.name AS "productName",
-      p.model AS "productModel", b.name AS brand, v.color, v.storage, v.ram, v.size, v.config, v.price_minor::float8 AS "priceMinor",
+      p.model AS "productModel", b.name AS brand, v.color, v.storage, v.ram, v.size, v.config, store_promo_price(v.price_minor, store_promo_bp(p.id))::float8 AS "priceMinor",
       (v.stock_on_hand - v.stock_reserved) AS available, p.currency_code AS currency, s.commission_bp AS "commissionBp",
       p.warranty_months AS "warrantyMonths", p.return_days AS "returnDays", s.country_code AS "shopCountry"
     FROM store_product_variants v JOIN store_products p ON p.id = v.product_id JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code
@@ -428,11 +429,11 @@ myStoreOrderRoutes.get("/dashboard", async (c) => {
   const [byStatus, money, stock] = await Promise.all([
     db.execute(sql`SELECT status, count(*)::int AS n FROM store_orders WHERE shop_id = ${shopId} GROUP BY status`),
     db.execute(sql`SELECT currency_code AS currency,
-        coalesce(sum(items_minor) FILTER (WHERE status <> 'cancelled'), 0)::float8 AS "revenueMinor",
-        count(*) FILTER (WHERE status <> 'cancelled')::int AS sales,
-        coalesce(sum(commission_minor) FILTER (WHERE status <> 'cancelled'), 0)::float8 AS "commissionMinor",
-        coalesce(sum(seller_minor) FILTER (WHERE status <> 'cancelled'), 0)::float8 AS "netMinor",
-        coalesce(sum(seller_minor) FILTER (WHERE status NOT IN ('cancelled', 'closed')), 0)::float8 AS "pendingMinor",
+        coalesce(sum(items_minor) FILTER (WHERE status NOT IN ('cancelled', 'returned')), 0)::float8 AS "revenueMinor",
+        count(*) FILTER (WHERE status NOT IN ('cancelled', 'returned'))::int AS sales,
+        coalesce(sum(commission_minor) FILTER (WHERE status NOT IN ('cancelled', 'returned')), 0)::float8 AS "commissionMinor",
+        coalesce(sum(seller_minor) FILTER (WHERE status NOT IN ('cancelled', 'returned')), 0)::float8 AS "netMinor",
+        coalesce(sum(seller_minor) FILTER (WHERE status NOT IN ('cancelled', 'returned', 'closed')), 0)::float8 AS "pendingMinor",
         coalesce(sum(seller_minor) FILTER (WHERE status = 'closed'), 0)::float8 AS "paidMinor"
       FROM store_orders WHERE shop_id = ${shopId} GROUP BY currency_code`),
     db.execute(sql`SELECT count(*) FILTER (WHERE v.stock_on_hand - v.stock_reserved > 0)::int AS "inStock",
@@ -695,6 +696,9 @@ adminStoreOrderRoutes.post("/orders/:id/cancel", async (c) => {
 export async function closeStoreOrder(db: Database, orderId: string, actorId: string | null) {
   return db.transaction(async (tx) => {
     const o = await loadCore(tx, orderId, true);
+    // An open after-sales request freezes the payout until NOHIVO settles it.
+    const open = await tx.execute(sql`SELECT 1 FROM store_claims WHERE order_id = ${o.id} AND status IN ('open', 'answered', 'escalated')`);
+    if (open.length) throw new ApiError(409, "store_claim_open");
     const ok = await setStatus(tx, o, ["received"], "closed", actorId, null, sql`, closed_at = now()`);
     if (!ok) return null;
     const [due] = (await tx.execute(sql`SELECT payout_due_at <= now() AS due FROM store_orders WHERE id = ${o.id}`)) as unknown as { due: boolean }[];
@@ -723,7 +727,9 @@ adminStoreOrderRoutes.post("/orders/:id/close", async (c) => {
 
 /** Every 10 minutes: received orders whose return period is over are closed and the sellers paid. */
 export async function closeDueStoreOrders(db: Database) {
-  const due = (await db.execute(sql`SELECT id FROM store_orders WHERE status = 'received' AND payout_due_at <= now() ORDER BY payout_due_at LIMIT 50`)) as unknown as { id: string }[];
+  const due = (await db.execute(sql`SELECT id FROM store_orders WHERE status = 'received' AND payout_due_at <= now()
+    AND NOT EXISTS (SELECT 1 FROM store_claims cl WHERE cl.order_id = store_orders.id AND cl.status IN ('open', 'answered', 'escalated'))
+    ORDER BY payout_due_at LIMIT 50`)) as unknown as { id: string }[];
   let n = 0;
   for (const d of due) {
     const o = await closeStoreOrder(db, d.id, null).catch((e) => { console.error("store order close failed", d.id, e); return null; });
@@ -741,13 +747,13 @@ adminStoreOrderRoutes.get("/finance", async (c) => {
   const { from, to } = parseQuery(c, z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }));
   const db = c.var.db;
   const where = sql`o.created_at >= coalesce(${from ?? null}::date, '1970-01-01') AND o.created_at < coalesce(${to ?? null}::date + 1, '2999-01-01')`;
-  const sums = sql`o.currency_code AS currency, count(*) FILTER (WHERE o.status <> 'cancelled')::int AS orders,
-    coalesce(sum(o.items_minor) FILTER (WHERE o.status <> 'cancelled'), 0)::float8 AS "salesMinor",
-    coalesce(sum(o.commission_minor) FILTER (WHERE o.status <> 'cancelled'), 0)::float8 AS "commissionMinor",
-    coalesce(sum(o.delivery_minor) FILTER (WHERE o.status <> 'cancelled'), 0)::float8 AS "deliveryMinor",
-    coalesce(sum(o.seller_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'closed')), 0)::float8 AS "sellerPendingMinor",
+  const sums = sql`o.currency_code AS currency, count(*) FILTER (WHERE o.status NOT IN ('cancelled', 'returned'))::int AS orders,
+    coalesce(sum(o.items_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned')), 0)::float8 AS "salesMinor",
+    coalesce(sum(o.commission_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned')), 0)::float8 AS "commissionMinor",
+    coalesce(sum(o.delivery_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned')), 0)::float8 AS "deliveryMinor",
+    coalesce(sum(o.seller_minor) FILTER (WHERE o.status NOT IN ('cancelled', 'returned', 'closed')), 0)::float8 AS "sellerPendingMinor",
     coalesce(sum(o.seller_minor) FILTER (WHERE o.status = 'closed'), 0)::float8 AS "sellerPaidMinor",
-    coalesce(sum(o.total_minor) FILTER (WHERE o.status = 'cancelled'), 0)::float8 AS "refundedMinor"`;
+    (coalesce(sum(o.total_minor) FILTER (WHERE o.status = 'cancelled'), 0) + coalesce(sum(o.refunded_minor), 0))::float8 AS "refundedMinor"`;
   const [total, byShop, byCountry, byCategory] = await Promise.all([
     db.execute(sql`SELECT ${sums} FROM store_orders o WHERE ${where} GROUP BY o.currency_code`),
     db.execute(sql`SELECT s.trade_name AS name, s.code, ${sums} FROM store_orders o JOIN store_shops s ON s.id = o.shop_id WHERE ${where}

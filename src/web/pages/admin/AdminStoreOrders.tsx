@@ -10,7 +10,7 @@ import { percent, useStoreAction } from "../../lib/store";
 import { ORDER_STATUS, type StoreOrderStatus } from "../../lib/storeOrders";
 import { OrderChip } from "../store/StoreOrders";
 
-const STATUS_ORDER: StoreOrderStatus[] = ["paid", "confirmed", "prepared", "invoiced", "shipping", "received", "closed", "cancelled"];
+const STATUS_ORDER: StoreOrderStatus[] = ["paid", "confirmed", "prepared", "invoiced", "shipping", "received", "closed", "cancelled", "returned"];
 const FINANCE_LABELS: Record<string, string> = {
   payment_received: "Paiement reçu", commission: "Commission NOHIVO", seller_due: "Dû au vendeur", seller_paid: "Versé au vendeur",
   delivery_fee: "Frais de livraison", refund: "Remboursement", cancellation: "Annulation", correction: "Correction",
