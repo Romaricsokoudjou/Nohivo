@@ -1,0 +1,136 @@
+// NOHIVO PRO, lot 4 : suivi des commandes (programmée, en route, arrivé), refus motivé,
+// position du client, distance et onglets de commandes du professionnel.
+// Usage : PSQL_URL=postgres://... node tests/nohivo-pro-commandes.mjs http://localhost:8787
+import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
+
+const INTERMEDIARY = process.env.INTERMEDIARY ?? "AD00001";
+const WA = () => `+2376${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+const BASE = process.argv[2] ?? "http://localhost:8787";
+const PSQL = process.env.PSQL_URL;
+const stamp = Date.now();
+const sqlRun = (q) => execSync(`psql "${PSQL}" -q -c "${q}"`);
+function client() {
+  let cookie = "";
+  return async (method, path, body, isForm = false) => {
+    const headers = { Origin: BASE };
+    if (cookie) headers.Cookie = cookie;
+    let payload;
+    if (isForm) payload = body;
+    else if (body !== undefined) { payload = JSON.stringify(body); headers["Content-Type"] = "application/json"; }
+    const res = await fetch(BASE + "/api/v1" + path, { method, headers, body: payload });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0];
+    const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+    if (method === "POST" && path === "/auth/register" && res.status === 201 && data?.devCode) {
+      const done = await fetch(BASE + "/api/v1/auth/verify-email/complete", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ identifier: data.email, code: data.devCode }) });
+      const set2 = done.headers.get("set-cookie");
+      if (set2) cookie = set2.split(";")[0];
+      return { status: 201, data: { ...data, ...(await done.json()) } };
+    }
+    return { status: res.status, data };
+  };
+}
+const step = (name) => console.log("  ok -", name);
+const pro = client();
+const cli = client();
+const other = client();
+
+const cat = await cli("GET", "/ref/catalog?lang=fr");
+const trade = cat.data.categories.flatMap((c) => c.trades)[0];
+const douala = (await cli("GET", "/ref/countries/CM/cities")).data.cities.find((c) => c.slug === "douala");
+
+let r = await pro("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Eric", lastName: "Tchana", email: `eric${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id, accountType: "pro" });
+assert.equal(r.status, 201);
+r = await pro("PUT", "/me/pro", { displayName: `Eric Dépannage ${stamp}`, kind: "artisan", headline: "Dépannage", bio: "Dépannage à domicile dans tout Douala.", yearsExperience: 6, cityId: douala.id, lat: 4.0511, lng: 9.7679, travelRadiusKm: 20, offersHomeService: true, offersWorkshopService: false });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+const slug = r.data.slug;
+await pro("PUT", "/me/pro/trades", { trades: [{ tradeId: trade.id, isPrimary: true }] });
+await pro("POST", "/me/pro/publish", { published: true });
+sqlRun(`UPDATE pro_profiles SET verification_status = 'approved' WHERE slug = '${slug}'`);
+r = await cli("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Lea", lastName: "Fotso", email: `lea${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+assert.equal(r.status, 201);
+r = await other("POST", "/auth/register", { intermediary: INTERMEDIARY, whatsapp: WA(), firstName: "Hugo", lastName: "Kamga", email: `hugo${stamp}@exemple.cm`, password: "motdepasse1", countryCode: "CM", cityId: douala.id });
+
+// Demande avec position du client : distance et carte pour le professionnel.
+const base = { proSlug: slug, tradeId: trade.id, location: "at_home", cityId: douala.id, address: "Bonapriso, rue 1.120", description: "Fuite sous l'évier de la cuisine depuis ce matin." };
+r = await cli("POST", "/requests", { ...base, title: "Fuite évier", lat: 4.0205, lng: 9.6950 });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+const req1 = r.data.request.id;
+r = await cli("POST", "/requests", { ...base, title: "Robinet cassé", lat: 95, lng: 9.7 });
+assert.equal(r.status, 422, "latitude invalide refusée");
+r = await pro("GET", "/requests?as=pro");
+const row = r.data.requests.find((x) => x.id === req1);
+assert.ok(row.distanceKm > 5 && row.distanceKm < 15, `distance ${row.distanceKm}`);
+r = await pro("GET", `/requests/${req1}`);
+assert.equal(r.data.request.clientLat, 4.0205);
+assert.ok(r.data.request.proLat > 4);
+r = await other("GET", `/requests/${req1}`);
+assert.equal(r.status, 404, "un tiers ne voit pas la demande");
+step("position du client, distance et carte pour le professionnel");
+
+// Refus motivé.
+r = await pro("POST", `/requests/${req1}/decline`, {});
+assert.equal(r.status, 422, "motif obligatoire");
+r = await pro("POST", `/requests/${req1}/decline`, { reason: "Pas disponible cette semaine." });
+assert.equal(r.status, 200);
+r = await cli("GET", `/requests/${req1}`);
+assert.equal(r.data.request.declineReason, "Pas disponible cette semaine.");
+assert.equal(r.data.request.status, "cancelled");
+step("refus motivé, motif visible par le client");
+
+// Intervention programmée, en route, arrivé, en cours, terminée.
+r = await cli("POST", "/requests", { ...base, title: "Chauffe-eau en panne", lat: 4.0205, lng: 9.6950 });
+const req2 = r.data.request.id;
+r = await pro("POST", `/requests/${req2}/accept`, { scheduledAt: "2027-03-02T09:00:00Z", priceMinor: 20000 });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await pro("GET", `/requests/${req2}`);
+const bookingId = r.data.booking.id;
+assert.equal(r.data.booking.status, "accepted");
+r = await cli("POST", `/bookings/${bookingId}/on-the-way`, {});
+assert.equal(r.status, 403, "seul le professionnel signale son départ");
+r = await pro("POST", `/bookings/${bookingId}/on-the-way`, { etaMinutes: 25 });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await cli("GET", `/requests/${req2}`);
+assert.equal(r.data.booking.status, "on_the_way");
+assert.equal(r.data.booking.etaMinutes, 25);
+assert.ok(r.data.booking.onTheWayAt);
+r = await cli("GET", "/me/notifications");
+assert.ok(r.data.notifications.some((n) => n.type === "booking.on_the_way" && /25 min/.test(n.body)));
+r = await pro("POST", `/bookings/${bookingId}/on-the-way`, {});
+assert.equal(r.status, 409, "déjà en route");
+r = await pro("GET", "/requests?as=pro");
+assert.equal(r.data.requests.find((x) => x.id === req2).bookingStatus, "on_the_way");
+r = await pro("GET", "/me/pro/home");
+assert.ok(r.data.counts.activeJobs >= 1, "commande en route comptée comme active");
+r = await pro("POST", `/bookings/${bookingId}/arrived`);
+assert.equal(r.status, 200);
+r = await cli("GET", `/requests/${req2}`);
+assert.equal(r.data.booking.status, "arrived");
+assert.ok(r.data.booking.arrivedAt);
+assert.deepEqual(r.data.booking.history.map((h) => h.to), ["accepted", "on_the_way", "arrived"]);
+r = await cli("POST", `/bookings/${bookingId}/pay`);
+assert.notEqual(r.data.error, "booking_not_payable", "paiement possible une fois le professionnel sur place");
+r = await pro("POST", `/bookings/${bookingId}/start`);
+assert.equal(r.status, 200);
+r = await pro("POST", `/bookings/${bookingId}/complete`, {});
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await cli("GET", `/requests/${req2}`);
+assert.equal(r.data.booking.status, "completed");
+step("intervention programmée, en route (heure estimée), arrivé, en cours, terminée");
+
+// Annulation possible pendant le trajet, avec motif.
+r = await cli("POST", "/requests", { ...base, title: "Prise électrique" });
+const req3 = r.data.request.id;
+await pro("POST", `/requests/${req3}/accept`, { scheduledAt: "2027-03-03T09:00:00Z" });
+r = await pro("GET", `/requests/${req3}`);
+const booking3 = r.data.booking.id;
+assert.equal(r.data.request.clientLat, null, "sans position partagée");
+await pro("POST", `/bookings/${booking3}/on-the-way`, {});
+r = await cli("POST", `/bookings/${booking3}/cancel`, { reason: "Je ne suis plus chez moi." });
+assert.equal(r.status, 200);
+r = await pro("GET", `/requests/${req3}`);
+assert.equal(r.data.booking.status, "cancelled");
+step("annulation pendant le trajet, avec motif");
+
+console.log("NOHIVO PRO lot 4 : tous les tests passent.");

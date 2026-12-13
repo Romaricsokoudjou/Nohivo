@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, ImagePlus, X } from "lucide-react";
+import { ArrowLeft, ImagePlus, MapPin, X } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -36,6 +36,17 @@ export function NewRequestPage() {
     preferredDate: "",
     preferredTime: "",
   });
+  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const sharePosition = () => {
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setPoint({ lat: p.coords.latitude, lng: p.coords.longitude }); setLocating(false); },
+      () => setLocating(false),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  };
 
   useEffect(() => {
     api.get<{ pro: ProSummary }>(`/pros/${slug}?lang=${lang}`)
@@ -75,6 +86,7 @@ export function NewRequestPage() {
         wantsQuote: form.wantsQuote,
         preferredDate: form.preferredDate || undefined,
         preferredTime: form.preferredTime || undefined,
+        ...(form.location === "at_home" && point ? point : {}),
       });
       for (const file of photos) {
         const fd = new FormData();
@@ -130,6 +142,13 @@ export function NewRequestPage() {
             <Field label={l("Adresse ou quartier", "Address or area")}>
               <input className="input" value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={255} required
                 placeholder={l("Ex. Bonapriso, près de la pharmacie", "e.g. Bonapriso, near the pharmacy")} />
+              {"geolocation" in navigator && (
+                <button type="button" className="mt-2 inline-flex items-center gap-1 text-sm text-brand-700 underline" onClick={sharePosition} disabled={locating}>
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                  {point ? l("Position partagée : le professionnel verra l'itinéraire", "Position shared: the professional will see the route")
+                    : locating ? l("Localisation...", "Locating...") : l("Partager ma position exacte (facultatif)", "Share my exact position (optional)")}
+                </button>
+              )}
             </Field>
           )}
         </div>

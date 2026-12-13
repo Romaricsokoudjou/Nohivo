@@ -75,13 +75,31 @@ revient dans la réponse pour les tests.
 Les montants restent dans la devise du pays du professionnel. Page d'administration : `/admin/prestations`
 (permission `moderation.manage`).
 
+### Commandes (lot 4)
+
+Suivi d'une intervention : `pending` (en attente) puis `accepted` (intervention programmée), `on_the_way` (en route),
+`arrived` (arrivé sur place), `in_progress` (en cours), `completed` (terminée, à confirmer par le client), `confirmed`.
+Annulation avec motif possible jusqu'au début de l'intervention ; `disputed` = litige.
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| POST | `/requests` | Champs facultatifs `lat`, `lng` : position exacte partagée par le client (intervention à domicile) |
+| GET | `/requests?as=pro` | Ajoute `distanceKm` (adresse du pro jusqu'au client, si la position est partagée) |
+| GET | `/requests/:id` | Ajoute `declineReason`, `clientLat`, `clientLng`, `proLat`, `proLng`, `distanceKm` ; réservation : `etaMinutes`, `onTheWayAt`, `arrivedAt` |
+| POST | `/requests/:id/decline` | `{ reason }` désormais obligatoire (3 caractères minimum), montré au client |
+| POST | `/bookings/:id/on-the-way` | `{ etaMinutes? }` (1 à 600) : le client est prévenu avec l'heure d'arrivée estimée |
+| POST | `/bookings/:id/arrived` | Le pro est sur place, le client est prévenu |
+
+Écrans : onglets Nouvelles, Programmées, En cours, Terminées, Annulées et litiges dans « Commandes » ; carte du lieu
+(Google Maps si la clé est configurée, sinon OpenStreetMap) et bouton « Itinéraire » sur la commande.
+
 Entreprises et équipes : tout professionnel ouvre « Entreprise et équipe » depuis le menu NOHIVO PRO
 (création de l'entreprise, agences, membres, affectation des interventions : API `/me/company`, existante).
 
 ## Déploiement
 
 1. Sauvegarde : créer une branche Neon de la base de production.
-2. Appliquer `db/migrations/0027_nohivo_pro_statuts.sql` puis `0028_nohivo_pro_inscription.sql` et `0029_nohivo_pro_prestations.sql` (ajouts seulement : des valeurs d'énumération, des colonnes, un index).
+2. Appliquer les migrations non encore passées, dans l'ordre : `0027_nohivo_pro_statuts.sql`, `0028_nohivo_pro_inscription.sql`, `0029_nohivo_pro_prestations.sql` (en production depuis le 13 décembre 2026), puis `0030_nohivo_pro_commandes.sql` (ajouts seulement : des valeurs d'énumération, des colonnes, un index).
 3. Fusionner sur `main` : Cloudflare redéploie automatiquement.
 
-Tests : `PSQL_URL=... node tests/nohivo-pro.mjs http://localhost:8787`.
+Tests : `PSQL_URL=... node tests/nohivo-pro.mjs http://localhost:8787` et `tests/nohivo-pro-commandes.mjs`.

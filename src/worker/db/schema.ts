@@ -6,6 +6,7 @@ import {
   check,
   customType,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -74,6 +75,8 @@ export const quoteStatus = pgEnum("quote_status", ["sent", "accepted", "declined
 export const bookingStatus = pgEnum("booking_status", [
   "pending",
   "accepted",
+  "on_the_way",
+  "arrived",
   "declined",
   "in_progress",
   "completed",
@@ -644,6 +647,12 @@ export const serviceRequests = pgTable(
     preferredDate: date("preferred_date"),
     preferredTime: varchar("preferred_time", { length: 40 }),
     status: requestStatus("status").notNull().default("open"),
+    /** Reason given by the professional who declined the request (shown to the client). */
+    declineReason: text("decline_reason"),
+    declinedAt: timestamp("declined_at", { withTimezone: true }),
+    /** Position shared by the client for a job at home, for the map and the route. */
+    clientLat: doublePrecision("client_lat"),
+    clientLng: doublePrecision("client_lng"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -689,6 +698,10 @@ export const bookings = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
+    /** Estimated travel time announced by the professional when leaving. */
+    etaMinutes: smallint("eta_minutes"),
+    onTheWayAt: timestamp("on_the_way_at", { withTimezone: true }),
+    arrivedAt: timestamp("arrived_at", { withTimezone: true }),
     /** Amount the client paid from the wallet, held by NOHIVO until the job is confirmed. */
     paidMinor: bigint("paid_minor", { mode: "number" }),
     /** unpaid, held (paid and kept by NOHIVO), released (sent to the pro) or refunded (back to the client). */

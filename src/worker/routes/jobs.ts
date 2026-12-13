@@ -95,6 +95,9 @@ const createRequestSchema = z.object({
   wantsQuote: z.boolean().default(false),
   preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   preferredTime: z.string().trim().max(40).optional(),
+  /** Position shared by the client (job at home), for the professional's map and route. */
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
 });
 
 jobsRoutes.post("/requests", async (c) => {
@@ -114,6 +117,7 @@ jobsRoutes.post("/requests", async (c) => {
   const offered = await db.execute(sql`SELECT 1 FROM pro_trades WHERE pro_id = ${pro.id} AND trade_id = ${input.tradeId}`);
   if (!offered.length) throw new ApiError(422, "trade_not_offered");
   await requireLaunchedCity(db, input.cityId);
+  const hasPoint = input.location === "at_home" && input.lat != null && input.lng != null;
 
   // Light anti-spam: at most 10 open requests per client per day.
   const recent = await db.execute(sql`SELECT count(*)::int AS n FROM service_requests
@@ -122,9 +126,10 @@ jobsRoutes.post("/requests", async (c) => {
 
   const rows = await db.execute(sql`
     INSERT INTO service_requests (client_id, trade_id, pro_id, city_id, location, address, title, description,
-                                  wants_quote, preferred_date, preferred_time)
+                                  wants_quote, preferred_date, preferred_time, client_lat, client_lng)
     VALUES (${user.id}, ${input.tradeId}, ${pro.id}, ${input.cityId}, ${input.location}, ${input.address ?? null},
-            ${input.title}, ${input.description}, ${input.wantsQuote}, ${input.preferredDate ?? null}, ${input.preferredTime ?? null})
+            ${input.title}, ${input.description}, ${input.wantsQuote}, ${input.preferredDate ?? null}, ${input.preferredTime ?? null},
+            ${hasPoint ? input.lat! : null}, ${hasPoint ? input.lng! : null})
     RETURNING id`);
   const id = (rows[0] as { id: string }).id;
   await db.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
@@ -157,7 +162,9 @@ jobsRoutes.get("/requests", async (c) => {
            tt.name AS trade, ci.name AS city, pp.display_name AS "proName", pp.slug AS "proSlug",
            cu.first_name || ' ' || left(cu.last_name, 1) || '.' AS "clientName",
            b.id AS "bookingId", b.status AS "bookingStatus", b.scheduled_at AS "scheduledAt",
-           (SELECT count(*)::int FROM quotes q WHERE q.request_id = r.id AND q.status = 'sent') AS "pendingQuotes"
+           (SELECT count(*)::int FROM quotes q WHERE q.request_id = r.id AND q.status = 'sent') AS "pendingQuotes",
+           ${as === "pro" ? sql`CASE WHEN r.client_lat IS NOT NULL AND pp.location IS NOT NULL
+             THEN round((ST_Distance(pp.location, ST_SetSRID(ST_MakePoint(r.client_lng, r.client_lat), 4326)::geography) / 1000)::numeric, 1)::float8 END` : sql`NULL::float8`} AS "distanceKm"
     FROM service_requests r
     JOIN pro_profiles pp ON pp.id = r.pro_id
     JOIN users cu ON cu.id = r.client_id
@@ -181,7 +188,13 @@ jobsRoutes.get("/requests/:id", async (c) => {
            tt.name AS trade, ci.name AS city,
            pp.id AS "proId", pp.slug AS "proSlug", pp.display_name AS "proName", pp.public_phone AS "proPhone",
            pp.workshop_address AS "workshopAddress",
-           cu.first_name || ' ' || cu.last_name AS "clientName", ${role === "pro" ? sql`cu.phone` : sql`NULL`} AS "clientPhone"
+           cu.first_name || ' ' || cu.last_name AS "clientName", ${role === "pro" ? sql`cu.phone` : sql`NULL`} AS "clientPhone",
+           r.decline_reason AS "declineReason", r.declined_at AS "declinedAt",
+           r.client_lat AS "clientLat", r.client_lng AS "clientLng",
+           CASE WHEN pp.location IS NOT NULL THEN ST_Y(pp.location::geometry) END AS "proLat",
+           CASE WHEN pp.location IS NOT NULL THEN ST_X(pp.location::geometry) END AS "proLng",
+           CASE WHEN r.client_lat IS NOT NULL AND pp.location IS NOT NULL
+             THEN round((ST_Distance(pp.location, ST_SetSRID(ST_MakePoint(r.client_lng, r.client_lat), 4326)::geography) / 1000)::numeric, 1)::float8 END AS "distanceKm"
     FROM service_requests r
     JOIN pro_profiles pp ON pp.id = r.pro_id
     JOIN users cu ON cu.id = r.client_id
@@ -195,6 +208,7 @@ jobsRoutes.get("/requests/:id", async (c) => {
     db.execute(sql`SELECT id, status, scheduled_at AS "scheduledAt", price_minor::float8 AS "priceMinor", currency_code AS currency,
       paid_minor::float8 AS "paidMinor", payment_state AS "paymentState", assigned_member_id AS "assignedMemberId",
       location, address, completed_at AS "completedAt", confirmed_at AS "confirmedAt", cancel_reason AS "cancelReason",
+      eta_minutes AS "etaMinutes", on_the_way_at AS "onTheWayAt", arrived_at AS "arrivedAt",
       created_at AS "createdAt" FROM bookings WHERE request_id = ${req.id}`),
   ]);
   const booking = bookingRows[0] as { id: string } | undefined;
@@ -290,14 +304,15 @@ jobsRoutes.post("/requests/:id/cancel", async (c) => {
 jobsRoutes.post("/requests/:id/decline", async (c) => {
   const { req, role } = await loadRequest(c, c.req.param("id"));
   requireRole(role, "pro");
-  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().max(500).optional() }));
-  const rows = await c.var.db.execute(sql`UPDATE service_requests SET status = 'cancelled', updated_at = now()
+  // A refusal is always explained to the client.
+  const { reason } = await parseBody(c, z.object({ reason: z.string().trim().min(3).max(500) }));
+  const rows = await c.var.db.execute(sql`UPDATE service_requests SET status = 'cancelled', decline_reason = ${reason}, declined_at = now(), updated_at = now()
     WHERE id = ${req.id} AND status IN ('open', 'quoted') RETURNING id`);
   if (!rows.length) throw new ApiError(409, "request_not_open");
   await c.var.db.execute(sql`UPDATE quotes SET status = 'withdrawn' WHERE request_id = ${req.id} AND status = 'sent'`);
   await notify(c.var.db, req.clientId, "request.declined",
     { fr: `${req.proName} ne peut pas donner suite`, en: `${req.proName} cannot take this request` },
-    reason ? { fr: reason, en: reason } : null, link(req.id));
+    { fr: reason, en: reason }, link(req.id));
   return c.json({ ok: true });
 });
 
@@ -449,10 +464,36 @@ async function transition(c: Ctx, booking: BookingRow, from: string[], to: strin
     VALUES (${booking.id}, ${booking.status}::booking_status, ${to}::booking_status, ${user.id}, ${note})`);
 }
 
+/** The professional leaves for the client's place, with an optional estimated travel time. */
+jobsRoutes.post("/bookings/:id/on-the-way", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "pro");
+  if (req.location === "online") throw new ApiError(409, "booking_status_conflict");
+  const { etaMinutes } = await parseBody(c, z.object({ etaMinutes: z.number().int().min(1).max(600).optional() }));
+  await transition(c, booking, ["accepted"], "on_the_way", sql`, on_the_way_at = now(), eta_minutes = ${etaMinutes ?? null}`,
+    etaMinutes ? `eta:${etaMinutes}` : null);
+  await notify(c.var.db, req.clientId, "booking.on_the_way",
+    { fr: `${req.proName} est en route`, en: `${req.proName} is on the way` },
+    etaMinutes ? { fr: `Arrivée estimée dans ${etaMinutes} min.`, en: `Estimated arrival in ${etaMinutes} min.` } : { fr: req.title, en: req.title },
+    link(req.id));
+  return c.json({ ok: true });
+});
+
+/** The professional is at the place of the job. */
+jobsRoutes.post("/bookings/:id/arrived", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "pro");
+  if (req.location === "online") throw new ApiError(409, "booking_status_conflict");
+  await transition(c, booking, ["accepted", "on_the_way"], "arrived", sql`, arrived_at = now()`);
+  await notify(c.var.db, req.clientId, "booking.arrived",
+    { fr: `${req.proName} est arrivé sur place`, en: `${req.proName} has arrived` }, { fr: req.title, en: req.title }, link(req.id));
+  return c.json({ ok: true });
+});
+
 jobsRoutes.post("/bookings/:id/start", async (c) => {
   const { booking, req, role } = await loadBooking(c);
   requireRole(role, "pro");
-  await transition(c, booking, ["accepted"], "in_progress");
+  await transition(c, booking, ["accepted", "on_the_way", "arrived"], "in_progress");
   await notify(c.var.db, req.clientId, "booking.in_progress", { fr: "Intervention commencée", en: "Job started" },
     { fr: req.title, en: req.title }, link(req.id));
   return c.json({ ok: true });
@@ -466,7 +507,7 @@ jobsRoutes.post("/bookings/:id/complete", async (c) => {
   if (!price) throw new ApiError(422, "price_required");
   // Once the client has paid from the wallet, the agreed price can no longer change.
   if (booking.paymentState === "held" && price !== Number(booking.priceMinor)) throw new ApiError(409, "price_locked_paid");
-  await transition(c, booking, ["accepted", "in_progress"], "completed", sql`, completed_at = now(), price_minor = ${price}`);
+  await transition(c, booking, ["accepted", "on_the_way", "arrived", "in_progress"], "completed", sql`, completed_at = now(), price_minor = ${price}`);
   await notify(c.var.db, req.clientId, "booking.completed",
     { fr: "Intervention terminée : merci de confirmer", en: "Job finished: please confirm" },
     { fr: req.title, en: req.title }, link(req.id));
@@ -488,7 +529,7 @@ jobsRoutes.post("/bookings/:id/confirm", async (c) => {
 jobsRoutes.post("/bookings/:id/cancel", async (c) => {
   const { booking, req, role } = await loadBooking(c);
   const { reason } = await parseBody(c, z.object({ reason: z.string().trim().min(3).max(500) }));
-  await transition(c, booking, ["pending", "accepted"], "cancelled", sql`, cancel_reason = ${reason}`, reason);
+  await transition(c, booking, ["pending", "accepted", "on_the_way", "arrived"], "cancelled", sql`, cancel_reason = ${reason}`, reason);
   await c.var.db.execute(sql`UPDATE service_requests SET status = 'cancelled', updated_at = now() WHERE id = ${req.id}`);
   await refundBooking(c.var.db, booking.id, requireUser(c).id);
   const other = role === "client" ? req.proUserId : req.clientId;
@@ -574,7 +615,7 @@ jobsRoutes.post("/bookings/:id/dispute", async (c) => {
     reason: z.enum(["no_show", "quality", "price", "damage", "behaviour", "other"]),
     description: z.string().trim().min(10).max(4000),
   }));
-  if (!["accepted", "in_progress", "completed", "confirmed"].includes(booking.status)) throw new ApiError(409, "dispute_not_allowed");
+  if (!["accepted", "on_the_way", "arrived", "in_progress", "completed", "confirmed"].includes(booking.status)) throw new ApiError(409, "dispute_not_allowed");
   const user = requireUser(c);
   const open = await c.var.db.execute(sql`SELECT 1 FROM disputes WHERE booking_id = ${booking.id} AND status IN ('open', 'investigating')`);
   if (open.length) throw new ApiError(409, "dispute_already_open");
@@ -616,7 +657,7 @@ jobsRoutes.get("/pro/earnings", async (c) => {
     db.execute(sql`SELECT currency_code AS currency,
         coalesce(sum(price_minor) FILTER (WHERE status = 'confirmed'), 0)::float8 AS "revenueMinor",
         count(*) FILTER (WHERE status = 'confirmed')::int AS "confirmedJobs",
-        count(*) FILTER (WHERE status IN ('accepted', 'in_progress'))::int AS "upcomingJobs"
+        count(*) FILTER (WHERE status IN ('accepted', 'on_the_way', 'arrived', 'in_progress'))::int AS "upcomingJobs"
       FROM bookings WHERE pro_id = ${proId} GROUP BY currency_code`),
     db.execute(sql`SELECT cm.id, cm.amount_minor::float8 AS "amountMinor", cm.currency_code AS currency, cm.status, cm.paid_at AS "paidAt",
         cm.created_at AS "createdAt", r.id AS "requestId", r.title

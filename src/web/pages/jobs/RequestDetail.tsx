@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, CalendarDays, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench, GraduationCap, Monitor } from "lucide-react";
+import { ArrowLeft, CalendarDays, Navigation, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench, GraduationCap, Monitor } from "lucide-react";
 import { Alert, Field, Spinner, Stars } from "../../components/ui";
+import { RideMap } from "../../components/RideMap";
 import { api, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { lessonLabel } from "../../lib/lessons";
@@ -16,6 +17,7 @@ interface Detail {
     id: string; title: string; description: string; status: string; location: "at_home" | "at_workshop" | "online"; address: string | null;
     wantsQuote: boolean; preferredDate: string | null; preferredTime: string | null; createdAt: string; trade: string; city: string;
     proSlug: string; proName: string; proPhone: string | null; workshopAddress: string | null; clientName: string; clientPhone: string | null;
+    declineReason: string | null; clientLat: number | null; clientLng: number | null; proLat: number | null; proLng: number | null; distanceKm: number | null;
   };
   photos: { id: string }[];
   lesson: null | {
@@ -26,7 +28,8 @@ interface Detail {
   quotes: { id: string; amountMinor: number; currency: string; message: string | null; validUntil: string | null; status: string; createdAt: string }[];
   booking: null | {
     id: string; status: string; scheduledAt: string; priceMinor: number | null; currency: string; cancelReason: string | null; assignedMemberId: string | null;
-    completedAt: string | null; confirmedAt: string | null; paidMinor: number | null; paymentState: "unpaid" | "held" | "released" | "refunded";
+    completedAt: string | null; confirmedAt: string | null; paidMinor: number | null;
+    etaMinutes: number | null; onTheWayAt: string | null; arrivedAt: string | null; paymentState: "unpaid" | "held" | "released" | "refunded";
     history: { from: string | null; to: string; note: string | null; createdAt: string }[];
     review: { id: string; rating: number; comment: string | null; proReply: string | null } | null;
     dispute: { id: string; reason: string; description: string; status: string; resolution: string | null } | null;
@@ -141,6 +144,12 @@ export function RequestDetailPage() {
             )}
           </Box>
 
+          {r.declineReason && (
+            <Alert>{l(`${r.proName} ne peut pas donner suite. Motif : `, `${r.proName} cannot take this request. Reason: `)}{r.declineReason}</Alert>
+          )}
+
+          <PlaceBox data={data} />
+
           {data.quotes.length > 0 && (
             <Box title={l("Devis", "Quotes")}>
               <ul className="space-y-4">
@@ -177,8 +186,17 @@ export function RequestDetailPage() {
               <p className="flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 text-gold-600" aria-hidden="true" />{formatDateTime(b.scheduledAt, lang)}</p>
               {b.priceMinor != null && <p className="text-sm">{l("Prix : ", "Price: ")}<strong>{money(b.priceMinor, b.currency)}</strong></p>}
               <PaymentBlock data={data} busy={action.busy} act={act} />
+              {b.status === "on_the_way" && b.onTheWayAt && (
+                <p className="flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  <Navigation className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {b.etaMinutes
+                    ? l(`En route depuis ${new Date(b.onTheWayAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}, arrivée estimée vers ${new Date(new Date(b.onTheWayAt).getTime() + b.etaMinutes * 60000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`,
+                        `On the way since ${new Date(b.onTheWayAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}, estimated arrival around ${new Date(new Date(b.onTheWayAt).getTime() + b.etaMinutes * 60000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.`)
+                    : l("Le professionnel est en route.", "The professional is on the way.")}
+                </p>
+              )}
               {b.cancelReason && <p className="text-sm text-slate-600">{l("Motif d'annulation : ", "Cancellation reason: ")}{b.cancelReason}</p>}
-              {data.team.length > 0 && ["accepted", "in_progress"].includes(b.status) && (
+              {data.team.length > 0 && ["accepted", "on_the_way", "arrived", "in_progress"].includes(b.status) && (
                 <Field label={l("Affecter à un membre de l'équipe", "Assign to a team member")}>
                   <select className="input" disabled={action.busy} value={b.assignedMemberId ?? ""}
                     onChange={(e) => act(() => api.post(`/me/company/bookings/${b.id}/assign`, { memberId: e.target.value || null }), l("Affectation enregistrée.", "Assignment saved."))}>
@@ -195,7 +213,8 @@ export function RequestDetailPage() {
                       {h.note?.startsWith("reschedule:") ? l("Rendez-vous déplacé", "Appointment moved") : statusLabel(h.to, lang)}
                     </span>{" "}
                     · {formatDateTime(h.createdAt, lang)}
-                    {h.note && !h.note.startsWith("reschedule:") && <span className="block text-slate-500">{h.note}</span>}
+                    {h.note?.startsWith("eta:") && <span className="block text-slate-500">{l(`Arrivée estimée : ${h.note.slice(4)} min`, `Estimated arrival: ${h.note.slice(4)} min`)}</span>}
+                    {h.note && !h.note.startsWith("reschedule:") && !h.note.startsWith("eta:") && <span className="block text-slate-500">{h.note}</span>}
                   </li>
                 ))}
               </ol>
@@ -245,6 +264,33 @@ export function RequestDetailPage() {
 
 type Act = (fn: () => Promise<unknown>, success: string) => Promise<unknown>;
 
+/** Where the job happens: the client's shared position on a map, the distance and a route for the professional. */
+function PlaceBox({ data }: { data: Detail }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const r = data.request;
+  if (r.location !== "at_home" || r.clientLat == null || r.clientLng == null) return null;
+  const client = { lat: r.clientLat, lng: r.clientLng };
+  const pro = data.role === "pro" && r.proLat != null && r.proLng != null ? { lat: r.proLat, lng: r.proLng } : null;
+  return (
+    <Box title={l("Lieu de l'intervention", "Job location")}>
+      <RideMap center={client} pickup={pro} dropoff={client} className="h-64" />
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-700">
+        <span>
+          {r.address}
+          {data.role === "pro" && r.distanceKm != null && ` · ${l(`à ${r.distanceKm} km de votre adresse`, `${r.distanceKm} km from your address`)}`}
+        </span>
+        {data.role === "pro" && (
+          <a className="btn-outline" target="_blank" rel="noreferrer"
+            href={`https://www.google.com/maps/dir/?api=1&destination=${client.lat},${client.lng}`}>
+            <Navigation className="h-4 w-4" aria-hidden="true" />{l("Itinéraire", "Directions")}
+          </a>
+        )}
+      </div>
+    </Box>
+  );
+}
+
 function AcceptQuote({ preferredDate, busy, onAccept, onDecline }: { preferredDate: string | null; busy: boolean; onAccept: (iso: string) => void; onDecline: () => void }) {
   const { lang } = useI18n();
   const l = L(lang);
@@ -281,7 +327,7 @@ function ProResponse({ data, busy, act }: { data: Detail; busy: boolean; act: Ac
       act(() => api.post(`/requests/${r.id}/quotes`, { amountMinor: toMinor(Number(price), data.currency), message: message || undefined, validUntil: validUntil || undefined }),
         l("Devis envoyé.", "Quote sent."));
     } else {
-      act(() => api.post(`/requests/${r.id}/decline`, { reason: reason || undefined }), l("Demande refusée.", "Request declined."));
+      act(() => api.post(`/requests/${r.id}/decline`, { reason }), l("Demande refusée : le client reçoit votre motif.", "Request declined: the client receives your reason."));
     }
   };
 
@@ -326,8 +372,9 @@ function ProResponse({ data, busy, act }: { data: Detail; busy: boolean; act: Ac
           </>
         )}
         {mode === "decline" && (
-          <Field label={l("Motif (facultatif, visible par le client)", "Reason (optional, shown to the client)")}>
-            <input className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Field label={l("Motif du refus (visible par le client)", "Reason for declining (shown to the client)")}>
+            <input className="input" minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required
+              placeholder={l("Ex. Pas disponible à cette date, hors de ma zone...", "e.g. Not available on that date, outside my area...")} />
           </Field>
         )}
         <button className={mode === "decline" ? "btn-danger" : "btn-primary"} disabled={busy}>
@@ -362,7 +409,7 @@ function PaymentBlock({ data, busy, act }: { data: Detail; busy: boolean; act: A
   if (b.paymentState === "refunded") {
     return <p className="text-sm text-slate-600">{l(`${money(b.paidMinor)} remboursés sur le portefeuille du client.`, `${money(b.paidMinor)} refunded to the client's wallet.`)}</p>;
   }
-  if (client && b.priceMinor && ["accepted", "in_progress", "completed"].includes(b.status)) {
+  if (client && b.priceMinor && ["accepted", "on_the_way", "arrived", "in_progress", "completed"].includes(b.status)) {
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gold-300 bg-amber-50 p-3 text-sm">
         <span className="flex-1 text-amber-900">{l("Payez en toute sécurité avec votre portefeuille : le professionnel n'est payé qu'après votre confirmation.", "Pay safely with your wallet: the professional is only paid after you confirm.")}</span>
@@ -380,23 +427,35 @@ function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act:
   const { lang } = useI18n();
   const l = L(lang);
   const b = data.booking!;
-  const [panel, setPanel] = useState<"" | "complete" | "reschedule" | "cancel" | "dispute">("");
+  const [panel, setPanel] = useState<"" | "complete" | "reschedule" | "cancel" | "dispute" | "leave">("");
+  const [eta, setEta] = useState("");
   const [price, setPrice] = useState(b.priceMinor != null ? String(b.priceMinor / (["XAF", "XOF", "GNF", "RWF"].includes(b.currency) ? 1 : 100)) : "");
   const [at, setAt] = useState(defaultLocalInput());
   const [text, setText] = useState("");
   const [reason, setReason] = useState("quality");
   const pro = data.role === "pro";
-  const canDispute = ["accepted", "in_progress", "completed", "confirmed"].includes(b.status) && !(b.dispute && ["open", "investigating"].includes(b.dispute.status));
+  const travels = data.request.location !== "online";
+  const canDispute = ["accepted", "on_the_way", "arrived", "in_progress", "completed", "confirmed"].includes(b.status) && !(b.dispute && ["open", "investigating"].includes(b.dispute.status));
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        {pro && b.status === "accepted" && (
+        {pro && travels && b.status === "accepted" && (
+          <button className="btn-outline" disabled={busy} onClick={() => setPanel("leave")}>
+            <Navigation className="h-4 w-4" aria-hidden="true" />{l("Je pars en route", "I'm on my way")}
+          </button>
+        )}
+        {pro && travels && ["accepted", "on_the_way"].includes(b.status) && (
+          <button className="btn-outline" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/arrived`), l("Arrivée signalée au client.", "Arrival sent to the client."))}>
+            <MapPin className="h-4 w-4" aria-hidden="true" />{l("Je suis arrivé", "I have arrived")}
+          </button>
+        )}
+        {pro && ["accepted", "on_the_way", "arrived"].includes(b.status) && (
           <button className="btn-primary" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/start`), l("Intervention commencée.", "Job started."))}>
             {l("Commencer l'intervention", "Start the job")}
           </button>
         )}
-        {pro && ["accepted", "in_progress"].includes(b.status) && (
+        {pro && ["accepted", "on_the_way", "arrived", "in_progress"].includes(b.status) && (
           <button className="btn-gold" disabled={busy} onClick={() => setPanel("complete")}>{l("Marquer comme terminée", "Mark as finished")}</button>
         )}
         {!pro && b.status === "completed" && (
@@ -405,10 +464,18 @@ function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act:
           </button>
         )}
         {b.status === "accepted" && <button className="btn-outline" disabled={busy} onClick={() => setPanel("reschedule")}>{l("Déplacer", "Reschedule")}</button>}
-        {b.status === "accepted" && <button className="btn-outline" disabled={busy} onClick={() => setPanel("cancel")}>{l("Annuler", "Cancel")}</button>}
+        {["accepted", "on_the_way", "arrived"].includes(b.status) && <button className="btn-outline" disabled={busy} onClick={() => setPanel("cancel")}>{l("Annuler", "Cancel")}</button>}
         {canDispute && <button className="btn-outline" disabled={busy} onClick={() => setPanel("dispute")}>{l("Signaler un problème", "Report a problem")}</button>}
       </div>
 
+      {panel === "leave" && (
+        <form className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4" onSubmit={(e) => { e.preventDefault(); act(() => api.post(`/bookings/${b.id}/on-the-way`, { etaMinutes: eta ? Number(eta) : undefined }), l("Le client sait que vous êtes en route.", "The client knows you are on the way.")).then(() => setPanel("")); }}>
+          <Field label={l("Temps de trajet estimé, en minutes (facultatif)", "Estimated travel time, in minutes (optional)")}>
+            <input type="number" min="1" max="600" className="input" value={eta} onChange={(e) => setEta(e.target.value)} />
+          </Field>
+          <button className="btn-primary" disabled={busy}>{l("Prévenir le client", "Tell the client")}</button>
+        </form>
+      )}
       {panel === "complete" && (
         <form className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4" onSubmit={(e) => { e.preventDefault(); act(() => api.post(`/bookings/${b.id}/complete`, { priceMinor: toMinor(Number(price), b.currency) }), l("Intervention terminée : le client doit confirmer.", "Job finished: the client must confirm.")).then(() => setPanel("")); }}>
           <Field label={`${l("Prix final", "Final price")} · ${b.currency}`}>

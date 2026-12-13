@@ -740,7 +740,7 @@ adminRoutes.get("/audit", async (c) => {
 adminRoutes.get("/bookings", async (c) => {
   requirePermission(c, "bookings.read");
   const p = parseQuery(c, z.object({
-    status: z.enum(["pending", "accepted", "declined", "in_progress", "completed", "confirmed", "cancelled", "disputed"]).optional(),
+    status: z.enum(["pending", "accepted", "on_the_way", "arrived", "declined", "in_progress", "completed", "confirmed", "cancelled", "disputed"]).optional(),
     page: z.coerce.number().int().min(1).max(200).default(1),
   }));
   const rows = await c.var.db.execute(sql`

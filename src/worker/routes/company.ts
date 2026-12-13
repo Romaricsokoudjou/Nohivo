@@ -57,7 +57,7 @@ companyRoutes.get("/", async (c) => {
     db.execute(sql`SELECT b.id, b.name, b.city_id AS "cityId", ci.name AS city, b.address, b.phone, b.is_workshop AS "isWorkshop"
       FROM company_branches b JOIN cities ci ON ci.id = b.city_id WHERE b.company_id = ${m.companyId} ORDER BY b.created_at`),
     db.execute(sql`SELECT u.id, u.first_name || ' ' || u.last_name AS name, u.email, u.phone, m.role, m.branch_id AS "branchId",
-      (SELECT count(*)::int FROM bookings bk WHERE bk.assigned_member_id = u.id AND bk.status IN ('accepted', 'in_progress')) AS "activeJobs"
+      (SELECT count(*)::int FROM bookings bk WHERE bk.assigned_member_id = u.id AND bk.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress')) AS "activeJobs"
       FROM company_members m JOIN users u ON u.id = m.user_id WHERE m.company_id = ${m.companyId}
       ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END, u.first_name`),
   ]);
@@ -192,7 +192,7 @@ companyRoutes.delete("/members/:userId", async (c) => {
   const rows = await c.var.db.execute(sql`DELETE FROM company_members WHERE company_id = ${m.companyId} AND user_id = ${userId} AND role <> 'owner'
     ${m.role === "manager" ? sql`AND role = 'technician'` : sql``} RETURNING user_id`);
   if (!rows.length) throw new ApiError(404, "member_not_found");
-  await c.var.db.execute(sql`UPDATE bookings SET assigned_member_id = NULL WHERE assigned_member_id = ${userId} AND status IN ('accepted', 'in_progress')`);
+  await c.var.db.execute(sql`UPDATE bookings SET assigned_member_id = NULL WHERE assigned_member_id = ${userId} AND status IN ('accepted', 'on_the_way', 'arrived', 'in_progress')`);
   await c.var.db.execute(sql`DELETE FROM user_roles WHERE user_id = ${userId} AND role = 'company_member'`);
   return c.json({ ok: true });
 });
@@ -208,7 +208,7 @@ companyRoutes.post("/bookings/:id/assign", async (c) => {
   }
   const rows = await c.var.db.execute(sql`UPDATE bookings b SET assigned_member_id = ${memberId}, updated_at = now()
     FROM pro_profiles pp WHERE b.id = ${c.req.param("id")} AND pp.id = b.pro_id AND pp.company_id = ${m.companyId}
-      AND b.status IN ('accepted', 'in_progress')
+      AND b.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress')
     RETURNING b.request_id AS "requestId"`);
   const booking = rows[0] as { requestId: string } | undefined;
   if (!booking) throw new ApiError(404, "booking_not_found");
@@ -233,13 +233,13 @@ companyRoutes.get("/activity", async (c) => {
       FROM bookings b JOIN pro_profiles pp ON pp.id = b.pro_id JOIN service_requests r ON r.id = b.request_id
       JOIN cities ci ON ci.id = b.city_id JOIN users cu ON cu.id = b.client_id LEFT JOIN users au ON au.id = b.assigned_member_id
       WHERE pp.company_id = ${m.companyId} ${scope}
-        AND (b.status IN ('accepted', 'in_progress', 'completed', 'disputed') OR b.updated_at > now() - interval '30 days')
-      ORDER BY (b.status IN ('accepted', 'in_progress')) DESC, b.scheduled_at LIMIT 200`),
+        AND (b.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress', 'completed', 'disputed') OR b.updated_at > now() - interval '30 days')
+      ORDER BY (b.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress')) DESC, b.scheduled_at LIMIT 200`),
     m.role === "technician" ? Promise.resolve([]) : db.execute(sql`
       SELECT b.currency_code AS currency,
              count(*) FILTER (WHERE b.created_at > now() - interval '30 days')::int AS "bookings30d",
              count(*) FILTER (WHERE b.status = 'confirmed')::int AS "confirmed",
-             count(*) FILTER (WHERE b.status IN ('accepted', 'in_progress'))::int AS "upcoming",
+             count(*) FILTER (WHERE b.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress'))::int AS "upcoming",
              coalesce(sum(b.price_minor) FILTER (WHERE b.status = 'confirmed'), 0)::float8 AS "revenueMinor",
              coalesce(sum(b.price_minor) FILTER (WHERE b.status = 'confirmed' AND b.confirmed_at > now() - interval '30 days'), 0)::float8 AS "revenue30dMinor",
              (SELECT coalesce(sum(cm.amount_minor), 0)::float8 FROM commissions cm JOIN pro_profiles p2 ON p2.id = cm.pro_id
@@ -251,7 +251,7 @@ companyRoutes.get("/activity", async (c) => {
     m.role === "technician" ? Promise.resolve([]) : db.execute(sql`
       SELECT u.id, u.first_name || ' ' || u.last_name AS name,
              count(b.*) FILTER (WHERE b.status = 'confirmed')::int AS confirmed,
-             count(b.*) FILTER (WHERE b.status IN ('accepted', 'in_progress'))::int AS active
+             count(b.*) FILTER (WHERE b.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress'))::int AS active
       FROM company_members m JOIN users u ON u.id = m.user_id LEFT JOIN bookings b ON b.assigned_member_id = u.id
       WHERE m.company_id = ${m.companyId} GROUP BY u.id, u.first_name, u.last_name ORDER BY confirmed DESC`),
   ]);

@@ -512,7 +512,7 @@ myProRoutes.get("/home", async (c) => {
     db.execute(sql`SELECT
         (SELECT count(*) FROM service_requests r WHERE r.pro_id = ${profile.id} AND r.status = 'open'
            AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.request_id = r.id AND q.pro_id = ${profile.id}))::int AS "newRequests",
-        (SELECT count(*) FROM bookings b WHERE b.pro_id = ${profile.id} AND b.status IN ('pending', 'accepted', 'in_progress'))::int AS "activeJobs",
+        (SELECT count(*) FROM bookings b WHERE b.pro_id = ${profile.id} AND b.status IN ('pending', 'accepted', 'on_the_way', 'arrived', 'in_progress'))::int AS "activeJobs",
         (SELECT count(*) FROM bookings b WHERE b.pro_id = ${profile.id} AND b.status IN ('completed', 'confirmed'))::int AS "doneJobs",
         (SELECT count(*) FROM messages m JOIN conversations cv ON cv.id = m.conversation_id
            WHERE cv.pro_id = ${profile.id} AND m.sender_id <> ${user.id} AND m.read_at IS NULL)::int AS "unreadMessages"`),

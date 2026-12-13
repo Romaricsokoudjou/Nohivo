@@ -26,7 +26,7 @@ interface JobRow {
 }
 interface CareRow { id: string; tradeFr: string; tradeEn: string; status: string; createdAt: string }
 
-const JOB_ACTIVE = ["open", "quoted", "pending", "accepted", "in_progress", "completed", "disputed"];
+const JOB_ACTIVE = ["open", "quoted", "pending", "accepted", "on_the_way", "arrived", "in_progress", "completed", "disputed"];
 const CARE_ACTIVE = ["new", "in_review", "proposed", "placed"];
 const SHOP_ACTIVE = ["pending", "accepted", "handed_over"];
 
