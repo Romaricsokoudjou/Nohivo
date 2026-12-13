@@ -224,12 +224,13 @@ export function useStoreAction() {
   const { lang, errorText } = useI18n();
   const [msg, setMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = useCallback(async (fn: () => Promise<unknown>, success?: string) => {
+  const run = useCallback(async (fn: () => Promise<unknown>, success?: string | ((result: unknown) => string | undefined)) => {
     setMsg(null);
     setBusy(true);
     try {
-      await fn();
-      if (success) setMsg({ kind: "success", text: success });
+      const result = await fn();
+      const text = typeof success === "function" ? success(result) : success;
+      if (text) setMsg({ kind: "success", text });
       return true;
     } catch (e) {
       const err = e as ApiRequestError;
