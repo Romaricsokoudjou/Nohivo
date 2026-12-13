@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, Car, Info, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Star, Wallet, Zap } from "lucide-react";
+import { Activity, Bell, Building2, Car, ChartLine, Home, Info, ClipboardList, HandHeart, Languages, LayoutDashboard, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Star, UserRound, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
 import { InstallHint } from "./InstallHint";
+import { IdentityBand } from "./IdentityBand";
 import { ScrollToTop } from "./ScrollToTop";
 import { isMobileApp, PRO_SIGNUP_PATH } from "../lib/platform";
 import { useAppInstallMetadata, useProChrome } from "../lib/proApp";
@@ -92,20 +93,30 @@ export function Layout() {
   }, []);
 
   type MaybeItem = MenuItem | false | null | undefined | "";
-  // The bottom bar of NOHIVO PRO already holds Accueil, Commandes, Messages, Revenus and Profil: the menu does not repeat them.
-  // The bottom bar of NOHIVO RIDE holds Tableau de bord, Portefeuille and Messages, the header the notifications: the menu does not repeat them.
+  // NOHIVO PRO and NOHIVO RIDE, like NOHIVO STORE: the menu with three lines lists every page of the application,
+  // on every screen size, then the way back to NOHIVO.
   const menuItems: MenuItem[] = (rideChrome
     ? ([
+        user && { to: RIDE_HOME, label: l("Tableau de bord", "Dashboard"), icon: LayoutDashboard, end: true },
+        user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
+        user && { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
+        { to: "/", label: "NOHIVO", icon: Home, end: true },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : isPro
     ? ([
+        { to: "/pro", label: l("Tableau de bord", "Dashboard"), icon: LayoutDashboard, end: true },
+        { to: "/demandes?vue=pro", label: l("Commandes", "Orders"), icon: ClipboardList, end: true },
+        { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
+        { to: "/pro/revenus", label: l("Revenus", "Earnings"), icon: ChartLine },
+        { to: "/pro/profil", label: l("Profil", "Profile"), icon: UserRound },
         { to: "/pro/reputation", label: l("Réputation", "Reputation"), icon: Star },
         { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         { to: "/activite", label: l("Activité", "Activity"), icon: Activity },
         { to: "/pro/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
         // Every professional can register a company and its team from here.
         { to: "/entreprise", label: l("Entreprise et équipe", "Company and team"), icon: Building2 },
+        { to: "/", label: "NOHIVO", icon: Home, end: true },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : proChrome
@@ -142,11 +153,6 @@ export function Layout() {
         {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
       </NavLink>
       <NavLink to="/pro/revenus" className={navCls}>{l("Revenus", "Earnings")}</NavLink>
-      <NavLink to="/pro/reputation" className={navCls}>{l("Réputation", "Reputation")}</NavLink>
-      <NavLink to="/pro/profil" className={navCls}>{l("Profil", "Profile")}</NavLink>
-      <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>
-      <NavLink to="/pro/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
-      <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>
     </>
   ) : proChrome ? null : (
     <>
@@ -184,8 +190,8 @@ export function Layout() {
             : <Link to="/" aria-label="NOHIVO"><Logo /></Link>}
           <nav className={`hidden items-center gap-7 text-[15px] font-medium md:flex ${dark ? "text-white/75" : "text-slate-600"}`}>{links()}</nav>
           <div className="hidden items-center gap-3 md:flex">
-            <LanguageMenu />
-            <ThemeSwitcher compact />
+            {!dark && <LanguageMenu />}
+            {!dark && <ThemeSwitcher compact />}
             {user ? (
               <>
                 <Link to="/notifications" className={`relative rounded-full p-2 ${dark ? "text-white/80 hover:bg-white/10 hover:text-gold-300" : "text-slate-600 hover:bg-slate-100 hover:text-brand-700"}`} aria-label="Notifications" title="Notifications">
@@ -196,11 +202,13 @@ export function Layout() {
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
                     {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
                   </span>
-                  {user.firstName}
+                  {!dark && user.firstName}
                 </Link>
-                <button className={dark ? "btn border border-white/25 px-3 text-white hover:bg-white/10" : "btn-outline px-3"} onClick={async () => { await logout(); navigate(homePath); }} aria-label={t("nav.logout")}>
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                </button>
+                {!dark && (
+                  <button className="btn-outline px-3" onClick={async () => { await logout(); navigate(homePath); }} aria-label={t("nav.logout")}>
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </>
             ) : (
               <>
@@ -211,6 +219,11 @@ export function Layout() {
                   ? <Link to={PRO_SIGNUP_PATH} className="btn-gold px-5">{l("Créer mon compte pro", "Create my pro account")}</Link>
                   : <Link to="/inscription" className="btn border border-brand-700 px-5 text-brand-700 hover:bg-brand-700 hover:text-white">{t("nav.register")}</Link>}
               </>
+            )}
+            {dark && (
+              <button className="rounded-full p-2 text-white hover:bg-white/10" onClick={openMenu} aria-label="Menu" aria-expanded={open}>
+                <Menu className="h-6 w-6" aria-hidden="true" />
+              </button>
             )}
           </div>
           <div className="flex items-center gap-1 md:hidden">
@@ -230,6 +243,8 @@ export function Layout() {
             </button>
           </div>
         </div>
+        {/* NOHIVO PRO and NOHIVO RIDE, as in NOHIVO STORE: who is signed in, with their identifier and account status. */}
+        {dark && user && !bare && <IdentityBand app={rideChrome ? "ride" : "pro"} />}
       </header>
 
       <MobileMenu
@@ -241,6 +256,7 @@ export function Layout() {
         showRegister={!isMobileApp()}
         pro={proChrome}
         ride={rideChrome}
+        always={dark}
         onLogout={async () => { leaveMenu(); await logout(); navigate(homePath, { replace: true }); }}
       />
 
