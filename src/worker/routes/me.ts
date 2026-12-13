@@ -8,6 +8,8 @@ import { destroySession, loadUser, requireUser } from "../lib/session";
 import { applyNameChange, isProAccount, lockNameChanges, nameRule } from "../lib/nameChanges";
 import { MAX_AVATAR_BYTES, MAX_BANNER_BYTES, readImage } from "../lib/images";
 import { deleteObject, putObject } from "../lib/storage";
+import { proAccountStatusSql } from "../lib/proAccount";
+import { rideAccountStatusSql } from "../lib/rideAccount";
 import { randomDigits, randomToken, sha256Hex } from "../lib/crypto";
 import { hashPassword, verifyPassword } from "../lib/password";
 import { sendMail } from "../lib/mailer";
@@ -56,6 +58,23 @@ meRoutes.patch("/", async (c) => {
 });
 
 /** What the account may do with its names right now (shown under the name fields). */
+/**
+ * Who the signed-in person is in each NOHIVO application, for the band under the header of NOHIVO PRO and NOHIVO RIDE:
+ * NOHIVO identifier, professional name and account status, driver's plate and account status.
+ */
+meRoutes.get("/identity", async (c) => {
+  const user = requireUser(c);
+  const db = c.var.db;
+  const [[me], [pro], [ride]] = await Promise.all([
+    db.execute(sql`SELECT member_id AS "memberId" FROM users WHERE id = ${user.id}`),
+    db.execute(sql`SELECT pp.display_name AS "displayName", ${proAccountStatusSql} AS "accountStatus"
+      FROM pro_profiles pp JOIN users u ON u.id = pp.user_id WHERE pp.user_id = ${user.id}`),
+    db.execute(sql`SELECT co.plate, ${rideAccountStatusSql} AS "accountStatus"
+      FROM couriers co JOIN users u ON u.id = co.user_id WHERE co.user_id = ${user.id}`),
+  ]);
+  return c.json({ memberId: (me as { memberId: string } | undefined)?.memberId ?? null, pro: pro ?? null, ride: ride ?? null });
+});
+
 meRoutes.get("/name-rules", async (c) => {
   const user = requireUser(c);
   const db = c.var.db;
