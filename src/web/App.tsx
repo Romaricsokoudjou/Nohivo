@@ -49,6 +49,7 @@ import { isAdminApp, isStoreApp, rememberSpace } from "./lib/space";
 import { StoreLayout } from "./pages/store/StoreLayout";
 import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
+import { StoreSupplierPage, StoreSupplierProductsPage } from "./pages/store/StoreSupplier";
 import { StoreSearchPage } from "./pages/store/StoreSearch";
 import { StoreProductPage, StoreShopPage, StoreWishlistPage } from "./pages/store/StoreProduct";
 import { StoreSellerProductPage, StoreSellerProductsPage } from "./pages/store/StoreSellerCatalog";
@@ -58,6 +59,7 @@ import { AdminStoreFinance, AdminStoreOrderDetail, AdminStoreOrders, AdminStoreS
 import { StoreCheckoutPage, StoreMyOrdersPage, StoreOrderPage, StoreWarrantiesPage } from "./pages/store/StoreOrders";
 import { StoreSellerOrderPage, StoreSellerOrdersPage } from "./pages/store/StoreSellerOrders";
 import { StoreClaimPage, StoreClaimsPage, StoreSellerClaimPage, StoreSellerClaimsPage, StoreSellerPromotionsPage, StoreSellerReviewsPage } from "./pages/store/StoreAfterSales";
+import { AdminStoreSuppliers } from "./pages/admin/AdminStoreSuppliers";
 import { AdminStoreClaimDetail, AdminStoreClaims, AdminStorePromotions, AdminStoreReviews } from "./pages/admin/AdminStoreAfterSales";
 
 // The map library is only downloaded when a delivery or ride page is opened.
@@ -210,10 +212,13 @@ export function App() {
         <Route path="partenaire" element={<PartnerToRide />} />
         <Route path="*" element={<NotFound />} />
       </Route>
-      {/* NOHIVO STORE: the sellers' application only (each seller runs their shop), with its own frame and icon; the account is the NOHIVO account. */}
+      {/* NOHIVO STORE: the suppliers' application only (NOHIVO publishes, suppliers make products available), with its own frame and icon; the account is the NOHIVO account. */}
       <Route path="store" element={<StoreLayout />}>
-        <Route index element={<StoreSellerPage />} />
-        <Route path="vendeur" element={<Navigate to="/store" replace />} />
+        <Route index element={<StoreSupplierPage />} />
+        <Route path="produits" element={<StoreSupplierProductsPage />} />
+        {/* Shops created before the supplier model keep their former seller pages. */}
+        <Route path="boutique-vendeur" element={<StoreSellerPage />} />
+        <Route path="vendeur" element={<Navigate to="/store/boutique-vendeur" replace />} />
         <Route path="vendeur/produits" element={<RequireAuth><StoreSellerProductsPage /></RequireAuth>} />
         <Route path="vendeur/produits/:productId" element={<RequireAuth><StoreSellerProductPage /></RequireAuth>} />
         <Route path="vendeur/commandes" element={<RequireAuth><StoreSellerOrdersPage /></RequireAuth>} />
@@ -250,6 +255,7 @@ export function App() {
         <Route path="store/sav/:claimId" element={<AdminStoreClaimDetail />} />
         <Route path="store/avis" element={<AdminStoreReviews />} />
         <Route path="store/promotions" element={<AdminStorePromotions />} />
+        <Route path="store/fournisseurs" element={<AdminStoreSuppliers />} />
         <Route path="store/:shopId" element={<AdminStoreDetail />} />
         <Route path="annonces" element={<AdminListings />} />
         <Route path="prestations" element={<AdminServices />} />

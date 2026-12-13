@@ -37,7 +37,10 @@ export function qs(params: Record<string, string | number | undefined | null>) {
 }
 
 export function fileUrl(key: string | null | undefined) {
-  return key ? `/files/${key}` : null;
+  if (!key) return null;
+  // Photos of NOHIVO's own catalogue come from Unsplash ("unsplash:photo-…"); every other file is stored by NOHIVO.
+  if (key.startsWith("unsplash:")) return `https://images.unsplash.com/${key.slice(9)}?auto=format&fit=crop&w=800&q=70`;
+  return `/files/${key}`;
 }
 
 export function formatMoney(amountMinor: number | null | undefined, currency: string, lang: string) {

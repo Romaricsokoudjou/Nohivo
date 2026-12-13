@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import {
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
-  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, type LucideIcon,
+  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -41,6 +41,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/store", label: "NOHIVO STORE · Vendeurs", icon: Store, perm: "store.read" },
       { to: "/admin/store/produits", label: "NOHIVO STORE · Produits", icon: Smartphone, perm: "store.read" },
       { to: "/admin/store/commandes", label: "NOHIVO STORE · Commandes", icon: ClipboardList, perm: "store.read" },
+      { to: "/admin/store/fournisseurs", label: "NOHIVO STORE · Fournisseurs", icon: Truck, perm: "store.read" },
       { to: "/admin/store/sav", label: "NOHIVO STORE · SAV, avis, promotions", icon: HeartHandshake, perm: "store.read" },
       { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },
       { to: "/admin/care", label: "NOHIVO HOME SERVICES", icon: HeartHandshake, perm: "care.manage" },
