@@ -200,7 +200,7 @@ for (const path of ["/pro", "/pro/*", "/devenir-pro", "/devenir-pro/*"]) app.get
 const adminPage = appPage({ manifest: "/admin.webmanifest", icon: "/icons/admin-apple-touch-icon.png", name: "NOHIVO ADMIN", title: "NOHIVO ADMIN - Contrôle et gestion de la plateforme" });
 for (const path of ["/ride", "/ride/*"]) app.get(path, ridePage);
 for (const path of ["/admin", "/admin/*"]) app.get(path, adminPage);
-const storePage = appPage({ manifest: "/store.webmanifest", icon: "/icons/store-apple-touch-icon.png", name: "NOHIVO STORE", title: "NOHIVO STORE - La technologie en toute confiance" });
+const storePage = appPage({ manifest: "/store.webmanifest", icon: "/icons/store-apple-touch-icon.png", name: "NOHIVO STORE", title: "NOHIVO STORE - Espace vendeurs" });
 for (const path of ["/store", "/store/*"]) app.get(path, storePage);
 
 // Everything else is the web application.

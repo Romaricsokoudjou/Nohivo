@@ -118,6 +118,14 @@ function PartnerToRide() {
   return <Navigate to={`/ride${search}${hash}`} replace />;
 }
 
+/** NOHIVO STORE is for sellers only: a former client address of the store opens the same page in NOHIVO. */
+function StoreClientToNohivo() {
+  const { pathname, search } = useLocation();
+  const rest = pathname.replace(/^\/store/, "").replace(/^\/boutique\//, "/magasin/");
+  const client = /^\/(produit|recherche|magasin|favoris|commandes?|garanties|sav)(\/|$)/.test(rest);
+  return <Navigate to={client ? `/boutique${rest}${search}` : "/store"} replace />;
+}
+
 function NotFound() {
   const { t } = useI18n();
   return <div className="py-24 text-center text-lg text-slate-600">{t("notFound")}</div>;
@@ -140,10 +148,20 @@ export function App() {
         <Route path="langues" element={<LanguagesPage />} />
         <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
         <Route path="pro/langues" element={<RequireAuth><TeacherSpacePage /></RequireAuth>} />
-        {/* Device sales moved from NOHIVO PRO to NOHIVO STORE: the former shop addresses lead there. */}
-        <Route path="boutique" element={<Navigate to="/store" replace />} />
-        <Route path="boutique/*" element={<Navigate to="/store" replace />} />
-        <Route path="pro/boutique" element={<Navigate to="/store/vendeur" replace />} />
+        {/* STORE for clients: buying new devices happens in the NOHIVO application. Sellers run their shop in NOHIVO STORE (/store). */}
+        <Route path="boutique" element={<StoreHomePage />} />
+        <Route path="boutique/recherche" element={<StoreSearchPage />} />
+        <Route path="boutique/produit/:id" element={<StoreProductPage />} />
+        <Route path="boutique/magasin/:slug" element={<StoreShopPage />} />
+        <Route path="boutique/favoris" element={<StoreWishlistPage />} />
+        <Route path="boutique/commande" element={<RequireAuth><StoreCheckoutPage /></RequireAuth>} />
+        <Route path="boutique/commandes" element={<RequireAuth><StoreMyOrdersPage /></RequireAuth>} />
+        <Route path="boutique/commandes/:id" element={<RequireAuth><StoreOrderPage /></RequireAuth>} />
+        <Route path="boutique/garanties" element={<RequireAuth><StoreWarrantiesPage /></RequireAuth>} />
+        <Route path="boutique/sav" element={<RequireAuth><StoreClaimsPage /></RequireAuth>} />
+        <Route path="boutique/sav/:id" element={<RequireAuth><StoreClaimPage /></RequireAuth>} />
+        <Route path="boutique/*" element={<Navigate to="/boutique" replace />} />
+        <Route path="pro/boutique" element={<Navigate to="/store" replace />} />
         <Route path="location" element={<RentalListPage />} />
         <Route path="location/:id" element={<VehiclePage />} />
         <Route path="immobilier" element={<RealEstateListPage />} />
@@ -192,30 +210,21 @@ export function App() {
         <Route path="partenaire" element={<PartnerToRide />} />
         <Route path="*" element={<NotFound />} />
       </Route>
-      {/* NOHIVO STORE: the marketplace of new devices, with its own frame and icon; the account is the NOHIVO account. */}
+      {/* NOHIVO STORE: the sellers' application only (each seller runs their shop), with its own frame and icon; the account is the NOHIVO account. */}
       <Route path="store" element={<StoreLayout />}>
-        <Route index element={<StoreHomePage />} />
-        <Route path="vendeur" element={<StoreSellerPage />} />
+        <Route index element={<StoreSellerPage />} />
+        <Route path="vendeur" element={<Navigate to="/store" replace />} />
         <Route path="vendeur/produits" element={<RequireAuth><StoreSellerProductsPage /></RequireAuth>} />
         <Route path="vendeur/produits/:productId" element={<RequireAuth><StoreSellerProductPage /></RequireAuth>} />
-        <Route path="recherche" element={<StoreSearchPage />} />
-        <Route path="produit/:id" element={<StoreProductPage />} />
-        <Route path="boutique/:slug" element={<StoreShopPage />} />
-        <Route path="favoris" element={<StoreWishlistPage />} />
-        <Route path="commande" element={<RequireAuth><StoreCheckoutPage /></RequireAuth>} />
-        <Route path="commandes" element={<RequireAuth><StoreMyOrdersPage /></RequireAuth>} />
-        <Route path="commandes/:id" element={<RequireAuth><StoreOrderPage /></RequireAuth>} />
-        <Route path="garanties" element={<RequireAuth><StoreWarrantiesPage /></RequireAuth>} />
-        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="vendeur/commandes" element={<RequireAuth><StoreSellerOrdersPage /></RequireAuth>} />
         <Route path="vendeur/commandes/:id" element={<RequireAuth><StoreSellerOrderPage /></RequireAuth>} />
-        <Route path="sav" element={<RequireAuth><StoreClaimsPage /></RequireAuth>} />
-        <Route path="sav/:id" element={<RequireAuth><StoreClaimPage /></RequireAuth>} />
         <Route path="vendeur/sav" element={<RequireAuth><StoreSellerClaimsPage /></RequireAuth>} />
         <Route path="vendeur/sav/:id" element={<RequireAuth><StoreSellerClaimPage /></RequireAuth>} />
         <Route path="vendeur/avis" element={<RequireAuth><StoreSellerReviewsPage /></RequireAuth>} />
         <Route path="vendeur/promotions" element={<RequireAuth><StoreSellerPromotionsPage /></RequireAuth>} />
-        <Route path="*" element={<NotFound />} />
+        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        {/* Former client addresses of NOHIVO STORE (links in older notifications): buying is now in NOHIVO. */}
+        <Route path="*" element={<StoreClientToNohivo />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
       <Route path="admin" element={<AdminLayout />}>

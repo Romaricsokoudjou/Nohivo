@@ -46,7 +46,7 @@ export function StoreCheckoutPage() {
     return () => clearTimeout(t);
   }, [user, variantId, qty, f.country, f.city]);
   if (loading) return <Spinner />;
-  if (!user) return <div className="card p-6 text-center"><Link to={`/connexion?next=${encodeURIComponent(`/store/commande?variante=${variantId}`)}`} className="btn-primary inline-flex">{l("Se connecter pour commander", "Sign in to order")}</Link></div>;
+  if (!user) return <div className="card p-6 text-center"><Link to={`/connexion?next=${encodeURIComponent(`/boutique/commande?variante=${variantId}`)}`} className="btn-primary inline-flex">{l("Se connecter pour commander", "Sign in to order")}</Link></div>;
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const enough = quote && quote.totalMinor !== null && quote.walletMinor >= quote.totalMinor;
   const submit = (e: FormEvent) => {
@@ -54,7 +54,7 @@ export function StoreCheckoutPage() {
     action.run(() => api.post<{ id: string }>("/store/orders", {
       variantId, quantity: qty, deliveryName: f.name, deliveryPhone: f.phone, deliveryCountry: f.country, deliveryCity: f.city,
       deliveryAddress: f.address, deliveryNote: f.note || undefined,
-    }).then((r) => navigate(`/store/commandes/${r.id}`, { replace: true })));
+    }).then((r) => navigate(`/boutique/commandes/${r.id}`, { replace: true })));
   };
   return (
     <form onSubmit={submit} className="mx-auto max-w-xl space-y-5">
@@ -120,16 +120,16 @@ export function StoreMyOrdersPage() {
       <div className="flex items-center justify-between gap-2">
         <h1 className="font-display text-2xl font-bold text-ink">{l("Mes commandes", "My orders")}</h1>
         <span className="flex gap-4">
-          <Link to="/store/favoris" className="text-sm font-semibold text-brand-700">{l("Favoris", "Wishlist")}</Link>
-          <Link to="/store/sav" className="text-sm font-semibold text-brand-700">{l("SAV", "After-sales")}</Link>
-          <Link to="/store/garanties" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{l("Mes garanties", "My warranties")}</Link>
+          <Link to="/boutique/favoris" className="text-sm font-semibold text-brand-700">{l("Favoris", "Wishlist")}</Link>
+          <Link to="/boutique/sav" className="text-sm font-semibold text-brand-700">{l("SAV", "After-sales")}</Link>
+          <Link to="/boutique/garanties" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{l("Mes garanties", "My warranties")}</Link>
         </span>
       </div>
       {orders.length === 0 ? <p className="card p-8 text-center text-slate-600">{l("Aucune commande.", "No order yet.")}</p> : (
         <ul className="space-y-2">
           {orders.map((o) => (
             <li key={o.id}>
-              <Link to={`/store/commandes/${o.id}`} className="card flex items-center gap-3 p-3">
+              <Link to={`/boutique/commandes/${o.id}`} className="card flex items-center gap-3 p-3">
                 <span className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-white">{o.photoKey && <img src={fileUrl(o.photoKey)!} alt="" className="h-full w-full object-contain" />}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink">{o.productName}</span>
@@ -157,12 +157,12 @@ export function StoreOrderPage() {
   const o = d.order;
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link to="/store/commandes" className="text-sm font-semibold text-brand-700">{l("Mes commandes", "My orders")}</Link>
+      <Link to="/boutique/commandes" className="text-sm font-semibold text-brand-700">{l("Mes commandes", "My orders")}</Link>
       <div className="card space-y-3 p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-xs text-slate-500">{o.number} · {formatDateTime(o.createdAt, lang)}</p>
-            <h1 className="font-display text-xl font-bold text-ink"><Link to={`/store/produit/${o.productId}`}>{o.productName}</Link></h1>
+            <h1 className="font-display text-xl font-bold text-ink"><Link to={`/boutique/produit/${o.productId}`}>{o.productName}</Link></h1>
             <p className="text-sm text-slate-600">{o.variantLabel}{o.quantity > 1 ? ` × ${o.quantity}` : ""} · {o.shopName}</p>
           </div>
           <OrderChip status={o.status} />
@@ -232,7 +232,7 @@ export function StoreWarrantiesPage() {
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="font-display text-2xl font-bold text-ink">{l("Mes garanties", "My warranties")}</h1>
       {rows.length === 0 ? <p className="card p-8 text-center text-slate-600">{l("Aucune garantie pour l'instant.", "No warranty yet.")}</p> : rows.map((w) => (
-        <Link key={w.id} to={`/store/commandes/${w.orderId}`} className="card block p-4">
+        <Link key={w.id} to={`/boutique/commandes/${w.orderId}`} className="card block p-4">
           <p className="font-semibold text-ink">{w.productName}</p>
           <p className="text-xs text-slate-500">{w.variantLabel} · {w.shopName} · {w.number}</p>
           {w.serialValue && <p className="font-mono text-xs text-slate-600">{w.serialKind === "imei" ? "IMEI" : l("N° de série", "Serial")} {w.serialValue}</p>}

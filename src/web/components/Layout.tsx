@@ -115,7 +115,7 @@ export function Layout() {
         { to: "/go", label: "GO", icon: Car },
         { to: "/care", label: "HOME SERVICES", icon: HandHeart },
         { to: "/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
-        { to: "/store", label: "NOHIVO STORE", icon: ShoppingBag },
+        { to: "/boutique", label: "STORE", icon: ShoppingBag },
         user && { to: "/demandes", label: l("Mes demandes", "My requests"), icon: ClipboardList, end: true },
         user && { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
@@ -155,7 +155,7 @@ export function Layout() {
       <NavLink to="/go" className={navCls}>GO</NavLink>
       <NavLink to="/care" className={navCls}>HOME SERVICES</NavLink>
       <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
-      <NavLink to="/store" className={navCls}>STORE</NavLink>
+      <NavLink to="/boutique" className={navCls}>STORE</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>

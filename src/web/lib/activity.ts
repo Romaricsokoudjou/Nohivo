@@ -85,13 +85,13 @@ export function useActivity(refreshKey = "") {
         out.push({
           key: `shop:${o.id}`, kind: "shop",
           title: `${o.brand} ${o.model}`.trim() + (o.quantity > 1 ? ` × ${o.quantity}` : ""),
-          sub: shopLabel(o.status, lang), to: "/store/commandes", active: SHOP_ACTIVE.includes(o.status), at: o.createdAt,
+          sub: shopLabel(o.status, lang), to: "/boutique/commandes", active: SHOP_ACTIVE.includes(o.status), at: o.createdAt,
         });
       }
       for (const o of store.orders) {
         out.push({
           key: `store:${o.id}`, kind: "shop", title: o.productName + (o.quantity > 1 ? ` × ${o.quantity}` : ""),
-          sub: orderStatusLabel(o.status, lang), to: `/store/commandes/${o.id}`, active: ORDER_ACTIVE.includes(o.status), at: o.createdAt,
+          sub: orderStatusLabel(o.status, lang), to: `/boutique/commandes/${o.id}`, active: ORDER_ACTIVE.includes(o.status), at: o.createdAt,
         });
       }
       for (const o of food.orders) {

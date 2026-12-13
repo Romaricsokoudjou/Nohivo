@@ -52,10 +52,10 @@ export function StoreSellerPage() {
   if (!user) {
     return (
       <div className="card mx-auto max-w-md space-y-4 p-6 text-center">
-        <h1 className="font-display text-2xl font-bold text-ink">{l("Espace vendeur", "Seller space")}</h1>
-        <p className="text-slate-600">{l("Connectez-vous avec votre compte NOHIVO.", "Sign in with your NOHIVO account.")}</p>
-        <Link to="/connexion?next=/store/vendeur" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link>
-        <p className="text-sm"><Link to="/inscription?next=/store/vendeur" className="font-semibold text-brand-700">{l("Créer un compte NOHIVO", "Create a NOHIVO account")}</Link></p>
+        <h1 className="font-display text-2xl font-bold text-ink">{l("Espace vendeurs", "Sellers' space")}</h1>
+        <p className="text-slate-600">{l("Gérez votre boutique avec votre compte NOHIVO. Vos clients achètent dans l'application NOHIVO.", "Run your shop with your NOHIVO account. Your clients buy in the NOHIVO application.")}</p>
+        <Link to="/connexion?next=/store" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link>
+        <p className="text-sm"><Link to="/inscription?next=/store" className="font-semibold text-brand-700">{l("Créer un compte NOHIVO", "Create a NOHIVO account")}</Link></p>
       </div>
     );
   }

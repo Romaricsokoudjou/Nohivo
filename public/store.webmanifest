@@ -1,8 +1,8 @@
 {
   "id": "/store",
-  "name": "NOHIVO STORE - La technologie en toute confiance",
+  "name": "NOHIVO STORE - Espace vendeurs",
   "short_name": "NOHIVO STORE",
-  "description": "La place de marché NOHIVO des appareils électroniques neufs et garantis : smartphones, ordinateurs, tablettes et accessoires, vendus par des boutiques agréées.",
+  "description": "L'application des vendeurs NOHIVO STORE : chaque vendeur gère sa boutique d'appareils neufs et garantis, ses produits, ses commandes et son SAV. Les clients achètent dans l'application NOHIVO.",
   "lang": "fr",
   "start_url": "/store?source=store-app",
   "scope": "/",
@@ -10,13 +10,14 @@
   "orientation": "portrait",
   "background_color": "#070a09",
   "theme_color": "#070a09",
-  "categories": ["shopping", "business"],
+  "categories": ["business", "shopping"],
   "icons": [
     { "src": "/icons/store-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/store-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icons/store-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Espace vendeur", "short_name": "Vendeur", "url": "/store/vendeur?source=store-app" }
+    { "name": "Mes produits", "short_name": "Produits", "url": "/store/vendeur/produits?source=store-app" },
+    { "name": "Commandes", "short_name": "Commandes", "url": "/store/vendeur/commandes?source=store-app" }
   ]
 }

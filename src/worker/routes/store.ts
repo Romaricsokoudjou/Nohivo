@@ -144,15 +144,15 @@ async function tellSeller(c: Ctx, ownerId: string, shopEmail: string | null, sta
   const db = c.var.db;
   const t = STATUS_TEXT[status];
   const title = { fr: `NOHIVO STORE : ${t.fr}`, en: `NOHIVO STORE: ${t.en}` };
-  await notify(db, ownerId, `store.shop.${status}`, title, note ? { fr: note, en: note } : null, "/store/vendeur");
+  await notify(db, ownerId, `store.shop.${status}`, title, note ? { fr: note, en: note } : null, "/store");
   const [u] = (await db.execute(sql`SELECT email, language, first_name AS "firstName" FROM users WHERE id = ${ownerId}`)) as unknown as
     { email: string | null; language: string; firstName: string }[];
   const to = shopEmail || u?.email;
   if (!to) return;
   const en = u?.language === "en";
   const lines = en
-    ? [`Hello ${u?.firstName ?? ""},`, "", `The status of your NOHIVO STORE shop is now: ${t.en}.`, note ? `\n${note}\n` : "", "Open your seller space: https://nohivo.space/store/vendeur", "", "NOHIVO STORE"]
-    : [`Bonjour ${u?.firstName ?? ""},`, "", `Le statut de votre boutique NOHIVO STORE est maintenant : ${t.fr}.`, note ? `\n${note}\n` : "", "Ouvrir votre espace vendeur : https://nohivo.space/store/vendeur", "", "NOHIVO STORE"];
+    ? [`Hello ${u?.firstName ?? ""},`, "", `The status of your NOHIVO STORE shop is now: ${t.en}.`, note ? `\n${note}\n` : "", "Open your seller space: https://nohivo.space/store", "", "NOHIVO STORE"]
+    : [`Bonjour ${u?.firstName ?? ""},`, "", `Le statut de votre boutique NOHIVO STORE est maintenant : ${t.fr}.`, note ? `\n${note}\n` : "", "Ouvrir votre espace vendeur : https://nohivo.space/store", "", "NOHIVO STORE"];
   // A mail failure never blocks the decision: the in-app notification is already recorded.
   c.executionCtx.waitUntil(sendMail(c.env, { to, subject: en ? title.en : title.fr, text: lines.join("\n") }).catch(() => false));
 }
@@ -528,7 +528,7 @@ async function changeCommission(c: Ctx, shop: ShopRow, newBp: number, reason: st
   await audit(c, "store_shop.commission_changed", "store_shop", shop.id, { oldBp: shop.commissionBp, newBp, reason });
   const p = percentText(newBp);
   await notify(db, shop.ownerId, "store.shop.commission", { fr: `NOHIVO STORE : commission de ${p} %`, en: `NOHIVO STORE: ${p} % commission` },
-    { fr: `La commission NOHIVO de votre boutique est maintenant de ${p} %.`, en: `The NOHIVO commission of your shop is now ${p} %.` }, "/store/vendeur");
+    { fr: `La commission NOHIVO de votre boutique est maintenant de ${p} %.`, en: `The NOHIVO commission of your shop is now ${p} %.` }, "/store");
   // A contract that waits for signature still shows the old rate: it is withdrawn, to be sent again with the new rate.
   const voided = await db.execute(sql`UPDATE store_contracts SET status = 'void', voided_at = now() WHERE shop_id = ${shop.id} AND status = 'sent' RETURNING id`);
   if (voided.length && shop.status === "contract_pending") {
@@ -580,7 +580,7 @@ adminStoreRoutes.post("/shops/:id/contract", async (c) => {
     await moveStatus(c, shop.id, ["accepted"], "contract_pending", null);
   } else {
     await notify(db, shop.ownerId, "store.shop.contract_amendment", { fr: "NOHIVO STORE : nouveau contrat à signer", en: "NOHIVO STORE: new contract to sign" },
-      null, "/store/vendeur");
+      null, "/store");
   }
   await audit(c, "store_shop.contract_sent", "store_shop", shop.id, { version: version.version, sha256: hash });
   return c.json({ ok: true });
