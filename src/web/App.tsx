@@ -55,7 +55,7 @@ const RideHomePage = lazy(() => import("./pages/ride/RideHome").then((m) => ({ d
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
 import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
 import { AdminPlaces } from "./pages/admin/AdminPlaces";
-import { AdminProComplaints, AdminRepartition, AdminRideDisputes } from "./pages/admin/AdminRidePayments";
+import { AdminBonuses, AdminProComplaints, AdminRepartition, AdminRideDisputes } from "./pages/admin/AdminRidePayments";
 import { AdminModelDashboard, AdminPerformance } from "./pages/admin/AdminPerformance";
 import { LanguagesPage } from "./pages/lessons/Languages";
 import { BookLessonPage } from "./pages/lessons/BookLesson";
@@ -215,6 +215,7 @@ export function App() {
         <Route path="taches/:id" element={<AdminTaskDetail />} />
         <Route path="portefeuilles" element={<AdminWallet />} />
         <Route path="formation" element={<AdminTraining />} />
+        <Route path="primes" element={<AdminBonuses />} />
         <Route path="parrainage" element={<AdminReferrals />} />
       </Route>
     </Routes>

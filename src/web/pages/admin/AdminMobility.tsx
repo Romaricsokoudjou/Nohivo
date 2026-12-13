@@ -39,6 +39,8 @@ interface CourierDetail {
     rejectionReason: string | null; rideStatus: string; statusReason: string | null; statusChangedAt: string | null; verifiedAt: string | null;
     infoRequest: string | null; infoRequestedAt: string | null; residenceArea: string | null; recommendedById: string | null; recommendedByName: string | null;
     phoneVerified: boolean; userStatus: string; verificationStatus: string;
+    suspendedUntil: string | null; explanationRequest: string | null; explanationRequestedAt: string | null;
+    explanationReply: string | null; explanationRepliedAt: string | null;
   };
   documents: AdminDocument[];
   vehicles: AdminVehicle[];
@@ -159,7 +161,15 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
       </dl>
       {courier.rejectionReason && status === "rejected" && <Alert kind="info">Motif du refus : {courier.rejectionReason}</Alert>}
       {courier.infoRequest && status === "documents_incomplete" && <Alert kind="info">Documents demandés : {courier.infoRequest}</Alert>}
-      {courier.statusReason && blocked && <Alert>{rideAccountLabel(status, "fr")} : {courier.statusReason}</Alert>}
+      {courier.statusReason && blocked && <Alert>{rideAccountLabel(status, "fr")} : {courier.statusReason}{courier.suspendedUntil ? ` · jusqu'au ${formatDateTime(courier.suspendedUntil, "fr")}` : ""}</Alert>}
+      {courier.explanationRequest && (
+        <div className="rounded-xl bg-ivory p-3 text-sm">
+          <p className="font-semibold">Demande d'explication{courier.explanationRequestedAt ? ` du ${formatDateTime(courier.explanationRequestedAt, "fr")}` : ""}</p>
+          {courier.explanationReply
+            ? <p className="mt-1 text-slate-700">Réponse{courier.explanationRepliedAt ? ` du ${formatDateTime(courier.explanationRepliedAt, "fr")}` : ""} : {courier.explanationReply}</p>
+            : <p className="mt-1 text-slate-500">Pas encore de réponse.</p>}
+        </div>
+      )}
       {expiredDocuments.length > 0 && <Alert>Document(s) expiré(s) : {expiredDocuments.map((k) => rideDocLabel(k, "fr")).join(", ")}. Le chauffeur ne peut plus recevoir de missions.</Alert>}
       <p className="font-semibold">Documents du chauffeur</p>
       <DocumentTable documents={documents.filter((d) => !d.vehicleId)} act={act} />
