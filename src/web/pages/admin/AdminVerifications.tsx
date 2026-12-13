@@ -1,3 +1,4 @@
+import { ReliabilityScore, ReputationFigures, type Reputation } from "../pro/Reputation";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { FileText } from "lucide-react";
@@ -78,6 +79,7 @@ interface Detail {
     birthDate: string | null; phoneVerified: boolean; neighborhood: string | null; spokenLanguages: string[]; yearsExperience: number | null; workshopAddress: string | null;
     slug: string; displayName: string; kind: string; status: string; headline: string | null; bio: string | null; city: string; email: string | null; phone: string | null; ownerName: string; rejectionReason: string | null; avatarKey: string | null };
   file?: ProFileChecklist;
+  reputation?: Reputation;
   documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
 }
 
@@ -169,6 +171,13 @@ export function AdminVerificationDetail() {
             ))}
           </ul>
           <p className="text-slate-500">Le badge vert ne peut être accordé que si le dossier est complet et que chaque document obligatoire a été validé.</p>
+        </section>
+      )}
+      {data.reputation && data.reputation.jobs.total + data.reputation.requests.received > 0 && (
+        <section className="mt-6 space-y-3">
+          <h2 className="font-display font-bold text-lg text-ink">Réputation (12 derniers mois)</h2>
+          <div className="card p-4"><ReliabilityScore rep={data.reputation} lang="fr" /></div>
+          <ReputationFigures rep={data.reputation} lang="fr" />
         </section>
       )}
       {(pro.status === "pending" || pro.status === "in_review") && (

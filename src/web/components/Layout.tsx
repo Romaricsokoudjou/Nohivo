@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, Car, Info, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Wallet, Zap } from "lucide-react";
+import { Activity, Bell, Building2, Car, Info, ClipboardList, HandHeart, Languages, LogOut, Menu, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Star, Store, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -101,6 +101,7 @@ export function Layout() {
       ] as MaybeItem[])
     : isPro
     ? ([
+        { to: "/pro/reputation", label: l("Réputation", "Reputation"), icon: Star },
         { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         { to: "/activite", label: l("Activité", "Activity"), icon: Activity },
         { to: "/pro/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
@@ -146,6 +147,7 @@ export function Layout() {
         {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
       </NavLink>
       <NavLink to="/pro/revenus" className={navCls}>{l("Revenus", "Earnings")}</NavLink>
+      <NavLink to="/pro/reputation" className={navCls}>{l("Réputation", "Reputation")}</NavLink>
       <NavLink to="/pro/profil" className={navCls}>{l("Profil", "Profile")}</NavLink>
       <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>
       <NavLink to="/pro/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>

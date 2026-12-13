@@ -98,6 +98,8 @@ api.route("/places", placesRoutes);
 api.route("/webhooks", walletWebhookRoutes);
 api.route("/", jobsRoutes);
 api.route("/", messageRoutes);
+// An unknown API address answers 404 instead of falling through to the web application.
+api.all("*", (c) => c.json({ error: "not_found" }, 404));
 
 api.onError((err, c) => {
   if (err instanceof ApiError) return c.json({ error: err.code }, err.status);

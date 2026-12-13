@@ -10,6 +10,7 @@ import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { BUSINESS_KINDS, proFileStatus } from "../lib/proFile";
 import { proAccountStatus, proPubliclyVisibleSql } from "../lib/proAccount";
+import { proReputation } from "../lib/proReputation";
 import { convertMinor } from "../lib/money";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
 
@@ -502,6 +503,23 @@ myProRoutes.get("/checklist", async (c) => {
  * Home screen of NOHIVO PRO: account status, what is waiting for the professional and this month's figures.
  * Every number comes from the shared NOHIVO tables (requests, bookings, messages, wallet).
  */
+/**
+ * Reputation of the professional (last 12 months): ratings, answers to requests, acceptance, cancellations,
+ * punctuality, disputes and a reliability score, with the latest reviews. Reviews cannot be edited or removed here.
+ */
+myProRoutes.get("/reputation", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const db = c.var.db;
+  const [reputation, reviews] = await Promise.all([
+    proReputation(db, profile.id),
+    db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt", sr.id AS "requestId", sr.title,
+        u.first_name || ' ' || left(u.last_name, 1) || '.' AS author
+      FROM reviews r JOIN users u ON u.id = r.client_id JOIN bookings b ON b.id = r.booking_id LEFT JOIN service_requests sr ON sr.id = b.request_id
+      WHERE r.pro_id = ${profile.id} AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 50`),
+  ]);
+  return c.json({ reputation, reviews });
+});
+
 myProRoutes.get("/home", async (c) => {
   const { user, profile } = await getOwnProfile(c);
   if (!profile) return c.json({ profile: null });
