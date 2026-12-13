@@ -1,7 +1,14 @@
 import { L } from "./jobs";
 
 export type Service = "flash" | "go";
-export type Vehicle = "moto" | "car" | "tricycle" | "van";
+/** The nine vehicle categories of NOHIVO RIDE ("car" is an ordinary car, "van" a light pickup, as before). */
+export const VEHICLES = ["moto", "tricycle", "car", "sedan", "suv", "minibus", "panel_van", "van", "truck"] as const;
+export type Vehicle = (typeof VEHICLES)[number];
+/** Categories that may carry passengers (NOHIVO GO); every category may deliver. Same rule as the server. */
+export const GO_VEHICLES: readonly Vehicle[] = ["moto", "car", "sedan", "suv", "minibus"];
+export const canCarryPassengers = (v: string) => (GO_VEHICLES as readonly string[]).includes(v);
+/** Most passengers on a GO ride, by category. */
+export const MAX_PASSENGERS: Partial<Record<Vehicle, number>> = { moto: 1, car: 4, sedan: 4, suv: 6, minibus: 15 };
 export type RideStatus = "requested" | "accepted" | "in_progress" | "completed" | "cancelled";
 export type Point = { lat: number; lng: number };
 
@@ -41,7 +48,11 @@ export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO DELIVERY" : 
 
 export function vehicleLabel(v: Vehicle, lang: string) {
   const l = L(lang);
-  return { moto: l("Moto", "Motorbike"), car: l("Voiture", "Car"), tricycle: l("Tricycle", "Tricycle"), van: l("Camionnette", "Van") }[v];
+  return ({
+    moto: l("Moto", "Motorbike"), tricycle: l("Tricycle", "Tricycle"), car: l("Voiture", "Car"), sedan: l("Berline", "Sedan"),
+    suv: l("SUV", "SUV"), minibus: l("Minibus", "Minibus"), panel_van: l("Fourgonnette", "Panel van"), van: l("Camionnette", "Pickup van"),
+    truck: l("Camion", "Truck"),
+  } as Record<string, string>)[v] ?? v;
 }
 
 export function rideStatusLabel(s: RideStatus, service: Service, lang: string) {

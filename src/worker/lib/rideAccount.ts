@@ -51,6 +51,7 @@ export const RIDE_DOC_KINDS = [
   "insurance", // Assurance
   "vehicle_registration", // Carte grise
   "technical_inspection", // Visite technique
+  "vehicle_photo", // Photo du véhicule
   "other",
 ] as const;
 
@@ -68,7 +69,10 @@ export async function expiredDocumentKinds(db: Executor, courierId: string): Pro
   const rows = (await db.execute(sql`
     SELECT DISTINCT d.kind FROM courier_documents d
     WHERE d.courier_id = ${courierId} AND d.status = 'approved' AND d.expires_at < current_date
+      -- Driver documents, and those of the vehicle in use only: an expired insurance on a car left at home does not block the motorbike.
+      AND (d.vehicle_id IS NULL OR d.vehicle_id = (SELECT co.active_vehicle_id FROM couriers co WHERE co.id = d.courier_id))
       AND NOT EXISTS (SELECT 1 FROM courier_documents v WHERE v.courier_id = d.courier_id AND v.kind = d.kind AND v.status = 'approved'
+                      AND v.vehicle_id IS NOT DISTINCT FROM d.vehicle_id
                       AND (v.expires_at IS NULL OR v.expires_at >= current_date))
     ORDER BY d.kind`)) as unknown as { kind: string }[];
   return rows.map((r) => r.kind);

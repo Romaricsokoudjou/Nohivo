@@ -325,12 +325,16 @@ r = await visitor("POST", "/mobility/estimate", { service: "flash", cityId: doua
 assert.equal(r.data.priceMinor, flashPrice);
 step("tarif propre à Douala appliqué puis retiré");
 
-// Un changement de véhicule renvoie le dossier en vérification.
-r = await rider("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota Yaris grise", plate: "LT 9999 B", offersFlash: true, offersGo: true });
-assert.equal(r.status, 200);
+// Un nouveau véhicule est contrôlé à part : le compte reste vérifié et le véhicule en service ne change pas.
+r = await rider("POST", "/mobility/courier/vehicles", { category: "car", brand: "Toyota", model: "Yaris", color: "grise", plate: "LT 9999 B" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+const yaris = r.data.vehicle.id;
+r = await rider("POST", `/mobility/courier/vehicles/${yaris}/use`);
+assert.equal(r.data.error, "vehicle_not_approved");
 r = await rider("GET", "/mobility/courier");
-assert.equal(r.data.courier.verificationStatus, "draft");
-assert.equal(r.data.courier.available, false);
-step("nouveau véhicule : badge retiré jusqu'au nouveau contrôle");
+assert.equal(r.data.courier.verificationStatus, "approved");
+assert.equal(r.data.courier.plate, "LT 1234 A");
+assert.equal(r.data.courier.vehicles.find((v) => v.id === yaris).status, "draft");
+step("nouveau véhicule : contrôlé à part, le véhicule validé reste en service");
 
 console.log("NOHIVO FLASH et NOHIVO GO : tous les tests passent.");

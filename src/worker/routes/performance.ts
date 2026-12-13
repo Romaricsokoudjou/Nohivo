@@ -235,7 +235,7 @@ performanceAdminRoutes.get("/overview", async (c) => {
             AND EXISTS (SELECT 1 FROM courier_subscriptions p WHERE p.courier_id = s.courier_id AND p.created_at < s.created_at))::int AS renewals,
         (SELECT coalesce(sum(s.price_minor), 0) FROM courier_subscriptions s JOIN couriers c2 ON c2.id = s.courier_id JOIN cities ci2 ON ci2.id = c2.city_id
           WHERE ci2.country_code = ${q.country} AND ${range("s.created_at")})::float8 AS "revenueMinor"
-      FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type = 'car' THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'
+      FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type <> 'moto' THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'
                         WHEN co.offers_go THEN 'driver_moto' ELSE 'delivery' END AS plan,
                    ${coveredSql()} AS covered, (SELECT max(s.ends_at) FROM courier_subscriptions s WHERE s.courier_id = co.id) AS until
             FROM couriers co JOIN cities ci ON ci.id = co.city_id WHERE ci.country_code = ${q.country} AND co.verification_status = 'approved') x`),

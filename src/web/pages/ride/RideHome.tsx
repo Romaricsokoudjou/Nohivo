@@ -11,17 +11,18 @@ import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities, useCountries, flag } from "../../lib/ref";
 import { AVATAR_MAX, shrinkImage } from "../../lib/images";
-import { vehicleLabel, type Vehicle } from "../../lib/mobility";
+import { canCarryPassengers, GO_VEHICLES, vehicleLabel, VEHICLES, type Vehicle } from "../../lib/mobility";
 import { clearReferral, storedReferral } from "../../lib/referral";
 import { RIDE_HOME } from "../../lib/rideApp";
 import {
-  RIDE_DOC_KINDS, RIDE_EXPIRING_DOCS, RIDE_REQUIRED_DOCS, rideAccountLabel, rideAccountTone, rideDocLabel, type RideAccountStatus, type RideDocKind,
+  DRIVER_DOC_KINDS, RIDE_EXPIRING_DOCS, RIDE_REQUIRED_DOCS, rideAccountLabel, rideAccountTone, rideDocLabel, type RideAccountStatus, type RideDocKind,
 } from "../../lib/rideAccount";
+import { VehiclesCard, type RideVehicle } from "./RideVehicles";
 import { useIntermediary } from "../Auth";
 import { CourierDashboard, type Courier } from "../mobility/CourierSpace";
 
 /** What GET /mobility/courier returns to NOHIVO RIDE on top of the partner profile. */
-interface RideCourier extends Courier {
+export interface RideCourier extends Courier {
   memberId: string;
   avatarKey: string | null;
   accountStatus: RideAccountStatus;
@@ -35,8 +36,13 @@ interface RideCourier extends Courier {
   recommendedById: string | null;
   recommendedByName: string | null;
   expiredDocuments: string[];
-  documents: (Courier["documents"][number] & { expiresAt: string | null; createdAt: string })[];
+  documents: RideDocument[];
+  vehicles: RideVehicle[];
+  activeVehicleId: string | null;
+  maxVehicles: number;
 }
+
+export type RideDocument = Courier["documents"][number] & { expiresAt: string | null; createdAt: string; vehicleId: string | null };
 
 type Loaded = { courier: RideCourier } | { courier: null; memberId: string; suggestedReferral: string | null };
 
@@ -111,15 +117,16 @@ function RideSpace() {
       <RideHeader courier={courier} />
       <AccountCard courier={courier} />
       {editing ? (
-        <VehicleForm courier={courier} onSaved={() => { setEditing(false); load(); }} onCancel={() => setEditing(false)} />
+        <ProfileForm courier={courier} onSaved={() => { setEditing(false); load(); }} onCancel={() => setEditing(false)} />
       ) : null}
       {/* Active driver: the dashboard first, the documents (renewals, expiry dates) after it. */}
       {courier.accountStatus === "active" && !editing && (
         <CourierDashboard courier={courier} reload={load} onEdit={() => setEditing(true)} hideDocuments />
       )}
       {courier.accountStatus !== "disabled" && <DocumentsCard courier={courier} reload={load} />}
+      {courier.accountStatus !== "disabled" && <VehiclesCard courier={courier} reload={load} />}
       {courier.accountStatus !== "active" && !editing && courier.accountStatus !== "disabled" && (
-        <button className="btn-outline" onClick={() => setEditing(true)}>{l("Modifier mon véhicule et mes services", "Edit my vehicle and services")}</button>
+        <button className="btn-outline" onClick={() => setEditing(true)}>{l("Modifier ma ville et mes services", "Edit my city and services")}</button>
       )}
     </div>
   );
@@ -211,9 +218,9 @@ function DocumentsCard({ courier, reload }: { courier: RideCourier; reload: () =
   const { lang } = useI18n();
   const l = L(lang);
   const action = useAction();
-  const [kind, setKind] = useState<RideDocKind>(() => (RIDE_REQUIRED_DOCS.find((k) => !courier.documents.some((d) => d.kind === k && d.status !== "rejected")) ?? "insurance"));
+  const [kind, setKind] = useState<RideDocKind>(() => (RIDE_REQUIRED_DOCS.find((k) => !courier.documents.some((d) => d.kind === k && d.status !== "rejected")) ?? "proof_of_address"));
   const [expiresAt, setExpiresAt] = useState("");
-  const latest = (k: string) => courier.documents.find((d) => d.kind === k);
+  const latest = (k: string) => courier.documents.find((d) => d.kind === k && !d.vehicleId);
   const missing = RIDE_REQUIRED_DOCS.filter((k) => !courier.documents.some((d) => d.kind === k && d.status !== "rejected"));
   const canSubmit = (courier.verificationStatus === "draft" || courier.verificationStatus === "rejected") && courier.accountStatus !== "suspended";
   const needsExpiry = RIDE_EXPIRING_DOCS.includes(kind);
@@ -232,8 +239,9 @@ function DocumentsCard({ courier, reload }: { courier: RideCourier; reload: () =
   return (
     <section className="card space-y-4 p-5 sm:p-6">
       <h2 className="font-display text-lg font-bold">{l("Mes documents", "My documents")}</h2>
+      <p className="text-sm text-slate-500">{l("Vos papiers personnels. Ceux de chaque véhicule se trouvent dans « Mes véhicules ».", "Your personal papers. Those of each vehicle are under \"My vehicles\".")}</p>
       <ul className="divide-y divide-slate-100 text-sm">
-        {RIDE_DOC_KINDS.filter((k) => k !== "other" || latest(k)).map((k) => {
+        {DRIVER_DOC_KINDS.filter((k) => k !== "other" || latest(k)).map((k) => {
           const d = latest(k);
           const required = RIDE_REQUIRED_DOCS.includes(k);
           const expired = !!d?.expiresAt && d.expiresAt < today;
@@ -254,7 +262,7 @@ function DocumentsCard({ courier, reload }: { courier: RideCourier; reload: () =
       <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
         <Field label={l("Document", "Document")}>
           <select className="input w-auto" value={kind} onChange={(e) => setKind(e.target.value as RideDocKind)}>
-            {RIDE_DOC_KINDS.map((k) => <option key={k} value={k}>{rideDocLabel(k, lang)}</option>)}
+            {DRIVER_DOC_KINDS.map((k) => <option key={k} value={k}>{rideDocLabel(k, lang)}</option>)}
           </select>
         </Field>
         {needsExpiry && (
@@ -304,7 +312,7 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
   useEffect(() => {
     if (cities.length && !cities.some((c) => c.id === form.cityId)) setForm((f) => ({ ...f, cityId: cities[0].id }));
   }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
-  const goAllowed = form.vehicleType === "moto" || form.vehicleType === "car";
+  const goAllowed = canCarryPassengers(form.vehicleType);
 
   const setPhoto = async (file: File | undefined) => {
     if (!file) return;
@@ -363,14 +371,14 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={l("Véhicule", "Vehicle")}>
             <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
-              {(["moto", "car", "tricycle", "van"] as const).map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}</option>)}
+              {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}</option>)}
             </select>
           </Field>
           <Field label={l("Immatriculation", "Licence plate")}>
             <input className="input uppercase" required minLength={2} maxLength={20} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} />
           </Field>
         </div>
-        <Field label={l("Marque, modèle et couleur", "Make, model and colour")}>
+        <Field label={l("Marque, modèle et couleur", "Make, model and colour")} hint={l("Vous pourrez ajouter d'autres véhicules ensuite.", "You can add other vehicles later.")}>
           <input className="input" required minLength={2} maxLength={120} value={form.vehicleLabel} onChange={(e) => setForm({ ...form, vehicleLabel: e.target.value })}
             placeholder={l("Ex. Toyota Yaris grise", "e.g. Grey Toyota Yaris")} />
         </Field>
@@ -378,7 +386,7 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
           <legend className="label">{l("Services", "Services")}</legend>
           <label className={`flex items-center gap-2 text-sm ${goAllowed ? "" : "text-slate-400"}`}>
             <input type="checkbox" disabled={!goAllowed} checked={goAllowed && form.offersGo} onChange={(e) => setForm({ ...form, offersGo: e.target.checked })} />
-            NOHIVO GO · {l("transport de passagers (moto ou voiture)", "passenger transport (motorbike or car)")}
+            NOHIVO GO · {l("transport de passagers", "passenger transport")} ({GO_VEHICLES.map((v) => vehicleLabel(v, lang).toLowerCase()).join(", ")})
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} />
@@ -410,17 +418,15 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
   );
 }
 
-/** Vehicle and services of a driver already registered. A new vehicle or plate is checked again. */
-function VehicleForm({ courier, onSaved, onCancel }: { courier: RideCourier; onSaved: () => void; onCancel: () => void }) {
+/** City, area of residence and services of a driver already registered. Vehicles are managed under "Mes véhicules". */
+function ProfileForm({ courier, onSaved, onCancel }: { courier: RideCourier; onSaved: () => void; onCancel: () => void }) {
   const { lang } = useI18n();
   const l = L(lang);
   const cities = useCities(courier.countryCode);
   const action = useAction();
-  const [form, setForm] = useState({
-    cityId: courier.cityId, residenceArea: courier.residenceArea ?? "", vehicleType: courier.vehicleType, vehicleLabel: courier.vehicleLabel,
-    plate: courier.plate, offersFlash: courier.offersFlash, offersGo: courier.offersGo,
-  });
-  const goAllowed = form.vehicleType === "moto" || form.vehicleType === "car";
+  const [form, setForm] = useState({ cityId: courier.cityId, residenceArea: courier.residenceArea ?? "", offersFlash: courier.offersFlash, offersGo: courier.offersGo });
+  // GO needs a vehicle that carries passengers: the vehicle in use decides.
+  const goAllowed = canCarryPassengers(courier.vehicleType);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const ok = await action.run(() => api.put("/mobility/courier", { ...form, residenceArea: form.residenceArea.trim() || undefined, offersGo: goAllowed && form.offersGo }));
@@ -428,7 +434,6 @@ function VehicleForm({ courier, onSaved, onCancel }: { courier: RideCourier; onS
   };
   return (
     <form onSubmit={submit} className="card space-y-4 p-5 sm:p-6">
-      {courier.verificationStatus === "approved" && <Alert kind="info">{l("Un changement de véhicule ou de plaque nécessite une nouvelle vérification.", "Changing the vehicle or plate requires a new check.")}</Alert>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={l("Ville d'activité", "City of activity")}>
           <select className="input" value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })}>
@@ -438,22 +443,12 @@ function VehicleForm({ courier, onSaved, onCancel }: { courier: RideCourier; onS
         <Field label={l("Adresse ou zone de résidence", "Address or area of residence")}>
           <input className="input" maxLength={160} value={form.residenceArea} onChange={(e) => setForm({ ...form, residenceArea: e.target.value })} />
         </Field>
-        <Field label={l("Véhicule", "Vehicle")}>
-          <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
-            {(["moto", "car", "tricycle", "van"] as const).map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}</option>)}
-          </select>
-        </Field>
-        <Field label={l("Immatriculation", "Licence plate")}>
-          <input className="input uppercase" required minLength={2} maxLength={20} value={form.plate} onChange={(e) => setForm({ ...form, plate: e.target.value })} />
-        </Field>
       </div>
-      <Field label={l("Marque, modèle et couleur", "Make, model and colour")}>
-        <input className="input" required minLength={2} maxLength={120} value={form.vehicleLabel} onChange={(e) => setForm({ ...form, vehicleLabel: e.target.value })} />
-      </Field>
       <fieldset className="space-y-2">
         <legend className="label">{l("Services", "Services")}</legend>
         <label className={`flex items-center gap-2 text-sm ${goAllowed ? "" : "text-slate-400"}`}>
           <input type="checkbox" disabled={!goAllowed} checked={goAllowed && form.offersGo} onChange={(e) => setForm({ ...form, offersGo: e.target.checked })} /> NOHIVO GO
+          {!goAllowed && <span className="text-xs">({l("votre véhicule en service ne transporte pas de passagers", "your vehicle in use does not carry passengers")})</span>}
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> NOHIVO DELIVERY

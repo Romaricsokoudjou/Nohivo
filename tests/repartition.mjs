@@ -78,6 +78,7 @@ function credit(userId, amount) {
 async function makeDriver(who, userId, plate) {
   assert.equal((await who("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota", plate, offersFlash: false, offersGo: true })).status, 200);
   sql(`UPDATE couriers SET verification_status = 'approved', verified_at = now() WHERE user_id = '${userId}'`);
+  sql(`UPDATE courier_vehicles v SET status = 'approved' FROM couriers co WHERE co.id = v.courier_id AND co.verification_status = 'approved' AND v.status IN ('draft', 'pending')`); // NOHIVO RIDE : le véhicule en service est validé avec le compte.
   credit(userId, 15200);
   r = await who("POST", "/mobility/courier/subscription");
   assert.equal(r.status, 201, JSON.stringify(r.data));
