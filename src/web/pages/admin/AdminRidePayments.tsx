@@ -332,37 +332,60 @@ function ComplaintReview({ id, onDone }: { id: string; onDone: () => void }) {
 interface BonusRow { courierId: string; name: string; memberId: string; plate: string; city: string; currency: string; positive: number; paidMinor: number | null; paidCurrency: string | null; paidAt: string | null }
 
 /** Drivers with at least the threshold of 4 or 5 star ratings in a month, and the surprise bonus paid to each from the NOHIVO wallet. */
+type BonusTab = "ride" | "pro" | "care";
+const BONUS_TABS: [BonusTab, string, string][] = [
+  ["ride", "Chauffeurs et livreurs", "chauffeur"], ["pro", "Professionnels", "professionnel"], ["care", "HOME SERVICES", "membre du personnel"],
+];
+
 export function AdminBonuses() {
   const { user } = useAuth();
   const canPay = !!user?.permissions.includes("finance.manage");
+  const [tab, setTab] = useState<BonusTab>("ride");
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
-  const [data, setData] = useState<{ threshold: number; drivers: BonusRow[] } | null>(null);
+  const [data, setData] = useState<{ threshold: number; rows: BonusRow[] } | null>(null);
   const [threshold, setThreshold] = useState("");
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const action = useAction();
   const load = useCallback(() => {
-    api.get<{ threshold: number; drivers: BonusRow[] }>(`/admin/mobility/bonuses?month=${month}`).then((r) => { setData(r); setThreshold(String(r.threshold)); });
-  }, [month]);
+    setData(null);
+    if (tab === "ride") {
+      api.get<{ threshold: number; drivers: BonusRow[] }>(`/admin/mobility/bonuses?month=${month}`).then((r) => { setData({ threshold: r.threshold, rows: r.drivers }); setThreshold(String(r.threshold)); });
+    } else {
+      api.get<{ threshold: number; accounts: (Omit<BonusRow, "courierId" | "plate"> & { id: string })[] }>(`/admin/cases/bonuses/${tab}?month=${month}`).then((r) => {
+        setData({ threshold: r.threshold, rows: r.accounts.map((a) => ({ ...a, courierId: a.id, plate: "" })) });
+        setThreshold(String(r.threshold));
+      });
+    }
+  }, [month, tab]);
   useEffect(load, [load]);
-  if (!data) return <Spinner />;
-  const pay = (d: BonusRow) => action.run(() => api.post("/admin/mobility/bonuses", {
-    courierId: d.courierId, month, currency: d.currency, amountMinor: Math.round(Number((amounts[d.courierId] ?? "").replace(",", ".")) * 100),
-  }), `Prime versée à ${d.name}.`).then((ok) => { if (ok) load(); });
+  const who = BONUS_TABS.find((t) => t[0] === tab)![2];
+  const pay = (d: BonusRow) => {
+    const amountMinor = Math.round(Number((amounts[d.courierId] ?? "").replace(",", ".")) * 100);
+    return action.run(() => tab === "ride"
+      ? api.post("/admin/mobility/bonuses", { courierId: d.courierId, month, currency: d.currency, amountMinor })
+      : api.post(`/admin/cases/bonuses/${tab}`, { id: d.courierId, month, currency: d.currency, amountMinor }),
+    `Prime versée à ${d.name}.`).then((ok) => { if (ok) load(); });
+  };
   return (
     <>
-      <PageTitle sub="Notes positives : 4 ou 5 étoiles. La prime est prise sur le portefeuille NOHIVO et le chauffeur reçoit une notification.">Primes du mois</PageTitle>
+      <PageTitle sub="Notes positives : 4 ou 5 étoiles. Le seuil est le même pour tous. La prime est prise sur le portefeuille NOHIVO et la personne reçoit une notification.">Primes du mois</PageTitle>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
+      <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
+        {BONUS_TABS.map(([k, label]) => (
+          <button key={k} className={`rounded-lg px-3 py-1.5 ${tab === k ? "bg-brand-700 text-white" : ""}`} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
       <div className="card mb-4 flex flex-wrap items-end gap-3 p-4 text-sm">
         <label><span className="block text-xs text-slate-500">Mois</span><input type="month" className="input w-44" value={month} onChange={(e) => setMonth(e.target.value)} /></label>
         <label><span className="block text-xs text-slate-500">Notes positives nécessaires</span>
           <input className="input w-28" inputMode="numeric" disabled={!canPay} value={threshold} onChange={(e) => setThreshold(e.target.value)} /></label>
         {canPay && <button className="btn-outline" disabled={action.busy} onClick={() => action.run(() => api.put("/admin/mobility/bonuses/threshold", { threshold: Number(threshold) }), "Seuil enregistré.").then((ok) => { if (ok) load(); })}>Enregistrer</button>}
       </div>
-      {data.drivers.length === 0 ? <p className="card p-6 text-sm text-slate-500">Aucun chauffeur n'a atteint {data.threshold} notes positives ce mois-ci.</p> : (
+      {!data ? <Spinner /> : data.rows.length === 0 ? <p className="card p-6 text-sm text-slate-500">Aucun {who} n'a atteint {data.threshold} notes positives ce mois-ci.</p> : (
         <ul className="space-y-3">
-          {data.drivers.map((d) => (
+          {data.rows.map((d) => (
             <li key={d.courierId} className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-              <span><b>{d.name}</b> ({d.memberId}) · {d.plate} · {d.city}<span className="block text-xs text-slate-500">{d.positive} notes positives</span></span>
+              <span><b>{d.name}</b> ({d.memberId}){d.plate ? ` · ${d.plate}` : ""} · {d.city}<span className="block text-xs text-slate-500">{d.positive} notes positives</span></span>
               {d.paidAt ? <span className="badge bg-emerald-50 text-emerald-700">Prime versée : {formatMoney(d.paidMinor ?? 0, d.paidCurrency ?? d.currency, "fr")}</span>
                 : canPay && (
                   <span className="flex items-center gap-2">

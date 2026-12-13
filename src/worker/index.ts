@@ -33,6 +33,7 @@ import { adminListingRoutes, listingRoutes, myListingRequestRoutes, myListingRou
 import { foodRoutes, myRestaurantRoutes } from "./routes/food";
 import { careAdminRoutes, careRoutes } from "./routes/care";
 import { trainingAdminRoutes, trainingRoutes } from "./routes/training";
+import { caseAdminRoutes, caseRoutes, liftDueSuspensions } from "./routes/cases";
 
 const api = new Hono<AppEnv>();
 
@@ -94,7 +95,9 @@ api.route("/admin/finance", financeAdminRoutes);
 api.route("/admin/performance", performanceAdminRoutes);
 api.route("/admin/places", placesAdminRoutes);
 api.route("/admin/training", trainingAdminRoutes);
+api.route("/admin/cases", caseAdminRoutes);
 api.route("/training", trainingRoutes);
+api.route("/cases", caseRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
 api.route("/places", placesRoutes);
@@ -196,6 +199,9 @@ export default {
         // Every 10 minutes: bonuses and commissions whose waiting time is over are credited, even if nobody opens their wallet.
         .then(() => releaseDueRewards(db))
         .catch((e) => console.error("rewards release failed", e))
+        // Every 10 minutes: 30-day suspensions decided after reports end when their time is over.
+        .then(() => liftDueSuspensions(db))
+        .catch((e) => console.error("suspensions lift failed", e))
         // Every 10 minutes: reminders before a subscription ends, and notice when it has ended.
         .then(() => sendSubscriptionNotices(env, db))
         .catch((e) => console.error("subscription notices failed", e))

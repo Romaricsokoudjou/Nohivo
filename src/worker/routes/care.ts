@@ -6,6 +6,7 @@ import type { Database } from "../db/client";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { notify } from "../lib/notify";
+import { alertAdminsOfReports } from "./cases";
 import { deleteObject, getObject, putObject } from "../lib/storage";
 import { randomToken } from "../lib/crypto";
 import { audit } from "../lib/audit";
@@ -444,6 +445,7 @@ careRoutes.post("/reports", async (c) => {
     suspended = await suspend(db, candidateId, null, "Signalement de sécurité en cours d'examen");
     if (suspended) await audit(c, "care_candidate.auto_suspended", "care_candidate", candidateId, { incidentId: row.id });
   }
+  if (source === "client" && candidateId) await alertAdminsOfReports(db, "care", candidateId);
   return c.json({ incident: row, suspended }, 201);
 });
 

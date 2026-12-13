@@ -23,9 +23,14 @@ export function proAccountStatus(input: {
   verificationStatus: string;
   userStatus: string;
   documents: number;
+  /** Suspension decided after reports: a date, or "infinity" when the account is taken out of service. */
+  suspendedUntil?: string | Date | null;
 }): ProAccountStatus {
   if (input.userStatus === "disabled") return "disabled";
   if (input.userStatus === "suspended") return "suspended";
+  const until = input.suspendedUntil;
+  if (until === "infinity") return "disabled";
+  if (until && new Date(until) > new Date()) return "suspended";
   switch (input.verificationStatus) {
     case "approved":
       return "approved";
@@ -44,6 +49,8 @@ export function proAccountStatus(input: {
 export const proAccountStatusSql: SQL = sql`CASE
   WHEN u.status = 'disabled' THEN 'disabled'
   WHEN u.status = 'suspended' THEN 'suspended'
+  WHEN pp.suspended_until = 'infinity' THEN 'disabled'
+  WHEN pp.suspended_until > now() THEN 'suspended'
   WHEN pp.verification_status = 'approved' THEN 'approved'
   WHEN pp.verification_status = 'rejected' THEN 'rejected'
   WHEN pp.verification_status = 'in_review' THEN 'in_review'
@@ -57,7 +64,7 @@ export const proAccountStatusSql: SQL = sql`CASE
  * administrator approves one by one; language teachers through their approved teaching offers.
  * Needs the aliases pp (pro_profiles) and u (users).
  */
-export const proPubliclyVisibleSql: SQL = sql`(pp.published AND u.status = 'active' AND (
+export const proPubliclyVisibleSql: SQL = sql`(pp.published AND u.status = 'active' AND (pp.suspended_until IS NULL OR pp.suspended_until <= now()) AND (
   pp.verification_status = 'approved'
   OR pp.kind IN (${sql.join(BUSINESS_KINDS.map((k) => sql`${k}`), sql`, `)})
   OR EXISTS (SELECT 1 FROM teacher_offers o WHERE o.pro_id = pp.id AND o.status = 'approved')
