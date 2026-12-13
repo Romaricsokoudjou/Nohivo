@@ -6,7 +6,7 @@ import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission } from "../lib/session";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
-import { move, platformWalletId, walletId } from "../lib/wallet";
+import { move, walletId } from "../lib/wallet";
 import { RATES_BP, releaseReward } from "../lib/referrals";
 import { getSetting, setSetting } from "../lib/money";
 import { DEFAULT_SPLIT, getSplit } from "../lib/settlement";
