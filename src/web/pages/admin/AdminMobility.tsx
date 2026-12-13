@@ -168,7 +168,7 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
     <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
       <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         <div><dt className="inline text-slate-500">Identifiant : </dt><dd className="inline font-mono">{courier.memberId}</dd></div>
-        <div><dt className="inline text-slate-500">Téléphone : </dt><dd className="inline">{courier.phone ?? "-"} {courier.phoneVerified ? "(confirmé)" : "(non confirmé)"}</dd></div>
+        <div><dt className="inline text-slate-500">Téléphone : </dt><dd className="inline">{courier.phone ?? "-"}</dd></div>
         <div><dt className="inline text-slate-500">Zone de résidence : </dt><dd className="inline">{courier.residenceArea ?? "-"}</dd></div>
         <div><dt className="inline text-slate-500">Recommandé par : </dt><dd className="inline">{courier.recommendedByName ? `${courier.recommendedByName} (${courier.recommendedById})` : "-"}</dd></div>
       </dl>

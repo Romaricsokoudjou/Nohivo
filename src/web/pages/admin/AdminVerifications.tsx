@@ -128,7 +128,7 @@ export function AdminVerificationDetail() {
           {pro.avatarKey && <img src={fileUrl(pro.avatarKey)!} alt="" className="h-24 w-24 rounded-full object-cover ring-2 ring-gold-400" />}
           <p><span className="text-slate-500">Titulaire : </span>{pro.ownerName}</p>
           <p><span className="text-slate-500">E-mail : </span>{pro.email ?? "-"}</p>
-          <p><span className="text-slate-500">Téléphone : </span>{pro.phone ?? "-"} {pro.phone && (pro.phoneVerified ? <span className="text-emerald-700">(confirmé par SMS)</span> : <span className="text-slate-400">(non confirmé)</span>)}</p>
+          <p><span className="text-slate-500">Téléphone : </span>{pro.phone ?? "-"}</p>
           <p><span className="text-slate-500">Date de naissance : </span>{pro.birthDate ? new Date(pro.birthDate + "T00:00:00").toLocaleDateString("fr-FR") : "-"}</p>
           <p><span className="text-slate-500">Ville et quartier : </span>{pro.city}{pro.neighborhood ? `, ${pro.neighborhood}` : ""}</p>
           {pro.workshopAddress && <p><span className="text-slate-500">Adresse professionnelle : </span>{pro.workshopAddress}</p>}

@@ -5,7 +5,6 @@ import { Alert, Field, Spinner } from "../../components/ui";
 import { LogoMark } from "../../components/Logo";
 import { Avatar } from "../../components/ProCard";
 import { TrainingVideo } from "../../components/TrainingVideo";
-import { PhoneVerifyBox } from "../../components/ProFields";
 import { api, fileUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -328,7 +327,7 @@ function DocumentsCard({ courier, reload }: { courier: RideCourier; reload: () =
 }
 
 /**
- * Registration in NOHIVO RIDE, on the existing NOHIVO account: profile photo, phone confirmed by SMS code,
+ * Registration in NOHIVO RIDE, on the existing NOHIVO account: profile photo,
  * city and area of residence, services and vehicle, and the identifier of the member who recommended the driver.
  */
 function RideRegistration({ memberId, suggested, onDone }: { memberId: string; suggested: string | null; onDone: () => void }) {
@@ -384,8 +383,6 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
           </div>
         </div>
         {photo.msg?.kind === "error" && <Alert>{photo.msg.text}</Alert>}
-
-        <PhoneVerifyBox initialPhone={user?.phone} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={l("Pays d'activité", "Country of activity")}>

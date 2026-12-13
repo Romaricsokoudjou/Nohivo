@@ -16,7 +16,7 @@ import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
-import { PhoneVerifyBox, SpokenLanguagesPicker } from "../../components/ProFields";
+import { SpokenLanguagesPicker } from "../../components/ProFields";
 import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
 
 interface ProData {
@@ -589,7 +589,6 @@ function Wizard() {
               <Field label={l("Téléphone professionnel (facultatif)", "Business phone (optional)")} hint="+237690000000">
                 <input className="input" type="tel" value={form.publicPhone} onChange={(e) => set("publicPhone", e.target.value)} />
               </Field>
-              <PhoneVerifyBox initialPhone={data?.account?.phone ?? form.publicPhone} />
             </StepFrame>
           )}
 

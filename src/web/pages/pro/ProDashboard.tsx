@@ -9,7 +9,7 @@ import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
-import { PhoneVerifyBox, SpokenLanguagesPicker } from "../../components/ProFields";
+import { SpokenLanguagesPicker } from "../../components/ProFields";
 import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
 
 interface ProfileData {
@@ -168,7 +168,6 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
             <SpokenLanguagesPicker value={form.spokenLanguages} onChange={(v) => setForm({ ...form, spokenLanguages: v })} />
           </Field>
         </div>
-        <div className="sm:col-span-2"><PhoneVerifyBox initialPhone={data.account?.phone ?? form.publicPhone} /></div>
         <fieldset className="sm:col-span-2">
           <legend className="label">{t("search.mode")}</legend>
           <div className="flex flex-wrap gap-6 text-sm">
