@@ -162,6 +162,7 @@ export function LoginPage() {
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
   const navigate = useNavigate();
+  const pro = useProChrome();
   const [params] = useSearchParams();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -171,7 +172,7 @@ export function LoginPage() {
 
   const enter = (user: User) => {
     setUser(user);
-    navigate(params.get("next") ?? (user.roles.includes("pro") ? "/pro" : "/"));
+    navigate(params.get("next") ?? (pro && user.roles.includes("pro") ? "/pro" : "/"));
   };
   const [canPasskey, setCanPasskey] = useState(false);
   useEffect(() => { void passkeysAvailable().then(setCanPasskey); }, []);
@@ -247,6 +248,7 @@ export function ForgotPasswordPage() {
   const { t, lang, errorText } = useI18n();
   const { setUser } = useAuth();
   const navigate = useNavigate();
+  const pro = useProChrome();
   // NOHIVO ADMIN sends its administrators here with ?next=/admin, and gets them back once the password is changed.
   const [params] = useSearchParams();
   const next = params.get("next");
@@ -279,7 +281,7 @@ export function ForgotPasswordPage() {
     try {
       const { user } = await api.post<{ user: User }>("/auth/password/reset", { email, code, password });
       setUser(user);
-      navigate(next?.startsWith("/") ? next : user.roles.includes("pro") ? "/pro" : "/");
+      navigate(next?.startsWith("/") ? next : pro && user.roles.includes("pro") ? "/pro" : "/");
     } catch (err) {
       setError(describeError(err, errorText));
     } finally {

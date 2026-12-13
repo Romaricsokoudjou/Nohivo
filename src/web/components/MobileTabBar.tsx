@@ -6,6 +6,7 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { WorkerIcon } from "./WorkerIcon";
 import { useActivity } from "../lib/activity";
+import { useProChrome } from "../lib/proApp";
 
 /** Asks the bottom bar to open the GO options, as if GO had been tapped. */
 export const OPEN_GO_EVENT = "nohivo:open-go";
@@ -55,6 +56,7 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const proChrome = useProChrome();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [open, setOpen] = useState(false);
   const [boing, setBoing] = useState(0);
@@ -107,7 +109,7 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
   }
 
   // NOHIVO PRO: the professionals' application has its own dark bar. Notifications sit in the header, the wallet in the menu.
-  if (user?.roles.includes("pro")) {
+  if (proChrome && user?.roles.includes("pro")) {
     const tabs: Tab[] = [
       { to: "/pro", label: l("Accueil", "Home"), icon: House, end: true },
       { to: "/demandes?vue=pro", label: l("Commandes", "Orders"), icon: ClipboardList, end: true },

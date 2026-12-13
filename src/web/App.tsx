@@ -44,6 +44,7 @@ import { AdminCases } from "./pages/admin/AdminCases";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
+import { isProApp } from "./lib/platform";
 import { isAdminApp, rememberSpace } from "./lib/space";
 
 // The map library is only downloaded when a delivery or ride page is opened.
@@ -85,13 +86,15 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 /** Professionals land on their professional space; clients and visitors on the consumer home page. */
 function HomeOrProSpace() {
-  const { user, loading } = useAuth();
+  const { loading } = useAuth();
   if (loading) return <Spinner />;
   // The NOHIVO RIDE app opens on the drivers' dashboard.
   if (isRideApp()) return <Navigate to="/ride" replace />;
   // The NOHIVO ADMIN app opens on the administration, never on NOHIVO or NOHIVO PRO.
   if (isAdminApp()) return <Navigate to="/admin" replace />;
-  if (user?.roles.includes("pro")) return <Navigate to="/pro" replace />;
+  // The NOHIVO PRO app opens on the professionals' space. Anywhere else, the home page is the clients' one,
+  // even for a professional: NOHIVO PRO has its own icon and address (/pro).
+  if (isProApp()) return <Navigate to="/pro" replace />;
   // Back on the client home page: shared pages show NOHIVO again in this tab.
   rememberSpace("nohivo");
   return <HomePage />;

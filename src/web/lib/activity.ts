@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useProChrome } from "./proApp";
 import { api } from "./api";
 import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
@@ -35,7 +36,8 @@ export function useActivity(refreshKey = "") {
   const { user } = useAuth();
   const { lang } = useI18n();
   const [items, setItems] = useState<ActivityItem[] | null>(null);
-  const isPro = !!user?.roles.includes("pro");
+  // Jobs are read as a professional only inside NOHIVO PRO; the clients' app shows the account's own requests.
+  const isPro = useProChrome() && !!user?.roles.includes("pro");
 
   useEffect(() => {
     if (!user) { setItems([]); return; }
