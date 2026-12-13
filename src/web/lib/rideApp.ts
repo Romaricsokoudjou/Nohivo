@@ -1,4 +1,5 @@
 import { useLocation } from "react-router";
+import { isProPath, isRidePath, lastSpace, rememberSpace } from "./space";
 
 const RIDE_APP_KEY = "nohivo-ride-app";
 
@@ -22,13 +23,19 @@ export function isRideApp(): boolean {
 }
 
 /**
- * True when the interface shows NOHIVO RIDE: a NOHIVO RIDE page, the RIDE app itself, or a sign-in or
- * sign-up started from NOHIVO RIDE (?next=/ride or ?type=driver).
+ * True when the interface shows NOHIVO RIDE: a NOHIVO RIDE page, the RIDE app itself, a sign-in or
+ * sign-up started from NOHIVO RIDE (?next=/ride or ?type=driver), or a shared page (wallet, messages...)
+ * opened from NOHIVO RIDE in this tab.
  */
 export function useRideChrome(): boolean {
   const { pathname, search } = useLocation();
-  if (pathname === RIDE_HOME || pathname.startsWith(RIDE_HOME + "/")) return true;
+  if (isRidePath(pathname)) {
+    rememberSpace("ride");
+    return true;
+  }
   if (isRideApp()) return true;
   const params = new URLSearchParams(search);
-  return !!params.get("next")?.startsWith(RIDE_HOME) || params.get("type") === "driver";
+  if (params.get("next")?.startsWith(RIDE_HOME) || params.get("type") === "driver") return true;
+  if (isProPath(pathname)) return false;
+  return lastSpace() === "ride";
 }

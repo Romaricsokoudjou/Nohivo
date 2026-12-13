@@ -1,0 +1,49 @@
+/**
+ * The application the user is in, kept for this tab (sessionStorage): NOHIVO RIDE or NOHIVO PRO.
+ * Shared pages (wallet, messages, notifications...) keep the frame of the application the user came from,
+ * so a driver who opens the wallet from NOHIVO RIDE stays in NOHIVO RIDE, even if the same account is also a professional.
+ */
+export type Space = "nohivo" | "pro" | "ride";
+
+const KEY = "nohivo-space";
+
+export function lastSpace(): Space | null {
+  try {
+    const v = sessionStorage.getItem(KEY);
+    return v === "nohivo" || v === "pro" || v === "ride" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberSpace(space: Space) {
+  try {
+    if (sessionStorage.getItem(KEY) !== space) sessionStorage.setItem(KEY, space);
+  } catch {
+    /* private browsing: nothing kept */
+  }
+}
+
+const isUnder = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + "/");
+
+/** Pages that belong to NOHIVO PRO even for a visitor who is not signed in yet. */
+export const PRO_PATHS = ["/pro", "/devenir-pro"];
+
+export const isProPath = (pathname: string) => PRO_PATHS.some((p) => isUnder(pathname, p));
+export const isRidePath = (pathname: string) => isUnder(pathname, "/ride");
+
+const ADMIN_APP_KEY = "nohivo-admin-app";
+
+/**
+ * True inside NOHIVO ADMIN installed on the home screen (it opens on /admin?source=admin-app).
+ * The flag lives in sessionStorage, like NOHIVO PRO and NOHIVO RIDE.
+ */
+export function isAdminApp(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "admin-app") sessionStorage.setItem(ADMIN_APP_KEY, "admin");
+    return sessionStorage.getItem(ADMIN_APP_KEY) === "admin";
+  } catch {
+    return false;
+  }
+}

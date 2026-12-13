@@ -158,8 +158,8 @@ app.get("/files/public/*", async (c) => {
 
 app.all("/files/*", (c) => c.notFound());
 
-// NOHIVO PRO and NOHIVO RIDE pages: the page itself names its application (manifest, home screen name and icon), so that
-// adding it to the home screen or installing it gives that app, which opens on /pro or /ride, and not the client app NOHIVO.
+// NOHIVO PRO, NOHIVO RIDE and NOHIVO ADMIN pages: the page itself names its application (manifest, home screen name and icon), so that
+// adding it to the home screen or installing it gives that app, which opens on /pro, /ride or /admin, and not the client app NOHIVO.
 function appPage(app: { manifest: string; icon: string; name: string; title: string }) {
   return async (c: Context<AppEnv>) => {
     const res = await c.env.ASSETS.fetch(c.req.raw);
@@ -175,7 +175,9 @@ function appPage(app: { manifest: string; icon: string; name: string; title: str
 const proPage = appPage({ manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "NOHIVO PRO", title: "NOHIVO PRO - Le bon professionnel, partout dans le monde" });
 const ridePage = appPage({ manifest: "/ride.webmanifest", icon: "/icons/ride-apple-touch-icon.png", name: "NOHIVO RIDE", title: "NOHIVO RIDE - Votre activité, votre liberté" });
 for (const path of ["/pro", "/pro/*", "/devenir-pro", "/devenir-pro/*"]) app.get(path, proPage);
+const adminPage = appPage({ manifest: "/admin.webmanifest", icon: "/icons/admin-apple-touch-icon.png", name: "NOHIVO ADMIN", title: "NOHIVO ADMIN - Contrôle et gestion de la plateforme" });
 for (const path of ["/ride", "/ride/*"]) app.get(path, ridePage);
+for (const path of ["/admin", "/admin/*"]) app.get(path, adminPage);
 
 // Everything else is the web application.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));

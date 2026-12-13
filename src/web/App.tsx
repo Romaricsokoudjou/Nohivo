@@ -42,6 +42,7 @@ import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
+import { isAdminApp, rememberSpace } from "./lib/space";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
@@ -86,7 +87,11 @@ function HomeOrProSpace() {
   if (loading) return <Spinner />;
   // The NOHIVO RIDE app opens on the drivers' dashboard.
   if (isRideApp()) return <Navigate to="/ride" replace />;
+  // The NOHIVO ADMIN app opens on the administration, never on NOHIVO or NOHIVO PRO.
+  if (isAdminApp()) return <Navigate to="/admin" replace />;
   if (user?.roles.includes("pro")) return <Navigate to="/pro" replace />;
+  // Back on the client home page: shared pages show NOHIVO again in this tab.
+  rememberSpace("nohivo");
   return <HomePage />;
 }
 

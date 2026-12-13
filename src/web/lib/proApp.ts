@@ -2,22 +2,25 @@ import { useEffect } from "react";
 import { useLocation } from "react-router";
 import { useAuth } from "./auth";
 import { isProApp } from "./platform";
-
-/** Pages that belong to NOHIVO PRO even for a visitor who is not signed in yet. */
-const PRO_PATHS = ["/pro", "/devenir-pro"];
+import { isProPath, lastSpace, rememberSpace } from "./space";
 
 /**
  * True when the interface shows NOHIVO PRO (professionals' application) instead of NOHIVO (clients):
- * a signed-in professional, the NOHIVO PRO app itself, or a NOHIVO PRO page.
+ * a NOHIVO PRO page, the NOHIVO PRO app itself, a sign-in started from NOHIVO PRO, or a signed-in professional,
+ * unless this tab is in NOHIVO RIDE (a driver who is also a professional stays in RIDE on shared pages).
  */
 export function useProChrome(): boolean {
   const { user } = useAuth();
   const { pathname, search } = useLocation();
-  if (user?.roles.includes("pro")) return true;
+  if (isProPath(pathname)) {
+    rememberSpace("pro");
+    return true;
+  }
   if (isProApp()) return true;
   // Signing in from NOHIVO PRO (the welcome screen sends ?next=/pro).
   if (new URLSearchParams(search).get("next")?.startsWith("/pro")) return true;
-  return PRO_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  if (lastSpace() === "ride") return false;
+  return !!user?.roles.includes("pro");
 }
 
 export type AppKind = "nohivo" | "pro" | "ride" | "admin";

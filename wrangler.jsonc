@@ -23,7 +23,9 @@
       "/devenir-pro",
       "/devenir-pro/*",
       "/ride",
-      "/ride/*"
+      "/ride/*",
+      "/admin",
+      "/admin/*"
     ]
   },
   "keep_vars": true,
