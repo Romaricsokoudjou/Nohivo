@@ -272,7 +272,7 @@ export function StoreSellerClaimsPage() {
   if (!rows) return <Spinner />;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <Link to="/store" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
+      <Link to="/store/boutique-vendeur" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
       <h1 className="font-display text-2xl font-bold text-ink">{l("Service après-vente", "After-sales service")}</h1>
       {rows.length === 0 ? <p className="card p-8 text-center text-slate-600">{l("Aucune demande.", "No request.")}</p> : (
         <ul className="space-y-2">{rows.map((c) => (
@@ -317,7 +317,7 @@ export function StoreSellerReviewsPage() {
   if (!rows) return <Spinner />;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <Link to="/store" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
+      <Link to="/store/boutique-vendeur" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
       <h1 className="font-display text-2xl font-bold text-ink">{l("Avis clients", "Client reviews")}</h1>
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
       {rows.length === 0 ? <p className="card p-8 text-center text-slate-600">{l("Aucun avis pour l'instant.", "No review yet.")}</p> : rows.map((r) => (
@@ -356,7 +356,7 @@ export function StoreSellerPromotionsPage() {
   if (!d) return <Spinner />;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <Link to="/store" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
+      <Link to="/store/boutique-vendeur" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
       <h1 className="font-display text-2xl font-bold text-ink">{l("Promotions", "Promotions")}</h1>
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
       <form className="card grid gap-3 p-5 sm:grid-cols-2" onSubmit={(e) => {

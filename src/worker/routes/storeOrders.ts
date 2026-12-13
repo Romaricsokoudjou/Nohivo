@@ -78,12 +78,15 @@ export interface OrderCore {
   id: string; number: string; status: OrderStatus; clientId: string; shopId: string; ownerId: string; variantId: string; quantity: number;
   totalMinor: number; itemsMinor: number; deliveryMinor: number; commissionMinor: number; sellerMinor: number; currency: string;
   productName: string; returnDays: number; warrantyMonths: number; handoverCode: string | null; serialIds: string[]; shopEmail: string | null;
+  /** NOHIVO's own catalogue: a supplier who ticked the product takes the order and is paid at reception. */
+  isHouse: boolean; supplierId: string | null;
 }
 
 const coreSelect = sql`o.id, o.number, o.status, o.client_id AS "clientId", o.shop_id AS "shopId", s.owner_id AS "ownerId", o.variant_id AS "variantId",
   o.quantity, o.total_minor::float8 AS "totalMinor", o.items_minor::float8 AS "itemsMinor", o.delivery_minor::float8 AS "deliveryMinor",
   o.commission_minor::float8 AS "commissionMinor", o.seller_minor::float8 AS "sellerMinor", o.currency_code AS currency, o.product_name AS "productName",
-  o.return_days AS "returnDays", o.warranty_months AS "warrantyMonths", o.handover_code AS "handoverCode", o.serial_ids AS "serialIds", s.email AS "shopEmail"`;
+  o.return_days AS "returnDays", o.warranty_months AS "warrantyMonths", o.handover_code AS "handoverCode", o.serial_ids AS "serialIds", s.email AS "shopEmail",
+  s.is_house AS "isHouse", o.supplier_id AS "supplierId"`;
 
 export async function loadCore(db: Executor, id: string, lock = false) {
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "order_not_found");
@@ -117,7 +120,7 @@ export async function tell(env: Env, db: Database, o: OrderCore, to: OrderStatus
       if (opts.ctx) opts.ctx.waitUntil(p); else await p;
     }
   }
-  if (opts.seller) {
+  if (opts.seller && !o.isHouse) {
     await notify(db, o.ownerId, `store.seller.order.${to}`, { fr: `NOHIVO STORE : ${t.fr}`, en: `NOHIVO STORE: ${t.en}` }, body, `/store/vendeur/commandes/${o.id}`);
   }
 }
@@ -159,14 +162,14 @@ const orderInput = z.object({
 interface VariantForSale {
   variantId: string; productId: string; shopId: string; ownerId: string; productName: string; productModel: string; brand: string;
   color: string | null; storage: string | null; ram: string | null; size: string | null; config: string | null; priceMinor: number; available: number;
-  currency: string; commissionBp: number; warrantyMonths: number; returnDays: number; shopCountry: string | null;
+  currency: string; commissionBp: number; warrantyMonths: number; returnDays: number; shopCountry: string | null; isHouse: boolean;
 }
 
 async function variantForSale(db: Executor, variantId: string) {
   const rows = await db.execute(sql`SELECT v.id AS "variantId", p.id AS "productId", s.id AS "shopId", s.owner_id AS "ownerId", p.name AS "productName",
       p.model AS "productModel", b.name AS brand, v.color, v.storage, v.ram, v.size, v.config, store_promo_price(v.price_minor, store_promo_bp(p.id))::float8 AS "priceMinor",
       (v.stock_on_hand - v.stock_reserved) AS available, p.currency_code AS currency, s.commission_bp AS "commissionBp",
-      p.warranty_months AS "warrantyMonths", p.return_days AS "returnDays", s.country_code AS "shopCountry"
+      p.warranty_months AS "warrantyMonths", p.return_days AS "returnDays", s.country_code AS "shopCountry", s.is_house AS "isHouse"
     FROM store_product_variants v JOIN store_products p ON p.id = v.product_id JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code
     WHERE v.id = ${variantId} AND v.active AND p.status = 'approved' AND s.status = 'active'`);
   return (rows[0] as unknown as VariantForSale | undefined) ?? null;
@@ -226,6 +229,8 @@ storeOrderRoutes.post("/", async (c) => {
     const wallet = await walletId(tx, user.id, v.currency);
     await move(tx, wallet, -total, "store_payment", { actorId: user.id, note: `NOHIVO STORE ${o.number}` });
     await tx.execute(sql`UPDATE store_orders SET payment_ref = ${`wallet:${o.number}`} WHERE id = ${o.id}`);
+    // NOHIVO's catalogue: the suppliers who ticked the product have 2 hours to make it available.
+    if (v.isHouse) await tx.execute(sql`UPDATE store_orders SET supplier_deadline_at = now() + interval '2 hours' WHERE id = ${o.id}`);
     await tx.execute(sql`INSERT INTO store_stock_movements (variant_id, kind, quantity, on_hand_after, reserved_after, reason, order_id, actor_id)
       VALUES (${v.variantId}, 'reserve', ${input.quantity}, ${after.onHand}, ${after.reserved}, ${`Commande ${o.number}`}, ${o.id}, ${user.id})`);
     await recordEvent(tx, o.id, null, "paid", user.id, null);
@@ -239,6 +244,7 @@ storeOrderRoutes.post("/", async (c) => {
   });
   const core = await loadCore(db, order.id);
   await tell(c.env, db, core, "paid", { seller: true, ctx: c.executionCtx });
+  if (core.isHouse) await askSuppliers(db, core);
   return c.json({ id: order.id, number: order.number }, 201);
 });
 
@@ -315,13 +321,15 @@ storeOrderRoutes.post("/:id/received", async (c) => {
     return o;
   });
   await tell(c.env, db, o, "received", { seller: true, client: false });
+  await paySupplierAtReception(db, o);
   return c.json({ ok: true });
 });
 
 /** Reception: warranty starts, the return period runs until payout_due_at. */
 async function markReceived(tx: Executor, o: OrderCore, actorId: string | null, note: string) {
   const ok = await setStatus(tx, o, ["shipping", "delivered"], "received", actorId, note,
-    sql`, received_at = now(), delivered_at = coalesce(delivered_at, now()), payout_due_at = now() + make_interval(days => ${o.returnDays})`);
+    sql`, received_at = now(), delivered_at = coalesce(delivered_at, now()),
+      payout_due_at = ${o.isHouse ? sql`now()` : sql`now() + make_interval(days => ${o.returnDays})`}`);
   if (!ok) return false;
   const serials = (await tx.execute(sql`SELECT id FROM store_serials WHERE order_id = ${o.id} AND status = 'sold'`)) as unknown as { id: string }[];
   const ends = sql`(current_date + make_interval(months => ${o.warrantyMonths}))::date`;
@@ -596,18 +604,26 @@ adminStoreOrderRoutes.get("/orders/:id", async (c) => {
       o.invoice_number AS "invoiceNumber", o.refusal_reason AS "refusalReason", o.cancel_reason AS "cancelReason",
       o.created_at AS "createdAt", o.received_at AS "receivedAt", o.payout_due_at AS "payoutDueAt", o.closed_at AS "closedAt",
       s.id AS "shopId", s.code AS "shopCode", s.trade_name AS "shopName", s.phone AS "shopPhone", s.shop_address AS "shopAddress", s.city AS "shopCity",
-      u.member_id AS "clientMemberId"
-    FROM store_orders o JOIN store_shops s ON s.id = o.shop_id JOIN users u ON u.id = o.client_id WHERE o.id = ${id}`);
+      u.member_id AS "clientMemberId", s.is_house AS "isHouse", o.supplier_deadline_at AS "supplierDeadlineAt", o.supplier_accepted_at AS "supplierAcceptedAt",
+      o.supplier_id AS "supplierId", sp.nif AS "supplierNif", su.member_id AS "supplierMemberId", su.phone AS "supplierPhone",
+      trim(coalesce(su.first_name, '') || ' ' || coalesce(su.last_name, '')) AS "supplierName"
+    FROM store_orders o JOIN store_shops s ON s.id = o.shop_id JOIN users u ON u.id = o.client_id
+      LEFT JOIN users su ON su.id = o.supplier_id LEFT JOIN store_suppliers sp ON sp.user_id = o.supplier_id WHERE o.id = ${id}`);
   const order = rows[0];
   if (!order) throw new ApiError(404, "order_not_found");
-  const [events, serials, finance] = await Promise.all([
+  const [events, serials, finance, candidates] = await Promise.all([
     db.execute(sql`SELECT e.to_status AS status, e.note, e.created_at AS "createdAt", trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')) AS "actorName"
       FROM store_order_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.order_id = ${id} ORDER BY e.created_at`),
     db.execute(sql`SELECT kind, value, status FROM store_serials WHERE order_id = ${id}`),
     db.execute(sql`SELECT kind, amount_minor::float8 AS "amountMinor", currency_code AS currency, note, created_at AS "createdAt" FROM store_finance_entries
       WHERE order_id = ${id} ORDER BY created_at`),
+    // NOHIVO's catalogue: the suppliers who ticked the product, to call or to choose.
+    db.execute(sql`SELECT sp.user_id AS "userId", sp.nif, u.member_id AS "memberId", u.phone,
+        trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')) AS name
+      FROM store_orders o JOIN store_supplier_offers so ON so.product_id = o.product_id JOIN store_suppliers sp ON sp.user_id = so.supplier_id
+      JOIN users u ON u.id = sp.user_id WHERE o.id = ${id} AND sp.status = 'active' ORDER BY u.first_name`),
   ]);
-  return c.json({ order, events, serials, finance });
+  return c.json({ order, events, serials, finance, candidates });
 });
 
 adminStoreOrderRoutes.get("/orders/:id/seller-invoice", async (c) => {
@@ -641,8 +657,11 @@ adminStoreOrderRoutes.post("/orders/:id/ship", async (c) => {
   const db = c.var.db;
   const o = await db.transaction(async (tx) => {
     const o = await loadCore(tx, c.req.param("id"), true);
-    const ok = await setStatus(tx, o, ["invoiced"], "shipping", actor.id, input.carrierName, sql`, shipped_at = now(), carrier_kind = ${input.carrierKind},
-      carrier_name = ${input.carrierName}, carrier_phone = ${input.carrierPhone}, tracking_ref = ${input.trackingRef}`);
+    if (o.isHouse && !o.supplierId) throw new ApiError(409, "store_supplier_missing");
+    const ok = await setStatus(tx, o, o.isHouse ? ["confirmed", "prepared", "invoiced"] : ["invoiced"], "shipping", actor.id, input.carrierName, sql`, shipped_at = now(), carrier_kind = ${input.carrierKind},
+      carrier_name = ${input.carrierName}, carrier_phone = ${input.carrierPhone}, tracking_ref = ${input.trackingRef}${o.isHouse
+        ? sql`, invoiced_at = coalesce(invoiced_at, now()), invoice_number = coalesce(invoice_number, ${`NS-${new Date().getUTCFullYear()}-`} || lpad(nextval('store_invoice_number_seq')::text, 6, '0'))`
+        : sql``}`);
     if (!ok) throw new ApiError(409, "store_status_conflict");
     const rows = await tx.execute(sql`UPDATE store_product_variants SET stock_on_hand = stock_on_hand - ${o.quantity}, stock_reserved = stock_reserved - ${o.quantity},
       updated_at = now() WHERE id = ${o.variantId} AND stock_reserved >= ${o.quantity} RETURNING stock_on_hand AS "onHand", stock_reserved AS reserved`);
@@ -673,6 +692,7 @@ adminStoreOrderRoutes.post("/orders/:id/deliver", async (c) => {
   });
   await audit(c, "store_order.delivered", "store_order", o.id, { proof });
   await tell(c.env, db, o, "received", { seller: true, ctx: c.executionCtx });
+  await paySupplierAtReception(db, o);
   return c.json({ ok: true });
 });
 
@@ -708,7 +728,9 @@ export async function closeStoreOrder(db: Database, orderId: string, actorId: st
     const [due] = (await tx.execute(sql`SELECT payout_due_at <= now() AS due FROM store_orders WHERE id = ${o.id}`)) as unknown as { due: boolean }[];
     if (!due.due) throw new ApiError(409, "store_payout_not_due");
     if (o.sellerMinor > 0) {
-      await move(tx, await walletId(tx, o.ownerId, o.currency), o.sellerMinor, "store_earning", { actorId, counterpartyId: o.clientId, note: `NOHIVO STORE ${o.number}` });
+      // NOHIVO's catalogue: the supplier who made the product available is paid; otherwise the shop's owner.
+      const payee = o.isHouse && o.supplierId ? o.supplierId : o.ownerId;
+      await move(tx, await walletId(tx, payee, o.currency), o.sellerMinor, "store_earning", { actorId, counterpartyId: o.clientId, note: `NOHIVO STORE ${o.number}` });
     }
     const platform = o.commissionMinor + o.deliveryMinor;
     if (platform > 0) {
@@ -739,7 +761,7 @@ export async function closeDueStoreOrders(db: Database) {
     const o = await closeStoreOrder(db, d.id, null).catch((e) => { console.error("store order close failed", d.id, e); return null; });
     if (o) {
       n++;
-      await notify(db, o.ownerId, "store.seller.paid", { fr: "NOHIVO STORE : paiement reçu", en: "NOHIVO STORE: payment received" }, { fr: o.number, en: o.number }, "/portefeuille");
+      await notify(db, o.isHouse && o.supplierId ? o.supplierId : o.ownerId, "store.seller.paid", { fr: "NOHIVO STORE : paiement reçu", en: "NOHIVO STORE: payment received" }, { fr: o.number, en: o.number }, "/portefeuille");
     }
   }
   return n;
@@ -807,3 +829,27 @@ adminStoreOrderRoutes.put("/billing", async (c) => {
   await audit(c, "store.billing_settings_changed", "platform_setting", null, input);
   return c.json({ ok: true });
 });
+
+/* ------------------------------------------------------------------ */
+/* NOHIVO's catalogue: suppliers                                       */
+/* ------------------------------------------------------------------ */
+
+/** Every active supplier who ticked the product is told; the first one who confirms takes the order. */
+export async function askSuppliers(db: Database, o: OrderCore) {
+  const rows = (await db.execute(sql`SELECT so.supplier_id AS id FROM store_supplier_offers so JOIN store_suppliers sp ON sp.user_id = so.supplier_id
+    JOIN store_orders ord ON ord.product_id = so.product_id WHERE ord.id = ${o.id} AND sp.status = 'active' AND so.supplier_id <> ${o.clientId}`)) as unknown as { id: string }[];
+  for (const r of rows) {
+    await notify(db, r.id, "store.supplier.request", { fr: "NOHIVO STORE : nouvelle demande", en: "NOHIVO STORE: new request" },
+      { fr: `${o.productName} · à confirmer sous 2 heures`, en: `${o.productName} · confirm within 2 hours` }, "/store");
+  }
+  return rows.length;
+}
+
+/** NOHIVO's catalogue: the supplier is paid as soon as the client confirmed the reception (90 %, NOHIVO keeps 10 %). */
+async function paySupplierAtReception(db: Database, o: OrderCore) {
+  if (!o.isHouse || !o.supplierId) return;
+  const closed = await closeStoreOrder(db, o.id, null).catch((e) => { console.error("store supplier payout failed", o.id, e); return null; });
+  if (closed) {
+    await notify(db, o.supplierId, "store.seller.paid", { fr: "NOHIVO STORE : paiement reçu", en: "NOHIVO STORE: payment received" }, { fr: o.number, en: o.number }, "/portefeuille");
+  }
+}

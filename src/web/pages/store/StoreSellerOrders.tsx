@@ -68,7 +68,7 @@ export function StoreSellerOrdersPage() {
   if (!orders) return <Spinner />;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <Link to="/store" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
+      <Link to="/store/boutique-vendeur" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace vendeur", "Seller space")}</Link>
       <h1 className="font-display text-2xl font-bold text-ink">{l("Commandes", "Orders")}</h1>
       {orders.length === 0 ? <p className="card p-8 text-center text-slate-600">{l("Aucune commande pour l'instant.", "No order yet.")}</p> : (
         <ul className="space-y-2">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
-import { BadgeCheck, Bell, Home, LayoutDashboard, LifeBuoy, Menu, Package, Percent, ShoppingBag, Star, Store, Wallet } from "lucide-react";
+import { BadgeCheck, Bell, Home, Inbox, Menu, Package, Store, Wallet } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
 import { ScrollToTop } from "../../components/ScrollToTop";
@@ -8,12 +8,12 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useAppInstallMetadata } from "../../lib/proApp";
 import { api } from "../../lib/api";
-import type { StoreShop } from "../../lib/store";
-import { StatusChip } from "./StoreSeller";
+import type { Supplier } from "./StoreSupplier";
 
 /**
- * NOHIVO STORE: the sellers' application only, with its own frame, logo and install icon (/store).
- * Each seller runs their own shop here; clients buy in the NOHIVO application (/boutique).
+ * NOHIVO STORE: the suppliers' application only, with its own frame, logo and install icon (/store).
+ * NOHIVO publishes the products; suppliers tick the ones they can make available within 2 hours and confirm requests.
+ * Clients buy in the NOHIVO application (/boutique).
  * The account is the NOHIVO account: signing in uses the NOHIVO sign-in page and comes back here.
  */
 export function StoreLayout() {
@@ -40,21 +40,17 @@ export function StoreLayout() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  // The seller is identified from the home screen on: name of the shop, its number and its status.
-  const [shop, setShop] = useState<StoreShop | null>(null);
+  // The supplier is identified from the home screen on: name, NOHIVO identifier and tax number.
+  const [supplier, setSupplier] = useState<Supplier | null>(null);
   useEffect(() => {
-    if (!user) { setShop(null); return; }
-    api.get<{ shop: StoreShop | null }>("/me/store").then((r) => setShop(r.shop)).catch(() => setShop(null));
+    if (!user) { setSupplier(null); return; }
+    api.get<{ supplier: Supplier | null }>("/me/store/supplier").then((r) => setSupplier(r.supplier)).catch(() => setSupplier(null));
   }, [user]);
   const menuItems: MenuItem[] = [
-    { to: "/store", label: l("Tableau de bord", "Dashboard"), icon: LayoutDashboard, end: true },
-    { to: "/store/vendeur/produits", label: l("Mes produits", "My products"), icon: Package },
-    { to: "/store/vendeur/commandes", label: l("Commandes", "Orders"), icon: ShoppingBag },
-    { to: "/store/vendeur/sav", label: l("Service après-vente", "After-sales service"), icon: LifeBuoy },
-    { to: "/store/vendeur/avis", label: l("Avis clients", "Customer reviews"), icon: Star },
-    { to: "/store/vendeur/promotions", label: l("Promotions", "Promotions"), icon: Percent },
+    { to: "/store", label: l("Demandes et commandes", "Requests and orders"), icon: Inbox, end: true },
+    { to: "/store/produits", label: l("Mes produits", "My products"), icon: Package },
     ...(user ? [{ to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet }] : []),
-    ...(shop?.status === "active" && shop.slug ? [{ to: `/boutique/magasin/${shop.slug}`, label: l("Voir ma boutique sur NOHIVO", "See my shop on NOHIVO"), icon: Store }] : []),
+    { to: "/boutique", label: l("Voir la boutique NOHIVO", "See the NOHIVO shop"), icon: Store },
     { to: "/", label: "NOHIVO", icon: Home, end: true },
   ];
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300");
@@ -69,10 +65,9 @@ export function StoreLayout() {
           <Link to="/store" aria-label="NOHIVO STORE"><Logo light store /></Link>
           {user && (
             <nav className="hidden items-center gap-6 text-sm font-semibold md:flex">
-              <NavLink to="/store" end className={link}>{l("Tableau de bord", "Dashboard")}</NavLink>
-              <NavLink to="/store/vendeur/produits" className={link}>{l("Produits", "Products")}</NavLink>
-              <NavLink to="/store/vendeur/commandes" className={link}>{l("Commandes", "Orders")}</NavLink>
-              <NavLink to="/store/vendeur/sav" className={link}>{l("SAV", "After-sales")}</NavLink>
+              <NavLink to="/store" end className={link}>{l("Demandes", "Requests")}</NavLink>
+              <NavLink to="/store/produits" className={link}>{l("Mes produits", "My products")}</NavLink>
+              <NavLink to="/portefeuille" className={link}>{l("Portefeuille", "Wallet")}</NavLink>
             </nav>
           )}
           <div className="flex items-center gap-2">
@@ -99,10 +94,10 @@ export function StoreLayout() {
           <div className="border-t border-white/10">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
               <BadgeCheck className="h-4 w-4 shrink-0 text-gold-300" aria-hidden="true" />
-              <span className="font-semibold text-white">{shop?.tradeName || (shop ? l("Ma boutique", "My shop") : l("Pas encore de boutique", "No shop yet"))}</span>
-              {shop && <span className="text-white/60">{shop.code}</span>}
-              <span className="text-white/60">{owner}</span>
-              {shop && <StatusChip status={shop.status} />}
+              <span className="font-semibold text-white">{owner}</span>
+              {user.memberId && <span className="text-white/60">{user.memberId}</span>}
+              <span className="text-white/60">{supplier ? `${l("Fournisseur", "Supplier")} · NIF ${supplier.nif}` : l("Pas encore fournisseur", "Not a supplier yet")}</span>
+              {supplier?.status === "suspended" && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">{l("Suspendu", "Suspended")}</span>}
             </div>
           </div>
         )}
@@ -125,10 +120,9 @@ export function StoreLayout() {
       {/* Phones: bottom bar of NOHIVO STORE, for a signed-in seller. */}
       {user && <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-white/10 bg-[#070a09] pt-2 sm:hidden"
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }} aria-label="NOHIVO STORE">
-        <NavLink to="/store" end className={tab}><LayoutDashboard className="h-5 w-5" aria-hidden="true" />{l("Accueil", "Home")}</NavLink>
-        <NavLink to="/store/vendeur/produits" className={tab}><Package className="h-5 w-5" aria-hidden="true" />{l("Produits", "Products")}</NavLink>
-        <NavLink to="/store/vendeur/commandes" className={tab}><ShoppingBag className="h-5 w-5" aria-hidden="true" />{l("Commandes", "Orders")}</NavLink>
-        <NavLink to="/store/vendeur/sav" className={tab}><LifeBuoy className="h-5 w-5" aria-hidden="true" />{l("SAV", "After-sales")}</NavLink>
+        <NavLink to="/store" end className={tab}><Inbox className="h-5 w-5" aria-hidden="true" />{l("Demandes", "Requests")}</NavLink>
+        <NavLink to="/store/produits" className={tab}><Package className="h-5 w-5" aria-hidden="true" />{l("Produits", "Products")}</NavLink>
+        <NavLink to="/portefeuille" className={tab}><Wallet className="h-5 w-5" aria-hidden="true" />{l("Portefeuille", "Wallet")}</NavLink>
       </nav>}
     </div>
   );

@@ -92,8 +92,8 @@ export function StoreHomePage() {
 
       <Link to="/store" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
         <span>
-          <span className="block font-display text-lg font-bold text-ink">{l("Vendre sur NOHIVO STORE", "Sell on NOHIVO STORE")}</span>
-          <span className="block text-sm text-slate-600">{l("Sans abonnement, commission sur chaque vente", "No subscription, a commission on each sale")}</span>
+          <span className="block font-display text-lg font-bold text-ink">{l("Devenir fournisseur NOHIVO", "Become a NOHIVO supplier")}</span>
+          <span className="block text-sm text-slate-600">{l("Fournissez nos produits en moins de 2 heures, payé à la livraison", "Supply our products within 2 hours, paid at delivery")}</span>
         </span>
         <ArrowRight className="h-5 w-5 shrink-0 text-gold-600" aria-hidden="true" />
       </Link>

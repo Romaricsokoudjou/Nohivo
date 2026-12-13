@@ -89,7 +89,10 @@ interface Detail {
     sellerInvoiceNumber: string | null; sellerInvoiceDate: string | null; sellerInvoiceAmountMinor: number | null; hasSellerInvoice: boolean; invoiceNumber: string | null;
     refusalReason: string | null; cancelReason: string | null; createdAt: string; receivedAt: string | null; payoutDueAt: string | null; closedAt: string | null;
     shopId: string; shopCode: string; shopName: string | null; shopPhone: string | null; shopAddress: string | null; shopCity: string | null; clientMemberId: string | null;
+    isHouse: boolean; supplierId: string | null; supplierDeadlineAt: string | null; supplierAcceptedAt: string | null; supplierNif: string | null;
+    supplierMemberId: string | null; supplierPhone: string | null; supplierName: string | null;
   };
+  candidates?: { userId: string; nif: string; memberId: string | null; phone: string | null; name: string }[];
   events: { status: StoreOrderStatus; note: string | null; createdAt: string; actorName: string }[];
   serials: { kind: string; value: string; status: string }[];
   finance: { kind: string; amountMinor: number; currency: string; note: string | null; createdAt: string }[];
@@ -131,15 +134,47 @@ export function AdminStoreOrderDetail() {
           <div className="flex justify-between"><span>Livraison</span><span>{o.deliveryMinor ? m(o.deliveryMinor) : "Offerte par NOHIVO"}</span></div>
           <div className="flex justify-between font-semibold"><span>Payé par le client</span><span>{m(o.totalMinor)}</span></div>
           <div className="flex justify-between text-slate-600"><span>Commission NOHIVO ({percent(o.commissionBp)} %)</span><span>{m(o.commissionMinor)}</span></div>
-          <div className="flex justify-between text-slate-600"><span>Part du vendeur</span><span>{m(o.sellerMinor)}</span></div>
-          {o.payoutDueAt && <p className="text-xs text-slate-500">Paiement du vendeur à partir du {formatDateTime(o.payoutDueAt, "fr")}{o.closedAt ? `, versé le ${formatDateTime(o.closedAt, "fr")}` : ""}</p>}
+          <div className="flex justify-between text-slate-600"><span>{o.isHouse ? "Part du fournisseur (90 %)" : "Part du vendeur"}</span><span>{m(o.sellerMinor)}</span></div>
+          {o.payoutDueAt && <p className="text-xs text-slate-500">{o.isHouse ? "Paiement du fournisseur" : "Paiement du vendeur"} à partir du {formatDateTime(o.payoutDueAt, "fr")}{o.closedAt ? `, versé le ${formatDateTime(o.closedAt, "fr")}` : ""}</p>}
         </div>
       </Box>
+
+      {o.isHouse && (
+        <Box title="Fournisseur">
+          {o.supplierId ? (
+            <>
+              <p className="text-sm font-semibold text-ink">{o.supplierName || o.supplierMemberId} · NIF {o.supplierNif}</p>
+              <p className="text-sm text-slate-600">{o.supplierMemberId}{o.supplierPhone ? <> · <a className="font-semibold text-brand-700" href={`tel:${o.supplierPhone}`}>{o.supplierPhone}</a></> : null}
+                {o.supplierAcceptedAt ? ` · a confirmé le ${formatDateTime(o.supplierAcceptedAt, "fr")}` : ""}</p>
+              <p className="text-xs text-slate-500">Le livreur récupère le produit chez le fournisseur. Il est payé automatiquement dès que le client confirme la réception.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-slate-600">
+                {o.status === "paid" ? `Aucun fournisseur n'a encore confirmé${o.supplierDeadlineAt ? ` (délai : ${formatDateTime(o.supplierDeadlineAt, "fr")})` : ""}.` : "Aucun fournisseur."}
+              </p>
+              {o.status === "paid" && (d.candidates?.length ? (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {d.candidates.map((s) => (
+                    <li key={s.userId} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                      <span>{s.name || s.memberId} · NIF {s.nif}{s.phone ? <> · <a className="text-brand-700" href={`tel:${s.phone}`}>{s.phone}</a></> : null}</span>
+                      {perms.includes("store.orders") && (
+                        <button className="btn-outline" disabled={action.busy}
+                          onClick={() => action.run(() => api.post(`/admin/store/suppliers/orders/${o.id}/assign`, { userId: s.userId }).then(load), "Commande confiée au fournisseur.")}>Confier</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-sm text-amber-700">Aucun fournisseur n'a coché ce produit.</p>)}
+            </>
+          )}
+        </Box>
+      )}
 
       <Box title="Livraison">
         <p className="text-sm">{o.deliveryName} · <a className="font-semibold text-brand-700" href={`tel:${o.deliveryPhone}`}>{o.deliveryPhone}</a>{o.clientMemberId ? ` · ${o.clientMemberId}` : ""}</p>
         <p className="text-sm text-slate-600">{o.deliveryAddress}, {o.deliveryCity} ({o.deliveryCountry}){o.deliveryNote ? ` · ${o.deliveryNote}` : ""}</p>
-        <p className="text-sm text-slate-600">Retrait chez le vendeur : {[o.shopAddress, o.shopCity].filter(Boolean).join(", ")}{o.shopPhone ? ` · ${o.shopPhone}` : ""}</p>
+        {!o.isHouse && <p className="text-sm text-slate-600">Retrait chez le vendeur : {[o.shopAddress, o.shopCity].filter(Boolean).join(", ")}{o.shopPhone ? ` · ${o.shopPhone}` : ""}</p>}
         {o.carrierName && <p className="text-sm">{CARRIERS.find((c) => c[0] === o.carrierKind)?.[1]} : {o.carrierName}{o.carrierPhone ? ` · ${o.carrierPhone}` : ""}{o.trackingRef ? ` · ${o.trackingRef}` : ""}</p>}
         {o.deliveryProof && <p className="text-sm text-emerald-700">{o.deliveryProof}</p>}
         {d.serials.length > 0 && <p className="font-mono text-xs text-slate-600">{d.serials.map((s) => `${s.kind.toUpperCase()} ${s.value} (${s.status})`).join(" · ")}</p>}
@@ -166,7 +201,7 @@ export function AdminStoreOrderDetail() {
         )}
       </Box>
 
-      {o.status === "invoiced" && perms.includes("store.logistics") && (
+      {(o.status === "invoiced" || (o.isHouse && o.supplierId && ["confirmed", "prepared"].includes(o.status))) && perms.includes("store.logistics") && (
         <Box title="Remettre au livreur">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Qui livre"><select className="input" value={ship.carrierKind} onChange={(e) => setShip({ ...ship, carrierKind: e.target.value })}>
@@ -188,7 +223,7 @@ export function AdminStoreOrderDetail() {
       )}
 
       {o.status === "received" && perms.includes("store.finance") && (
-        <Box title="Paiement du vendeur">
+        <Box title={o.isHouse ? "Paiement du fournisseur" : "Paiement du vendeur"}>
           <p className="text-sm text-slate-600">{dueOver ? "Le délai de retour est passé." : `Possible après le délai de retour (${o.payoutDueAt ? formatDateTime(o.payoutDueAt, "fr") : ""}). Il se fait aussi automatiquement.`}</p>
           <button className="btn-primary" disabled={action.busy || !dueOver} onClick={() => post("close", {}, "Commande clôturée et vendeur payé.")}>Clôturer et payer le vendeur</button>
         </Box>

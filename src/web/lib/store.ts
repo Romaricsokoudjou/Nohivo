@@ -163,6 +163,12 @@ export interface StoreEvent {
 }
 
 const ERRORS: Record<string, T> = {
+  store_request_taken: { fr: "Un autre fournisseur a déjà confirmé cette commande.", en: "Another supplier already confirmed this order." },
+  store_supplier_not_found: { fr: "Inscrivez-vous d'abord comme fournisseur.", en: "Sign up as a supplier first." },
+  store_supplier_not_active: { fr: "Votre compte fournisseur est suspendu.", en: "Your supplier account is suspended." },
+  store_supplier_missing: { fr: "Aucun fournisseur n'a encore mis ce produit à disposition.", en: "No supplier has made this product available yet." },
+  store_last_variant: { fr: "Il reste une seule version : supprimez plutôt le produit.", en: "Only one version is left: delete the product instead." },
+  store_supplier_not_offering: { fr: "Ce fournisseur n'a pas coché ce produit.", en: "This supplier did not tick this product." },
   store_claim_open: { fr: "Une demande SAV est ouverte sur cette commande : le paiement du vendeur attend sa décision.", en: "An after-sales request is open on this order: the seller's payout waits for its decision." },
   store_claim_already_open: { fr: "Une demande est déjà ouverte pour cette commande.", en: "A request is already open for this order." },
   store_claim_closed: { fr: "Cette demande est terminée.", en: "This request is closed." },
