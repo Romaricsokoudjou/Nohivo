@@ -18,6 +18,7 @@ import { move, platformWalletId, walletId, type Executor } from "../lib/wallet";
 import { getSetting, setSetting } from "../lib/money";
 import { proposeFromRide } from "./places";
 import { onDeliveryRide } from "../lib/food";
+import { pushToUser } from "../realtime";
 import {
   canCarryPassengers, MAX_PASSENGERS, MAX_VEHICLES, missingVehicleDocs, useVehicle, VEHICLE_CATEGORIES, VEHICLE_DOC_KINDS, VEHICLE_REQUIRED_DOCS, vehicleColumns,
   type VehicleRow,
@@ -371,7 +372,7 @@ const RIDE_COLUMNS = sql`
   r.distance_m AS "distanceM", r.price_minor::float8 AS "priceMinor", r.currency_code AS "currencyCode",
   r.billing, r.hours, r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription",
   r.recipient_name AS "recipientName", r.recipient_phone AS "recipientPhone", r.note,
-  r.accepted_at AS "acceptedAt", r.started_at AS "startedAt", r.completed_at AS "completedAt",
+  r.accepted_at AS "acceptedAt", r.arrived_at AS "arrivedAt", r.started_at AS "startedAt", r.completed_at AS "completedAt",
   r.cancelled_at AS "cancelledAt", r.cancel_reason AS "cancelReason", r.rating, r.rating_comment AS "ratingComment",
   r.payment_method AS "paymentMethod", r.payment_state AS "paymentState", r.paid_minor::float8 AS "paidMinor",
   r.bonus_used_minor::float8 AS "bonusUsedMinor", r.created_at AS "createdAt",
@@ -396,7 +397,8 @@ async function loadRide(c: Ctx, id: string): Promise<RideAccess> {
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "ride_not_found");
   const [ride] = (await c.var.db.execute(sql`
     SELECT ${RIDE_COLUMNS}, r.client_id AS "clientId", r.courier_id AS "courierId", co.user_id AS "courierUserId",
-           r.delivery_code AS "deliveryCode", r.fee_minor::float8 AS "feeMinor", r.fee_status AS "feeStatus"
+           r.delivery_code AS "deliveryCode", r.fee_minor::float8 AS "feeMinor", r.fee_status AS "feeStatus",
+           r.courier_lat AS "courierLat", r.courier_lng AS "courierLng", r.courier_located_at AS "courierLocatedAt"
     FROM rides r JOIN cities ci ON ci.id = r.city_id LEFT JOIN couriers co ON co.id = r.courier_id
     WHERE r.id = ${id}`)) as unknown as RideAccess["ride"][];
   if (!ride) throw new ApiError(404, "ride_not_found");
@@ -405,10 +407,26 @@ async function loadRide(c: Ctx, id: string): Promise<RideAccess> {
   throw new ApiError(404, "ride_not_found");
 }
 
+/** A position older than this is no longer shown to the client. */
+const LOCATION_FRESH_MS = 10 * 60_000;
+
+/** Tells the open screens of these users that a ride changed, so they reload it at once (polling stays as a fallback). */
+async function signalRide(c: Ctx, rideId: string, userIds: (string | null | undefined)[]) {
+  for (const id of new Set(userIds.filter((x): x is string => !!x))) await pushToUser(c.env, id, { type: "ride.update", rideId });
+}
+
 /** Contact details are shared only once a rider or driver has taken the ride. */
 async function rideView(db: Database, { ride, role }: RideAccess) {
   const out: Record<string, unknown> = { ...ride, role };
   delete out.courierUserId;
+  delete out.courierLat;
+  delete out.courierLng;
+  delete out.courierLocatedAt;
+  // Live position of the driver, during the mission only and when it is recent.
+  const located = ride.courierLocatedAt ? new Date(String(ride.courierLocatedAt)).getTime() : 0;
+  out.courierLocation = (ride.status === "accepted" || ride.status === "in_progress") && located > Date.now() - LOCATION_FRESH_MS
+    ? { lat: Number(ride.courierLat), lng: Number(ride.courierLng), at: ride.courierLocatedAt }
+    : null;
   if (role === "client") {
     delete out.feeMinor;
     delete out.feeStatus;
@@ -453,9 +471,11 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
   const db = c.var.db;
   if (role === "courier") {
     // A rider or driver who cannot go hands the ride back to the others.
-    const rows = await db.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, updated_at = now()
+    const rows = await db.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, arrived_at = NULL,
+        courier_lat = NULL, courier_lng = NULL, courier_located_at = NULL, updated_at = now()
       WHERE id = ${ride.id} AND status = 'accepted' RETURNING id`);
     if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+    await signalRide(c, ride.id, [ride.clientId]);
     await onDeliveryRide(db, ride.id, "released");
     await notify(db, ride.clientId, "ride.released",
       { fr: `${serviceName(ride.service)} : recherche d'un autre partenaire`, en: `${serviceName(ride.service)}: looking for another partner` },
@@ -476,6 +496,7 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
   if (ride.courierUserId) {
     await notify(db, ride.courierUserId, "ride.cancelled", { fr: "Course annulée par le client", en: "Ride cancelled by the client" }, null, RIDE_HOME);
   }
+  await signalRide(c, ride.id, [ride.clientId, ride.courierUserId]);
   return c.json({ ok: true });
 });
 
@@ -913,6 +934,66 @@ mobilityRoutes.get("/courier/referrals", async (c) => {
   return c.json({ code, rateBp: 500, currency: country?.currency ?? null, referees });
 });
 
+const locationSchema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().min(0).max(100_000).optional() });
+
+/**
+ * Position of the driver, sent by NOHIVO RIDE every few seconds while online or on a mission.
+ * During a mission it is passed on live to the client of that mission only; otherwise it is kept for the driver's own map.
+ * A fix less precise than 1 km is ignored, and so is a fix sent less than 3 seconds after the previous one.
+ */
+mobilityRoutes.post("/courier/location", async (c) => {
+  const courier = await requireCourier(c);
+  const input = await parseBody(c, locationSchema);
+  if (input.accuracy !== undefined && input.accuracy > 1000) return c.json({ ok: true, ignored: "inaccurate" });
+  const db = c.var.db;
+  const updated = await db.execute(sql`UPDATE couriers SET last_lat = ${input.lat}, last_lng = ${input.lng}, last_located_at = now()
+    WHERE id = ${courier.id} AND (last_located_at IS NULL OR last_located_at < now() - interval '3 seconds') RETURNING id`);
+  if (!updated.length) return c.json({ ok: true, ignored: "too_soon" });
+  const [ride] = (await db.execute(sql`UPDATE rides SET courier_lat = ${input.lat}, courier_lng = ${input.lng}, courier_located_at = now()
+    WHERE courier_id = ${courier.id} AND status IN ('accepted', 'in_progress') RETURNING id, client_id AS "clientId"`)) as unknown as { id: string; clientId: string }[];
+  if (ride) await pushToUser(c.env, ride.clientId, { type: "ride.location", rideId: ride.id, lat: input.lat, lng: input.lng, at: new Date().toISOString() });
+  return c.json({ ok: true, rideId: ride?.id ?? null });
+});
+
+/**
+ * Earnings of the driver, computed by the server: today, this week (from Monday) and this month, in the time zone of the
+ * driver's city, plus the last 7 days. What the driver keeps: their share of a split wallet payment, otherwise the price
+ * of the ride minus any NOHIVO share recorded on it.
+ */
+mobilityRoutes.get("/courier/earnings", async (c) => {
+  const courier = await requireCourier(c);
+  const db = c.var.db;
+  const [city] = (await db.execute(sql`SELECT ci.timezone, co.currency_code AS currency FROM cities ci JOIN countries co ON co.code = ci.country_code
+    WHERE ci.id = ${courier.cityId}`)) as unknown as { timezone: string; currency: string }[];
+  const tz = city?.timezone || "UTC";
+  const earning = sql`coalesce(st.pro_minor, r.price_minor - CASE WHEN r.fee_status IN ('due', 'paid') THEN r.fee_minor ELSE 0 END)`;
+  const local = sql`(r.completed_at AT TIME ZONE ${tz})`;
+  const now = sql`(now() AT TIME ZONE ${tz})`;
+  const period = (from: ReturnType<typeof sql>) => sql`
+    count(*) FILTER (WHERE ${local} >= ${from})::int,
+    coalesce(sum(${earning}) FILTER (WHERE ${local} >= ${from}), 0)::float8,
+    coalesce(sum(r.distance_m) FILTER (WHERE ${local} >= ${from}), 0)::float8`;
+  const [row] = (await db.execute(sql`SELECT
+      ARRAY[${period(sql`date_trunc('day', ${now})`)}] AS today,
+      ARRAY[${period(sql`date_trunc('week', ${now})`)}] AS week,
+      ARRAY[${period(sql`date_trunc('month', ${now})`)}] AS month
+    FROM rides r LEFT JOIN ride_settlements st ON st.ride_id = r.id
+    WHERE r.courier_id = ${courier.id} AND r.status = 'completed' AND r.completed_at > now() - interval '32 days'`)) as unknown as {
+    today: number[]; week: number[]; month: number[];
+  }[];
+  const days = (await db.execute(sql`SELECT to_char(d, 'YYYY-MM-DD') AS day,
+      coalesce((SELECT sum(${earning}) FROM rides r LEFT JOIN ride_settlements st ON st.ride_id = r.id
+                WHERE r.courier_id = ${courier.id} AND r.status = 'completed' AND date_trunc('day', ${local}) = d), 0)::float8 AS "earnedMinor",
+      (SELECT count(*) FROM rides r WHERE r.courier_id = ${courier.id} AND r.status = 'completed' AND date_trunc('day', ${local}) = d)::int AS rides
+    FROM generate_series(date_trunc('day', ${now}) - interval '6 days', date_trunc('day', ${now}), interval '1 day') AS d
+    ORDER BY d`)) as unknown as { day: string; earnedMinor: number; rides: number }[];
+  const shape = (v: number[] | undefined) => ({ rides: Number(v?.[0] ?? 0), earnedMinor: Number(v?.[1] ?? 0), distanceM: Number(v?.[2] ?? 0) });
+  return c.json({
+    currencyCode: city?.currency ?? null, timezone: tz,
+    today: shape(row?.today), week: shape(row?.week), month: shape(row?.month), days,
+  });
+});
+
 mobilityRoutes.post("/courier/availability", async (c) => {
   const courier = await requireCourier(c, true);
   const { available } = await parseBody(c, z.object({ available: z.boolean() }));
@@ -971,6 +1052,29 @@ mobilityRoutes.post("/rides/:id/accept", async (c) => {
   await notify(db, ride.clientId, "ride.accepted",
     ride.service === "flash" ? { fr: "Un livreur a accepté votre livraison", en: "A rider accepted your delivery" } : { fr: "Un chauffeur a accepté votre course", en: "A driver accepted your ride" },
     null, rideLink(ride.id));
+  await signalRide(c, ride.id, [ride.clientId]);
+  return c.json({ ok: true });
+});
+
+/**
+ * NOHIVO GO: the driver is at the pickup point. The client is told at once (notification, push and live screen).
+ * For a delivery the rider simply starts when the parcel is picked up.
+ */
+mobilityRoutes.post("/rides/:id/arrived", async (c) => {
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "courier") throw new ApiError(403, "forbidden");
+  const db = c.var.db;
+  const rows = await db.execute(sql`UPDATE rides SET arrived_at = now(), updated_at = now()
+    WHERE id = ${ride.id} AND status = 'accepted' AND arrived_at IS NULL RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+  const title = ride.service === "flash"
+    ? { fr: "Votre livreur est arrivé", en: "Your rider has arrived" }
+    : { fr: "Votre chauffeur est arrivé", en: "Your driver has arrived" };
+  const body = { fr: `Il vous attend : ${String(ride.pickupAddress)}.`, en: `Waiting for you: ${String(ride.pickupAddress)}.` };
+  await notify(db, ride.clientId, "ride.arrived", title, body, rideLink(ride.id));
+  await sendPushToUser(c.env, db, ride.clientId, { kind: "notice", title: title.fr, body: body.fr, tag: `ride-${ride.id}`, url: rideLink(ride.id) },
+    { ttl: 600, urgency: "high" }).catch(() => 0);
+  await signalRide(c, ride.id, [ride.clientId]);
   return c.json({ ok: true });
 });
 
@@ -984,6 +1088,7 @@ mobilityRoutes.post("/rides/:id/start", async (c) => {
   await notify(c.var.db, ride.clientId, "ride.started",
     ride.service === "flash" ? { fr: "Votre colis est en route", en: "Your parcel is on its way" } : { fr: "Votre course a commencé", en: "Your ride has started" },
     null, rideLink(ride.id));
+  await signalRide(c, ride.id, [ride.clientId]);
   return c.json({ ok: true });
 });
 
@@ -1011,6 +1116,7 @@ mobilityRoutes.post("/rides/:id/complete", async (c) => {
       ride.service === "flash" ? { fr: "Colis livré", en: "Parcel delivered" } : { fr: "Course terminée", en: "Ride completed" },
       { fr: "Vous pouvez noter votre partenaire.", en: "You can now rate your partner." }, rideLink(ride.id));
   }
+  await signalRide(c, ride.id, [ride.clientId]);
   return c.json({ ok: true });
 });
 

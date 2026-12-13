@@ -77,6 +77,20 @@ SUV (`suv`), minibus (`minibus`), fourgonnette (`panel_van`), camionnette (`van`
 - Tarifs : `/admin/tarifs-courses` propose les 9 catégories, avec le prix au km par pays ou par ville ;
   un tarif GO est refusé pour une catégorie qui ne transporte pas de passagers.
 
+## Tableau de bord et missions (lot 3)
+
+- « Mes revenus » : aujourd'hui, cette semaine, ce mois (nombre de missions, distance) et les 7 derniers jours,
+  calculés côté serveur dans le fuseau horaire de la ville (`GET /mobility/courier/earnings`). Le montant d'une mission
+  est la part du chauffeur quand elle est réglée par le portefeuille, sinon le prix moins la part NOHIVO due.
+- « Ma position » : carte quand le chauffeur est en ligne. Pendant qu'il est en ligne ou en mission, l'application
+  envoie sa position (`POST /mobility/courier/location`, au plus une fois toutes les 8 secondes ; le serveur ignore
+  une position imprécise de plus de 1 km ou envoyée moins de 3 secondes après la précédente).
+- NOHIVO GO : bouton « Je suis arrivé » (DELIVERY : « Je suis arrivé au point de retrait ») une fois la course acceptée
+  (`POST /mobility/rides/:id/arrived`). Le client reçoit une notification et une alerte push, et voit un bandeau.
+- Le client voit le chauffeur se déplacer sur la carte en direct, seulement entre l'acceptation et la fin de la course,
+  et seulement si la position date de moins de 10 minutes. Si le chauffeur renonce à la course, sa position et
+  l'arrivée sont effacées de la course.
+
 ## Administration
 
 Aucun lien ni écran d'administration dans NOHIVO RIDE : tout se fait dans l'administration (future application NOHIVO ADMIN).
@@ -99,14 +113,16 @@ Migration `0032_nohivo_ride_vehicules.sql`, uniquement des ajouts : 5 valeurs du
 `courier_vehicles`, colonnes `couriers.active_vehicle_id` et `courier_documents.vehicle_id`. Chaque chauffeur existant
 reçoit son véhicule actuel comme premier véhicule, avec le statut de son dossier.
 
+Migration `0037_nohivo_ride_position.sql`, uniquement des ajouts : colonnes `rides.arrived_at`, `courier_lat`,
+`courier_lng`, `courier_located_at` et `couriers.last_lat`, `last_lng`, `last_located_at`.
+
 ## Tests
 
-`tests/nohivo-ride.mjs` et `tests/nohivo-ride-vehicules.mjs` (avec `wrangler dev`) :
+`tests/nohivo-ride.mjs`, `tests/nohivo-ride-vehicules.mjs` et `tests/nohivo-ride-mission.mjs` (avec `wrangler dev`) :
 `PSQL_URL=postgres://... node tests/nohivo-ride.mjs http://localhost:8787`.
 
 ## Lots suivants
 
-3. Tableau de bord et NOHIVO GO : revenus jour/semaine/mois, carte, arrivée au point de départ, position en direct.
 4. NOHIVO DELIVERY : photo du colis, signature, contacts, livraisons multiples.
 5. Commissions par service et par pays (abonnement 30 jours conservé avec la répartition 80/13/3,5/3,5).
 6. Parrainage et évaluations dans les deux sens.

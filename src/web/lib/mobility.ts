@@ -36,6 +36,10 @@ export interface Ride {
 
 export interface RideDetail extends Ride {
   role: "client" | "courier";
+  /** The driver is at the pickup point (before the start). */
+  arrivedAt?: string | null;
+  /** Live position of the driver during the mission, when recent. */
+  courierLocation?: { lat: number; lng: number; at: string } | null;
   deliveryCode?: string | null;
   courier?: { firstName: string; lastName: string; phone: string | null; vehicleType: Vehicle; vehicleLabel: string; plate: string; ratingAvg: number; ratingCount: number; verified: boolean } | null;
   client?: { firstName: string; lastName: string; phone: string | null } | null;

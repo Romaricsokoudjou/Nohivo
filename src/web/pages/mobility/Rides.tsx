@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ArrowLeft, BadgeCheck, ChevronRight, KeyRound, MapPin, Navigation, Phone, Star } from "lucide-react";
+import { ArrowLeft, BadgeCheck, ChevronRight, KeyRound, LocateFixed, MapPin, MapPinCheck, Navigation, Phone, Star } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner, Stars } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
+import { realtime } from "../../lib/realtime";
+import { useShareLocation } from "../../lib/rideTracking";
 import { REPORT_CATEGORIES, REPORT_URGENCIES, reportLabel, urgencyLabel, type ReportUrgency } from "../../lib/reportCatalog";
 import {
   directionsUrl, formatKm, wazeUrl, isActive, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
@@ -63,12 +65,26 @@ export function RideDetailPage() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [code, setCode] = useState("");
+  const [driver, setDriver] = useState<{ lat: number; lng: number; at: string } | null>(null);
   const action = useAction();
 
   const load = useCallback(() => {
-    api.get<{ ride: RideDetail }>(`/mobility/rides/${id}`).then((r) => setRide(r.ride)).catch((e) => setError(errorText(e.code)));
+    api.get<{ ride: RideDetail }>(`/mobility/rides/${id}`).then((r) => {
+      setRide(r.ride);
+      setDriver(r.ride.courierLocation ?? null);
+    }).catch((e) => setError(errorText(e.code)));
   }, [id, errorText]);
   useEffect(load, [load]);
+
+  // Live: the ride reloads as soon as it changes, and the driver's marker moves with each position received.
+  useEffect(() => realtime.subscribe((e) => {
+    if (e.type === "ride.update" && e.rideId === id) load();
+    if (e.type === "ride.location" && e.rideId === id) setDriver({ lat: e.lat, lng: e.lng, at: e.at });
+  }), [id, load]);
+
+  // The driver's phone shares its position during the mission.
+  const onMission = !!ride && ride.role === "courier" && (ride.status === "accepted" || ride.status === "in_progress");
+  const sharing = useShareLocation(onMission);
 
   // Follow the ride while it is under way.
   useEffect(() => {
@@ -101,6 +117,17 @@ export function RideDetailPage() {
         <span className={`badge ${rideStatusColor(ride.status)}`}>{rideStatusLabel(ride.status, ride.service, lang)}</span>
       </div>
 
+      {ride.status === "accepted" && ride.arrivedAt && (
+        <div className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
+          <MapPinCheck className="h-6 w-6 shrink-0" aria-hidden="true" />
+          <p className="font-semibold">
+            {isClient
+              ? (flash ? l("Votre livreur est arrivé au point de retrait.", "Your rider is at the pickup point.") : l("Votre chauffeur est arrivé. Il vous attend au point de départ.", "Your driver has arrived and is waiting at the pickup point."))
+              : l("Le client a été prévenu de votre arrivée.", "The client was told you have arrived.")}
+            <span className="ml-2 text-sm font-normal">{new Date(ride.arrivedAt).toLocaleTimeString(lang === "en" ? "en-GB" : "fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
+          </p>
+        </div>
+      )}
       {ride.status !== "cancelled" && (
         <ol className="mb-6 grid grid-cols-4 gap-2">
           {STEPS.map((s, i) => (
@@ -113,7 +140,19 @@ export function RideDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-3">
-          <RideMap center={pickup} pickup={pickup} dropoff={hasDropoff ? dropoff : null} className="h-80" />
+          <RideMap center={pickup} pickup={pickup} dropoff={hasDropoff ? dropoff : null} className="h-80"
+            driver={isClient && isActive(ride.status) && driver ? driver : null} me={!isClient ? sharing.position : null} />
+          {isClient && isActive(ride.status) && ride.status !== "requested" && (
+            <p className="flex items-center gap-2 text-xs text-slate-500">
+              <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+              {driver
+                ? `${flash ? l("Position du livreur en direct", "Rider's live position") : l("Position du chauffeur en direct", "Driver's live position")} · ${new Date(driver.at).toLocaleTimeString(lang === "en" ? "en-GB" : "fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                : l("La position apparaîtra dès que le téléphone du partenaire la partagera.", "The position will show as soon as the partner's phone shares it.")}
+            </p>
+          )}
+          {onMission && (sharing.state === "denied" || sharing.state === "unavailable") && (
+            <Alert>{l("Autorisez la localisation pour que le client vous suive sur la carte.", "Allow location so the client can follow you on the map.")}</Alert>
+          )}
           <div className="card space-y-3 p-5 text-sm">
             <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" /><span><b>A</b> · {ride.pickupAddress}</span></p>
             {ride.dropoffAddress && <p className="flex items-start gap-2"><Navigation className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" /><span><b>B</b> · {ride.dropoffAddress}</span></p>}
@@ -197,7 +236,13 @@ export function RideDetailPage() {
           {/* Rider or driver actions */}
           {!isClient && ride.status === "accepted" && (
             <section className="card space-y-2 p-5">
-              <button className="btn-primary w-full" disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/start`), flash ? l("Colis récupéré.", "Parcel picked up.") : l("Course démarrée.", "Ride started."))}>
+              {!ride.arrivedAt && (
+                <button className="btn-primary w-full" disabled={action.busy}
+                  onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/arrived`), l("Le client est prévenu.", "The client has been told."))}>
+                  <MapPinCheck className="h-4 w-4" aria-hidden="true" />{flash ? l("Je suis arrivé au point de retrait", "I am at the pickup point") : l("Je suis arrivé", "I have arrived")}
+                </button>
+              )}
+              <button className={ride.arrivedAt ? "btn-primary w-full" : "btn-outline w-full"} disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/start`), flash ? l("Colis récupéré.", "Parcel picked up.") : l("Course démarrée.", "Ride started."))}>
                 {flash ? l("J'ai récupéré le colis", "I picked up the parcel") : l("Le client est à bord", "The client is on board")}
               </button>
               <button className="btn-outline w-full" disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/cancel`, {}), l("Course rendue.", "Ride handed back."))}>

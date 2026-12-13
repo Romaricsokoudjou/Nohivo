@@ -9,7 +9,11 @@ export type RealtimeEvent =
   | { type: "call.answer"; callId: string; answer: string }
   | { type: "call.ice"; callId: string; candidates: RTCIceCandidateInit[] }
   | { type: "call.taken"; callId: string }
-  | { type: "call.end"; callId: string; status: string };
+  | { type: "call.end"; callId: string; status: string }
+  /** NOHIVO GO and DELIVERY: a ride changed (accepted, driver arrived, started, completed, cancelled). */
+  | { type: "ride.update"; rideId: string }
+  /** Live position of the driver of a ride, sent to its client. */
+  | { type: "ride.location"; rideId: string; lat: number; lng: number; at: string };
 
 type Listener = (event: RealtimeEvent) => void;
 
