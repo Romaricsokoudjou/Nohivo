@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import {
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
-  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, X, type LucideIcon,
+  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -41,6 +41,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/boutique", label: "Boutique", icon: Smartphone, perm: "pros.verify" },
       { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },
       { to: "/admin/care", label: "NOHIVO HOME SERVICES", icon: HeartHandshake, perm: "care.manage" },
+      { to: "/admin/formation", label: "Vidéos de formation", icon: Video, perm: "pros.verify" },
     ],
   },
   {

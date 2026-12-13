@@ -5,6 +5,7 @@ import { Alert, Spinner, VerifiedBadge } from "../../components/ui";
 import { LogoMark } from "../../components/Logo";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { CallRingingCard } from "../../components/CallRingingCard";
+import { TrainingVideo } from "../../components/TrainingVideo";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -225,6 +226,7 @@ export function ProHomePage() {
 
       <CallRingingCard compact />
       <AccountCard data={data} onChanged={load} />
+      {data.accountStatus === "approved" && <TrainingVideo kind="pro" />}
 
       <section aria-label={l("Mon activité", "My activity")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Figure icon={ClipboardList} label={l("Nouvelles demandes", "New requests")} value={String(c.newRequests)} />

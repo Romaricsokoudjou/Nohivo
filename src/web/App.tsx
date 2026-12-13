@@ -39,6 +39,7 @@ import { ActivityPage } from "./pages/Activity";
 import { GlobalSearchPage } from "./pages/GlobalSearch";
 import { ServicesPage } from "./pages/Services";
 import { AdminWallet } from "./pages/admin/AdminWallet";
+import { AdminTraining } from "./pages/admin/AdminTraining";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
@@ -213,6 +214,7 @@ export function App() {
         <Route path="taches" element={<AdminTasks />} />
         <Route path="taches/:id" element={<AdminTaskDetail />} />
         <Route path="portefeuilles" element={<AdminWallet />} />
+        <Route path="formation" element={<AdminTraining />} />
         <Route path="parrainage" element={<AdminReferrals />} />
       </Route>
     </Routes>
