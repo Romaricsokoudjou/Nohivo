@@ -200,6 +200,8 @@ export const users = pgTable(
     avatarKey: text("avatar_key"),
     /** WhatsApp contact (E.164), asked at sign-up. Not a login identifier, and not unique. */
     whatsapp: varchar("whatsapp", { length: 20 }),
+    /** Date of birth, asked to professionals at sign-up (identity check, minimum age). */
+    birthDate: date("birth_date"),
     countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
     cityId: uuid("city_id").references(() => cities.id),
     language: varchar("language", { length: 8 }).notNull().references(() => languages.code),
@@ -511,6 +513,10 @@ export const proProfiles = pgTable(
     countryCode: char("country_code", { length: 2 }).notNull().references(() => countries.code),
     cityId: uuid("city_id").notNull().references(() => cities.id),
     workshopAddress: varchar("workshop_address", { length: 255 }),
+    /** District of the professional's base (quartier). */
+    neighborhood: varchar("neighborhood", { length: 120 }),
+    /** Languages the professional speaks with clients, as codes (fr, en, ewo...). */
+    spokenLanguages: text("spoken_languages").array().notNull().default(sql`'{}'::text[]`),
     location: geoPoint("location"),
     /** Distance the professional travels around their base, in kilometres. */
     travelRadiusKm: smallint("travel_radius_km").notNull().default(10),

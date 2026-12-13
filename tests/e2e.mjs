@@ -71,7 +71,7 @@ assert.equal(r.data.alreadyVerified, true);
 step("e-mail vérifié à l'inscription");
 
 // Profil
-r = await pro("PUT", "/me/pro", { displayName: "Paul Électricité", kind: "artisan", headline: "Dépannage électrique 7j/7", bio: "10 ans d'expérience en installation et dépannage électrique.", yearsExperience: 10, cityId: douala.id, lat: 4.0483, lng: 9.7043, travelRadiusKm: 15, offersHomeService: true, offersWorkshopService: true, workshopAddress: "Akwa, rue Joss", publicPhone: "+237690000001" });
+r = await pro("PUT", "/me/pro", { displayName: "Paul Électricité", kind: "artisan", headline: "Dépannage électrique 7j/7", bio: "10 ans d'expérience en installation et dépannage électrique.", yearsExperience: 10, cityId: douala.id, lat: 4.0483, lng: 9.7043, travelRadiusKm: 15, offersHomeService: true, offersWorkshopService: true, workshopAddress: "Akwa, rue Joss", publicPhone: "+237690000001", neighborhood: "Akwa", spokenLanguages: ["fr", "dua"], birthDate: "1988-04-12" });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 const slug = r.data.slug;
 r = await pro("PUT", "/me/pro/trades", { trades: [{ tradeId: electricien.id, isPrimary: true }] });

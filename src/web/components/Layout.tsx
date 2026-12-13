@@ -94,7 +94,8 @@ export function Layout() {
         { to: "/activite", label: l("Activité", "Activity"), icon: Activity },
         { to: "/pro/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
         { to: "/pro/boutique", label: l("Ma boutique", "My shop"), icon: Store },
-        user?.roles.includes("company_member") && { to: "/entreprise", label: l("Entreprise", "Company"), icon: Building2 },
+        // Every professional can register a company and its team from here.
+        { to: "/entreprise", label: l("Entreprise et équipe", "Company and team"), icon: Building2 },
         user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
@@ -128,7 +129,7 @@ export function Layout() {
       <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>
       <NavLink to="/pro/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/pro/boutique" className={navCls}>{l("Ma boutique", "My shop")}</NavLink>
-      {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>}
+      <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>
       {user?.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
     </>
   ) : proChrome ? null : (

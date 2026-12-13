@@ -126,6 +126,7 @@ proRoutes.get("/:slug", async (c) => {
   const rows = await db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.headline, pp.bio, pp.kind,
            pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress",
+           pp.neighborhood, pp.spoken_languages AS "spokenLanguages",
            pp.travel_radius_km AS "travelRadiusKm", pp.offers_home_service AS "offersHome",
            pp.offers_workshop_service AS "offersWorkshop", pp.public_phone AS "publicPhone",
            pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt", u.blue_badge_at IS NOT NULL AS "blueBadge",
@@ -183,9 +184,13 @@ async function requireOwnProfile(c: Parameters<typeof requireUser>[0]) {
 }
 
 myProRoutes.get("/", async (c) => {
-  const { profile } = await getOwnProfile(c);
-  if (!profile) return c.json({ profile: null });
+  const { user, profile } = await getOwnProfile(c);
   const db = c.var.db;
+  const [account] = await db
+    .select({ birthDate: schema.users.birthDate, phone: schema.users.phone, phoneVerifiedAt: schema.users.phoneVerifiedAt })
+    .from(schema.users)
+    .where(eq(schema.users.id, user.id));
+  if (!profile) return c.json({ profile: null, account });
   const [trades, areas, availability, prices, photos, documents] = await Promise.all([
     db.execute(sql`SELECT trade_id AS "tradeId", is_primary AS "isPrimary" FROM pro_trades WHERE pro_id = ${profile.id}`),
     db.execute(sql`SELECT city_id AS "cityId" FROM pro_service_areas WHERE pro_id = ${profile.id}`),
@@ -199,6 +204,7 @@ myProRoutes.get("/", async (c) => {
   );
   return c.json({
     profile: { ...profile, location: undefined, lat: coords[0]?.lat ?? null, lng: coords[0]?.lng ?? null },
+    account,
     trades,
     serviceAreas: areas,
     availability,
@@ -222,13 +228,31 @@ const profileSchema = z.object({
   offersHomeService: z.boolean().default(true),
   offersWorkshopService: z.boolean().default(false),
   publicPhone: z.string().trim().regex(/^\+[1-9]\d{6,14}$/).nullish(),
+  /** District (quartier). Left out: unchanged. */
+  neighborhood: z.string().trim().max(120).nullish(),
+  /** Languages spoken with clients, as codes (fr, en, ewo, pcm...). Left out: unchanged. */
+  spokenLanguages: z.array(z.string().trim().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/)).max(12).optional(),
+  /** Date of birth of the account holder (YYYY-MM-DD). Left out: unchanged. */
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
 });
+
+/** Professionals must be adults: 18 to 100 years old on the given date of birth. */
+function checkBirthDate(value: string) {
+  const d = new Date(value + "T00:00:00Z");
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw new ApiError(422, "birth_date_invalid");
+  const now = new Date();
+  const adult = new Date(Date.UTC(now.getUTCFullYear() - 18, now.getUTCMonth(), now.getUTCDate()));
+  const oldest = new Date(Date.UTC(now.getUTCFullYear() - 100, now.getUTCMonth(), now.getUTCDate()));
+  if (d > adult) throw new ApiError(422, "pro_must_be_adult");
+  if (d < oldest) throw new ApiError(422, "birth_date_invalid");
+}
 
 myProRoutes.put("/", async (c) => {
   const { user, profile } = await getOwnProfile(c);
   const input = await parseBody(c, profileSchema);
   if (!input.offersHomeService && !input.offersWorkshopService) throw new ApiError(422, "service_mode_required");
   if (input.offersWorkshopService && !input.workshopAddress) throw new ApiError(422, "workshop_address_required");
+  if (input.birthDate) checkBirthDate(input.birthDate);
 
   const db = c.var.db;
   const [city] = await db
@@ -251,6 +275,8 @@ myProRoutes.put("/", async (c) => {
     offersHomeService: input.offersHomeService,
     offersWorkshopService: input.offersWorkshopService,
     publicPhone: input.publicPhone ?? null,
+    ...(input.neighborhood !== undefined && { neighborhood: input.neighborhood || null }),
+    ...(input.spokenLanguages !== undefined && { spokenLanguages: [...new Set(input.spokenLanguages)] }),
     updatedAt: new Date(),
   };
 
@@ -271,6 +297,9 @@ myProRoutes.put("/", async (c) => {
     const slug = `${slugify(input.displayName)}-${randomToken(3)}`;
     await db.insert(schema.proProfiles).values({ ...values, userId: user.id, slug });
     await db.insert(schema.userRoles).values({ userId: user.id, role: "pro" }).onConflictDoNothing();
+  }
+  if (input.birthDate !== undefined) {
+    await db.update(schema.users).set({ birthDate: input.birthDate, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   }
   const [saved] = await db.select({ id: schema.proProfiles.id, slug: schema.proProfiles.slug }).from(schema.proProfiles).where(eq(schema.proProfiles.userId, user.id));
   return c.json({ ok: true, id: saved.id, slug: saved.slug });

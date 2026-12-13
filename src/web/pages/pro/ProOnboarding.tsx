@@ -16,14 +16,17 @@ import { nameHint, useNameRules } from "../../lib/names";
 import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
+import { PhoneVerifyBox, SpokenLanguagesPicker } from "../../components/ProFields";
 
 interface ProData {
   profile: null | {
     id: string; slug: string; displayName: string; kind: string; headline: string | null; bio: string | null;
     yearsExperience: number | null; cityId: string; countryCode: string; workshopAddress: string | null;
     lat: number | null; lng: number | null; travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean;
-    publicPhone: string | null; verificationStatus: "draft" | "pending" | "approved" | "rejected"; published: boolean;
+    publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; published: boolean;
+    neighborhood: string | null; spokenLanguages: string[];
   };
+  account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
   availability?: { weekday: number; start: string; end: string }[];
   prices?: { id: string; label: string; unit: string; amountMinor: number | null; currency: string }[];
@@ -35,6 +38,7 @@ type ProfileForm = {
   displayName: string; kind: string; headline: string; bio: string; yearsExperience: string;
   countryCode: string; cityId: string; workshopAddress: string; lat: number | null; lng: number | null;
   travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean; publicPhone: string;
+  neighborhood: string; spokenLanguages: string[]; birthDate: string;
 };
 
 function useL() {
@@ -320,6 +324,9 @@ function Wizard() {
         offersHomeService: p?.offersHomeService ?? true,
         offersWorkshopService: p?.offersWorkshopService ?? false,
         publicPhone: p?.publicPhone ?? user.phone ?? "",
+        neighborhood: p?.neighborhood ?? "",
+        spokenLanguages: p?.spokenLanguages?.length ? p.spokenLanguages : [user.language === "en" ? "en" : "fr"],
+        birthDate: d.account?.birthDate ?? "",
       });
     });
   }, [user, load]);
@@ -369,6 +376,9 @@ function Wizard() {
         offersHomeService: f.offersHomeService,
         offersWorkshopService: f.offersWorkshopService,
         publicPhone: f.publicPhone.replace(/\s+/g, "") || null,
+        neighborhood: f.neighborhood.trim() || null,
+        spokenLanguages: f.spokenLanguages,
+        ...(f.birthDate && { birthDate: f.birthDate }),
       });
       await refresh();
     }, next);
@@ -504,6 +514,8 @@ function Wizard() {
               onNext={() => {
                 if (form.yearsExperience === "") return setError(l("Indiquez vos années d'expérience.", "Enter your years of experience."));
                 if (form.bio.trim().length < 30) return setError(l("Décrivez vos compétences en quelques phrases (30 caractères minimum).", "Describe your skills in a few sentences (30 characters minimum)."));
+                if (!form.birthDate) return setError(l("Indiquez votre date de naissance.", "Enter your date of birth."));
+                if (!form.spokenLanguages.length) return setError(l("Choisissez au moins une langue parlée.", "Choose at least one language."));
                 saveProfile("lieu");
               }}
             >
@@ -512,6 +524,12 @@ function Wizard() {
               </Field>
               <Field label={l("Vos compétences, vos réalisations, ce qui vous distingue", "Your skills, your work, what sets you apart")} hint={`${form.bio.trim().length} / 30 ${l("caractères minimum", "characters minimum")}`}>
                 <textarea className="input min-h-40" maxLength={4000} value={form.bio} onChange={(e) => set("bio", e.target.value)} />
+              </Field>
+              <Field label={l("Votre date de naissance", "Your date of birth")} hint={l("Visible uniquement par l'équipe de vérification NOHIVO.", "Only seen by the NOHIVO verification team.")}>
+                <input className="input w-48" type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => set("birthDate", e.target.value)} />
+              </Field>
+              <Field label={l("Langues parlées avec vos clients", "Languages you speak with clients")}>
+                <SpokenLanguagesPicker value={form.spokenLanguages} onChange={(v) => set("spokenLanguages", v)} />
               </Field>
             </StepFrame>
           )}
@@ -526,6 +544,7 @@ function Wizard() {
               onNext={() => {
                 if (!form.offersHomeService && !form.offersWorkshopService) return setError(l("Choisissez au moins une façon de travailler.", "Choose at least one way of working."));
                 if (form.offersWorkshopService && !form.workshopAddress.trim()) return setError(l("Indiquez l'adresse de votre atelier ou bureau.", "Enter the address of your workshop or office."));
+                if (!form.neighborhood.trim()) return setError(l("Indiquez votre quartier.", "Enter your district."));
                 saveProfile("horaires");
               }}
             >
@@ -539,6 +558,9 @@ function Wizard() {
                   <select className="input" value={form.cityId} onChange={(e) => set("cityId", e.target.value)}>
                     {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
+                </Field>
+                <Field label={l("Quartier", "District")}>
+                  <input className="input" maxLength={120} value={form.neighborhood} onChange={(e) => set("neighborhood", e.target.value)} placeholder={l("Ex. Bonamoussadi", "E.g. Bonamoussadi")} />
                 </Field>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -566,6 +588,7 @@ function Wizard() {
               <Field label={l("Téléphone professionnel (facultatif)", "Business phone (optional)")} hint="+237690000000">
                 <input className="input" type="tel" value={form.publicPhone} onChange={(e) => set("publicPhone", e.target.value)} />
               </Field>
+              <PhoneVerifyBox initialPhone={data?.account?.phone ?? form.publicPhone} />
             </StepFrame>
           )}
 

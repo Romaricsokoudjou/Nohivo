@@ -10,10 +10,11 @@ import { useAuth } from "../lib/auth";
 import { L, useAction } from "../lib/jobs";
 import { ProLessons } from "./lessons/Languages";
 import { ProShop } from "./shop/Shop";
+import { spokenLanguageName } from "../components/ProFields";
 
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
-  yearsExperience: number | null; workshopAddress: string | null; travelRadiusKm: number; offersHome: boolean; offersWorkshop: boolean;
+  yearsExperience: number | null; workshopAddress: string | null; neighborhood?: string | null; spokenLanguages?: string[]; travelRadiusKm: number; offersHome: boolean; offersWorkshop: boolean;
   publicPhone: string | null; verified: boolean; blueBadge: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
   avatarKey: string | null; bannerKey: string | null; memberSince: string; city: string; country: string; lat: number | null; lng: number | null;
   companyName: string | null; published: boolean; isOwner: boolean;
@@ -198,6 +199,10 @@ export function ProProfilePage() {
               </a>
             )}
             {pro.yearsExperience != null && <p>{t("pro.experience", { n: pro.yearsExperience })}</p>}
+            {pro.neighborhood && <p>{lang === "en" ? "District" : "Quartier"} : {pro.neighborhood}</p>}
+            {!!pro.spokenLanguages?.length && (
+              <p>{lang === "en" ? "Speaks" : "Parle"} : {pro.spokenLanguages.map((c) => spokenLanguageName(c, lang)).join(", ")}</p>
+            )}
             <p>{t("pro.jobs", { n: pro.completedJobs })}</p>
             <p className="text-slate-500">{t("pro.memberSince", { d: dateFmt.format(new Date(pro.memberSince)) })}</p>
           </section>

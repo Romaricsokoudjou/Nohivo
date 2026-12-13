@@ -269,7 +269,9 @@ adminRoutes.get("/verifications/:proId", async (c) => {
            pp.submitted_at AS "submittedAt", pp.review_started_at AS "reviewStartedAt",
            (SELECT r.first_name || ' ' || r.last_name FROM users r WHERE r.id = pp.review_started_by) AS "reviewer",
            pp.info_request AS "infoRequest", pp.info_requested_at AS "infoRequestedAt", pp.info_request_documents AS "infoRequestDocuments",
-           pp.rejection_reason AS "rejectionReason", ci.name AS city, u.avatar_key AS "avatarKey", u.email, u.phone, u.first_name || ' ' || u.last_name AS "ownerName"
+           pp.rejection_reason AS "rejectionReason", ci.name AS city, u.avatar_key AS "avatarKey", u.email, u.phone, u.first_name || ' ' || u.last_name AS "ownerName",
+           to_char(u.birth_date, 'YYYY-MM-DD') AS "birthDate", u.phone_verified_at IS NOT NULL AS "phoneVerified",
+           pp.neighborhood, pp.spoken_languages AS "spokenLanguages", pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress"
     FROM pro_profiles pp JOIN users u ON u.id = pp.user_id JOIN cities ci ON ci.id = pp.city_id WHERE pp.id = ${proId}`);
   if (!pro) throw new ApiError(404, "pro_not_found");
   const documents = await c.var.db.execute(sql`

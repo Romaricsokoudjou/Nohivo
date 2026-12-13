@@ -2,6 +2,8 @@
 
 export type ProFileItemKey =
   | "profile"
+  | "personal"
+  | "phone"
   | "trades"
   | "location"
   | "hours"
@@ -42,6 +44,8 @@ export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 /** Step of the guided sign-up where each checklist item is filled in. */
 export const ITEM_STEP: Record<ProFileItemKey, OnboardingStep> = {
   profile: "experience",
+  personal: "experience",
+  phone: "lieu",
   trades: "metiers",
   location: "lieu",
   hours: "horaires",
@@ -54,8 +58,10 @@ export const ITEM_STEP: Record<ProFileItemKey, OnboardingStep> = {
 
 const LABELS: Record<ProFileItemKey, [string, string]> = {
   profile: ["Présentation : accroche, expérience et description", "Introduction: headline, experience and description"],
+  personal: ["Date de naissance et langues parlées", "Date of birth and languages spoken"],
+  phone: ["Téléphone confirmé par SMS", "Phone confirmed by SMS"],
   trades: ["Vos métiers", "Your trades"],
-  location: ["Lieu d'intervention", "Where you work"],
+  location: ["Lieu d'intervention et quartier", "Where you work and district"],
   hours: ["Horaires de travail", "Working hours"],
   avatar: ["Photo de profil", "Profile photo"],
   identity: ["Pièce d'identité", "Identity document"],

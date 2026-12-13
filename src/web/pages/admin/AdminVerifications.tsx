@@ -5,6 +5,7 @@ import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { useI18n } from "../../lib/i18n";
+import { spokenLanguageName } from "../../components/ProFields";
 import { DOCUMENT_LABELS, proAccountLabel, proAccountTone, type ProAccountStatus } from "../../lib/proAccount";
 
 const kindLabel: Record<string, string> = {
@@ -74,6 +75,7 @@ interface Detail {
   pro: {
     id: string; memberId: string; accountStatus: ProAccountStatus; userId: string; submittedAt: string | null; reviewStartedAt: string | null; reviewer: string | null;
     infoRequest: string | null; infoRequestedAt: string | null; infoRequestDocuments: string[] | null;
+    birthDate: string | null; phoneVerified: boolean; neighborhood: string | null; spokenLanguages: string[]; yearsExperience: number | null; workshopAddress: string | null;
     slug: string; displayName: string; kind: string; status: string; headline: string | null; bio: string | null; city: string; email: string | null; phone: string | null; ownerName: string; rejectionReason: string | null; avatarKey: string | null };
   file?: ProFileChecklist;
   documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
@@ -124,7 +126,12 @@ export function AdminVerificationDetail() {
           {pro.avatarKey && <img src={fileUrl(pro.avatarKey)!} alt="" className="h-24 w-24 rounded-full object-cover ring-2 ring-gold-400" />}
           <p><span className="text-slate-500">Titulaire : </span>{pro.ownerName}</p>
           <p><span className="text-slate-500">E-mail : </span>{pro.email ?? "-"}</p>
-          <p><span className="text-slate-500">Téléphone : </span>{pro.phone ?? "-"}</p>
+          <p><span className="text-slate-500">Téléphone : </span>{pro.phone ?? "-"} {pro.phone && (pro.phoneVerified ? <span className="text-emerald-700">(confirmé par SMS)</span> : <span className="text-slate-400">(non confirmé)</span>)}</p>
+          <p><span className="text-slate-500">Date de naissance : </span>{pro.birthDate ? new Date(pro.birthDate + "T00:00:00").toLocaleDateString("fr-FR") : "-"}</p>
+          <p><span className="text-slate-500">Ville et quartier : </span>{pro.city}{pro.neighborhood ? `, ${pro.neighborhood}` : ""}</p>
+          {pro.workshopAddress && <p><span className="text-slate-500">Adresse professionnelle : </span>{pro.workshopAddress}</p>}
+          <p><span className="text-slate-500">Langues parlées : </span>{pro.spokenLanguages?.length ? pro.spokenLanguages.map((c) => spokenLanguageName(c, "fr")).join(", ") : "-"}</p>
+          <p><span className="text-slate-500">Expérience : </span>{pro.yearsExperience != null ? `${pro.yearsExperience} an(s)` : "-"}</p>
           <p><span className="text-slate-500">Accroche : </span>{pro.headline ?? "-"}</p>
           <p className="whitespace-pre-line"><span className="text-slate-500">Présentation : </span>{pro.bio ?? "-"}</p>
           <Link to={`/p/${pro.slug}`} className="text-brand-700 underline">Voir la page publique</Link>

@@ -31,6 +31,14 @@ export interface Env {
   GOOGLE_MAPS_BROWSER_KEY?: string;
   /** Optional: Geoapify key (free plan, no card) for place search with OpenStreetMap data. Ignored when the Google key is set. */
   GEOAPIFY_API_KEY?: string;
+  /** Optional SMS provider (OTP codes, notifications): Twilio... */
+  TWILIO_ACCOUNT_SID?: string;
+  TWILIO_AUTH_TOKEN?: string;
+  TWILIO_FROM?: string;
+  /** ...or Africa's Talking. Without either, SMS shows as "awaiting integration". */
+  AT_USERNAME?: string;
+  AT_API_KEY?: string;
+  AT_SENDER_ID?: string;
 }
 
 export interface SessionUser {

@@ -9,6 +9,7 @@ import { api, ApiRequestError, fileUrl, formatMoney, toMinor } from "../../lib/a
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
+import { PhoneVerifyBox, SpokenLanguagesPicker } from "../../components/ProFields";
 
 interface ProfileData {
   profile: null | {
@@ -16,8 +17,9 @@ interface ProfileData {
     yearsExperience: number | null; cityId: string; countryCode: string; workshopAddress: string | null;
     lat: number | null; lng: number | null; travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean;
     publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; rejectionReason: string | null;
-    published: boolean;
+    published: boolean; neighborhood: string | null; spokenLanguages: string[];
   };
+  account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
   serviceAreas?: { cityId: string }[];
   availability?: { weekday: number; start: string; end: string }[];
@@ -81,6 +83,9 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
     offersHomeService: p?.offersHomeService ?? true,
     offersWorkshopService: p?.offersWorkshopService ?? false,
     publicPhone: p?.publicPhone ?? "",
+    neighborhood: p?.neighborhood ?? "",
+    spokenLanguages: p?.spokenLanguages ?? [],
+    birthDate: data.account?.birthDate ?? "",
   });
   const { msg, run } = useMsg();
   const { rules: nameRules, reload: reloadNameRules } = useNameRules();
@@ -105,6 +110,8 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
         workshopAddress: form.workshopAddress || null,
         publicPhone: form.publicPhone.replace(/\s+/g, "") || null,
         travelRadiusKm: Number(form.travelRadiusKm),
+        neighborhood: form.neighborhood.trim() || null,
+        birthDate: form.birthDate || undefined,
       }).finally(reloadNameRules);
       onSaved();
     });
@@ -149,6 +156,18 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
             {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
+        <Field label={lang === "en" ? "District" : "Quartier"}>
+          <input className="input" maxLength={120} value={form.neighborhood} onChange={(e) => setForm({ ...form, neighborhood: e.target.value })} />
+        </Field>
+        <Field label={lang === "en" ? "Date of birth" : "Date de naissance"} hint={lang === "en" ? "Only seen by the NOHIVO verification team." : "Visible uniquement par l'équipe de vérification NOHIVO."}>
+          <input className="input" type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
+        </Field>
+        <div className="sm:col-span-2">
+          <Field label={lang === "en" ? "Languages spoken with clients" : "Langues parlées avec vos clients"}>
+            <SpokenLanguagesPicker value={form.spokenLanguages} onChange={(v) => setForm({ ...form, spokenLanguages: v })} />
+          </Field>
+        </div>
+        <div className="sm:col-span-2"><PhoneVerifyBox initialPhone={data.account?.phone ?? form.publicPhone} /></div>
         <fieldset className="sm:col-span-2">
           <legend className="label">{t("search.mode")}</legend>
           <div className="flex flex-wrap gap-6 text-sm">

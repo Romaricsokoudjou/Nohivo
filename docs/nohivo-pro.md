@@ -45,10 +45,30 @@ un par un (menu, annonces), et les professeurs par leurs offres de cours approuv
 
 Chaque action administrateur est inscrite au journal d'audit et notifie le professionnel.
 
+### Inscription complète (lot 2)
+
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| PUT | `/me/pro` | Champs ajoutés, facultatifs (absents = inchangés) : `neighborhood`, `spokenLanguages` (codes `fr`, `en`, `dua`...), `birthDate` (`AAAA-MM-JJ`, 18 ans minimum, reste privée) |
+| GET | `/me/phone` | `{ phone, verified, smsAvailable, canVerify }` |
+| POST | `/me/phone/verify/request` | `{ phone }` : envoie un code à 6 chiffres par SMS (1 par minute, 5 par heure, valable 10 minutes) |
+| POST | `/me/phone/verify/complete` | `{ code }` : le numéro devient le téléphone de connexion, marqué confirmé |
+
+Dossier : la date de naissance et au moins une langue parlée sont obligatoires (élément `personal`), le quartier fait
+partie du lieu d'intervention. Le téléphone confirmé par SMS est conseillé (élément `phone`).
+
+SMS : le fournisseur se choisit par secrets Cloudflare, sans changer le code. Twilio (`TWILIO_ACCOUNT_SID`,
+`TWILIO_AUTH_TOKEN`, `TWILIO_FROM`) ou Africa's Talking (`AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID` facultatif).
+Sans eux, la confirmation par SMS est affichée « en attente d'intégration » en production ; hors production, le code
+revient dans la réponse pour les tests.
+
+Entreprises et équipes : tout professionnel ouvre « Entreprise et équipe » depuis le menu NOHIVO PRO
+(création de l'entreprise, agences, membres, affectation des interventions : API `/me/company`, existante).
+
 ## Déploiement
 
 1. Sauvegarde : créer une branche Neon de la base de production.
-2. Appliquer `db/migrations/0027_nohivo_pro_statuts.sql` (ajouts seulement : une valeur d'énumération, des colonnes).
+2. Appliquer `db/migrations/0027_nohivo_pro_statuts.sql` puis `0028_nohivo_pro_inscription.sql` (ajouts seulement : une valeur d'énumération, des colonnes).
 3. Fusionner sur `main` : Cloudflare redéploie automatiquement.
 
 Tests : `PSQL_URL=... node tests/nohivo-pro.mjs http://localhost:8787`.
