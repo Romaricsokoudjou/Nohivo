@@ -24,10 +24,14 @@ interface Withdrawal {
 }
 type Account = { method: string; number: string; holder: string };
 
+const SOURCE_LABEL: Record<string, string> = { commission: "Commissions de parrainage", earnings: "Gains", platform: "Compte NOHIVO", admin: "Compte administrateur" };
+const PAYOUT_METHODS = ["bank_transfer", "mtn_momo", "orange_money", "wave", "moov_money", "airtel_money", "mpesa", "paypal"] as const;
+type Balance = { currency: string; balanceMinor: number };
+
 export function AdminWallet() {
   const { user } = useAuth();
   const canManage = !!user?.permissions.includes("finance.manage");
-  const [tab, setTab] = useState<"withdrawals" | "topups" | "accounts">("withdrawals");
+  const [tab, setTab] = useState<"withdrawals" | "topups" | "accounts" | "nohivo">("withdrawals");
   const [summary, setSummary] = useState<Summary | null>(null);
   const loadSummary = useCallback(() => { api.get<Summary>("/admin/wallet/summary").then(setSummary); }, []);
   useEffect(loadSummary, [loadSummary]);
@@ -58,13 +62,14 @@ export function AdminWallet() {
         </div>
       )}
       <div className="mb-4 flex flex-wrap gap-2">
-        {([["withdrawals", "Retraits"], ["topups", "Recharges"], ["accounts", "Comptes de réception"]] as const).map(([k, label]) => (
+        {([["withdrawals", "Retraits"], ["topups", "Recharges"], ["accounts", "Comptes de réception"], ["nohivo", "Compte NOHIVO et mon compte"]] as const).map(([k, label]) => (
           <button key={k} className={`badge px-3 py-1.5 ${tab === k ? "bg-brand-700 text-white" : "bg-white ring-1 ring-slate-200"}`} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
       {tab === "withdrawals" && <Withdrawals canManage={canManage} onChange={loadSummary} />}
       {tab === "topups" && <Topups canManage={canManage} onChange={loadSummary} />}
       {tab === "accounts" && <Accounts canManage={canManage} />}
+      {tab === "nohivo" && <NohivoAccounts canManage={canManage} onChange={loadSummary} />}
     </>
   );
 }
@@ -94,7 +99,7 @@ function Withdrawals({ canManage, onChange }: { canManage: boolean; onChange: ()
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="text-sm">
                   <p className="text-lg font-bold text-ink">{formatMoney(w.amountMinor, w.currency, "fr")}
-                    <span className={`badge ml-2 align-middle ${w.source === "commission" ? "bg-gold-100 text-brand-900" : "bg-slate-100 text-slate-700"}`}>{w.source === "commission" ? "Commissions de parrainage" : "Gains"}</span>
+                    <span className={`badge ml-2 align-middle ${w.source === "commission" || w.source === "platform" ? "bg-gold-100 text-brand-900" : "bg-slate-100 text-slate-700"}`}>{SOURCE_LABEL[w.source] ?? "Gains"}</span>
                   </p>
                   <p className="text-slate-600">Frais : {formatMoney(w.feeMinor, w.currency, "fr")} · <strong>Net à envoyer : {formatMoney(w.netMinor ?? w.amountMinor, w.currency, "fr")}</strong></p>
                   <p>{methodLabel(w.method, "fr")} : <strong className="select-all">{w.accountNumber}</strong> · {w.accountName}</p>
@@ -225,5 +230,129 @@ function Accounts({ canManage }: { canManage: boolean }) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The NOHIVO wallet (general account) and the administrator's own wallet: balances, withdrawal to a bank or Mobile Money account,
+ * and transfer to another NOHIVO account by its identifier.
+ */
+function NohivoAccounts({ canManage, onChange }: { canManage: boolean; onChange: () => void }) {
+  const [data, setData] = useState<{ wallets: Balance[]; own: Balance[] } | null>(null);
+  const load = useCallback(() => { api.get<{ wallets: Balance[]; own: Balance[] }>("/admin/finance/platform-wallet").then(setData); }, []);
+  useEffect(load, [load]);
+  if (!data) return <Spinner />;
+  const done = () => { load(); onChange(); };
+  const card = (title: string, rows: Balance[]) => (
+    <div className="card p-4">
+      <p className="text-xs uppercase text-slate-500">{title}</p>
+      {rows.length === 0 ? <p className="mt-1 text-sm text-slate-500">Aucun solde.</p> : rows.map((w) => (
+        <p key={w.currency} className="mt-1 font-display text-2xl font-bold text-brand-700">{formatMoney(w.balanceMinor, w.currency, "fr")}</p>
+      ))}
+    </div>
+  );
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {card("Compte NOHIVO (compte général)", data.wallets)}
+        {card("Mon compte", data.own)}
+      </div>
+      {canManage ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <WithdrawToBank data={data} onDone={done} />
+          <TransferToAccount data={data} onDone={done} />
+        </div>
+      ) : <p className="card p-4 text-sm text-slate-500">Votre rôle permet de voir les soldes, pas de faire des retraits ou des virements.</p>}
+    </div>
+  );
+}
+
+function SourcePicker({ from, setFrom }: { from: "platform" | "own"; setFrom: (v: "platform" | "own") => void }) {
+  return (
+    <Field label="Depuis">
+      <select className="input" value={from} onChange={(e) => setFrom(e.target.value as "platform" | "own")}>
+        <option value="platform">Compte NOHIVO (compte général)</option>
+        <option value="own">Mon compte</option>
+      </select>
+    </Field>
+  );
+}
+
+function currenciesOf(data: { wallets: Balance[]; own: Balance[] }, from: "platform" | "own") {
+  return (from === "platform" ? data.wallets : data.own).map((w) => w.currency);
+}
+
+function WithdrawToBank({ data, onDone }: { data: { wallets: Balance[]; own: Balance[] }; onDone: () => void }) {
+  const { msg, busy, run } = useAction();
+  const [from, setFrom] = useState<"platform" | "own">("platform");
+  const currencies = currenciesOf(data, from);
+  const [currency, setCurrency] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<(typeof PAYOUT_METHODS)[number]>("bank_transfer");
+  const [bankName, setBankName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [reference, setReference] = useState("");
+  const cur = currencies.includes(currency) ? currency : currencies[0] ?? "";
+  const submit = () => run(() => api.post("/admin/finance/withdrawals", {
+    from, currency: cur, amountMinor: Math.round(Number(amount.replace(",", ".")) * 100), method,
+    bankName: method === "bank_transfer" ? bankName : undefined, accountNumber, accountName, reference: reference || undefined,
+  }), reference ? "Retrait enregistré comme envoyé." : "Retrait enregistré : il attend dans Retraits > À envoyer.").then((ok) => {
+    if (ok) { setAmount(""); setReference(""); onDone(); }
+  });
+  return (
+    <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <h2 className="font-display text-lg font-bold text-ink">Retrait vers une banque ou un Mobile Money</h2>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <SourcePicker from={from} setFrom={setFrom} />
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Montant"><input className="input" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="Devise">
+          <select className="input" value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
+        </Field>
+      </div>
+      <Field label="Moyen">
+        <select className="input" value={method} onChange={(e) => setMethod(e.target.value as (typeof PAYOUT_METHODS)[number])}>
+          {PAYOUT_METHODS.map((m) => <option key={m} value={m}>{methodLabel(m, "fr")}</option>)}
+        </select>
+      </Field>
+      {method === "bank_transfer" && <Field label="Banque"><input className="input" required value={bankName} onChange={(e) => setBankName(e.target.value)} /></Field>}
+      <Field label={method === "bank_transfer" ? "Numéro de compte (RIB ou IBAN)" : "Numéro"}><input className="input" required value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} /></Field>
+      <Field label="Titulaire du compte"><input className="input" required value={accountName} onChange={(e) => setAccountName(e.target.value)} /></Field>
+      <Field label="Référence du virement" hint="Seulement si le virement est déjà fait.">
+        <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} />
+      </Field>
+      <button className="btn-primary w-full" disabled={busy || !cur}>Retirer</button>
+    </form>
+  );
+}
+
+function TransferToAccount({ data, onDone }: { data: { wallets: Balance[]; own: Balance[] }; onDone: () => void }) {
+  const { msg, busy, run } = useAction();
+  const [from, setFrom] = useState<"platform" | "own">("platform");
+  const currencies = currenciesOf(data, from);
+  const [currency, setCurrency] = useState("");
+  const [amount, setAmount] = useState("");
+  const [toMemberId, setTo] = useState("");
+  const [note, setNote] = useState("");
+  const cur = currencies.includes(currency) ? currency : currencies[0] ?? "";
+  const submit = () => run(() => api.post<{ recipient: string }>("/admin/finance/transfers", {
+    from, toMemberId, currency: cur, amountMinor: Math.round(Number(amount.replace(",", ".")) * 100), note,
+  }), "Virement fait.").then((ok) => { if (ok) { setAmount(""); setNote(""); onDone(); } });
+  return (
+    <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <h2 className="font-display text-lg font-bold text-ink">Virement vers un compte NOHIVO</h2>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <SourcePicker from={from} setFrom={setFrom} />
+      <Field label="Identifiant du compte (AD, PR, UL...)"><input className="input uppercase" required value={toMemberId} onChange={(e) => setTo(e.target.value)} /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Montant"><input className="input" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="Devise">
+          <select className="input" value={cur} onChange={(e) => setCurrency(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
+        </Field>
+      </div>
+      <Field label="Motif" hint="Visible par le destinataire."><input className="input" required minLength={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      <button className="btn-primary w-full" disabled={busy || !cur}>Virer</button>
+    </form>
   );
 }

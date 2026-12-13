@@ -355,15 +355,98 @@ financeAdminRoutes.put("/settings/:key", async (c) => {
 
 /** Balance of the NOHIVO wallet in each currency, and its latest entries (13 % shares of wallet payments). */
 financeAdminRoutes.get("/platform-wallet", async (c) => {
-  requirePermission(c, "finance.read");
+  const actor = requirePermission(c, "finance.read");
   const db = c.var.db;
-  const [wallets, entries] = await Promise.all([
+  const [wallets, entries, own] = await Promise.all([
     db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor" FROM wallets WHERE owner = 'platform' ORDER BY currency_code`),
     db.execute(sql`SELECT t.id, t.kind, t.amount_minor::float8 AS "amountMinor", t.balance_after_minor::float8 AS "balanceAfterMinor",
         w.currency_code AS currency, t.note AS reference, t.ride_id AS "rideId", t.created_at AS "createdAt"
       FROM wallet_transactions t JOIN wallets w ON w.id = t.wallet_id WHERE w.owner = 'platform' ORDER BY t.created_at DESC LIMIT 100`),
+    db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor" FROM wallets WHERE user_id = ${actor.id} ORDER BY currency_code`),
   ]);
-  return c.json({ wallets, entries });
+  return c.json({ wallets, entries, own });
+});
+
+/** Wallet the administrator acts on: the NOHIVO wallet (general account) or their own wallet, in one currency. */
+async function sourceWallet(tx: Parameters<typeof move>[0], from: "platform" | "own", actorId: string, currency: string) {
+  const rows = from === "platform"
+    ? await tx.execute(sql`SELECT id FROM wallets WHERE owner = 'platform' AND currency_code = ${currency}`)
+    : await tx.execute(sql`SELECT id FROM wallets WHERE user_id = ${actorId} AND currency_code = ${currency}`);
+  const id = (rows[0] as { id: string } | undefined)?.id;
+  if (!id) throw new ApiError(409, "insufficient_funds");
+  return id;
+}
+
+/**
+ * Withdrawal from the NOHIVO wallet (general account) or from the administrator's own wallet, to a bank account
+ * (bank transfer) or a Mobile Money account. The amount leaves the wallet at once. Without a reference, the withdrawal waits in
+ * "Retraits > À envoyer" until the transfer is made and its reference entered; with the reference of a transfer already made,
+ * it is recorded as sent.
+ */
+financeAdminRoutes.post("/withdrawals", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const input = await parseBody(c, z.object({
+    from: z.enum(["platform", "own"]),
+    currency: z.string().length(3).toUpperCase(),
+    amountMinor: z.number().int().positive().max(1e13),
+    method: z.enum(["bank_transfer", "mtn_momo", "orange_money", "wave", "moov_money", "airtel_money", "mpesa", "paypal"]),
+    bankName: z.string().trim().max(120).optional(),
+    accountNumber: z.string().trim().min(4).max(64),
+    accountName: z.string().trim().min(2).max(120),
+    reference: z.string().trim().max(120).optional(),
+    note: z.string().trim().max(300).optional(),
+  }));
+  if (input.method === "bank_transfer" && !input.bankName) throw new ApiError(422, "bank_name_required");
+  const note = [input.bankName ? `Banque : ${input.bankName}` : "", input.note ?? ""].filter(Boolean).join(" · ") || null;
+  const sent = !!input.reference;
+  const source = input.from === "platform" ? "platform" : "admin";
+  const id = await c.var.db.transaction(async (tx) => {
+    const wallet = await sourceWallet(tx, input.from, actor.id, input.currency);
+    const rows = await tx.execute(sql`INSERT INTO withdrawals (user_id, wallet_id, amount_minor, fee_minor, net_minor, source, currency_code, method,
+        account_number, account_name, status, reference, note, processed_by, processed_at)
+      VALUES (${actor.id}, ${wallet}, ${input.amountMinor}, 0, ${input.amountMinor}, ${source}, ${input.currency}, ${input.method},
+        ${input.accountNumber}, ${input.accountName}, ${sent ? "paid" : "pending"}, ${input.reference ?? null}, ${note},
+        ${sent ? actor.id : null}, ${sent ? sql`now()` : null})
+      RETURNING id`);
+    const withdrawalId = (rows[0] as { id: string }).id;
+    await move(tx, wallet, -input.amountMinor, "withdrawal", { withdrawalId, actorId: actor.id, note });
+    return withdrawalId;
+  });
+  await audit(c, "finance.admin_withdrawal", "withdrawal", id, {
+    from: input.from, currency: input.currency, amountMinor: input.amountMinor, method: input.method, accountName: input.accountName, sent,
+  });
+  return c.json({ withdrawalId: id, status: sent ? "paid" : "pending" }, 201);
+});
+
+/**
+ * Transfer from the NOHIVO wallet (general account) or from the administrator's own wallet to another NOHIVO account,
+ * found by its identifier (AD, PR, UL...). Both ledger lines are written in one database transaction; the recipient is notified.
+ */
+financeAdminRoutes.post("/transfers", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const input = await parseBody(c, z.object({
+    from: z.enum(["platform", "own"]),
+    toMemberId: z.string().trim().toUpperCase().min(3).max(12),
+    currency: z.string().length(3).toUpperCase(),
+    amountMinor: z.number().int().positive().max(1e13),
+    note: z.string().trim().min(3).max(255),
+  }));
+  const db = c.var.db;
+  const found = await db.execute(sql`SELECT id, first_name || ' ' || last_name AS name FROM users WHERE upper(member_id) = ${input.toMemberId}`);
+  const to = found[0] as { id: string; name: string } | undefined;
+  if (!to) throw new ApiError(404, "user_not_found");
+  if (input.from === "own" && to.id === actor.id) throw new ApiError(422, "transfer_to_self");
+  const fromLabel = input.from === "platform" ? "NOHIVO" : "l'administration NOHIVO";
+  await db.transaction(async (tx) => {
+    const fromWallet = await sourceWallet(tx, input.from, actor.id, input.currency);
+    await move(tx, fromWallet, -input.amountMinor, "adjustment", { actorId: actor.id, counterpartyId: to.id, note: `Virement vers ${input.toMemberId} : ${input.note}` });
+    await move(tx, await walletId(tx, to.id, input.currency), input.amountMinor, "adjustment",
+      { actorId: actor.id, counterpartyId: input.from === "own" ? actor.id : null, note: `Virement de ${fromLabel} : ${input.note}` });
+  });
+  await notify(db, to.id, "wallet.transfer_received", { fr: "Virement reçu", en: "Transfer received" },
+    { fr: `Virement de ${fromLabel} : ${input.note}`, en: `Transfer from NOHIVO: ${input.note}` }, "/portefeuille");
+  await audit(c, "finance.admin_transfer", "user", to.id, input);
+  return c.json({ ok: true, recipient: to.name });
 });
 
 /** History of every split of a wallet payment, newest first, with its unique reference and the four shares. */

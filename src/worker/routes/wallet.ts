@@ -79,7 +79,7 @@ walletRoutes.get("/", async (c) => {
     db.execute(sql`SELECT id, amount_minor::float8 AS "amountMinor", fee_minor::float8 AS "feeMinor", net_minor::float8 AS "netMinor", source,
         currency_code AS currency, method, account_number AS "accountNumber",
         account_name AS "accountName", status, reference, note, created_at AS "createdAt", processed_at AS "processedAt"
-      FROM withdrawals WHERE user_id = ${user.id} ORDER BY created_at DESC LIMIT 20`),
+      FROM withdrawals WHERE user_id = ${user.id} AND source <> 'platform' ORDER BY created_at DESC LIMIT 20`),
     db.execute(sql`SELECT cm.currency_code AS currency, sum(cm.amount_minor)::float8 AS "amountMinor", count(*)::int AS count
       FROM commissions cm JOIN pro_profiles pp ON pp.id = cm.pro_id
       WHERE pp.user_id = ${user.id} AND cm.status = 'due' GROUP BY cm.currency_code`),
@@ -109,7 +109,8 @@ walletRoutes.get("/", async (c) => {
     withdrawals,
     dueCommissions,
     pendingRewards: rewards,
-    canWithdraw: user.roles.includes("pro") || isPartner,
+    // Professionals, drivers and riders, and administrators withdraw their own balance.
+    canWithdraw: user.roles.includes("pro") || isPartner || !!user.adminRole,
     isPartner,
     online: notchpayCurrencies(c.env).includes(country.currency),
     collectionAccounts: country.collectionAccounts,
@@ -347,7 +348,7 @@ walletRoutes.post("/withdrawals", async (c) => {
   if (!(await withdrawMethodsOf(db, user.countryCode)).includes(input.method)) throw new ApiError(422, "withdrawal_method_unavailable");
   if (input.source === "earnings") {
     const partner = await db.execute(sql`SELECT 1 FROM couriers WHERE user_id = ${user.id}`);
-    if (!user.roles.includes("pro") && !partner.length) throw new ApiError(403, "withdrawal_pro_only");
+    if (!user.roles.includes("pro") && !partner.length && !user.adminRole) throw new ApiError(403, "withdrawal_pro_only");
   }
   // From 10 US dollars for earnings and 30 for referral commissions (set by the administration), in the local equivalent.
   if (input.amountMinor < (await withdrawalMinimumMinor(db, input.currency, input.source))) throw new ApiError(422, "withdrawal_below_threshold");
@@ -373,7 +374,7 @@ walletRoutes.post("/withdrawals/:id/cancel", async (c) => {
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "withdrawal_not_found");
   await c.var.db.transaction(async (tx) => {
     const rows = await tx.execute(sql`UPDATE withdrawals SET status = 'cancelled', processed_at = now()
-      WHERE id = ${id} AND user_id = ${user.id} AND status = 'pending'
+      WHERE id = ${id} AND user_id = ${user.id} AND status = 'pending' AND source <> 'platform'
       RETURNING wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source`);
     const w = rows[0] as { walletId: string; amountMinor: number; source: string } | undefined;
     if (!w) throw new ApiError(409, "withdrawal_not_pending");
