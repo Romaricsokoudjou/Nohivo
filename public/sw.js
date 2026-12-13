@@ -27,8 +27,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put("/", copy));
+          // The offline copy is the client app's page; NOHIVO PRO pages name another app (manifest, icon).
+          if (!/^\/(pro|devenir-pro)(\/|$)/.test(url.pathname)) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put("/", copy));
+          }
           return res;
         })
         .catch(() => caches.match("/").then((r) => r || caches.match("/offline.html"))),
