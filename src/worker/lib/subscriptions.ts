@@ -235,12 +235,12 @@ export async function sendSubscriptionNotices(env: Env, db: Database) {
     const body = expired
       ? { fr: "Vous ne recevez plus de commandes. Renouvelez pour revenir en ligne.", en: "You no longer receive orders. Renew to go back online." }
       : { fr: `Fin le ${when}. Renouvelez pour continuer à recevoir des commandes.`, en: `Ends on ${when}. Renew to keep receiving orders.` };
-    await notify(db, r.userId, expired ? "courier.subscription_expired" : "courier.subscription_reminder", title, body, "/partenaire");
+    await notify(db, r.userId, expired ? "courier.subscription_expired" : "courier.subscription_reminder", title, body, "/ride");
     const en = r.language === "en";
     await sendPushToUser(env, db, r.userId, { kind: "notice", title: en ? title.en : title.fr, body: en ? body.en : body.fr,
-      tag: `subscription-${r.id}`, url: "/partenaire" }, { ttl: 86_400, urgency: "normal" }).catch(() => 0);
+      tag: `subscription-${r.id}`, url: "/ride" }, { ttl: 86_400, urgency: "normal" }).catch(() => 0);
     if (r.email) {
-      await sendMail(env, { to: r.email, subject: `NOHIVO : ${en ? title.en : title.fr}`, text: `${en ? body.en : body.fr}\n\nhttps://nohivo.space/partenaire` })
+      await sendMail(env, { to: r.email, subject: `NOHIVO : ${en ? title.en : title.fr}`, text: `${en ? body.en : body.fr}\n\nhttps://nohivo.space/ride` })
         .catch((e) => console.error("subscription mail failed", e));
     }
   }

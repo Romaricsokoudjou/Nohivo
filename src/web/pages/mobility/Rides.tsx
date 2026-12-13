@@ -92,7 +92,7 @@ export function RideDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
-      <Link to={isClient ? "/courses" : "/partenaire"} className="mb-4 inline-flex items-center gap-1 text-sm text-brand-700">
+      <Link to={isClient ? "/courses" : "/ride"} className="mb-4 inline-flex items-center gap-1 text-sm text-brand-700">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />{isClient ? l("Mes courses", "My rides") : l("Espace livreur et chauffeur", "Rider and driver space")}
       </Link>
       <div className="mb-6 flex flex-wrap items-center gap-3">

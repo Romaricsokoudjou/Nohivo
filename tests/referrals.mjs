@@ -88,7 +88,7 @@ assert.equal(sqlValue(`SELECT count(*) FROM referrals WHERE program = 'user' AND
 step("identifiant inconnu ou inactif refusé, filleul utilisateur lié à son intermédiaire");
 
 // ---------- Parrainage chauffeur ----------
-const vehicle = (plate) => ({ cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota Corolla grise", plate, offersFlash: true, offersGo: true });
+const vehicle = (plate) => ({ residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "car", vehicleLabel: "Toyota Corolla grise", plate, offersFlash: true, offersGo: true });
 await register(d1, "Didier");
 r = await d1("PUT", "/mobility/courier", vehicle(`LT ${stamp % 10000} A`));
 assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -97,20 +97,23 @@ const d1Code = r.data.code;
 assert.equal(r.data.referees.length, 0);
 
 await register(d2, "Diane");
-r = await d2("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} B`), viaReferral: true });
-assert.equal(r.data.error, "referral_code_required");
-r = await d2("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} B`), referralCode: sponsorCode });
-assert.equal(r.data.error, "referral_code_not_driver");
+{
+  const { referralCode: _unused, ...noCode } = vehicle(`LT ${stamp % 10000} B`);
+  r = await d2("PUT", "/mobility/courier", noCode);
+  assert.equal(r.data.error, "referral_code_required");
+}
+r = await d2("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} B`), referralCode: "ZZ99999" });
+assert.equal(r.data.error, "referral_code_invalid");
 const d2Code = sqlValue(`SELECT referral_code FROM users WHERE email = 'diane.p${stamp}@exemple.cm'`);
 r = await d2("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} B`), referralCode: d2Code });
 assert.equal(r.data.error, "referral_self");
-r = await d2("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} B`), viaReferral: true, referralCode: d1Code });
+r = await d2("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} B`), referralCode: d1Code });
 assert.equal(r.status, 200, JSON.stringify(r.data));
 
 await register(d3, "Dorine");
-r = await d3("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} C`), viaReferral: true, referralCode: d2Code });
+r = await d3("PUT", "/mobility/courier", { ...vehicle(`LT ${stamp % 10000} C`), referralCode: d2Code });
 assert.equal(r.status, 200, JSON.stringify(r.data));
-step("code obligatoire par lien de parrainage, code client et auto-parrainage refusés");
+step("code obligatoire, code inconnu et auto-parrainage refusés");
 
 // Filleul inscrit depuis la même adresse réseau que son parrain : lien signalé pour contrôle.
 const twin = client(sqlValue(`SELECT ip FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'sandrine.p${stamp}@exemple.cm' LIMIT 1`));

@@ -23,6 +23,12 @@
   --color-gold-500: #bb9043;
   --color-gold-600: #9c7534;
   --color-gold-700: #7b5c2a;
+  /* NOHIVO RIDE : vert NOHIVO lumineux sur fond anthracite */
+  --color-ride-300: #8fdcb6;
+  --color-ride-400: #4fbf8c;
+  --color-ride-500: #2f9e6d;
+  --color-ride-600: #24805a;
+  --color-anthracite: #15171a;
   /* Ivoire pour les fonds de section */
   --color-ivory: #faf7f1;
   --color-ink: #17231e;

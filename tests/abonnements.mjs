@@ -82,9 +82,9 @@ step("prix de base en USD, convertis en FCFA au taux fixé par l'administration 
 
 // Trois professionnels vérifiés : voiture (GO), moto (GO), livraison (FLASH).
 async function partner(who, vehicle, plate, services) {
-  r = await who("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: vehicle, vehicleLabel: `${vehicle} test`, plate, ...services });
+  r = await who("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: vehicle, vehicleLabel: `${vehicle} test`, plate, ...services });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  for (const kind of ["identity", "driving_license"]) {
+  for (const kind of ["identity", "driving_license", "photo"]) {
     const form = new FormData();
     form.append("kind", kind);
     form.append("file", new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], { type: "application/pdf" }), `${kind}.pdf`);

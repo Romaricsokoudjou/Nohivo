@@ -156,19 +156,24 @@ app.get("/files/public/*", async (c) => {
 
 app.all("/files/*", (c) => c.notFound());
 
-// NOHIVO PRO pages: the page itself names NOHIVO PRO (manifest, home screen name and icon), so that adding it to the
-// home screen or installing it gives the NOHIVO PRO app, which opens on /pro, and not the client app NOHIVO.
-async function proPage(c: Context<AppEnv>) {
-  const res = await c.env.ASSETS.fetch(c.req.raw);
-  if (!(res.headers.get("Content-Type") ?? "").includes("text/html")) return res;
-  return new HTMLRewriter()
-    .on('link[rel="manifest"]', { element: (el) => { el.setAttribute("href", "/pro.webmanifest"); } })
-    .on('link[rel="apple-touch-icon"]', { element: (el) => { el.setAttribute("href", "/icons/pro-apple-touch-icon.png"); } })
-    .on('meta[name="apple-mobile-web-app-title"]', { element: (el) => { el.setAttribute("content", "NOHIVO PRO"); } })
-    .on("title", { element: (el) => { el.setInnerContent("NOHIVO PRO - Le bon professionnel, partout dans le monde"); } })
-    .transform(res);
+// NOHIVO PRO and NOHIVO RIDE pages: the page itself names its application (manifest, home screen name and icon), so that
+// adding it to the home screen or installing it gives that app, which opens on /pro or /ride, and not the client app NOHIVO.
+function appPage(app: { manifest: string; icon: string; name: string; title: string }) {
+  return async (c: Context<AppEnv>) => {
+    const res = await c.env.ASSETS.fetch(c.req.raw);
+    if (!(res.headers.get("Content-Type") ?? "").includes("text/html")) return res;
+    return new HTMLRewriter()
+      .on('link[rel="manifest"]', { element: (el) => { el.setAttribute("href", app.manifest); } })
+      .on('link[rel="apple-touch-icon"]', { element: (el) => { el.setAttribute("href", app.icon); } })
+      .on('meta[name="apple-mobile-web-app-title"]', { element: (el) => { el.setAttribute("content", app.name); } })
+      .on("title", { element: (el) => { el.setInnerContent(app.title); } })
+      .transform(res);
+  };
 }
+const proPage = appPage({ manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "NOHIVO PRO", title: "NOHIVO PRO - Le bon professionnel, partout dans le monde" });
+const ridePage = appPage({ manifest: "/ride.webmanifest", icon: "/icons/ride-apple-touch-icon.png", name: "NOHIVO RIDE", title: "NOHIVO RIDE - Votre activité, votre liberté" });
 for (const path of ["/pro", "/pro/*", "/devenir-pro", "/devenir-pro/*"]) app.get(path, proPage);
+for (const path of ["/ride", "/ride/*"]) app.get(path, ridePage);
 
 // Everything else is the web application.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));

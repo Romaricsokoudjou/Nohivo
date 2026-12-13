@@ -40,6 +40,7 @@ import { ServicesPage } from "./pages/Services";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
+import { isRideApp } from "./lib/rideApp";
 
 // The map library is only downloaded when a delivery or ride page is opened.
 const OrderRidePage = lazy(() => import("./pages/mobility/Order").then((m) => ({ default: m.OrderRidePage })));
@@ -47,7 +48,7 @@ const GoOrderPage = lazy(() => import("./pages/mobility/GoOrder").then((m) => ({
 const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyRidesPage })));
 const MyComplaintsPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyComplaintsPage })));
 const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
-const CourierSpacePage = lazy(() => import("./pages/mobility/CourierSpace").then((m) => ({ default: m.CourierSpacePage })));
+const RideHomePage = lazy(() => import("./pages/ride/RideHome").then((m) => ({ default: m.RideHomePage })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
 import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
 import { AdminPlaces } from "./pages/admin/AdminPlaces";
@@ -83,8 +84,16 @@ function RequireAuth({ children, admin = false }: { children: ReactNode; admin?:
 function HomeOrProSpace() {
   const { user, loading } = useAuth();
   if (loading) return <Spinner />;
+  // The NOHIVO RIDE app opens on the drivers' dashboard.
+  if (isRideApp()) return <Navigate to="/ride" replace />;
   if (user?.roles.includes("pro")) return <Navigate to="/pro" replace />;
   return <HomePage />;
+}
+
+/** The former partner space now lives in NOHIVO RIDE; links and referral codes keep working. */
+function PartnerToRide() {
+  const { search, hash } = useLocation();
+  return <Navigate to={`/ride${search}${hash}`} replace />;
 }
 
 function NotFound() {
@@ -155,7 +164,9 @@ export function App() {
         <Route path="courses" element={<RequireAuth><Lazy><MyRidesPage /></Lazy></RequireAuth>} />
         <Route path="courses/:id" element={<RequireAuth><Lazy><RideDetailPage /></Lazy></RequireAuth>} />
         <Route path="mes-plaintes" element={<RequireAuth><Lazy><MyComplaintsPage /></Lazy></RequireAuth>} />
-        <Route path="partenaire" element={<RequireAuth><Lazy><CourierSpacePage /></Lazy></RequireAuth>} />
+        {/* NOHIVO RIDE: drivers and riders (welcome screen for visitors). The former partner space leads there. */}
+        <Route path="ride" element={<Lazy><RideHomePage /></Lazy>} />
+        <Route path="partenaire" element={<PartnerToRide />} />
         <Route path="admin" element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
           <Route index element={<AdminHome />} />
           <Route path="verifications" element={<AdminVerifications />} />

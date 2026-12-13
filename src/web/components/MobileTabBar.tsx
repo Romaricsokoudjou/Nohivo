@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Activity, Car, ChartLine, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Car, Gauge, ChartLine, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -20,14 +20,14 @@ const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProp
   { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
 ];
 
-function TabLink({ tab, pathname, dark = false }: { tab: Tab; pathname: string; dark?: boolean }) {
+function TabLink({ tab, pathname, dark = false, ride = false }: { tab: Tab; pathname: string; dark?: boolean; ride?: boolean }) {
   const { to, label, icon: Icon, end, badge, alsoActive } = tab;
   return (
     <NavLink
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${isActive || alsoActive?.includes(pathname) ? (dark ? "text-gold-300" : "text-brand-700") : dark ? "text-white/60" : "text-slate-500"}`
+        `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${isActive || alsoActive?.includes(pathname) ? (ride ? "text-ride-300" : dark ? "text-gold-300" : "text-brand-700") : dark ? "text-white/60" : "text-slate-500"}`
       }
     >
       {({ isActive: linkActive }) => {
@@ -37,7 +37,7 @@ function TabLink({ tab, pathname, dark = false }: { tab: Tab; pathname: string; 
             <span className="relative">
               <Icon className="h-6 w-6" strokeWidth={isActive ? 2.4 : 1.8} aria-hidden="true" />
               {!!badge && badge > 0 && (
-                <span className={`absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-gold-400 px-1 text-center text-[10px] font-bold leading-[18px] text-brand-950 ring-2 ${dark ? "ring-[#070a09]" : "ring-white"}`}>
+                <span className={`absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full ${ride ? "bg-ride-400" : "bg-gold-400"} px-1 text-center text-[10px] font-bold leading-[18px] text-brand-950 ring-2 ${ride ? "ring-anthracite" : dark ? "ring-[#070a09]" : "ring-white"}`}>
                   {badge > 99 ? "99+" : badge}
                 </span>
               )}
@@ -51,7 +51,7 @@ function TabLink({ tab, pathname, dark = false }: { tab: Tab; pathname: string; 
 }
 
 /** Bottom navigation shown on phones, as in a native app. */
-export function MobileTabBar({ unread }: { unread: number }) {
+export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: boolean }) {
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
@@ -88,6 +88,23 @@ export function MobileTabBar({ unread }: { unread: number }) {
     ? { to: "/compte", label: l("Compte", "Account"), icon: UserRound }
     : { to: "/connexion", label: l("Compte", "Account"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] };
   const activityTab: Tab = { to: "/activite", label: l("Activité", "Activity"), icon: Activity, badge: activeCount };
+
+  // NOHIVO RIDE: the drivers' and riders' application, anthracite with the NOHIVO green. Notifications sit in the header,
+  // the account and settings in the menu.
+  if (ride) {
+    const tabs: Tab[] = [
+      { to: "/ride", label: l("Tableau de bord", "Dashboard"), icon: Gauge, end: true },
+      { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
+      { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
+    ];
+    return (
+      <nav aria-label={l("Navigation principale", "Main navigation")} className="pro-chrome fixed inset-x-0 bottom-0 z-40 border-t border-ride-500/25 bg-anthracite/95 backdrop-blur-md md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <ul className="mx-auto flex max-w-lg">
+          {tabs.map((t) => <li key={t.to} className="min-w-0 flex-1"><TabLink tab={t} pathname={pathname} dark ride /></li>)}
+        </ul>
+      </nav>
+    );
+  }
 
   // NOHIVO PRO: the professionals' application has its own dark bar. Notifications sit in the header, the wallet in the menu.
   if (user?.roles.includes("pro")) {

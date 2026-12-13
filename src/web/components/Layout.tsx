@@ -7,7 +7,8 @@ import { SiteLinks } from "./SiteLinks";
 import { InstallHint } from "./InstallHint";
 import { ScrollToTop } from "./ScrollToTop";
 import { isMobileApp, PRO_SIGNUP_PATH } from "../lib/platform";
-import { useProChrome, useProInstallMetadata } from "../lib/proApp";
+import { useAppInstallMetadata, useProChrome } from "../lib/proApp";
+import { RIDE_HOME, useRideChrome } from "../lib/rideApp";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
 import { MobileMenu, type MenuItem } from "./MobileMenu";
@@ -30,10 +31,14 @@ export function Layout() {
   const [notifUnread, setNotifUnread] = useState(0);
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   // NOHIVO PRO (professionals' application) has its own dark frame, logo and install metadata.
-  const proChrome = useProChrome();
-  useProInstallMetadata(proChrome);
+  // NOHIVO RIDE (drivers' and riders' application) has its own anthracite frame with the NOHIVO green, and wins on its own pages.
+  const rideChrome = useRideChrome();
+  const proChrome = useProChrome() && !rideChrome;
+  const dark = proChrome || rideChrome;
+  useAppInstallMetadata(rideChrome ? "ride" : proChrome ? "pro" : "nohivo");
+  const homePath = rideChrome ? RIDE_HOME : proChrome ? "/pro" : "/";
   const navCls = ({ isActive }: { isActive: boolean }) =>
-    `relative whitespace-nowrap py-1 transition ${proChrome ? "hover:text-gold-300" : "hover:text-brand-700"} ${isActive ? `${proChrome ? "text-gold-300" : "text-brand-700"} after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full after:bg-gold-500 max-md:after:hidden` : ""}`;
+    `relative whitespace-nowrap py-1 transition ${rideChrome ? "hover:text-ride-300" : proChrome ? "hover:text-gold-300" : "hover:text-brand-700"} ${isActive ? `${rideChrome ? "text-ride-300 after:bg-ride-400" : proChrome ? "text-gold-300 after:bg-gold-500" : "text-brand-700 after:bg-gold-500"} after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full max-md:after:hidden` : ""}`;
 
   const { notifyIncoming } = useCalls();
   useEffect(() => {
@@ -65,7 +70,7 @@ export function Layout() {
   const noBar = bare || location.pathname === "/chercher";
 
   // Professionals only see their professional space; everyone else sees the consumer side.
-  const isPro = !!user?.roles.includes("pro");
+  const isPro = !!user?.roles.includes("pro") && !rideChrome;
 
   // Phone menu. Opening adds a history entry, so the phone's back button closes it.
   const menuEntry = useRef(false);
@@ -88,7 +93,13 @@ export function Layout() {
 
   type MaybeItem = MenuItem | false | null | undefined | "";
   // The bottom bar of NOHIVO PRO already holds Accueil, Commandes, Messages, Revenus and Profil: the menu does not repeat them.
-  const menuItems: MenuItem[] = (isPro
+  // The bottom bar of NOHIVO RIDE holds Tableau de bord, Portefeuille and Messages, the header the notifications: the menu does not repeat them.
+  const menuItems: MenuItem[] = (rideChrome
+    ? ([
+        user?.adminRole && { to: "/admin", label: t("nav.admin"), icon: ShieldCheck },
+        { to: "/a-propos", label: l("À propos", "About"), icon: Info },
+      ] as MaybeItem[])
+    : isPro
     ? ([
         { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         { to: "/activite", label: l("Activité", "Activity"), icon: Activity },
@@ -116,7 +127,17 @@ export function Layout() {
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
   ).filter((x): x is MenuItem => !!x);
-  const links = () => isPro ? (
+  const links = () => rideChrome ? (user ? (
+    <>
+      <NavLink to={RIDE_HOME} end className={navCls}>{l("Tableau de bord", "Dashboard")}</NavLink>
+      <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>
+      <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>
+        {l("Messages", "Messages")}
+        {unread > 0 && <span className="rounded-full bg-ride-400 px-1.5 text-xs font-bold text-anthracite">{unread}</span>}
+      </NavLink>
+      {user.adminRole && <NavLink to="/admin" className={navCls}>{t("nav.admin")}</NavLink>}
+    </>
+  ) : null) : isPro ? (
     <>
       <NavLink to="/pro" end className={navCls}>{l("Accueil", "Home")}</NavLink>
       <NavLink to="/demandes?vue=pro" end className={navCls}>{l("Commandes", "Orders")}</NavLink>
@@ -158,37 +179,41 @@ export function Layout() {
     <div className="flex min-h-screen flex-col">
       <ScrollToTop />
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md ${proChrome ? "pro-chrome border-gold-500/25 bg-[#070a09]/95 text-white" : "border-slate-200/80 bg-white/90"} ${bare ? "max-md:hidden" : ""}`}
+        className={`sticky top-0 z-30 border-b backdrop-blur-md ${rideChrome ? "pro-chrome border-ride-500/25 bg-anthracite/95 text-white" : proChrome ? "pro-chrome border-gold-500/25 bg-[#070a09]/95 text-white" : "border-slate-200/80 bg-white/90"} ${bare ? "max-md:hidden" : ""}`}
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
         <div className="mx-auto flex h-16 max-w-7xl md:h-[72px] items-center justify-between gap-4 px-4">
-          {proChrome
+          {rideChrome
+            ? <Link to={RIDE_HOME} aria-label="NOHIVO RIDE"><Logo light ride /></Link>
+            : proChrome
             ? <Link to="/pro" aria-label="NOHIVO PRO"><Logo light pro /></Link>
             : <Link to="/" aria-label="NOHIVO"><Logo /></Link>}
-          <nav className={`hidden items-center gap-7 text-[15px] font-medium md:flex ${proChrome ? "text-white/75" : "text-slate-600"}`}>{links()}</nav>
+          <nav className={`hidden items-center gap-7 text-[15px] font-medium md:flex ${dark ? "text-white/75" : "text-slate-600"}`}>{links()}</nav>
           <div className="hidden items-center gap-3 md:flex">
             <LanguageMenu />
             <ThemeSwitcher compact />
             {user ? (
               <>
-                <Link to="/notifications" className={`relative rounded-full p-2 ${proChrome ? "text-white/80 hover:bg-white/10 hover:text-gold-300" : "text-slate-600 hover:bg-slate-100 hover:text-brand-700"}`} aria-label="Notifications" title="Notifications">
+                <Link to="/notifications" className={`relative rounded-full p-2 ${dark ? "text-white/80 hover:bg-white/10 hover:text-gold-300" : "text-slate-600 hover:bg-slate-100 hover:text-brand-700"}`} aria-label="Notifications" title="Notifications">
                   <Bell className="h-5 w-5" aria-hidden="true" />
                   {notifUnread > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
                 </Link>
-                <Link to="/compte" className={`inline-flex items-center gap-2 text-sm font-semibold ${proChrome ? "text-white hover:text-gold-300" : "text-ink hover:text-brand-700"}`}>
+                <Link to="/compte" className={`inline-flex items-center gap-2 text-sm font-semibold ${dark ? "text-white hover:text-gold-300" : "text-ink hover:text-brand-700"}`}>
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
                     {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
                   </span>
                   {user.firstName}
                 </Link>
-                <button className={proChrome ? "btn border border-white/25 px-3 text-white hover:bg-white/10" : "btn-outline px-3"} onClick={async () => { await logout(); navigate(proChrome ? "/pro" : "/"); }} aria-label={t("nav.logout")}>
+                <button className={dark ? "btn border border-white/25 px-3 text-white hover:bg-white/10" : "btn-outline px-3"} onClick={async () => { await logout(); navigate(homePath); }} aria-label={t("nav.logout")}>
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                 </button>
               </>
             ) : (
               <>
-                <Link to={proChrome ? "/connexion?next=/pro" : "/connexion"} className={`px-2 text-[15px] font-semibold ${proChrome ? "text-white hover:text-gold-300" : "text-ink hover:text-brand-700"}`}>{t("nav.login")}</Link>
-                {proChrome
+                <Link to={rideChrome ? `/connexion?next=${RIDE_HOME}` : proChrome ? "/connexion?next=/pro" : "/connexion"} className={`px-2 text-[15px] font-semibold ${dark ? "text-white hover:text-gold-300" : "text-ink hover:text-brand-700"}`}>{t("nav.login")}</Link>
+                {rideChrome
+                  ? <Link to={`/inscription?type=driver&next=${RIDE_HOME}`} className="btn bg-ride-500 px-5 font-semibold text-anthracite hover:bg-ride-400">{l("Devenir chauffeur", "Become a driver")}</Link>
+                  : proChrome
                   ? <Link to={PRO_SIGNUP_PATH} className="btn-gold px-5">{l("Créer mon compte pro", "Create my pro account")}</Link>
                   : <Link to="/inscription" className="btn border border-brand-700 px-5 text-brand-700 hover:bg-brand-700 hover:text-white">{t("nav.register")}</Link>}
               </>
@@ -196,7 +221,7 @@ export function Layout() {
           </div>
           <div className="flex items-center gap-1 md:hidden">
             {user && (
-              <Link to="/notifications" className={`relative rounded-full p-2 ${proChrome ? "text-white" : "text-ink"}`} aria-label="Notifications">
+              <Link to="/notifications" className={`relative rounded-full p-2 ${dark ? "text-white" : "text-ink"}`} aria-label="Notifications">
                 <Bell className="h-6 w-6" aria-hidden="true" />
                 {notifUnread > 0 && (
                   <span className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-bold text-white">
@@ -205,7 +230,7 @@ export function Layout() {
                 )}
               </Link>
             )}
-            <button className={`relative p-1 ${proChrome ? "text-white" : ""}`} onClick={openMenu} aria-label="Menu" aria-expanded={open}>
+            <button className={`relative p-1 ${dark ? "text-white" : ""}`} onClick={openMenu} aria-label="Menu" aria-expanded={open}>
               <Menu className="h-6 w-6" />
               {unread > 0 && !user?.roles.includes("pro") && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
             </button>
@@ -221,7 +246,8 @@ export function Layout() {
         signedIn={!!user}
         showRegister={!isMobileApp()}
         pro={proChrome}
-        onLogout={async () => { leaveMenu(); await logout(); navigate(proChrome ? "/pro" : "/", { replace: true }); }}
+        ride={rideChrome}
+        onLogout={async () => { leaveMenu(); await logout(); navigate(homePath, { replace: true }); }}
       />
 
       <main className={`flex-1 ${noBar ? "" : "max-md:pb-[calc(env(safe-area-inset-bottom)+88px)]"}`}>
@@ -234,8 +260,9 @@ export function Layout() {
       </footer>
 
       {/* A visitor of NOHIVO PRO has no bottom bar until signed in: the consumer bar is never shown there. */}
-      {!noBar && (!proChrome || isPro) && <MobileTabBar unread={unread} />}
-      {!noBar && <InstallHint pro={proChrome} />}
+      {/* NOHIVO RIDE: a visitor has no bottom bar until signed in, like NOHIVO PRO. */}
+      {!noBar && (rideChrome ? !!user : !proChrome || isPro) && <MobileTabBar unread={unread} ride={rideChrome} />}
+      {!noBar && <InstallHint app={rideChrome ? "ride" : proChrome ? "pro" : "nohivo"} />}
     </div>
   );
 }

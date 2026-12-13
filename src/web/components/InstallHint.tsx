@@ -16,21 +16,24 @@ export function isStandalone() {
 }
 
 /** Explains to iPhone users how to add NOHIVO to their home screen. Safari has no install prompt of its own. */
-export function InstallHint({ pro = false }: { pro?: boolean }) {
+export function InstallHint({ app = "nohivo" }: { app?: "nohivo" | "pro" | "ride" }) {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [show, setShow] = useState(false);
+  const storageKey = app === "nohivo" ? KEY : `${KEY}.${app}`;
+  const name = app === "ride" ? "NOHIVO RIDE" : app === "pro" ? "NOHIVO PRO" : "NOHIVO";
+  const icon = app === "nohivo" ? "/icons/apple-touch-icon.png" : `/icons/${app}-apple-touch-icon.png`;
 
   useEffect(() => {
-    if (isIosSafari() && !isStandalone() && !localStorage.getItem(pro ? KEY + ".pro" : KEY)) {
+    if (isIosSafari() && !isStandalone() && !localStorage.getItem(storageKey)) {
       const timer = setTimeout(() => setShow(true), 2500);
       return () => clearTimeout(timer);
     }
-  }, [pro]);
+  }, [storageKey]);
 
   if (!show) return null;
   const close = () => {
-    localStorage.setItem(pro ? KEY + ".pro" : KEY, "1");
+    localStorage.setItem(storageKey, "1");
     setShow(false);
   };
 
@@ -45,9 +48,9 @@ export function InstallHint({ pro = false }: { pro?: boolean }) {
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
       <div className="flex items-start gap-3 pr-6">
-        <img src={pro ? "/icons/pro-apple-touch-icon.png" : "/icons/apple-touch-icon.png"} alt="" className="h-12 w-12 rounded-xl" />
+        <img src={icon} alt="" className="h-12 w-12 rounded-xl" />
         <div>
-          <p className="font-semibold text-gold-200">{pro ? l("Installez NOHIVO PRO sur votre iPhone", "Install NOHIVO PRO on your iPhone") : l("Installez NOHIVO sur votre iPhone", "Install NOHIVO on your iPhone")}</p>
+          <p className="font-semibold text-gold-200">{l(`Installez ${name} sur votre iPhone`, `Install ${name} on your iPhone`)}</p>
           <p className="mt-1 text-sm leading-relaxed text-brand-100">
             {l("Touchez", "Tap")} <Share className="inline h-4 w-4 align-[-2px] text-gold-300" aria-label={l("Partager", "Share")} />{" "}
             {l("puis", "then")} <span className="whitespace-nowrap font-semibold text-white"><SquarePlus className="inline h-4 w-4 align-[-2px] text-gold-300" aria-hidden="true" /> {l("Sur l'écran d'accueil", "Add to Home Screen")}</span>.

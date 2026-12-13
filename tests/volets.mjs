@@ -239,9 +239,9 @@ const code = r.data.ride.deliveryCode;
 step(`commande livrée : livraison ${deliveryMinor} FCFA ; à « prête », une course NOHIVO DELIVERY part du restaurant`);
 
 // Livreur vérifié et abonné
-r = await rider("PUT", "/mobility/courier", { cityId: douala.id, vehicleType: "moto", vehicleLabel: "Moto rouge", plate: `lt ${String(stamp).slice(-4)} b`, offersFlash: true, offersGo: false });
+r = await rider("PUT", "/mobility/courier", { residenceArea: "Akwa", referralCode: INTERMEDIARY, cityId: douala.id, vehicleType: "moto", vehicleLabel: "Moto rouge", plate: `lt ${String(stamp).slice(-4)} b`, offersFlash: true, offersGo: false });
 assert.equal(r.status, 200, JSON.stringify(r.data));
-for (const kind of ["identity", "driving_license"]) {
+for (const kind of ["identity", "driving_license", "photo"]) {
   const form = new FormData();
   form.append("kind", kind);
   form.append("file", new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], { type: "application/pdf" }), `${kind}.pdf`);
