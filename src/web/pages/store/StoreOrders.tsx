@@ -91,12 +91,11 @@ export function StoreCheckoutPage() {
         <section className="card space-y-2 p-5 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">{l("Produit", "Product")}</span><span className="font-semibold">{formatMoney(quote.itemsMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between"><span className="text-slate-600">{l("Livraison", "Delivery")}</span>
-            <span className="font-semibold">{quote.deliveryMinor === null ? "—" : formatMoney(quote.deliveryMinor, quote.currency, lang)}</span></div>
+            <span className="font-semibold text-emerald-700">{!quote.deliveryMinor ? l("Offerte par NOHIVO", "Free, paid by NOHIVO") : formatMoney(quote.deliveryMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between border-t border-slate-100 pt-2 text-base"><span className="font-semibold">{l("Total", "Total")}</span>
             <span className="font-display font-bold">{quote.totalMinor === null ? "—" : formatMoney(quote.totalMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between text-slate-600"><span className="flex items-center gap-1"><Wallet className="h-4 w-4" aria-hidden="true" />{l("Mon portefeuille", "My wallet")}</span>
             <span>{formatMoney(quote.walletMinor, quote.currency, lang)}</span></div>
-          {quote.deliveryMinor === null && <Alert kind="info">{l("NOHIVO STORE ne livre pas encore dans cette ville.", "NOHIVO STORE does not deliver to this city yet.")}</Alert>}
           {quote.totalMinor !== null && !enough && (
             <Alert kind="info">{l("Le solde du portefeuille ne suffit pas.", "The wallet balance is not enough.")} <Link to="/portefeuille" className="font-semibold underline">{l("Recharger", "Top up")}</Link></Alert>
           )}
@@ -170,7 +169,7 @@ export function StoreOrderPage() {
         </div>
         <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">{l("Produit", "Product")}</span><span>{formatMoney(o.itemsMinor, o.currency, lang)}</span></div>
-          <div className="flex justify-between"><span className="text-slate-600">{l("Livraison", "Delivery")}</span><span>{formatMoney(o.deliveryMinor, o.currency, lang)}</span></div>
+          <div className="flex justify-between"><span className="text-slate-600">{l("Livraison", "Delivery")}</span><span>{o.deliveryMinor ? formatMoney(o.deliveryMinor, o.currency, lang) : l("Offerte", "Free")}</span></div>
           <div className="flex justify-between font-semibold"><span>{l("Total payé", "Total paid")}</span><span>{formatMoney(o.totalMinor, o.currency, lang)}</span></div>
         </div>
         {o.status === "cancelled" && (o.refusalReason || o.cancelReason) && <Alert kind="info">{o.refusalReason || o.cancelReason}</Alert>}
