@@ -206,6 +206,7 @@ export function App() {
         <Route path="commandes" element={<RequireAuth><StoreMyOrdersPage /></RequireAuth>} />
         <Route path="commandes/:id" element={<RequireAuth><StoreOrderPage /></RequireAuth>} />
         <Route path="garanties" element={<RequireAuth><StoreWarrantiesPage /></RequireAuth>} />
+        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="vendeur/commandes" element={<RequireAuth><StoreSellerOrdersPage /></RequireAuth>} />
         <Route path="vendeur/commandes/:id" element={<RequireAuth><StoreSellerOrderPage /></RequireAuth>} />
         <Route path="sav" element={<RequireAuth><StoreClaimsPage /></RequireAuth>} />

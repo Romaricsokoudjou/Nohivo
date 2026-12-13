@@ -25,6 +25,9 @@ export function MobileMenu({
   onLogout,
   pro = false,
   ride = false,
+  store = false,
+  always = false,
+  settingsPath = "/parametres",
 }: {
   open: boolean;
   items: MenuItem[];
@@ -37,6 +40,12 @@ export function MobileMenu({
   pro?: boolean;
   /** NOHIVO RIDE: RIDE logo, and sign-up leads to the driver sign-up. */
   ride?: boolean;
+  /** NOHIVO STORE: STORE logo and home. */
+  store?: boolean;
+  /** Shown on every screen size, not only on phones. */
+  always?: boolean;
+  /** Where "Paramètres" leads (NOHIVO STORE keeps it inside its own frame). */
+  settingsPath?: string;
 }) {
   const { t, lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
@@ -58,7 +67,7 @@ export function MobileMenu({
 
   return (
     <div
-      className={`fixed inset-0 z-50 transition-[visibility] md:hidden ${open ? "visible delay-0" : "invisible delay-300"}`}
+      className={`fixed inset-0 z-50 transition-[visibility] ${always ? "" : "md:hidden"} ${open ? "visible delay-0" : "invisible delay-300"}`}
       aria-hidden={!open}
     >
       <button
@@ -78,7 +87,7 @@ export function MobileMenu({
         style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-          <Link to={ride ? "/ride" : pro ? "/pro" : "/"} replace aria-label={ride ? "NOHIVO RIDE" : pro ? "NOHIVO PRO" : "NOHIVO"} onClick={onLeave}><Logo pro={pro && !ride} ride={ride} /></Link>
+          <Link to={store ? "/store" : ride ? "/ride" : pro ? "/pro" : "/"} replace aria-label={store ? "NOHIVO STORE" : ride ? "NOHIVO RIDE" : pro ? "NOHIVO PRO" : "NOHIVO"} onClick={onLeave}><Logo pro={pro && !ride && !store} ride={ride} store={store} /></Link>
           <button type="button" onClick={onClose} aria-label={l("Fermer le menu", "Close menu")} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
             <X className="h-5 w-5" />
           </button>
@@ -102,7 +111,7 @@ export function MobileMenu({
                   <UserRound className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
                   <span className="flex-1">{t("nav.account")}</span>
                 </NavLink>
-                <NavLink to="/parametres" replace className={row} onClick={onLeave}>
+                <NavLink to={settingsPath} replace className={row} onClick={onLeave}>
                   <Settings className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
                   <span className="flex-1">{l("Paramètres", "Settings")}</span>
                 </NavLink>
