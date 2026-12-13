@@ -6,6 +6,7 @@ import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
+import { REPORT_CATEGORIES, REPORT_URGENCIES, reportLabel, urgencyLabel, type ReportUrgency } from "../../lib/reportCatalog";
 import {
   directionsUrl, formatKm, wazeUrl, isActive, rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, type Ride, type RideDetail,
 } from "../../lib/mobility";
@@ -331,7 +332,6 @@ function DisputeBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act:
   );
 }
 
-const COMPLAINT_REASONS = ["behaviour", "fraud", "price", "driving", "harassment", "safety", "refusal", "other"] as const;
 export function complaintReasonLabel(r: string, lang: string) {
   const l = L(lang);
   return ({
@@ -346,27 +346,40 @@ export function complaintStatusLabel(s: string, lang: string) {
   return ({ received: l("Reçue", "Received"), in_review: l("En cours d'examen", "Under review"), resolved: l("Traitée", "Resolved"), unfounded: l("Non fondée", "Unfounded") } as Record<string, string>)[s] ?? s;
 }
 
-/** Previous reviews of the professional, then the complaint form ("Porter plainte contre ce professionnel"). */
+/** Previous reviews of the driver, then the NOHIVO RIDE report form. */
 function ReviewsAndComplaint({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<unknown> }) {
   const { lang } = useI18n();
   const l = L(lang);
+  const pick = (v: { fr: string; en: string }) => (lang === "en" ? v.en : v.fr);
   const [reviews, setReviews] = useState<{ rating: number; comment: string | null; completedAt: string; author: string }[] | null>(null);
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<string>("behaviour");
+  const [category, setCategory] = useState(REPORT_CATEGORIES[0].key);
+  const [motif, setMotif] = useState(REPORT_CATEGORIES[0].motifs[0].key);
   const [description, setDescription] = useState("");
-  const [files, setFiles] = useState<FileList | null>(null);
+  const [photos, setPhotos] = useState<FileList | null>(null);
+  const [video, setVideo] = useState<File | null>(null);
+  const [urgency, setUrgency] = useState<ReportUrgency>("normal");
+  const [anonymous, setAnonymous] = useState(false);
+  const [contact, setContact] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   if (!ride.courier || !(ride.status === "completed" || ride.status === "cancelled" || ride.status === "in_progress")) return null;
+  const cat = REPORT_CATEGORIES.find((c) => c.key === category) ?? REPORT_CATEGORIES[0];
   const send = async () => {
     const fd = new FormData();
-    fd.append("reason", reason);
+    fd.append("category", category);
+    fd.append("motif", motif);
+    fd.append("urgency", urgency);
+    fd.append("anonymous", String(anonymous));
+    fd.append("contact", String(contact));
     fd.append("description", description.trim());
-    if (files) Array.from(files).slice(0, 3).forEach((f) => fd.append("files", f));
+    if (photos) Array.from(photos).slice(0, 3).forEach((f) => fd.append("files", f));
+    if (video) fd.append("files", video);
     let ref = "";
     await act(async () => { const r = await api.post<{ complaint: { reference: string } }>(`/mobility/rides/${ride.id}/complaints`, fd); ref = r.complaint.reference; },
-      l("Plainte envoyée à NOHIVO.", "Complaint sent to NOHIVO."));
+      l("Signalement envoyé à NOHIVO.", "Report sent to NOHIVO."));
     if (ref) { setSent(ref); setOpen(false); }
   };
+  const urgencyTone: Record<ReportUrgency, string> = { normal: "border-slate-300", important: "border-amber-500", urgent: "border-red-600" };
   return (
     <section className="space-y-3">
       {reviews === null ? (
@@ -382,19 +395,51 @@ function ReviewsAndComplaint({ ride, busy, act }: { ride: RideDetail; busy: bool
           ))}
         </div>
       )}
-      {sent ? <Alert kind="success">{l("Plainte envoyée", "Complaint sent")} · {sent}. <Link className="underline" to="/mes-plaintes">{l("Suivre", "Follow")}</Link></Alert>
+      {sent ? <Alert kind="success">{l("Signalement envoyé", "Report sent")} · {sent}. <Link className="underline" to="/mes-plaintes">{l("Suivre", "Follow")}</Link></Alert>
         : !open ? (
           <button className="w-full rounded-xl border-2 border-red-600 px-4 py-3 text-sm font-bold uppercase tracking-wide text-red-700" onClick={() => setOpen(true)}>
-            {l("Porter plainte contre ce professionnel", "File a complaint against this professional")}
+            {l("Signaler un problème", "Report a problem")}
           </button>
         ) : (
           <div className="card space-y-3 border-red-200 p-5">
-            <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
-              {COMPLAINT_REASONS.map((r) => <option key={r} value={r}>{complaintReasonLabel(r, lang)}</option>)}
-            </select>
-            <textarea className="input" rows={4} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={l("Décrivez précisément le problème", "Describe the problem precisely")} />
-            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple className="text-sm" onChange={(e) => setFiles(e.target.files)} />
-            <button className="btn-primary w-full" disabled={busy || description.trim().length < 10} onClick={send}>{l("Envoyer à NOHIVO", "Send to NOHIVO")}</button>
+            <Field label={l("Catégorie", "Category")}>
+              <select className="input" value={category} onChange={(e) => {
+                const next = REPORT_CATEGORIES.find((c) => c.key === e.target.value) ?? REPORT_CATEGORIES[0];
+                setCategory(next.key); setMotif(next.motifs[0].key);
+              }}>
+                {REPORT_CATEGORIES.map((c, i) => <option key={c.key} value={c.key}>{i + 1}. {pick(c)}</option>)}
+              </select>
+            </Field>
+            <Field label={l("Motif", "Reason")}>
+              <select className="input" value={motif} onChange={(e) => setMotif(e.target.value)}>
+                {cat.motifs.map((m) => <option key={m.key} value={m.key}>{pick(m)}</option>)}
+              </select>
+            </Field>
+            <fieldset>
+              <legend className="label">{l("Niveau d'urgence", "Urgency")}</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {REPORT_URGENCIES.map((u) => (
+                  <button key={u} type="button" onClick={() => setUrgency(u)}
+                    className={`rounded-xl border-2 px-2 py-2 text-sm font-semibold ${urgency === u ? `${urgencyTone[u]} bg-ivory` : "border-transparent bg-slate-50 text-slate-600"}`}>
+                    {urgencyLabel(u, lang)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <Field label={l("Commentaire (facultatif)", "Comment (optional)")}>
+              <textarea className="input" rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </Field>
+            <Field label={l("Photos (3 au plus)", "Photos (up to 3)")}>
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple className="text-sm" onChange={(e) => setPhotos(e.target.files)} />
+            </Field>
+            <Field label={l("Vidéo (15 Mo au plus)", "Video (up to 15 MB)")}>
+              <input type="file" accept="video/mp4,video/quicktime,video/webm,video/3gpp" className="text-sm" onChange={(e) => setVideo(e.target.files?.[0] ?? null)} />
+            </Field>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
+              {l("Rester anonyme pour le chauffeur (NOHIVO connaît mon identité)", "Stay anonymous to the driver (NOHIVO knows who I am)")}</label>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={contact} onChange={(e) => setContact(e.target.checked)} />
+              {l("Je veux être contacté par le support", "I want the support team to contact me")}</label>
+            <button className="btn-primary w-full" disabled={busy || (video !== null && video.size > 15 * 1024 * 1024)} onClick={send}>{l("Envoyer à NOHIVO", "Send to NOHIVO")}</button>
           </div>
         )}
     </section>
@@ -405,7 +450,7 @@ function ReviewsAndComplaint({ ride, busy, act }: { ride: RideDetail; busy: bool
 export function MyComplaintsPage() {
   const { lang } = useI18n();
   const l = L(lang);
-  const [rows, setRows] = useState<{ id: string; reference: string; reason: string; status: string; response: string | null; createdAt: string; rideId: string; proName: string }[] | null>(null);
+  const [rows, setRows] = useState<{ id: string; reference: string; reason: string; category: string | null; motif: string | null; status: string; response: string | null; createdAt: string; rideId: string; proName: string }[] | null>(null);
   useEffect(() => { api.get<{ complaints: NonNullable<typeof rows> }>("/mobility/complaints").then((r) => setRows(r.complaints)); }, []);
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
@@ -418,7 +463,7 @@ export function MyComplaintsPage() {
                 <b>{p.reference}</b>
                 <span className="badge bg-slate-100 text-slate-700">{complaintStatusLabel(p.status, lang)}</span>
               </div>
-              <p className="mt-1 text-slate-600">{complaintReasonLabel(p.reason, lang)} · {p.proName} · {formatDateTime(p.createdAt, lang)} · <Link className="text-brand-700 underline" to={`/courses/${p.rideId}`}>{l("Course", "Ride")}</Link></p>
+              <p className="mt-1 text-slate-600">{(p.category && reportLabel(p.category, p.motif, lang)) || complaintReasonLabel(p.reason, lang)} · {p.proName} · {formatDateTime(p.createdAt, lang)} · <Link className="text-brand-700 underline" to={`/courses/${p.rideId}`}>{l("Course", "Ride")}</Link></p>
               {p.response && <p className="mt-2 rounded-lg bg-ivory p-3">{p.response}</p>}
             </li>
           ))}

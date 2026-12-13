@@ -3,6 +3,7 @@ import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDateTime, useAction } from "../../lib/jobs";
+import { reportLabel, urgencyLabel } from "../../lib/reportCatalog";
 
 /* ---------------- Split of wallet payments ---------------- */
 
@@ -232,7 +233,11 @@ const REASONS: Record<string, string> = {
 };
 const STATUSES: Record<string, string> = { received: "Reçue", in_review: "En cours d'examen", resolved: "Fondée, traitée", unfounded: "Non fondée" };
 
-interface ComplaintRow { id: string; reference: string; reason: string; status: string; createdAt: string; clientName: string; proName: string; plate: string; proConfirmedComplaints: number }
+interface ComplaintRow {
+  id: string; reference: string; reason: string; status: string; createdAt: string; clientName: string; proName: string; plate: string; proConfirmedComplaints: number;
+  category: string | null; motif: string | null; urgency: string; anonymous: boolean; contactRequested: boolean;
+}
+const URGENCY_TONE: Record<string, string> = { urgent: "bg-red-100 text-red-800", important: "bg-amber-100 text-amber-900", normal: "bg-slate-100 text-slate-700" };
 interface ComplaintDetail {
   complaint: { reference: string; reason: string; description: string; status: string; response: string | null; measures: string | null; created_at: string;
     clientName: string; clientMemberId: string; clientPhone: string | null; clientEmail: string | null; proName: string; proMemberId: string; proPhone: string | null;
@@ -254,7 +259,7 @@ export function AdminProComplaints() {
   useEffect(load, [load]);
   return (
     <>
-      <PageTitle sub="Aucune mesure n'est appliquée automatiquement : chaque plainte est vérifiée avant toute décision.">Plaintes contre les professionnels</PageTitle>
+      <PageTitle sub="Chaque signalement est vérifié avant toute décision. Au deuxième signalement retenu, le chauffeur est suspendu 30 jours et doit s'expliquer.">Signalements des chauffeurs et livreurs</PageTitle>
       <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
         {[["open", "À traiter"], ["resolved", "Fondées"], ["unfounded", "Non fondées"]].map(([k, label]) => (
           <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>{label}</button>
@@ -265,7 +270,10 @@ export function AdminProComplaints() {
           {rows.map((p) => (
             <li key={p.id} className="card p-4">
               <button className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={() => setOpen(open === p.id ? null : p.id)}>
-                <span><b>{p.reference}</b> · {REASONS[p.reason]} · {p.proName} ({p.plate})
+                <span><span className={`badge mr-2 ${URGENCY_TONE[p.urgency] ?? URGENCY_TONE.normal}`}>{urgencyLabel(p.urgency, "fr")}</span>
+                  <b>{p.reference}</b> · {(p.category && reportLabel(p.category, p.motif, "fr")) || REASONS[p.reason]} · {p.proName} ({p.plate})
+                  {p.anonymous && <span className="badge ml-2 bg-slate-100 text-slate-700">Anonyme pour le chauffeur</span>}
+                  {p.contactRequested && <span className="badge ml-2 bg-gold-100 text-brand-900">Veut être contacté</span>}
                   <span className="block text-xs text-slate-500">{p.clientName} · {formatDateTime(p.createdAt, "fr")} · {STATUSES[p.status]}{p.proConfirmedComplaints > 0 ? ` · ${p.proConfirmedComplaints} plainte(s) fondée(s) contre ce professionnel` : ""}</span></span>
                 <span className="text-sm text-brand-700 underline">{open === p.id ? "Fermer" : "Examiner"}</span>
               </button>
@@ -287,12 +295,18 @@ function ComplaintReview({ id, onDone }: { id: string; onDone: () => void }) {
   useEffect(() => { api.get<ComplaintDetail>(`/admin/mobility/complaints/${id}`).then(setData); }, [id]);
   if (!data) return <Spinner />;
   const { complaint: p, ride } = data;
-  const decide = (status: string) => action.run(() => api.post(`/admin/mobility/complaints/${id}`, { status, response: response.trim(), measures: measures.trim() || undefined, warnPro: status === "resolved" && warn }),
-    "Décision enregistrée.").then((ok) => { if (ok) onDone(); });
+  let suspendedUntil: string | null = null;
+  const decide = (status: string) => action.run(async () => {
+    const r = await api.post<{ suspendedUntil: string | null }>(`/admin/mobility/complaints/${id}`, { status, response: response.trim(), measures: measures.trim() || undefined, warnPro: status === "resolved" && warn });
+    suspendedUntil = r.suspendedUntil;
+  }, "Décision enregistrée.").then((ok) => {
+    if (ok && suspendedUntil) action.setMsg({ kind: "success", text: `Deuxième signalement retenu : le chauffeur est suspendu jusqu'au ${formatDateTime(suspendedUntil, "fr")} et doit s'expliquer.` });
+    else if (ok) onDone();
+  });
   const closed = p.status === "resolved" || p.status === "unfounded";
   return (
     <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">
-      <p className="rounded-lg bg-ivory p-3">{p.description}</p>
+      {p.description && <p className="rounded-lg bg-ivory p-3">{p.description}</p>}
       <p>Client : <b>{p.clientName}</b> ({p.clientMemberId}{p.clientPhone ? `, ${p.clientPhone}` : ""}{p.clientEmail ? `, ${p.clientEmail}` : ""})</p>
       <p>Professionnel : <b>{p.proName}</b> ({p.proMemberId}{p.proPhone ? `, ${p.proPhone}` : ""}) · {p.vehicleLabel} {p.plate} · {p.proRatingCount > 0 ? `${p.proRating.toFixed(1)}/5 (${p.proRatingCount})` : "pas encore noté"}</p>
       {ride && <p className="text-slate-600">Commande : {ride.pickupAddress} → {ride.dropoffAddress} · {formatMoney(ride.priceMinor, ride.currencyCode, "fr")} · {ride.paymentMethod === "cash" ? "espèces" : "portefeuille"} · {ride.status}{ride.rating ? ` · note du client ${ride.rating}/5` : ""}</p>}
@@ -313,5 +327,56 @@ function ComplaintReview({ id, onDone }: { id: string; onDone: () => void }) {
         </div>
       )}
     </div>
+  );
+}
+
+/* ---------------- Surprise bonus of the month ---------------- */
+
+interface BonusRow { courierId: string; name: string; memberId: string; plate: string; city: string; currency: string; positive: number; paidMinor: number | null; paidCurrency: string | null; paidAt: string | null }
+
+/** Drivers with at least the threshold of 4 or 5 star ratings in a month, and the surprise bonus paid to each from the NOHIVO wallet. */
+export function AdminBonuses() {
+  const { user } = useAuth();
+  const canPay = !!user?.permissions.includes("finance.manage");
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [data, setData] = useState<{ threshold: number; drivers: BonusRow[] } | null>(null);
+  const [threshold, setThreshold] = useState("");
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const action = useAction();
+  const load = useCallback(() => {
+    api.get<{ threshold: number; drivers: BonusRow[] }>(`/admin/mobility/bonuses?month=${month}`).then((r) => { setData(r); setThreshold(String(r.threshold)); });
+  }, [month]);
+  useEffect(load, [load]);
+  if (!data) return <Spinner />;
+  const pay = (d: BonusRow) => action.run(() => api.post("/admin/mobility/bonuses", {
+    courierId: d.courierId, month, currency: d.currency, amountMinor: Math.round(Number((amounts[d.courierId] ?? "").replace(",", ".")) * 100),
+  }), `Prime versée à ${d.name}.`).then((ok) => { if (ok) load(); });
+  return (
+    <>
+      <PageTitle sub="Notes positives : 4 ou 5 étoiles. La prime est prise sur le portefeuille NOHIVO et le chauffeur reçoit une notification.">Primes du mois</PageTitle>
+      {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
+      <div className="card mb-4 flex flex-wrap items-end gap-3 p-4 text-sm">
+        <label><span className="block text-xs text-slate-500">Mois</span><input type="month" className="input w-44" value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+        <label><span className="block text-xs text-slate-500">Notes positives nécessaires</span>
+          <input className="input w-28" inputMode="numeric" disabled={!canPay} value={threshold} onChange={(e) => setThreshold(e.target.value)} /></label>
+        {canPay && <button className="btn-outline" disabled={action.busy} onClick={() => action.run(() => api.put("/admin/mobility/bonuses/threshold", { threshold: Number(threshold) }), "Seuil enregistré.").then((ok) => { if (ok) load(); })}>Enregistrer</button>}
+      </div>
+      {data.drivers.length === 0 ? <p className="card p-6 text-sm text-slate-500">Aucun chauffeur n'a atteint {data.threshold} notes positives ce mois-ci.</p> : (
+        <ul className="space-y-3">
+          {data.drivers.map((d) => (
+            <li key={d.courierId} className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <span><b>{d.name}</b> ({d.memberId}) · {d.plate} · {d.city}<span className="block text-xs text-slate-500">{d.positive} notes positives</span></span>
+              {d.paidAt ? <span className="badge bg-emerald-50 text-emerald-700">Prime versée : {formatMoney(d.paidMinor ?? 0, d.paidCurrency ?? d.currency, "fr")}</span>
+                : canPay && (
+                  <span className="flex items-center gap-2">
+                    <input className="input w-32" inputMode="decimal" placeholder={`Montant (${d.currency})`} value={amounts[d.courierId] ?? ""} onChange={(e) => setAmounts({ ...amounts, [d.courierId]: e.target.value })} />
+                    <button className="btn-primary" disabled={action.busy || !Number(amounts[d.courierId])} onClick={() => pay(d)}>Verser la prime</button>
+                  </span>
+                )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

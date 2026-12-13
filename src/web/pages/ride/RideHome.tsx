@@ -25,6 +25,10 @@ import { CourierDashboard, type Courier } from "../mobility/CourierSpace";
 /** What GET /mobility/courier returns to NOHIVO RIDE on top of the partner profile. */
 export interface RideCourier extends Courier {
   memberId: string;
+  suspendedUntil?: string | null;
+  explanationRequest?: string | null;
+  explanationReply?: string | null;
+  explanationRepliedAt?: string | null;
   avatarKey: string | null;
   accountStatus: RideAccountStatus;
   residenceArea: string | null;
@@ -117,6 +121,7 @@ function RideSpace() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
       <RideHeader courier={courier} />
       <AccountCard courier={courier} />
+      {courier.explanationRequest && <ExplanationCard courier={courier} reload={load} />}
       {courier.accountStatus === "active" && <TrainingVideo kind="ride" />}
       {editing ? (
         <ProfileForm courier={courier} onSaved={() => { setEditing(false); load(); }} onCancel={() => setEditing(false)} />
@@ -131,6 +136,35 @@ function RideSpace() {
         <button className="btn-outline" onClick={() => setEditing(true)}>{l("Modifier ma ville et mes services", "Edit my city and services")}</button>
       )}
     </div>
+  );
+}
+
+/** Explanation asked by NOHIVO after two upheld reports, with the end of the suspension. */
+function ExplanationCard({ courier, reload }: { courier: RideCourier; reload: () => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [text, setText] = useState("");
+  const action = useAction();
+  return (
+    <section className="card space-y-3 border-red-200 p-5">
+      <h2 className="font-display text-lg font-bold text-ink">{l("Demande d'explication", "Explanation requested")}</h2>
+      <p className="text-sm text-slate-700">{courier.explanationRequest}</p>
+      {courier.suspendedUntil && new Date(courier.suspendedUntil) > new Date() && (
+        <p className="text-sm font-semibold text-red-700">{l("Suspendu jusqu'au ", "Suspended until ")}{formatDateTime(courier.suspendedUntil, lang)}</p>
+      )}
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      {courier.explanationReply ? (
+        <p className="rounded-xl bg-ivory p-3 text-sm text-slate-700">{courier.explanationReply}</p>
+      ) : (
+        <>
+          <textarea className="input" rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={l("Votre explication", "Your explanation")} />
+          <button className="btn-primary w-full" disabled={action.busy || text.trim().length < 10}
+            onClick={() => action.run(() => api.post("/mobility/courier/explanation", { text: text.trim() }), l("Explication envoyée à NOHIVO.", "Explanation sent to NOHIVO.")).then((ok) => { if (ok) reload(); })}>
+            {l("Envoyer mon explication", "Send my explanation")}
+          </button>
+        </>
+      )}
+    </section>
   );
 }
 

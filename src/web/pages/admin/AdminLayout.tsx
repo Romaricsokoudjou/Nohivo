@@ -57,7 +57,7 @@ const groups: { title: string; items: Item[] }[] = [
     items: [
       { to: "/admin/interventions", label: "Interventions", icon: CalendarCheck, perm: "bookings.read" },
       { to: "/admin/reclamations", label: "Réclamations", icon: ShieldAlert, perm: "disputes.manage" },
-      { to: "/admin/plaintes-professionnels", label: "Plaintes contre les professionnels", icon: ShieldAlert, perm: "disputes.manage" },
+      { to: "/admin/plaintes-professionnels", label: "Signalements des chauffeurs et livreurs", icon: ShieldAlert, perm: "disputes.manage" },
       { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
     ],
   },
@@ -69,6 +69,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/tarifs-courses", label: "Tarifs DELIVERY et GO", icon: Tags, perm: "finance.read" },
       { to: "/admin/lieux", label: "Lieux NOHIVO GO", icon: MapPinned, perm: "geo.manage" },
       { to: "/admin/litiges-courses", label: "Litiges de paiement", icon: Scale, perm: "finance.read" },
+      { to: "/admin/primes", label: "Primes du mois", icon: Gift, perm: "finance.read" },
     ],
   },
   {

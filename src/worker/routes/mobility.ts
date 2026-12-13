@@ -14,7 +14,8 @@ import { addSubscription, canWork, coveredSql, planPrice, PLANS, subscriptionSta
 import { cancelRewardsFor, ensureReferralCode, linkReferral } from "../lib/referrals";
 import { settleRide } from "../lib/settlement";
 import { sendPushToUser } from "../lib/webpush";
-import { move, walletId, type Executor } from "../lib/wallet";
+import { move, platformWalletId, walletId, type Executor } from "../lib/wallet";
+import { getSetting, setSetting } from "../lib/money";
 import { proposeFromRide } from "./places";
 import { onDeliveryRide } from "../lib/food";
 import {
@@ -516,6 +517,9 @@ interface CourierRow {
 
 async function ownCourier(c: Ctx): Promise<CourierRow | null> {
   const user = requireUser(c);
+  // A suspension with an end date (two complaints upheld) is lifted by itself once its 30 days are over.
+  await c.var.db.execute(sql`UPDATE couriers SET ride_status = 'active', suspended_until = NULL, status_reason = NULL, status_changed_at = now(), updated_at = now()
+    WHERE user_id = ${user.id} AND ride_status = 'suspended' AND suspended_until IS NOT NULL AND suspended_until <= now()`);
   const [row] = await c.var.db.execute(sql`
     SELECT id, user_id AS "userId", city_id AS "cityId", vehicle_type AS "vehicleType", vehicle_label AS "vehicleLabel", plate,
            offers_flash AS "offersFlash", offers_go AS "offersGo", verification_status AS "verificationStatus",
@@ -598,6 +602,9 @@ mobilityRoutes.get("/courier", async (c) => {
                           co.status_reason AS "statusReason", co.submitted_at AS "submittedAt", co.verified_at AS "verifiedAt",
                           co.info_request AS "infoRequest", co.info_requested_at AS "infoRequestedAt",
                           coalesce(co.info_request_documents, '{}') AS "infoRequestDocuments",
+                          co.suspended_until AS "suspendedUntil", co.explanation_request AS "explanationRequest",
+                          co.explanation_requested_at AS "explanationRequestedAt", co.explanation_reply AS "explanationReply",
+                          co.explanation_replied_at AS "explanationRepliedAt",
                           ru.member_id AS "recommendedById", CASE WHEN ru.id IS NULL THEN NULL ELSE ru.first_name || ' ' || left(ru.last_name, 1) || '.' END AS "recommendedByName"
                    FROM couriers co JOIN cities ci ON ci.id = co.city_id LEFT JOIN users ru ON ru.id = co.recommended_by WHERE co.id = ${courier.id}`),
     db.execute(sql`SELECT id, kind, file_name AS "fileName", status, review_note AS "reviewNote", created_at AS "createdAt",
@@ -622,6 +629,17 @@ mobilityRoutes.get("/courier", async (c) => {
       subscription: { ...subscription, walletBalanceMinor: Number((walletRow as { balance: number } | undefined)?.balance ?? 0), history },
     },
   });
+});
+
+/** The driver's explanation, asked by NOHIVO after two complaints were upheld. One answer per request. */
+mobilityRoutes.post("/courier/explanation", async (c) => {
+  const courier = await requireCourier(c);
+  const { text } = await parseBody(c, z.object({ text: z.string().trim().min(10).max(4000) }));
+  const rows = await c.var.db.execute(sql`UPDATE couriers SET explanation_reply = ${text}, explanation_replied_at = now(), updated_at = now()
+    WHERE id = ${courier.id} AND explanation_request IS NOT NULL AND explanation_reply IS NULL RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "explanation_not_requested");
+  await audit(c, "courier.explanation_sent", "courier", courier.id);
+  return c.json({ ok: true });
 });
 
 /** A vehicle as the driver declares it. The label shown to clients is built from make, model and colour. */
@@ -1111,9 +1129,20 @@ mobilityRoutes.get("/rides/:id/reviews", async (c) => {
 
 const COMPLAINT_REASONS = ["behaviour", "fraud", "price", "driving", "harassment", "safety", "refusal", "other"] as const;
 
+/** The ten categories of the NOHIVO RIDE report form, and the former reason each one is filed under. */
+const REPORT_CATEGORIES: Record<string, (typeof COMPLAINT_REASONS)[number]> = {
+  behaviour: "behaviour", vehicle: "other", driving: "driving", pickup: "refusal", trip: "other",
+  payment: "price", safety: "safety", lost_items: "other", service: "other", other: "other",
+};
+const REPORT_URGENCY = ["normal", "important", "urgent"] as const;
+const VIDEO_TYPES: Record<string, string> = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/3gpp": "3gp" };
+/** Videos are kept in the database until R2 storage is switched on: a short clip only. */
+const MAX_VIDEO_BYTES = 15 * 1024 * 1024;
+
 /**
- * "Porter plainte contre ce professionnel": the client of a ride sends a complaint to NOHIVO (multipart: reason,
- * description, up to 3 photos or documents). One per ride. Nothing happens to the professional until NOHIVO has checked it.
+ * NOHIVO RIDE report form: the client of a ride reports the driver to NOHIVO (multipart: category, motif, urgency,
+ * optional comment, up to 3 photos or documents and one short video, anonymous towards the driver, request to be contacted).
+ * One per ride. Nothing happens to the driver until NOHIVO has checked it.
  */
 mobilityRoutes.post("/rides/:id/complaints", async (c) => {
   const user = requireUser(c);
@@ -1121,28 +1150,40 @@ mobilityRoutes.post("/rides/:id/complaints", async (c) => {
   if (role !== "client") throw new ApiError(403, "forbidden");
   if (!ride.courierId || (ride.status !== "completed" && ride.status !== "cancelled" && ride.status !== "in_progress")) throw new ApiError(409, "ride_status_invalid");
   const form = await c.req.formData().catch(() => null);
-  const reason = z.enum(COMPLAINT_REASONS).safeParse(form?.get("reason"));
-  if (!reason.success) throw new ApiError(422, "complaint_reason_invalid");
+  const category = String(form?.get("category") ?? "");
+  const motif = String(form?.get("motif") ?? "");
+  // Earlier versions of the app send a reason only: it stays accepted.
+  const legacy = z.enum(COMPLAINT_REASONS).safeParse(form?.get("reason"));
+  if (!REPORT_CATEGORIES[category] && !legacy.success) throw new ApiError(422, "complaint_reason_invalid");
+  if (REPORT_CATEGORIES[category] && !/^[a-z_]{2,60}$/.test(motif)) throw new ApiError(422, "complaint_reason_invalid");
+  const reason = REPORT_CATEGORIES[category] ?? (legacy.success ? legacy.data : "other");
+  const urgency = z.enum(REPORT_URGENCY).catch("normal").parse(form?.get("urgency"));
+  const anonymous = form?.get("anonymous") === "true";
+  const contactRequested = form?.get("contact") === "true";
   const description = String(form?.get("description") ?? "").trim();
-  if (description.length < 10 || description.length > 4000) throw new ApiError(422, "description_required");
-  const files = (form?.getAll("files") ?? []).filter((f): f is File => typeof f !== "string").slice(0, 3);
+  if (description.length > 4000) throw new ApiError(422, "description_too_long");
+  const all = (form?.getAll("files") ?? []).filter((f): f is File => typeof f !== "string");
+  const videos = all.filter((f) => VIDEO_TYPES[f.type]).slice(0, 1);
+  const files = all.filter((f) => !VIDEO_TYPES[f.type]).slice(0, 3);
   for (const f of files) {
     if (!EVIDENCE_TYPES[f.type]) throw new ApiError(422, "file_type_not_allowed");
     if (f.size > 8 * 1024 * 1024) throw new ApiError(422, "file_too_large");
   }
+  for (const v of videos) if (v.size > MAX_VIDEO_BYTES) throw new ApiError(422, "video_too_large");
   const db = c.var.db;
-  const rows = await db.execute(sql`INSERT INTO pro_complaints (ride_id, client_id, courier_id, reason, description)
-    VALUES (${ride.id}, ${user.id}, ${ride.courierId}, ${reason.data}, ${description})
+  const rows = await db.execute(sql`INSERT INTO pro_complaints (ride_id, client_id, courier_id, reason, description, category, motif, urgency, anonymous, contact_requested)
+    VALUES (${ride.id}, ${user.id}, ${ride.courierId}, ${reason}, ${description}, ${REPORT_CATEGORIES[category] ? category : null},
+      ${REPORT_CATEGORIES[category] ? motif : null}, ${urgency}, ${anonymous}, ${contactRequested})
     ON CONFLICT (ride_id, client_id) DO NOTHING RETURNING id, reference, status, created_at AS "createdAt"`);
   const complaint = rows[0] as { id: string; reference: string } | undefined;
   if (!complaint) throw new ApiError(409, "complaint_already_sent");
   await db.execute(sql`INSERT INTO pro_complaint_events (complaint_id, actor_id, status, note) VALUES (${complaint.id}, ${user.id}, 'received', NULL)`);
-  for (const f of files) {
-    const key = `private/complaints/${complaint.id}/${randomToken(16)}.${EVIDENCE_TYPES[f.type]}`;
+  for (const f of [...files, ...videos]) {
+    const key = `private/complaints/${complaint.id}/${randomToken(16)}.${EVIDENCE_TYPES[f.type] ?? VIDEO_TYPES[f.type]}`;
     await putObject(c.env, db, key, f);
     await db.execute(sql`INSERT INTO pro_complaint_files (complaint_id, object_key, file_name) VALUES (${complaint.id}, ${key}, ${f.name.slice(0, 200) || "piece"})`);
   }
-  await notify(db, user.id, "complaint.received", { fr: `Plainte reçue (${complaint.reference})`, en: `Complaint received (${complaint.reference})` },
+  await notify(db, user.id, "complaint.received", { fr: `Signalement reçu (${complaint.reference})`, en: `Report received (${complaint.reference})` },
     { fr: "L'équipe NOHIVO l'examine et vous répondra ici.", en: "The NOHIVO team will review it and reply here." }, "/mes-plaintes");
   return c.json({ complaint }, 201);
 });
@@ -1150,7 +1191,7 @@ mobilityRoutes.post("/rides/:id/complaints", async (c) => {
 /** The client's complaints and their follow-up. */
 mobilityRoutes.get("/complaints", async (c) => {
   const user = requireUser(c);
-  const rows = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.description, p.status, p.response, p.created_at AS "createdAt",
+  const rows = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.category, p.motif, p.description, p.status, p.response, p.created_at AS "createdAt",
       p.updated_at AS "updatedAt", p.ride_id AS "rideId", r.service, u.first_name || ' ' || left(u.last_name, 1) || '.' AS "proName"
     FROM pro_complaints p JOIN rides r ON r.id = p.ride_id JOIN couriers co ON co.id = p.courier_id JOIN users u ON u.id = co.user_id
     WHERE p.client_id = ${user.id} ORDER BY p.created_at DESC LIMIT 100`);
@@ -1210,6 +1251,8 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
            co.rejection_reason AS "rejectionReason", co.ride_status AS "rideStatus", co.status_reason AS "statusReason",
            co.status_changed_at AS "statusChangedAt", co.submitted_at AS "submittedAt", co.verified_at AS "verifiedAt",
            co.info_request AS "infoRequest", co.info_requested_at AS "infoRequestedAt", co.residence_area AS "residenceArea",
+           co.suspended_until AS "suspendedUntil", co.explanation_request AS "explanationRequest", co.explanation_requested_at AS "explanationRequestedAt",
+           co.explanation_reply AS "explanationReply", co.explanation_replied_at AS "explanationRepliedAt",
            ru.member_id AS "recommendedById", CASE WHEN ru.id IS NULL THEN NULL ELSE ru.first_name || ' ' || ru.last_name END AS "recommendedByName",
            ci.name AS city, u.first_name || ' ' || u.last_name AS name, u.email, u.phone, u.member_id AS "memberId",
            u.phone_verified_at IS NOT NULL AS "phoneVerified", u.status AS "userStatus"
@@ -1736,11 +1779,12 @@ mobilityAdminRoutes.get("/complaints", async (c) => {
   requirePermission(c, "disputes.manage");
   const { status } = parseQuery(c, z.object({ status: z.enum(["received", "in_review", "resolved", "unfounded", "open"]).default("open") }));
   const rows = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.status, p.created_at AS "createdAt", p.updated_at AS "updatedAt",
+      p.category, p.motif, p.urgency, p.anonymous, p.contact_requested AS "contactRequested",
       cu.first_name || ' ' || cu.last_name AS "clientName", pu.first_name || ' ' || pu.last_name AS "proName", co.plate,
       (SELECT count(*) FROM pro_complaints x WHERE x.courier_id = p.courier_id AND x.status = 'resolved')::int AS "proConfirmedComplaints"
     FROM pro_complaints p JOIN users cu ON cu.id = p.client_id JOIN couriers co ON co.id = p.courier_id JOIN users pu ON pu.id = co.user_id
     WHERE ${status === "open" ? sql`p.status IN ('received', 'in_review')` : sql`p.status = ${status}`}
-    ORDER BY p.created_at ${status === "open" ? sql`ASC` : sql`DESC`} LIMIT 200`);
+    ORDER BY ${status === "open" ? sql`CASE p.urgency WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END, p.created_at ASC` : sql`p.created_at DESC`} LIMIT 200`);
   return c.json({ complaints: rows });
 });
 
@@ -1812,11 +1856,111 @@ mobilityAdminRoutes.post("/complaints/:id", async (c) => {
   const label = { in_review: { fr: "en cours d'examen", en: "under review" }, resolved: { fr: "traitée", en: "resolved" }, unfounded: { fr: "classée non fondée", en: "closed as unfounded" } }[input.status];
   await notify(db, out.clientId, "complaint.updated", { fr: `Plainte ${out.reference} ${label.fr}`, en: `Complaint ${out.reference} ${label.en}` },
     { fr: input.response, en: input.response }, "/mes-plaintes");
-  if (input.status === "resolved" && input.warnPro) {
+  const suspension = input.status === "resolved" ? await applyComplaintRule(c, out.courierId, actor.id) : null;
+  if (input.status === "resolved" && input.warnPro && !suspension) {
     const [pro] = (await db.execute(sql`SELECT user_id AS "userId" FROM couriers WHERE id = ${out.courierId}`)) as unknown as { userId: string }[];
     if (pro) await notify(db, pro.userId, "complaint.warning", { fr: "Avertissement de NOHIVO", en: "Warning from NOHIVO" },
       { fr: input.measures || "Une plainte à votre sujet a été vérifiée et retenue.", en: input.measures || "A complaint about you was checked and upheld." }, RIDE_HOME);
   }
+  return c.json({ ok: true, suspendedUntil: suspension });
+});
+
+/** Upheld complaints that suspend a driver, and length of the suspension. */
+const COMPLAINTS_BEFORE_SUSPENSION = 2;
+const SUSPENSION_DAYS = 30;
+
+/**
+ * Two complaints upheld by NOHIVO (counted since the last suspension) suspend the driver for 30 days and ask for an
+ * explanation. The team can instead take the account out of service from the driver's file. Returns the end of the suspension.
+ */
+async function applyComplaintRule(c: Ctx, courierId: string, actorId: string): Promise<string | null> {
+  const db = c.var.db;
+  const [row] = (await db.execute(sql`SELECT co.user_id AS "userId", co.ride_status AS "rideStatus",
+      (SELECT count(*) FROM pro_complaints p WHERE p.courier_id = co.id AND p.status = 'resolved'
+        AND p.updated_at > coalesce(co.complaints_counted_from, '-infinity'::timestamptz))::int AS upheld,
+      (SELECT string_agg(coalesce(p.motif, p.reason), ', ' ORDER BY p.updated_at) FROM pro_complaints p WHERE p.courier_id = co.id AND p.status = 'resolved'
+        AND p.updated_at > coalesce(co.complaints_counted_from, '-infinity'::timestamptz)) AS motifs
+    FROM couriers co WHERE co.id = ${courierId}`)) as unknown as { userId: string; rideStatus: string; upheld: number; motifs: string | null }[];
+  if (!row || row.rideStatus !== "active" || row.upheld < COMPLAINTS_BEFORE_SUSPENSION) return null;
+  const request = `Deux signalements à votre sujet ont été vérifiés et retenus par NOHIVO. Votre compte est suspendu ${SUSPENSION_DAYS} jours. Expliquez-nous ce qui s'est passé.`;
+  const [done] = (await db.execute(sql`UPDATE couriers SET ride_status = 'suspended', available = false,
+      suspended_until = now() + make_interval(days => ${SUSPENSION_DAYS}), complaints_counted_from = now(),
+      status_reason = ${"Deux signalements retenus"}, status_changed_at = now(), status_changed_by = ${actorId},
+      explanation_request = ${request}, explanation_requested_at = now(), explanation_reply = NULL, explanation_replied_at = NULL, updated_at = now()
+    WHERE id = ${courierId} AND ride_status = 'active' RETURNING suspended_until AS "until"`)) as unknown as { until: string }[];
+  if (!done) return null;
+  await audit(c, "courier.suspended_after_complaints", "courier", courierId, { upheld: row.upheld, until: done.until });
+  await notify(db, row.userId, "courier.suspended", { fr: "Compte suspendu 30 jours", en: "Account suspended for 30 days" },
+    { fr: "Deux signalements ont été retenus. Envoyez votre explication depuis NOHIVO RIDE.", en: "Two reports were upheld. Send your explanation from NOHIVO RIDE." }, RIDE_HOME);
+  return done.until;
+}
+
+/* ---------------- Surprise bonus of the month ---------------- */
+
+/** Positive ratings (4 or 5 stars) a driver needs in a month for the surprise bonus. Set in the administration. */
+const BONUS_THRESHOLD_KEY = "monthly_bonus_threshold";
+const DEFAULT_BONUS_THRESHOLD = 150;
+
+/** Drivers with at least the threshold of positive ratings in the month (YYYY-MM), and the bonus already paid. */
+mobilityAdminRoutes.get("/bonuses", async (c) => {
+  requirePermission(c, "finance.read");
+  const { month } = parseQuery(c, z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }));
+  const m = month ?? new Date().toISOString().slice(0, 7);
+  const threshold = await getSetting<number>(c.var.db, BONUS_THRESHOLD_KEY, DEFAULT_BONUS_THRESHOLD);
+  const rows = await c.var.db.execute(sql`
+    SELECT co.id AS "courierId", u.first_name || ' ' || u.last_name AS name, u.member_id AS "memberId", co.plate, ci.name AS city,
+           cn.currency_code AS currency, count(*)::int AS positive,
+           b.amount_minor::float8 AS "paidMinor", b.currency_code AS "paidCurrency", b.created_at AS "paidAt"
+    FROM rides r JOIN couriers co ON co.id = r.courier_id JOIN users u ON u.id = co.user_id
+      JOIN cities ci ON ci.id = co.city_id JOIN countries cn ON cn.code = ci.country_code
+      LEFT JOIN courier_monthly_bonuses b ON b.courier_id = co.id AND b.month = ${m + "-01"}::date
+    WHERE r.rating >= 4 AND r.status = 'completed'
+      AND r.completed_at >= ${m + "-01"}::date AND r.completed_at < (${m + "-01"}::date + interval '1 month')
+    GROUP BY co.id, u.first_name, u.last_name, u.member_id, co.plate, ci.name, cn.currency_code, b.amount_minor, b.currency_code, b.created_at
+    HAVING count(*) >= ${threshold}
+    ORDER BY count(*) DESC`);
+  return c.json({ month: m, threshold, drivers: rows });
+});
+
+mobilityAdminRoutes.put("/bonuses/threshold", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const { threshold } = await parseBody(c, z.object({ threshold: z.number().int().min(1).max(100000) }));
+  await setSetting(c.var.db, BONUS_THRESHOLD_KEY, threshold, actor.id);
+  await audit(c, "courier.bonus_threshold_updated", "setting", BONUS_THRESHOLD_KEY, { threshold });
+  return c.json({ ok: true });
+});
+
+/** Pays the surprise bonus of a month from the NOHIVO wallet to the driver's wallet. Once per driver and month. */
+mobilityAdminRoutes.post("/bonuses", async (c) => {
+  const actor = requirePermission(c, "finance.manage");
+  const input = await parseBody(c, z.object({
+    courierId: z.string().uuid(),
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+    amountMinor: z.number().int().positive().max(1e12),
+    currency: z.string().length(3).toUpperCase(),
+  }));
+  const db = c.var.db;
+  const threshold = await getSetting<number>(db, BONUS_THRESHOLD_KEY, DEFAULT_BONUS_THRESHOLD);
+  const [co] = (await db.execute(sql`SELECT co.user_id AS "userId",
+      (SELECT count(*) FROM rides r WHERE r.courier_id = co.id AND r.rating >= 4 AND r.status = 'completed'
+        AND r.completed_at >= ${input.month + "-01"}::date AND r.completed_at < (${input.month + "-01"}::date + interval '1 month'))::int AS positive
+    FROM couriers co WHERE co.id = ${input.courierId}`)) as unknown as { userId: string; positive: number }[];
+  if (!co) throw new ApiError(404, "courier_not_found");
+  if (co.positive < threshold) throw new ApiError(409, "bonus_not_reached");
+  await db.transaction(async (tx) => {
+    const ins = await tx.execute(sql`INSERT INTO courier_monthly_bonuses (courier_id, month, positive_ratings, amount_minor, currency_code, awarded_by)
+      VALUES (${input.courierId}, ${input.month + "-01"}::date, ${co.positive}, ${input.amountMinor}, ${input.currency}, ${actor.id})
+      ON CONFLICT (courier_id, month) DO NOTHING RETURNING id`);
+    if (!ins.length) throw new ApiError(409, "bonus_already_paid");
+    const exists = await tx.execute(sql`SELECT 1 FROM wallets WHERE owner = 'platform' AND currency_code = ${input.currency}`);
+    if (!exists.length) throw new ApiError(409, "insufficient_funds");
+    const note = `Prime surprise ${input.month}`;
+    await move(tx, await platformWalletId(tx, input.currency), -input.amountMinor, "performance_reward", { actorId: actor.id, counterpartyId: co.userId, note });
+    await move(tx, await walletId(tx, co.userId, input.currency), input.amountMinor, "performance_reward", { actorId: actor.id, note });
+  });
+  await notify(db, co.userId, "courier.bonus", { fr: "Prime surprise NOHIVO", en: "NOHIVO surprise bonus" },
+    { fr: "Merci pour vos excellentes notes ce mois-ci : une prime vient d'être versée sur votre portefeuille.", en: "Thank you for your excellent ratings this month: a bonus was paid to your wallet." }, "/portefeuille");
+  await audit(c, "courier.bonus_paid", "courier", input.courierId, input);
   return c.json({ ok: true });
 });
 
