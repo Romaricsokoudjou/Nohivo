@@ -234,7 +234,7 @@ const REASONS: Record<string, string> = {
 const STATUSES: Record<string, string> = { received: "Reçue", in_review: "En cours d'examen", resolved: "Fondée, traitée", unfounded: "Non fondée" };
 
 interface ComplaintRow {
-  id: string; reference: string; reason: string; status: string; createdAt: string; clientName: string; proName: string; plate: string; proConfirmedComplaints: number;
+  id: string; reference: string; reason: string; status: string; createdAt: string; clientName: string; proName: string; plate: string; proConfirmedComplaints: number; reportsInAlert: number;
   category: string | null; motif: string | null; urgency: string; anonymous: boolean; contactRequested: boolean;
 }
 const URGENCY_TONE: Record<string, string> = { urgent: "bg-red-100 text-red-800", important: "bg-amber-100 text-amber-900", normal: "bg-slate-100 text-slate-700" };
@@ -259,7 +259,7 @@ export function AdminProComplaints() {
   useEffect(load, [load]);
   return (
     <>
-      <PageTitle sub="Chaque signalement est vérifié avant toute décision. Au deuxième signalement retenu, le chauffeur est suspendu 30 jours et doit s'expliquer.">Signalements des chauffeurs et livreurs</PageTitle>
+      <PageTitle sub="Chaque signalement est vérifié avant toute décision. Dès le deuxième signalement, le compte du chauffeur passe en rouge dans « Chauffeurs et livreurs » et c'est vous qui décidez : explication, avertissement par téléphone, suspension, hors service ou transmission à la police.">Signalements des chauffeurs et livreurs</PageTitle>
       <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
         {[["open", "À traiter"], ["resolved", "Fondées"], ["unfounded", "Non fondées"]].map(([k, label]) => (
           <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>{label}</button>
@@ -274,6 +274,7 @@ export function AdminProComplaints() {
                   <b>{p.reference}</b> · {(p.category && reportLabel(p.category, p.motif, "fr")) || REASONS[p.reason]} · {p.proName} ({p.plate})
                   {p.anonymous && <span className="badge ml-2 bg-slate-100 text-slate-700">Anonyme pour le chauffeur</span>}
                   {p.contactRequested && <span className="badge ml-2 bg-gold-100 text-brand-900">Veut être contacté</span>}
+                  {p.reportsInAlert >= 2 && <span className="badge ml-2 bg-red-600 text-white">Chauffeur signalé {p.reportsInAlert} fois</span>}
                   <span className="block text-xs text-slate-500">{p.clientName} · {formatDateTime(p.createdAt, "fr")} · {STATUSES[p.status]}{p.proConfirmedComplaints > 0 ? ` · ${p.proConfirmedComplaints} plainte(s) fondée(s) contre ce professionnel` : ""}</span></span>
                 <span className="text-sm text-brand-700 underline">{open === p.id ? "Fermer" : "Examiner"}</span>
               </button>
@@ -295,14 +296,10 @@ function ComplaintReview({ id, onDone }: { id: string; onDone: () => void }) {
   useEffect(() => { api.get<ComplaintDetail>(`/admin/mobility/complaints/${id}`).then(setData); }, [id]);
   if (!data) return <Spinner />;
   const { complaint: p, ride } = data;
-  let suspendedUntil: string | null = null;
-  const decide = (status: string) => action.run(async () => {
-    const r = await api.post<{ suspendedUntil: string | null }>(`/admin/mobility/complaints/${id}`, { status, response: response.trim(), measures: measures.trim() || undefined, warnPro: status === "resolved" && warn });
-    suspendedUntil = r.suspendedUntil;
-  }, "Décision enregistrée.").then((ok) => {
-    if (ok && suspendedUntil) action.setMsg({ kind: "success", text: `Deuxième signalement retenu : le chauffeur est suspendu jusqu'au ${formatDateTime(suspendedUntil, "fr")} et doit s'expliquer.` });
-    else if (ok) onDone();
-  });
+  const decide = (status: string) => action.run(
+    () => api.post(`/admin/mobility/complaints/${id}`, { status, response: response.trim(), measures: measures.trim() || undefined, warnPro: status === "resolved" && warn }),
+    "Décision enregistrée.",
+  ).then((ok) => { if (ok) onDone(); });
   const closed = p.status === "resolved" || p.status === "unfounded";
   return (
     <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">

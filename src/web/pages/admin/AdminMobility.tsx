@@ -8,13 +8,14 @@ import {
   RIDE_ACCOUNT_STATUSES, RIDE_DOC_KINDS, rideAccountLabel, rideAccountTone, rideDocLabel, vehicleStatusLabel, vehicleStatusTone,
   type RideAccountStatus, type VehicleStatus,
 } from "../../lib/rideAccount";
+import { reportLabel, urgencyLabel } from "../../lib/reportCatalog";
 import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, VEHICLES, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 interface CourierRow {
   id: string; name: string; email: string | null; phone: string | null; city: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
   offersFlash: boolean; offersGo: boolean; status: RideAccountStatus; available: boolean; documents: number; ratingAvg: number; ratingCount: number; updatedAt: string;
   subscribedUntil: string | null; canWork: boolean; memberId: string; submittedAt: string | null; nextExpiry: string | null;
-  vehicles: number; vehiclesPending: number;
+  vehicles: number; vehiclesPending: number; reportsInAlert: number;
 }
 
 interface AdminVehicle {
@@ -40,8 +41,10 @@ interface CourierDetail {
     infoRequest: string | null; infoRequestedAt: string | null; residenceArea: string | null; recommendedById: string | null; recommendedByName: string | null;
     phoneVerified: boolean; userStatus: string; verificationStatus: string;
     suspendedUntil: string | null; explanationRequest: string | null; explanationRequestedAt: string | null;
-    explanationReply: string | null; explanationRepliedAt: string | null;
+    explanationReply: string | null; explanationRepliedAt: string | null; alertThreshold: number;
   };
+  reports: { id: string; reference: string; reason: string; category: string | null; motif: string | null; urgency: string; status: string;
+    description: string | null; createdAt: string; inAlert: boolean }[];
   documents: AdminDocument[];
   vehicles: AdminVehicle[];
   requiredVehicleDocuments: string[];
@@ -72,10 +75,19 @@ const DECISION_LABELS: Record<string, string> = {
   "courier.vehicle_rejected": "Véhicule refusé",
   "courier.vehicle_used": "Véhicule mis en service",
   "courier.vehicle_withdrawn": "Véhicule retiré",
+  "courier.case_explain": "Explication demandée après signalements",
+  "courier.case_warn_call": "Averti par téléphone",
+  "courier.case_suspend": "Suspendu 30 jours après signalements",
+  "courier.case_disable": "Mis hors service après signalements",
+  "courier.case_police": "Dossier transmis à la police",
+  "courier.case_close": "Alerte classée sans mesure",
+  "courier.suspended_after_complaints": "Suspendu après deux signalements",
 };
 
+const REPORT_STATUS: Record<string, string> = { received: "Reçu", in_review: "En cours d'examen", resolved: "Fondé", unfounded: "Non fondé" };
+
 export function AdminCouriers() {
-  const [status, setStatus] = useState<RideAccountStatus | "vehicles" | "all">("pending");
+  const [status, setStatus] = useState<RideAccountStatus | "vehicles" | "flagged" | "all">("pending");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<CourierRow[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -95,9 +107,9 @@ export function AdminCouriers() {
       <PageTitle sub="Chauffeurs NOHIVO GO et livreurs NOHIVO DELIVERY, inscrits depuis NOHIVO RIDE. Aucun ne reçoit de mission avant l'approbation de son identité, de son permis et de sa photo, ni avec un véhicule non validé, ni pendant une suspension ou avec un document expiré.">Chauffeurs et livreurs</PageTitle>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 text-sm">
-          {([...RIDE_ACCOUNT_STATUSES, "vehicles", "all"] as const).map((k) => (
-            <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? "bg-brand-700 text-white" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>
-              {k === "all" ? "Tous" : k === "vehicles" ? "Véhicules à contrôler" : rideAccountLabel(k, "fr")}{k !== "all" && counts[k] ? ` (${counts[k]})` : ""}
+          {(["flagged", ...RIDE_ACCOUNT_STATUSES, "vehicles", "all"] as const).map((k) => (
+            <button key={k} className={`rounded-lg px-3 py-1.5 ${status === k ? (k === "flagged" ? "bg-red-700 text-white" : "bg-brand-700 text-white") : k === "flagged" && counts[k] ? "font-semibold text-red-700" : ""}`} onClick={() => { setStatus(k); setOpen(null); }}>
+              {k === "all" ? "Tous" : k === "vehicles" ? "Véhicules à contrôler" : k === "flagged" ? "Signalés" : rideAccountLabel(k, "fr")}{k !== "all" && counts[k] ? ` (${counts[k]})` : ""}
             </button>
           ))}
         </div>
@@ -106,9 +118,10 @@ export function AdminCouriers() {
       {!rows ? <Spinner /> : rows.length === 0 ? <div className="card p-6 text-slate-500">Aucun dossier.</div> : (
         <ul className="space-y-3">
           {rows.map((c) => (
-            <li key={c.id} className="card p-4">
+            <li key={c.id} className={`card p-4 ${c.reportsInAlert >= 2 ? "border-2 border-red-500 bg-red-50" : ""}`}>
               <button className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={() => setOpen(open === c.id ? null : c.id)}>
                 <span>
+                  {c.reportsInAlert >= 2 && <span className="mr-2 rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">Signalé {c.reportsInAlert} fois</span>}
                   <b>{c.name}</b> <span className="font-mono text-xs text-slate-500">{c.memberId}</span> · {c.city} · {vehicleLabel(c.vehicleType, "fr")} {c.vehicleLabel} · <b>{c.plate}</b>
                   <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${rideAccountTone(c.status)}`}>{rideAccountLabel(c.status, "fr")}</span>
                   <span className="block text-xs text-slate-500">
@@ -170,6 +183,7 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
             : <p className="mt-1 text-slate-500">Pas encore de réponse.</p>}
         </div>
       )}
+      <ReportsCase id={id} courier={courier} reports={data.reports} reload={load} />
       {expiredDocuments.length > 0 && <Alert>Document(s) expiré(s) : {expiredDocuments.map((k) => rideDocLabel(k, "fr")).join(", ")}. Le chauffeur ne peut plus recevoir de missions.</Alert>}
       <p className="font-semibold">Documents du chauffeur</p>
       <DocumentTable documents={documents.filter((d) => !d.vehicleId)} act={act} />
@@ -230,6 +244,61 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Reports against the driver. From the second report (unfounded ones aside) the account is in red and the administrator
+ * decides: nothing is applied automatically. A phone warning and a referral to the police are only recorded in the file.
+ */
+function ReportsCase({ id, courier, reports, reload }: {
+  id: string; courier: CourierDetail["courier"]; reports: CourierDetail["reports"]; reload: () => void;
+}) {
+  const [note, setNote] = useState("");
+  const action = useAction();
+  if (reports.length === 0) return null;
+  const flagged = courier.reportsInAlert >= courier.alertThreshold;
+  const active = courier.rideStatus === "active";
+  const run = (kind: string, ok: string) => action.run(() => api.post(`/admin/mobility/couriers/${id}/case`, { action: kind, note: note.trim() || undefined }), ok)
+    .then((r) => { if (r) { setNote(""); reload(); } });
+  const needNote = !note.trim();
+  return (
+    <div className={`space-y-3 rounded-xl p-4 text-sm ${flagged ? "border-2 border-red-500 bg-red-50" : "border border-slate-200"}`}>
+      <p className={`font-semibold ${flagged ? "text-red-800" : ""}`}>
+        {flagged ? `Compte signalé ${courier.reportsInAlert} fois : à examiner` : `Signalements (${reports.length})`}
+      </p>
+      <ul className="divide-y divide-red-100">
+        {reports.map((r) => (
+          <li key={r.id} className={`py-1.5 ${r.inAlert ? "" : "text-slate-400"}`}>
+            <b>{r.reference}</b> · {urgencyLabel(r.urgency, "fr")} · {(r.category && reportLabel(r.category, r.motif, "fr")) || r.reason} · {REPORT_STATUS[r.status] ?? r.status} · {formatDateTime(r.createdAt, "fr")}
+            {r.description && <span className="block text-xs text-slate-600">{r.description}</span>}
+          </li>
+        ))}
+      </ul>
+      {flagged && (
+        <>
+          <textarea className="input min-h-[70px]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)}
+            placeholder="Message au chauffeur (demande d'explication, motif de suspension) ou note interne (appel, police)" />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-outline" disabled={action.busy || needNote} onClick={() => run("explain", "Explication demandée au chauffeur.")}>Demander une explication</button>
+            <button className="btn-outline" disabled={action.busy || needNote} onClick={() => run("warn_call", "Avertissement par téléphone noté au dossier.")}>Averti par téléphone</button>
+            {active && <button className="btn-outline border-orange-300 text-orange-800" disabled={action.busy || needNote} onClick={() => run("suspend", "Compte suspendu 30 jours, explication demandée.")}>Suspendre 30 jours</button>}
+            {courier.rideStatus !== "disabled" && (
+              <button className="btn-outline border-red-300 text-red-800" disabled={action.busy || needNote}
+                onClick={() => { if (window.confirm("Mettre ce chauffeur hors service ?")) run("disable", "Compte mis hors service, explication demandée."); }}>Mettre hors service</button>
+            )}
+            <button className="btn-outline border-slate-400" disabled={action.busy || needNote}
+              onClick={() => { if (window.confirm("Noter au dossier que vous le transmettez à la police ? Rien n'est envoyé automatiquement.")) run("police", "Transmission à la police notée au dossier."); }}>Transmis à la police</button>
+            <button className="btn-outline" disabled={action.busy} onClick={() => run("close", "Alerte classée.")}>Ne rien faire et classer</button>
+          </div>
+          <p className="text-xs text-slate-500">
+            Rien ne se fait sans vous. « Averti par téléphone » et « Transmis à la police » ne sont que notés au dossier (le compte reste en rouge) ; suspendre, mettre hors service ou classer retire l'alerte.
+            {courier.phone ? ` Téléphone du chauffeur : ${courier.phone}.` : ""}
+          </p>
+        </>
+      )}
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
     </div>
   );
 }
