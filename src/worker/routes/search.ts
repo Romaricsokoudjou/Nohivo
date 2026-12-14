@@ -56,7 +56,9 @@ searchRoutes.get("/shop", async (c) => {
   }
 
   // The phrase's vector is computed while the phrase is read: both take time, neither waits for the other.
-  const queryVector = p.q.trim().length >= 3 ? embed(c.env, [`task: search result | query: ${normalize(p.q).slice(0, 200)}`]) : undefined;
+  // Short searches (« iphone 16 ») are found by their words; only phrases need their meaning.
+  const words = normalize(p.q).split(" ").filter((w) => w.length > 1).length;
+  const queryVector = words >= 3 ? embed(c.env, [`task: search result | query: ${normalize(p.q).slice(0, 200)}`]) : Promise.resolve(null);
   let understood: { criteria: ShopCriteria; corrected: string | null; by: string; neurons: number; error?: string } =
     { criteria: { keywords: [] }, corrected: null, by: "rules", neurons: 0 };
   if (p.q) understood = await understandShop(c.env, db, p.q, { allowAi: !p.live });
@@ -94,7 +96,7 @@ searchRoutes.get("/shop", async (c) => {
     ? await logSearch(db, {
       domain: "shop", query: p.q, criteria, by: fallback ? "classic" : understood.by, neurons: understood.neurons + found.neurons,
       results: found.results.length, alternatives: found.alternatives.length, ms: Date.now() - started, userId: c.var.user?.id ?? null,
-      diag: { understoodMs, vector: queryVector ? Boolean(await queryVector) : false, ...(understood.error ? { aiError: understood.error } : {}) },
+      diag: { understoodMs, vector: Boolean(await queryVector), ...(understood.error ? { aiError: understood.error } : {}) },
     })
     : null;
 
