@@ -105,7 +105,7 @@ const FEATURES: [RegExp, string][] = [
   [/\b(photos?|camera|cameras|selfie|appareil photo)\b/, "photo"], [/\b(batterie|autonomie|battery)\b/, "autonomie"],
   [/\b(puissant|puissante|rapide|performant|performante|powerful|fast)\b/, "performance"], [/\b(gaming|gamer|jeux|jeu|games?)\b/, "gaming"],
   [/\b(travail|travailler|bureautique|bureau|work|office|etudes?|etudiant)\b/, "travail"], [/\b(leger|legere|fin|fine|light|thin)\b/, "leger"],
-  [/\b(pas (trop )?cheres?|moins cheres?|bon marche|cheap|petit prix|abordable|economique)\b/, "prix bas"],
+  [/\b(pas (trop )?chere?s?|moins chere?s?|bon marche|cheap|petit prix|abordable|economique)\b/, "prix bas"],
 ];
 
 const SERIES = /^(iphone|ipad|galaxy|macbook|pixel|redmi|note|airpods|watch|tab|spark|camon|hot|zero|nova|reno|s\d+|a\d+|z)$/;

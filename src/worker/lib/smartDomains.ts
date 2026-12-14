@@ -186,7 +186,7 @@ export interface PlaceCriteria {
   keywords: string[];
 }
 
-export const CHEAP_WORDS = /\b(pas (trop )?cheres?|pas (trop )?chers?|moins cheres?|moins chers?|bon marche|cheap|petits? prix|abordables?|economiques?)\b/;
+export const CHEAP_WORDS = /\b(pas (trop )?chere?s?|moins chere?s?|bon marche|cheap|petits? prix|abordables?|economiques?)\b/;
 
 const STAY_WORDS = /\b(chambres?|logements?|hebergements?|sejours?|dormir|nuits?|nuitees?|loger|louer|location|room|stay)\b/;
 const PLACE_STOP = new Set(["avec", "pour", "dans", "sans", "une", "des", "les", "personnes", "personne", "par", "nuit", "calme", "propre", "bien", "bon", "bonne"]);
