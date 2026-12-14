@@ -381,17 +381,29 @@ export function mergeAiCriteria(raw: string, rules: ShopCriteria, ai: AiShopAnsw
   return { criteria: out, corrected };
 }
 
-/** Pulls the first JSON object out of a model's text. */
+/**
+ * Pulls the JSON object out of a model's text: tolerates a sentence before it, ```json fences, comments,
+ * trailing commas, and an answer cut before its last brace.
+ */
 export function parseJsonObject(text: string): AiShopAnswer | null {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  try {
-    const v = JSON.parse(text.slice(start, end + 1));
-    return v && typeof v === "object" && !Array.isArray(v) ? v as AiShopAnswer : null;
-  } catch {
-    return null;
+  let t = text.replace(/```(?:json)?/gi, " ");
+  const start = t.indexOf("{");
+  if (start < 0) return null;
+  t = t.slice(start);
+  const end = t.lastIndexOf("}");
+  const candidates = end > 0 ? [t.slice(0, end + 1), t] : [t];
+  for (const c of candidates) {
+    let body = c.replace(/\/\/[^\n"]*$/gm, "").replace(/,\s*([}\]])/g, "$1").trim();
+    // Close what a cut answer left open.
+    const opens = (body.match(/\[/g) ?? []).length - (body.match(/\]/g) ?? []).length;
+    const braces = (body.match(/{/g) ?? []).length - (body.match(/}/g) ?? []).length;
+    if (opens > 0 || braces > 0) body = body.replace(/,\s*"[^"]*"?\s*:?\s*[^,{}\[\]]*$/, "").replace(/,\s*$/, "") + "]".repeat(Math.max(0, opens)) + "}".repeat(Math.max(0, braces));
+    try {
+      const v = JSON.parse(body);
+      if (v && typeof v === "object" && !Array.isArray(v)) return v as AiShopAnswer;
+    } catch { /* try the next form */ }
   }
+  return null;
 }
 
 /** How a found product differs from what was asked: shown under an alternative, never hidden. */

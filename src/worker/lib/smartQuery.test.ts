@@ -117,6 +117,8 @@ describe("AI answer", () => {
   it("reads the JSON inside the model's text", () => {
     expect(parseJsonObject('Voici : {"brand":"apple"} merci')).toEqual({ brand: "apple" });
     expect(parseJsonObject("rien")).toBeNull();
+    expect(parseJsonObject('Voici les résultats :\n\n```json\n{\n  "categories": ["laptops"], // portables\n  "features": ["travail",],\n}\n```')).toEqual({ categories: ["laptops"], features: ["travail"] });
+    expect(parseJsonObject('```json\n{"categories": ["laptops", "macbook"], "features": ["travail"')).toEqual({ categories: ["laptops", "macbook"], features: ["travail"] });
   });
 });
 
