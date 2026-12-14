@@ -13,6 +13,7 @@ import { proAccountStatus, proPubliclyVisibleSql } from "../lib/proAccount";
 import { proReputation } from "../lib/proReputation";
 import { convertMinor } from "../lib/money";
 import { applyNameChange, lockNameChanges } from "../lib/nameChanges";
+import { logSearch, understandPro } from "../lib/smartSearch";
 
 export const proRoutes = new Hono<AppEnv>();
 export const myProRoutes = new Hono<AppEnv>();
@@ -33,6 +34,10 @@ const searchSchema = z.object({
   verified: z.enum(["1", "0"]).optional(),
   lang: z.enum(["fr", "en"]).optional(),
   page: z.coerce.number().int().min(1).max(50).default(1),
+  /** Understood criteria the client removed (« trades,city,mode »). */
+  ignore: z.string().max(60).optional(),
+  /** 1 = typing in progress: no AI and no journal. */
+  live: z.enum(["1"]).optional(),
 });
 
 proRoutes.get("/search", async (c) => {
@@ -40,13 +45,25 @@ proRoutes.get("/search", async (c) => {
   const lang = p.lang ?? (c.var.user?.language === "en" ? "en" : "fr");
   const db = c.var.db;
   const pageSize = 20;
+  const started = Date.now();
 
-  // Search origin: explicit position, otherwise the centre of the chosen city.
+  // NOHIVO SMART SEARCH: the phrase is read (trade, city, at home) when no trade was picked from the list.
+  const ignored = new Set((p.ignore ?? "").split(",").filter(Boolean));
+  const smart = p.q && !p.trade && !p.category
+    ? await understandPro(c.env, db, p.q, { allowAi: p.live !== "1" }).catch((e) => { console.error("smart search (pro)", e); return null; })
+    : null;
+  const sc = smart?.criteria;
+  const smartTrades = sc?.trades && !ignored.has("trades") ? sc.trades : null;
+  const smartCity = sc?.cityId && !ignored.has("city") && !p.city ? sc.cityId : null;
+  if (sc?.atHome && !ignored.has("mode") && !p.mode) p.mode = "at_home";
+  const city = p.city ?? smartCity ?? undefined;
+
+  // Search origin: a city written in the phrase, else an explicit position, otherwise the centre of the chosen city.
   let origin: { lat: number; lng: number } | null = null;
-  if (p.lat !== undefined && p.lng !== undefined) origin = { lat: p.lat, lng: p.lng };
-  else if (p.city) {
+  if (p.lat !== undefined && p.lng !== undefined && !smartCity) origin = { lat: p.lat, lng: p.lng };
+  else if (city) {
     const rows = await db.execute<{ lat: number; lng: number }>(
-      sql`SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM cities WHERE id = ${p.city}`,
+      sql`SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM cities WHERE id = ${city}`,
     );
     if (!rows[0]) throw new ApiError(404, "city_not_found");
     origin = rows[0];
@@ -63,11 +80,19 @@ proRoutes.get("/search", async (c) => {
     filters.push(sql`EXISTS (SELECT 1 FROM pro_trades x JOIN trades t ON t.id = x.trade_id JOIN categories k ON k.id = t.category_id
       WHERE x.pro_id = pp.id AND k.slug = ${p.category})`);
   }
-  if (p.q) {
+  if (smartTrades) {
+    // The trades understood from the phrase, or a pro whose name is the phrase (« Garage Ndokoti »).
+    filters.push(sql`(EXISTS (SELECT 1 FROM pro_trades x JOIN trades t ON t.id = x.trade_id WHERE x.pro_id = pp.id AND t.slug IN (${sql.join(smartTrades.map((s) => sql`${s}`), sql`, `)}))
+      OR word_similarity(unaccent(lower(${p.q})), unaccent(lower(pp.display_name))) > 0.6)`);
+  } else if (p.q) {
+    const words = sc?.keywords.length ? sc.keywords.join(" ") : p.q;
     const term = `%${p.q}%`;
+    // Written words (with or without accents), or close words for spelling mistakes.
     filters.push(sql`(unaccent(pp.display_name) ILIKE unaccent(${term}) OR unaccent(coalesce(pp.headline, '')) ILIKE unaccent(${term})
+      OR word_similarity(unaccent(lower(${words})), unaccent(lower(pp.display_name || ' ' || coalesce(pp.headline, '')))) > 0.45
       OR EXISTS (SELECT 1 FROM pro_trades x JOIN trade_translations tt ON tt.trade_id = x.trade_id
-        WHERE x.pro_id = pp.id AND (unaccent(tt.name) ILIKE unaccent(${term}) OR unaccent(coalesce(tt.keywords, '')) ILIKE unaccent(${term}))))`);
+        WHERE x.pro_id = pp.id AND (unaccent(tt.name) ILIKE unaccent(${term}) OR unaccent(coalesce(tt.keywords, '')) ILIKE unaccent(${term})
+          OR word_similarity(unaccent(lower(${words})), unaccent(lower(tt.name || ' ' || coalesce(tt.keywords, '')))) > 0.45)))`);
   }
   if (p.mode === "at_home") filters.push(sql`pp.offers_home_service`);
   if (p.mode === "at_workshop") filters.push(sql`pp.offers_workshop_service`);
@@ -77,8 +102,8 @@ proRoutes.get("/search", async (c) => {
     // In range of the search, or the pro declares the searched city in their travel zone.
     filters.push(sql`(ST_DWithin(${proPoint}, ${point}, greatest(${radiusM}, pp.travel_radius_km * 1000))
       OR EXISTS (SELECT 1 FROM company_branches cb WHERE cb.company_id = pp.company_id AND ST_DWithin(cb.location, ${point}, ${radiusM}))
-      ${p.city ? sql`OR pp.city_id = ${p.city} OR EXISTS (SELECT 1 FROM pro_service_areas a WHERE a.pro_id = pp.id AND a.city_id = ${p.city})
-        OR EXISTS (SELECT 1 FROM company_branches cb WHERE cb.company_id = pp.company_id AND cb.city_id = ${p.city})` : sql``})`);
+      ${city ? sql`OR pp.city_id = ${city} OR EXISTS (SELECT 1 FROM pro_service_areas a WHERE a.pro_id = pp.id AND a.city_id = ${city})
+        OR EXISTS (SELECT 1 FROM company_branches cb WHERE cb.company_id = pp.company_id AND cb.city_id = ${city})` : sql``})`);
   }
   const where = sql.join(filters, sql` AND `);
   const distance = point ? sql`round((ST_Distance(${proPoint}, ${point}) / 1000)::numeric, 1)` : sql`NULL::numeric`;
@@ -108,12 +133,35 @@ proRoutes.get("/search", async (c) => {
     LIMIT ${pageSize} OFFSET ${(p.page - 1) * pageSize}`);
 
   const total = rows.length ? Number((rows[0] as { total: string | number }).total) : 0;
+  let understood = null;
+  let logId: string | null = null;
+  if (smart && sc) {
+    const names = smartTrades
+      ? await db.execute<{ slug: string; name: string }>(sql`SELECT t.slug, tt.name FROM trades t JOIN trade_translations tt ON tt.trade_id = t.id AND tt.language = ${lang}
+          WHERE t.slug IN (${sql.join(smartTrades.map((s) => sql`${s}`), sql`, `)})`)
+      : [];
+    understood = {
+      trades: names.map((n) => ({ slug: n.slug, name: n.name })),
+      city: smartCity ? { id: smartCity, name: sc.cityName } : null,
+      atHome: !!sc.atHome && !ignored.has("mode"),
+      corrected: smart.corrected,
+      by: smart.by,
+    };
+    if (p.live !== "1" && p.page === 1) {
+      logId = await logSearch(db, {
+        domain: "pro", query: p.q!, criteria: sc, by: smart.by, neurons: smart.neurons, results: total, alternatives: 0,
+        ms: Date.now() - started, userId: c.var.user?.id ?? null, diag: smart.error ? { aiError: smart.error.slice(0, 300) } : undefined,
+      });
+    }
+  }
   return c.json({
     results: rows.map(({ total: _t, ...r }) => r),
     total,
     page: p.page,
     pageSize,
     origin,
+    understood,
+    logId,
   });
 });
 

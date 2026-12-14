@@ -10,6 +10,7 @@ import { randomToken } from "../lib/crypto";
 import { readImage } from "../lib/images";
 import { deleteObject, putObject } from "../lib/storage";
 import { audit } from "../lib/audit";
+import { logSearch, understandPlace } from "../lib/smartSearch";
 import {
   AMENITIES, LODGING_TYPES, POLICIES, UNIT_KINDS, adminsWith, bookingRef, cancelBooking, clientRefundNow, createBooking, freeUnits, loadBooking,
   quoteStay, stayState, tell,
@@ -67,18 +68,48 @@ placeRoutes.get("/search", async (c) => {
     radiusKm: z.coerce.number().min(1).max(200).default(15),
     sort: z.enum(["recommended", "price_asc", "price_desc", "rating", "distance"]).default("recommended"),
     page: z.coerce.number().int().min(1).max(100).default(1),
+    /** Understood criteria the client removed (« type,city,guests,maxPrice,amenity:pool »). */
+    ignore: z.string().max(200).optional(),
+    /** 1 = typing in progress: no AI and no journal. */
+    live: z.enum(["1"]).optional(),
   }));
+  const started = Date.now();
+  // NOHIVO SMART SEARCH: the phrase is read (type, equipment, city, guests, price) and fills what the filters leave empty.
+  const ignored = new Set((q.ignore ?? "").split(",").filter(Boolean));
+  const smart = q.q ? await understandPlace(c.env, c.var.db, q.q, { allowAi: q.live !== "1", country: q.country })
+    .catch((e) => { console.error("smart search (place)", e); return null; }) : null;
+  const sc = smart?.criteria;
+  const used: { type?: string; amenities: string[]; city?: { id: string; name?: string }; guests?: number; maxPrice?: number; cheap?: boolean } = { amenities: [] };
+  if (sc) {
+    if (sc.type && !q.type && !ignored.has("type")) { q.type = sc.type as NonNullable<typeof q.type>; used.type = sc.type; }
+    if (sc.cityId && !q.city && !ignored.has("city")) { q.city = sc.cityId; used.city = { id: sc.cityId, name: sc.cityName }; q.lat = q.lng = undefined; }
+    if (sc.guests && !ignored.has("guests")) q.guests = used.guests = sc.guests;
+    if (sc.maxPrice !== undefined && q.maxPrice == null && !ignored.has("maxPrice")) q.maxPrice = used.maxPrice = sc.maxPrice;
+    if (sc.minPrice !== undefined && q.minPrice == null && !ignored.has("maxPrice")) q.minPrice = sc.minPrice;
+    for (const a of sc.amenities ?? []) if (!ignored.has(`amenity:${a}`)) used.amenities.push(a);
+    if (sc.cheap && q.sort === "recommended" && !ignored.has("cheap")) { q.sort = "price_asc"; used.cheap = true; }
+  }
+  // The phrase is read as filters when it asks for a stay; a city or a budget alone next to other words
+  // (« iphone à Douala ») keeps the name search, so SEARCH does not list every lodging of the city.
+  const asksStay = !!(used.type || used.guests || used.amenities.length || sc?.stay);
+  const structured = asksStay || (!!(used.city || used.maxPrice || used.cheap) && !sc?.keywords.length);
   const dates = q.checkin && q.checkout && q.checkout > q.checkin ? { checkin: q.checkin, checkout: q.checkout } : null;
-  const wanted = (q.amenities ?? "").split(",").map((a) => a.trim()).filter((a) => (AMENITIES as readonly string[]).includes(a));
+  const wanted = [...new Set([...(q.amenities ?? "").split(","), ...used.amenities].map((a) => a.trim()).filter((a) => (AMENITIES as readonly string[]).includes(a)))];
   const unitOk = sql`u.establishment_id = e.id AND u.active AND u.max_guests >= ${q.guests}
     ${dates ? sql`AND ${unitFreeSql(dates.checkin, dates.checkout)}` : sql``}
     ${q.minPrice != null ? sql`AND u.price_night_minor >= ${q.minPrice}` : sql``}
     ${q.maxPrice != null ? sql`AND u.price_night_minor <= ${q.maxPrice}` : sql``}`;
   const where: SQL[] = [sql`e.status = 'verified'`, sql`EXISTS (SELECT 1 FROM lodging_units u WHERE ${unitOk})`];
-  if (q.country) where.push(sql`e.country_code = ${q.country}`);
+  if (q.country && !used.city) where.push(sql`e.country_code = ${q.country}`);
   if (q.city) where.push(sql`e.city_id = ${q.city}`);
   if (q.district) where.push(sql`unaccent(coalesce(e.district, '') || ' ' || e.address) ILIKE unaccent(${"%" + q.district + "%"})`);
-  if (q.q) where.push(sql`unaccent(e.trade_name) ILIKE unaccent(${"%" + q.q + "%"})`);
+  const placeText = sql`unaccent(lower(e.trade_name || ' ' || coalesce(e.district, '') || ' ' || e.address))`;
+  if (q.q && !structured) {
+    // A name, a district or a close spelling (« hotel la falaise », « bonapriso »).
+    const words = sc?.keywords.length ? sc.keywords.join(" ") : q.q;
+    where.push(sql`(unaccent(e.trade_name) ILIKE unaccent(${"%" + q.q + "%"}) OR word_similarity(unaccent(lower(${words})), ${placeText}) > 0.45
+      OR unaccent(coalesce(e.description, '')) ILIKE unaccent(${"%" + q.q + "%"}))`);
+  }
   if (q.type) where.push(sql`e.type = ${q.type}`);
   if (wanted.length) where.push(sql`(e.amenities || coalesce((SELECT array_agg(DISTINCT a) FROM lodging_units uu, unnest(uu.amenities) a WHERE uu.establishment_id = e.id AND uu.active), '{}')) @> ${`{${wanted.join(",")}}`}::text[]`);
   const near = q.lat != null && q.lng != null;
@@ -86,7 +117,9 @@ placeRoutes.get("/search", async (c) => {
   if (near) where.push(sql`e.lat IS NOT NULL AND ${distance} <= ${q.radiusKm}`);
   const fromPrice = sql`(SELECT min(u.price_night_minor) FROM lodging_units u WHERE ${unitOk})`;
   const order = {
-    recommended: sql`"rating" DESC NULLS LAST, "reviews" DESC, e.created_at DESC`,
+    recommended: q.q && structured
+      ? sql`word_similarity(unaccent(lower(${q.q})), ${placeText} || ' ' || unaccent(lower(coalesce(e.description, '')))) DESC, "rating" DESC NULLS LAST, "reviews" DESC, e.created_at DESC`
+      : sql`"rating" DESC NULLS LAST, "reviews" DESC, e.created_at DESC`,
     price_asc: sql`"fromPriceMinor" ASC`,
     price_desc: sql`"fromPriceMinor" DESC`,
     rating: sql`"rating" DESC NULLS LAST`,
@@ -103,7 +136,14 @@ placeRoutes.get("/search", async (c) => {
     ORDER BY ${order}
     LIMIT ${size} OFFSET ${(q.page - 1) * size}`);
   const total = Number((rows[0] as { total?: number } | undefined)?.total ?? 0);
-  return c.json({ results: rows, total, page: q.page, nights: dates ? Math.round((Date.parse(dates.checkout) - Date.parse(dates.checkin)) / 86400000) : null });
+  if (smart && sc && q.live !== "1" && q.page === 1) {
+    await logSearch(c.var.db, {
+      domain: "place", query: q.q!, criteria: sc, by: smart.by, neurons: smart.neurons, results: total, alternatives: 0,
+      ms: Date.now() - started, userId: c.var.user?.id ?? null, diag: smart.error ? { aiError: smart.error.slice(0, 300) } : undefined,
+    });
+  }
+  const understood = smart && structured ? { ...used, by: smart.by } : null;
+  return c.json({ results: rows, total, page: q.page, nights: dates ? Math.round((Date.parse(dates.checkout) - Date.parse(dates.checkin)) / 86400000) : null, understood });
 });
 
 /** Everything shown on an establishment's page. Preview (owner, NOHIVO): any status, and photos waiting for approval too. */

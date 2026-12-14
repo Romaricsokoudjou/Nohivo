@@ -6,6 +6,10 @@ import {
   compareModel, modelCloseness, mergeAiCriteria, normalize, parseJsonObject, parseShopRules, worthAskingAi,
   COLOR_WORDS, STORAGE_VALUES, RAM_VALUES, type ShopCriteria, type ShopVocab,
 } from "./smartQuery";
+import {
+  mergePlaceAi, mergeProAi, parsePlaceRules, parseProRules, placeOrProWorthAi, placePrompt, proPrompt,
+  type PlaceCriteria, type ProCriteria, type ProVocab,
+} from "./smartDomains";
 
 /**
  * NOHIVO SMART SEARCH — database and AI side.
@@ -107,30 +111,31 @@ export interface Understanding {
   error?: string;
 }
 
-/** Reads a shop search phrase: rules, then the cache, then the AI when it is worth it and allowed. */
-export async function understandShop(env: Env, db: Database, raw: string, opts: { allowAi?: boolean } = {}): Promise<Understanding> {
-  const vocab = await shopVocab(db);
-  const rules = parseShopRules(raw, vocab);
-  if (!worthAskingAi(raw, rules.criteria)) return { ...rules, by: "rules", neurons: 0 };
+export interface AiReading {
+  answer: Record<string, unknown> | null;
+  by: "ai" | "cache" | "none";
+  neurons: number;
+  error?: string;
+}
+
+/**
+ * Asks the AI to read a phrase for one domain (shop, pro, place): cache first, then the readers in order,
+ * within the daily allowance. Returns no answer when the AI is absent, refused or past the allowance.
+ */
+export async function readWithAi(env: Env, db: Database, domain: string, raw: string, prompt: string, opts: { allowAi?: boolean } = {}): Promise<AiReading> {
   const key = normalize(raw).slice(0, 200);
   try {
     const [hit] = await db.execute<{ criteria: { ai: Record<string, unknown> } }>(
-      sql`UPDATE search_cache SET hits = hits + 1, last_used_at = now() WHERE domain = 'shop' AND normalized = ${key} RETURNING criteria`);
-    if (hit?.criteria?.ai) {
-      const merged = mergeAiCriteria(raw, rules.criteria, hit.criteria.ai, vocab);
-      return { criteria: merged.criteria, corrected: merged.corrected ?? rules.corrected, by: "cache", neurons: 0 };
-    }
+      sql`UPDATE search_cache SET hits = hits + 1, last_used_at = now() WHERE domain = ${domain} AND normalized = ${key} RETURNING criteria`);
+    if (hit?.criteria?.ai) return { answer: hit.criteria.ai, by: "cache", neurons: 0 };
   } catch { /* the cache is optional */ }
-  if (!env.AI || opts.allowAi === false) return { ...rules, by: "rules", neurons: 0 };
-  let used = 0;
+  if (!env.AI || opts.allowAi === false) return { answer: null, by: "none", neurons: 0 };
   try {
-    used = await aiUsedToday(db);
+    if ((await aiUsedToday(db)) >= AI_DAILY_LIMIT) return { answer: null, by: "none", neurons: 0 };
   } catch {
-    return { ...rules, by: "rules", neurons: 0 };
+    return { answer: null, by: "none", neurons: 0 };
   }
-  if (used >= AI_DAILY_LIMIT) return { ...rules, by: "rules", neurons: 0 };
   const errors: string[] = [];
-  const prompt = systemPrompt(vocab);
   for (const model of PARSE_MODELS) {
     try {
       const out = await withTimeout(env.AI.run(model.id as never, {
@@ -141,18 +146,28 @@ export async function understandShop(env: Env, db: Database, raw: string, opts: 
       const inTok = usage?.prompt_tokens ?? Math.ceil((prompt.length + raw.length) / 4);
       const outTok = usage?.completion_tokens ?? Math.ceil(text.length / 4);
       const neurons = (inTok * model.inN + outTok * model.outN) / 1_000_000;
-      const answer = parseJsonObject(text);
+      const answer = parseJsonObject(text) as Record<string, unknown> | null;
       if (!answer) { errors.push(`${model.id}: no JSON (${text.slice(0, 300)})`); continue; }
-      await db.execute(sql`INSERT INTO search_cache (domain, normalized, criteria) VALUES ('shop', ${key}, ${JSON.stringify({ ai: answer, model: model.id })}::jsonb)
+      await db.execute(sql`INSERT INTO search_cache (domain, normalized, criteria) VALUES (${domain}, ${key}, ${JSON.stringify({ ai: answer, model: model.id })}::jsonb)
         ON CONFLICT (domain, normalized) DO UPDATE SET criteria = EXCLUDED.criteria, last_used_at = now()`).catch(() => null);
-      const merged = mergeAiCriteria(raw, rules.criteria, answer, vocab);
-      return { criteria: merged.criteria, corrected: merged.corrected ?? rules.corrected, by: "ai", neurons, error: errors.join(" | ") || undefined };
+      return { answer, by: "ai", neurons, error: errors.join(" | ") || undefined };
     } catch (e) {
       errors.push(`${model.id}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
     }
   }
-  console.error("smart search: AI unavailable, rules used", errors);
-  return { ...rules, by: "rules", neurons: 0, error: errors.join(" | ").slice(0, 600) };
+  console.error(`smart search (${domain}): AI unavailable, rules used`, errors);
+  return { answer: null, by: "none", neurons: 0, error: errors.join(" | ").slice(0, 600) };
+}
+
+/** Reads a shop search phrase: rules, then the cache, then the AI when it is worth it and allowed. */
+export async function understandShop(env: Env, db: Database, raw: string, opts: { allowAi?: boolean } = {}): Promise<Understanding> {
+  const vocab = await shopVocab(db);
+  const rules = parseShopRules(raw, vocab);
+  if (!worthAskingAi(raw, rules.criteria)) return { ...rules, by: "rules", neurons: 0 };
+  const r = await readWithAi(env, db, "shop", raw, systemPrompt(vocab), opts);
+  if (!r.answer) return { ...rules, by: "rules", neurons: 0, error: r.error };
+  const merged = mergeAiCriteria(raw, rules.criteria, r.answer, vocab);
+  return { criteria: merged.criteria, corrected: merged.corrected ?? rules.corrected, by: r.by === "cache" ? "cache" : "ai", neurons: r.neurons, error: r.error };
 }
 
 /** One vector per text (768 numbers), or null when the AI is not there. */
@@ -370,7 +385,7 @@ function titleCase(model: string) {
 /* ------------------------------------------------------------------ */
 
 export async function logSearch(db: Database, entry: {
-  domain: string; query: string; criteria: ShopCriteria; by: string; neurons: number; results: number; alternatives: number; ms: number; userId: string | null;
+  domain: string; query: string; criteria: object; by: string; neurons: number; results: number; alternatives: number; ms: number; userId: string | null;
   /** Timings and AI errors, to follow the engine's performance. */
   diag?: Record<string, unknown>;
 }): Promise<string | null> {
@@ -383,4 +398,52 @@ export async function logSearch(db: Database, entry: {
     console.error("smart search: log failed", e);
     return null;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* PRO and PLACE                                                       */
+/* ------------------------------------------------------------------ */
+
+let peopleVocabCache: { at: number; vocab: ProVocab } | null = null;
+
+/** Active trades (names and keywords in both languages) and cities, kept 10 minutes. */
+export async function proVocab(db: Database): Promise<ProVocab> {
+  if (peopleVocabCache && Date.now() - peopleVocabCache.at < 600_000) return peopleVocabCache.vocab;
+  const [trades, cities] = await Promise.all([
+    db.execute<{ slug: string; names: string[]; keywords: string[] }>(sql`
+      SELECT t.slug, array_agg(DISTINCT tt.name) AS names,
+             array_remove(array_agg(DISTINCT nullif(trim(k), '')), NULL) AS keywords
+      FROM trades t JOIN trade_translations tt ON tt.trade_id = t.id
+      LEFT JOIN LATERAL unnest(string_to_array(coalesce(tt.keywords, ''), ',')) k ON true
+      WHERE t.active GROUP BY t.slug, t.sort_order ORDER BY t.sort_order`),
+    db.execute<{ id: string; name: string; country: string }>(sql`SELECT id, name, country_code AS country FROM cities WHERE active ORDER BY launched DESC, name`),
+  ]);
+  const vocab: ProVocab = { trades: trades.map((t) => ({ slug: t.slug, names: t.names ?? [], keywords: t.keywords ?? [] })), cities: cities.map((c) => ({ id: c.id, name: c.name, country: c.country })) };
+  peopleVocabCache = { at: Date.now(), vocab };
+  return vocab;
+}
+
+export interface DomainUnderstanding<T> { criteria: T; corrected: string | null; by: "rules" | "ai" | "cache"; neurons: number; error?: string }
+
+/** Reads a search for a professional (« plombier pas cher à Douala », « quelqu'un pour réparer mon frigo »). */
+export async function understandPro(env: Env, db: Database, raw: string, opts: { allowAi?: boolean; country?: string } = {}): Promise<DomainUnderstanding<ProCriteria>> {
+  const vocab = await proVocab(db);
+  const rules = parseProRules(raw, vocab, opts.country);
+  const structured = Number(!!rules.criteria.trades) + Number(!!rules.criteria.cityId);
+  if (rules.criteria.trades || !placeOrProWorthAi(raw, structured)) return { ...rules, by: "rules", neurons: 0 };
+  const r = await readWithAi(env, db, "pro", raw, proPrompt(vocab), opts);
+  if (!r.answer) return { ...rules, by: "rules", neurons: 0, error: r.error };
+  return { criteria: mergeProAi(raw, rules.criteria, r.answer, vocab, opts.country), corrected: rules.corrected, by: r.by === "cache" ? "cache" : "ai", neurons: r.neurons, error: r.error };
+}
+
+/** Reads a search for a lodging (« appart climatisé à Kribi pour 4 personnes moins de 30 000 »). */
+export async function understandPlace(env: Env, db: Database, raw: string, opts: { allowAi?: boolean; country?: string } = {}): Promise<DomainUnderstanding<PlaceCriteria>> {
+  const vocab = await proVocab(db);
+  const rules = parsePlaceRules(raw, vocab, opts.country);
+  const c = rules.criteria;
+  const structured = [c.type, c.amenities, c.cityId, c.guests, c.maxPrice].filter((x) => x !== undefined).length;
+  if (!placeOrProWorthAi(raw, structured) || structured >= 3) return { ...rules, by: "rules", neurons: 0 };
+  const r = await readWithAi(env, db, "place", raw, placePrompt(), opts);
+  if (!r.answer) return { ...rules, by: "rules", neurons: 0, error: r.error };
+  return { criteria: mergePlaceAi(raw, c, r.answer, vocab, opts.country), corrected: null, by: r.by === "cache" ? "cache" : "ai", neurons: r.neurons, error: r.error };
 }

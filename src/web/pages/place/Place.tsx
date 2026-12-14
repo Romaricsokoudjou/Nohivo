@@ -95,23 +95,43 @@ export function PlaceSearchPage() {
   const [total, setTotal] = useState(0);
   const [active, setActive] = useState<string | null>(null);
   const [geoError, setGeoError] = useState("");
+  // NOHIVO SMART SEARCH: what was read from the phrase, and what the client removed.
+  const [understood, setUnderstood] = useState<PlaceUnderstood | null>(null);
+  const [ignore, setIgnore] = useState<string[]>([]);
+  useEffect(() => setIgnore([]), [q]);
 
   const query = useMemo(() => ({
     country: near ? undefined : country, city: near ? undefined : city, district: district || undefined, q: q || undefined, type: type || undefined,
     guests, checkin, checkout, amenities: amenities.join(",") || undefined, maxPrice: maxPrice || undefined, sort: near && sort === "recommended" ? "distance" : sort,
-    lat: near?.lat, lng: near?.lng,
-  }), [country, city, district, q, type, guests, checkin, checkout, amenities, maxPrice, sort, near]);
+    lat: near?.lat, lng: near?.lng, ignore: ignore.join(",") || undefined,
+  }), [country, city, district, q, type, guests, checkin, checkout, amenities, maxPrice, sort, near, ignore]);
 
   useEffect(() => {
     setRows(null);
+    let current = true;
+    const load = (live: boolean) => api.get<{ results: PlaceResult[]; total: number; understood?: PlaceUnderstood | null }>(`/place/search${qs({ ...query, live: live ? "1" : undefined })}`)
+      .then((r) => { if (!current) return; setRows(r.results); setTotal(r.total); setUnderstood(r.understood ?? null); })
+      .catch(() => current && setRows([]));
+    // While typing, the phrase is read by the rules alone; once the client stops, a full reading (AI if needed).
     const t = setTimeout(() => {
-      api.get<{ results: PlaceResult[]; total: number }>(`/place/search${qs(query)}`).then((r) => { setRows(r.results); setTotal(r.total); }).catch(() => setRows([]));
+      load(!!query.q);
       const keep: Record<string, string> = {};
-      for (const [k, v] of Object.entries({ ...query, lat: undefined, lng: undefined })) if (v !== undefined && v !== "") keep[k] = String(v);
+      for (const [k, v] of Object.entries({ ...query, lat: undefined, lng: undefined, ignore: undefined })) if (v !== undefined && v !== "") keep[k] = String(v);
       setParams(keep, { replace: true });
     }, 250);
-    return () => clearTimeout(t);
+    const full = query.q ? setTimeout(() => load(false), 1200) : undefined;
+    return () => { current = false; clearTimeout(t); clearTimeout(full); };
   }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const chips: { key: string; label: string }[] = [];
+  if (understood) {
+    if (understood.type) chips.push({ key: "type", label: tx(lang, LODGING_TYPES[understood.type] ?? LODGING_TYPES.other) });
+    if (understood.city?.name) chips.push({ key: "city", label: understood.city.name });
+    if (understood.guests) chips.push({ key: "guests", label: l(`${understood.guests} personnes`, `${understood.guests} guests`) });
+    if (understood.maxPrice) chips.push({ key: "maxPrice", label: `≤ ${formatMoney(understood.maxPrice, "XAF", lang)}` });
+    for (const a of understood.amenities) if (AMENITIES[a]) chips.push({ key: `amenity:${a}`, label: tx(lang, AMENITIES[a].t) });
+    if (understood.cheap) chips.push({ key: "cheap", label: l("Moins chers d'abord", "Cheapest first") });
+  }
 
   const locate = () => {
     setGeoError("");
@@ -162,12 +182,22 @@ export function PlaceSearchPage() {
         <div className="flex gap-2">
           <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
             <Search className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-            <input className="min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder={l("Nom de l'hôtel", "Hotel name")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder={l("Ex. : appart climatisé à Kribi, hôtel avec piscine…", "E.g. flat with AC in Kribi, hotel with pool…")} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <button type="button" onClick={() => setFilters(!filters)} className={`flex h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${filters ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white"}`}>
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />{l("Filtres", "Filters")}{amenities.length + (type ? 1 : 0) + (maxPrice ? 1 : 0) + (district ? 1 : 0) > 0 && ` (${amenities.length + (type ? 1 : 0) + (maxPrice ? 1 : 0) + (district ? 1 : 0)})`}
           </button>
         </div>
+        {chips.length > 0 && (
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+            {chips.map((c) => (
+              <button key={c.key} type="button" onClick={() => setIgnore([...ignore, c.key])} aria-label={`${l("Retirer", "Remove")} ${c.label}`}
+                className="flex shrink-0 items-center gap-1 rounded-full border border-gold-300 bg-gold-50 px-3 py-1.5 text-sm font-semibold text-ink">
+                {c.label}<X className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
         {filters && (
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3">
             <input className="input" placeholder={l("Quartier", "District")} value={district} onChange={(e) => setDistrict(e.target.value)} />
@@ -679,4 +709,9 @@ export function StayPage({ extra }: { extra?: (b: PlaceBooking, reload: () => vo
       </div>
     </div>
   );
+}
+
+/** What NOHIVO SMART SEARCH read from the phrase (type, city, guests, budget, equipment). */
+interface PlaceUnderstood {
+  type?: string; city?: { id: string; name?: string }; guests?: number; maxPrice?: number; amenities: string[]; cheap?: boolean;
 }

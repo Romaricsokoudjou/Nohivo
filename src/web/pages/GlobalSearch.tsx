@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, MapPin, Search, ShoppingBag, Sparkles } from "lucide-react";
+import { BadgeCheck, BedDouble, ChevronRight, MapPin, Search, ShoppingBag, Sparkles } from "lucide-react";
 import { api, fileUrl, formatMoney, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useCatalog, useSearchCountry } from "../lib/ref";
@@ -9,8 +9,9 @@ import { WorkerIcon } from "../components/WorkerIcon";
 import type { ProCard } from "../lib/types";
 import type { ProductCard } from "../lib/storeCatalog";
 import type { FoundPlace } from "../components/PlaceSearch";
+import { LODGING_TYPES, tx, type PlaceResult } from "../lib/place";
 
-type Group = "all" | "workers" | "shop" | "home" | "places";
+type Group = "all" | "workers" | "shop" | "stays" | "home" | "places";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -44,6 +45,9 @@ export function GlobalSearchPage() {
   const [pros, setPros] = useState<ProCard[] | null>(null);
   const [products, setProducts] = useState<(ProductCard & { differences?: string[] })[] | null>(null);
   const [places, setPlaces] = useState<FoundPlace[] | null>(null);
+  const [stays, setStays] = useState<PlaceResult[] | null>(null);
+  /** Trades understood from the phrase (« fuite sous l'évier » → Plombier). */
+  const [understoodTrades, setUnderstoodTrades] = useState<{ slug: string; name: string }[]>([]);
 
   useEffect(() => {
     const t = setTimeout(() => setTerm(q.trim()), 300);
@@ -51,10 +55,15 @@ export function GlobalSearchPage() {
   }, [q]);
 
   useEffect(() => {
-    setPros(null); setProducts(null); setPlaces(null);
+    setPros(null); setProducts(null); setPlaces(null); setStays(null); setUnderstoodTrades([]);
     if (term.length < 2) return;
     let live = true;
-    api.get<{ results: ProCard[] }>(`/pros/search${qs({ q: term, lang })}`).then((r) => live && setPros(r.results.slice(0, 5))).catch(() => live && setPros([]));
+    // NOHIVO SMART SEARCH (typing: rules only, no AI): trades, cities and needs read from the phrase.
+    api.get<{ results: ProCard[]; understood?: { trades: { slug: string; name: string }[] } | null }>(`/pros/search${qs({ q: term, lang, live: "1" })}`)
+      .then((r) => { if (!live) return; setPros(r.results.slice(0, 5)); setUnderstoodTrades(r.understood?.trades ?? []); })
+      .catch(() => live && setPros([]));
+    // Stays from NOHIVO PLACE: type, equipment, city, guests and budget read from the phrase.
+    api.get<{ results: PlaceResult[] }>(`/place/search${qs({ q: term, live: "1" })}`).then((r) => live && setStays(r.results.slice(0, 5))).catch(() => live && setStays([]));
     // Devices come from NOHIVO STORE.
     // NOHIVO SMART SEARCH: phrases, mistakes, budgets; the closest products when nothing matches.
     api.get<{ products: ProductCard[]; alternatives: (ProductCard & { differences: string[] })[] }>(`/search/shop${qs({ q: term, lang, live: "1" })}`)
@@ -69,8 +78,11 @@ export function GlobalSearchPage() {
   const trades = useMemo(() => {
     if (term.length < 2 || !catalog) return [];
     const n = norm(term);
-    return catalog.flatMap((c) => c.trades).filter((t) => norm(t.name).includes(n)).slice(0, 5);
-  }, [term, catalog]);
+    const named = catalog.flatMap((c) => c.trades).filter((t) => norm(t.name).includes(n));
+    const all = catalog.flatMap((c) => c.trades);
+    const understood = understoodTrades.map((u) => all.find((t) => t.slug === u.slug) ?? { id: u.slug, slug: u.slug, name: u.name });
+    return [...named, ...understood.filter((u) => !named.some((t) => t.slug === u.slug))].slice(0, 5);
+  }, [term, catalog, understoodTrades]);
   const homeTrades = useMemo(() => {
     if (term.length < 2 || !careTrades) return [];
     const n = norm(term);
@@ -78,11 +90,11 @@ export function GlobalSearchPage() {
   }, [term, careTrades]);
 
   const searching = term.length >= 2;
-  const loading = searching && (pros === null || products === null || places === null);
+  const loading = searching && (pros === null || products === null || places === null || stays === null);
   const show = (g: Group) => group === "all" || group === g;
-  const nothing = searching && !loading && !trades.length && !homeTrades.length && !pros?.length && !products?.length && !places?.length;
+  const nothing = searching && !loading && !trades.length && !homeTrades.length && !pros?.length && !products?.length && !places?.length && !stays?.length;
 
-  const chips: [Group, string][] = [["all", l("Tout", "All")], ["workers", "Workers"], ["shop", l("Boutique", "Shop")], ["home", "Home services"], ["places", l("Lieux", "Places")]];
+  const chips: [Group, string][] = [["all", l("Tout", "All")], ["workers", "Workers"], ["shop", l("Boutique", "Shop")], ["stays", l("Hébergements", "Stays")], ["home", "Home services"], ["places", l("Lieux", "Places")]];
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-64px)] max-w-2xl flex-col px-4 pt-4" style={{ paddingBottom: keyboard + 120 }}>
@@ -120,6 +132,7 @@ export function GlobalSearchPage() {
                   sub={[p.trades?.[0], p.city, p.ratingCount ? p.ratingAvg.toFixed(1) : null].filter(Boolean).join(" · ")}
                 />
               ))}
+              <Row to={`/recherche${qs({ q: term })}`} icon={<ChevronRight className="h-4 w-4" />} title={l("Voir tous les travailleurs", "See all workers")} sub={`« ${term} »`} />
             </Section>
           )}
           {show("shop") && !!products?.length && (
@@ -127,6 +140,15 @@ export function GlobalSearchPage() {
               {products.map((p) => (
                 <Row key={p.id} to={`/boutique/produit/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={p.name} sub={[p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : p.brand, p.differences?.join(" · ")].filter(Boolean).join(" · ")} />
               ))}
+            </Section>
+          )}
+          {show("stays") && !!stays?.length && (
+            <Section title={l("HÉBERGEMENTS", "STAYS")}>
+              {stays.map((s) => (
+                <Row key={s.id} to={`/hebergement/${s.code}`} avatar={fileUrl(s.photoKey) ?? undefined} icon={<BedDouble className="h-4 w-4" />} square title={s.name}
+                  sub={[tx(lang, LODGING_TYPES[s.type] ?? LODGING_TYPES.other), s.city, s.fromPriceMinor != null ? `${l("dès", "from")} ${formatMoney(s.fromPriceMinor, s.currency, lang)}` : null].filter(Boolean).join(" · ")} />
+              ))}
+              <Row to={`/hebergement${qs({ q: term })}`} icon={<ChevronRight className="h-4 w-4" />} title={l("Voir tous les hébergements", "See all stays")} sub={`« ${term} »`} />
             </Section>
           )}
           {show("home") && homeTrades.length > 0 && (
