@@ -7,6 +7,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { catName, useStoreMeta, variantLabel, type ProductCard, type Variant } from "../../lib/storeCatalog";
 import { ProductGrid } from "./StoreParts";
+import { InstallmentOfferBox } from "./StoreInstallments";
 
 export interface PublicProduct {
   id: string; code: string; name: string; model: string; description: string; specs: Record<string, string | number>; boxContents: string | null;
@@ -133,6 +134,7 @@ export function StoreProductPage() {
           {v && available > 0 && (
             <Link to={`/boutique/commande?variante=${v.id}`} className="btn-primary w-full justify-center py-3 text-base">{l("Commander", "Order")}</Link>
           )}
+          {v && available > 0 && <InstallmentOfferBox variantId={v.id} />}
           <div className="grid gap-3">
             <Block icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />} title={l(`Garantie ${p.warrantyMonths} mois`, `${p.warrantyMonths}-month warranty`)}>
               <p>{p.warrantyType === "manufacturer" ? l("Garantie constructeur", "Manufacturer warranty") : l("Garantie commerciale", "Commercial warranty")} · {p.warrantyProvider}</p>

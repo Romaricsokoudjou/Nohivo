@@ -32,6 +32,7 @@ import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
 import { adminStoreRoutes, myStoreRoutes, storeRoutes } from "./routes/store";
 import { adminStoreCatalogRoutes, myStoreCatalogRoutes, storeCatalogRoutes } from "./routes/storeCatalog";
 import { adminStoreOrderRoutes, closeDueStoreOrders, myStoreOrderRoutes, storeOrderRoutes } from "./routes/storeOrders";
+import { adminStoreInstallmentRoutes, runInstallmentJobs, storeInstallmentRoutes } from "./routes/storeInstallments";
 import { adminStoreAfterSalesRoutes, myStoreAfterSalesRoutes, storeClaimRoutes } from "./routes/storeAfterSales";
 import { adminSupplierRoutes, mySupplierRoutes } from "./routes/storeSuppliers";
 import { adminListingRoutes, listingRoutes, myListingRequestRoutes, myListingRoutes } from "./routes/listings";
@@ -98,8 +99,10 @@ api.route("/admin/store/after-sales", adminStoreAfterSalesRoutes);
 api.route("/me/store", myStoreRoutes);
 api.route("/store/catalog", storeCatalogRoutes);
 api.route("/store/orders", storeOrderRoutes);
+api.route("/store/installments", storeInstallmentRoutes);
 api.route("/admin/store/catalog", adminStoreCatalogRoutes);
 api.route("/admin/store/sales", adminStoreOrderRoutes);
+api.route("/admin/store/installments", adminStoreInstallmentRoutes);
 api.route("/store", storeRoutes);
 api.route("/admin/store", adminStoreRoutes);
 api.route("/me/place/bookings", myPlaceBookingRoutes);
@@ -244,6 +247,9 @@ export default {
         // Every 10 minutes: NOHIVO STORE orders whose return period is over are closed and their sellers paid.
         .then(() => closeDueStoreOrders(db))
         .catch((e) => console.error("store payouts failed", e))
+        // Every 10 minutes: NOHIVO STORE paiement échelonné reminders, late instalments, approvals not used in time.
+        .then(() => runInstallmentJobs(db))
+        .catch((e) => console.error("store installments failed", e))
         // Every 10 minutes: NOHIVO PLACE stays over are completed, owners' shares whose waiting time is over are credited.
         .then(() => runPlaceJobs(db))
         .catch((e) => console.error("place jobs failed", e))
