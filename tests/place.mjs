@@ -208,7 +208,41 @@ r = await admin.c("GET", `/admin/place/finance?establishment=${est.id}`);
 assert.equal(r.status, 200);
 step("remboursement après versement repris chez le propriétaire, finances");
 
-/* 11. Le cron verse les parts dues */
+/* 11. Espace propriétaire : tableau de bord, clients, arrivée, départ, client non venu, annulation par l'établissement */
+r = await owner("GET", "/me/place/owner/overview");
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.ok(r.data.counts.bookings >= 3 && r.data.wallet.length >= 1);
+r = await guest.c("GET", "/me/place/owner/bookings");
+assert.equal(r.data.bookings.length, 0, "un client ne voit aucune réservation d'établissement");
+const soon = await guest.c("POST", "/me/place/bookings", { unitId: suite, checkin: day(50), checkout: day(52), guests: 2, guestName: "Jean", requestKey: randomUUID() });
+assert.equal(soon.status, 201, JSON.stringify(soon.data));
+r = await owner("POST", `/me/place/owner/bookings/${soon.data.id}/arrived`);
+assert.equal(r.status, 409, "arrivée impossible des semaines avant");
+r = await guest.c("POST", `/me/place/owner/bookings/${soon.data.id}/cancel`, { reason: "pirate" });
+assert.equal(r.status, 404, "un client n'annule pas comme établissement");
+const g0 = wallet(guest.email);
+r = await owner("POST", `/me/place/owner/bookings/${soon.data.id}/cancel`, { reason: "Travaux imprévus" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(wallet(guest.email) - g0, 125000, "annulation par l'établissement : tout remboursé");
+// Séjour commencé : arrivée puis départ ; un autre : client non venu.
+sql(`UPDATE lodging_bookings SET checkin_at = now() - interval '2 hours' WHERE id = '${b1.id}'`);
+r = await owner("POST", `/me/place/owner/bookings/${b1.id}/arrived`);
+assert.equal(r.status, 200, JSON.stringify(r.data));
+r = await owner("GET", `/me/place/owner/bookings?view=in_stay`);
+assert.ok(r.data.bookings.some((b) => b.id === b1.id && b.state === "in_stay"));
+r = await owner("POST", `/me/place/owner/bookings/${b1.id}/left`);
+assert.equal(r.status, 200);
+const ns = await guest2.c("POST", "/me/place/bookings", { unitId: room, checkin: day(60), checkout: day(62), guests: 1, guestName: "Awa", requestKey: randomUUID() });
+sql(`UPDATE lodging_bookings SET checkin_at = now() - interval '3 hours' WHERE id = '${ns.data.id}'`);
+r = await owner("POST", `/me/place/owner/bookings/${ns.data.id}/no-show`);
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.equal(r.data.refundMinor, 25000, "politique modérée : moitié rendue");
+r = await owner("GET", "/me/place/owner/finance");
+assert.equal(r.status, 200);
+assert.ok(r.data.history.some((h) => h.kind === "place_earning"));
+step("espace propriétaire : tableau de bord, arrivée, départ, client non venu, annulation par l'établissement, revenus");
+
+/* 12. Le cron verse les parts dues */
 r = await admin.c("GET", `/admin/place/bookings?establishment=${est.id}`);
 assert.ok(r.data.bookings.length >= 3);
 console.log("NOHIVO PLACE : tous les tests passent.");

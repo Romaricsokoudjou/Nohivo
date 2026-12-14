@@ -22,7 +22,7 @@ export function useProChrome(): boolean {
   return lastSpace() === "pro";
 }
 
-export type AppKind = "nohivo" | "pro" | "ride" | "admin" | "store";
+export type AppKind = "nohivo" | "pro" | "ride" | "admin" | "store" | "place";
 
 const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; title: string }> = {
   nohivo: { manifest: "/manifest.webmanifest", icon: "/icons/apple-touch-icon.png", name: "NOHIVO", title: "NOHIVO - Le bon professionnel, partout dans le monde" },
@@ -30,6 +30,7 @@ const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; 
   ride: { manifest: "/ride.webmanifest", icon: "/icons/ride-apple-touch-icon.png", name: "NOHIVO RIDE", title: "NOHIVO RIDE - Votre activité, votre liberté" },
   admin: { manifest: "/admin.webmanifest", icon: "/icons/admin-apple-touch-icon.png", name: "NOHIVO ADMIN", title: "NOHIVO ADMIN - Contrôle et gestion de la plateforme" },
   store: { manifest: "/store.webmanifest", icon: "/icons/store-apple-touch-icon.png", name: "NOHIVO STORE", title: "NOHIVO STORE - Espace vendeurs" },
+  place: { manifest: "/place.webmanifest", icon: "/icons/place-apple-touch-icon.png", name: "NOHIVO PLACE", title: "NOHIVO PLACE - Espace propriétaires" },
 };
 
 /** Points the install metadata (manifest, home screen name and icon) at the application shown: NOHIVO, NOHIVO PRO, NOHIVO RIDE or NOHIVO ADMIN. */

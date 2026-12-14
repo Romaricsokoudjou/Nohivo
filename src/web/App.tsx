@@ -45,7 +45,7 @@ import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
 import { isProApp } from "./lib/platform";
-import { isAdminApp, isStoreApp, rememberSpace } from "./lib/space";
+import { isAdminApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
 import { StoreLayout } from "./pages/store/StoreLayout";
 import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
@@ -79,6 +79,13 @@ const AdminPlace = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ 
 const AdminPlaceDetail = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceDetail })));
 const AdminPlaceBookings = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceBookings })));
 const AdminPlaceFinance = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceFinance })));
+const PlaceLayout = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceLayout })));
+const PlaceOwnerHome = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerHome })));
+const PlaceOwnerBookings = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerBookings })));
+const PlaceOwnerStays = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerStays })));
+const PlaceOwnerBooking = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerBooking })));
+const PlaceOwnerEstablishment = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerEstablishment })));
+const PlaceOwnerFinance = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerFinance })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
 import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
 import { AdminPlaces } from "./pages/admin/AdminPlaces";
@@ -116,6 +123,8 @@ function HomeOrProSpace() {
   if (isAdminApp()) return <Navigate to="/admin" replace />;
   // NOHIVO STORE installed on the home screen opens on the store.
   if (isStoreApp()) return <Navigate to="/store" replace />;
+  // NOHIVO PLACE (owners) installed on the home screen opens on the owners' space.
+  if (isPlaceApp()) return <Navigate to="/place" replace />;
   // The NOHIVO PRO app opens on the professionals' space. Anywhere else, the home page is the clients' one,
   // even for a professional: NOHIVO PRO has its own icon and address (/pro).
   if (isProApp()) return <Navigate to="/pro" replace />;
@@ -246,6 +255,17 @@ export function App() {
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         {/* Former client addresses of NOHIVO STORE (links in older notifications): buying is now in NOHIVO. */}
         <Route path="*" element={<StoreClientToNohivo />} />
+      </Route>
+      {/* NOHIVO PLACE: the owners' application (hotels and stays), with its own frame and icon; the account is the NOHIVO account. */}
+      <Route path="place" element={<Lazy><PlaceLayout /></Lazy>}>
+        <Route index element={<Lazy><PlaceOwnerHome /></Lazy>} />
+        <Route path="reservations" element={<RequireAuth><Lazy><PlaceOwnerBookings /></Lazy></RequireAuth>} />
+        <Route path="reservations/:id" element={<RequireAuth><Lazy><PlaceOwnerBooking /></Lazy></RequireAuth>} />
+        <Route path="sejours" element={<RequireAuth><Lazy><PlaceOwnerStays /></Lazy></RequireAuth>} />
+        <Route path="etablissement/:id" element={<RequireAuth><Lazy><PlaceOwnerEstablishment /></Lazy></RequireAuth>} />
+        <Route path="finances" element={<RequireAuth><Lazy><PlaceOwnerFinance /></Lazy></RequireAuth>} />
+        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        <Route path="*" element={<Navigate to="/place" replace />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
       <Route path="admin" element={<AdminLayout />}>

@@ -81,3 +81,16 @@ export function isStoreApp(): boolean {
     return false;
   }
 }
+
+const PLACE_APP_KEY = "nohivo-place-app";
+
+/** True inside NOHIVO PLACE (owners) installed on the home screen (it opens on /place?source=place-app). */
+export function isPlaceApp(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "place-app") sessionStorage.setItem(PLACE_APP_KEY, "place");
+    return sessionStorage.getItem(PLACE_APP_KEY) === "place";
+  } catch {
+    return false;
+  }
+}
