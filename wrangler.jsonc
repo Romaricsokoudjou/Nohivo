@@ -27,7 +27,9 @@
       "/admin",
       "/admin/*",
       "/store",
-      "/store/*"
+      "/store/*",
+      "/place",
+      "/place/*"
     ]
   },
   "keep_vars": true,

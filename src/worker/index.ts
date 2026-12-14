@@ -41,6 +41,7 @@ import { trainingAdminRoutes, trainingRoutes } from "./routes/training";
 import { caseAdminRoutes, caseRoutes, liftDueSuspensions } from "./routes/cases";
 import { myPlaceBookingRoutes, placeManageRoutes, placeRoutes } from "./routes/place";
 import { adminPlaceRoutes } from "./routes/placeAdmin";
+import { placeOwnerRoutes } from "./routes/placeOwner";
 import { runPlaceJobs } from "./lib/place";
 
 const api = new Hono<AppEnv>();
@@ -102,6 +103,7 @@ api.route("/store", storeRoutes);
 api.route("/admin/store", adminStoreRoutes);
 api.route("/me/place/bookings", myPlaceBookingRoutes);
 api.route("/me/place/manage", placeManageRoutes);
+api.route("/me/place/owner", placeOwnerRoutes);
 api.route("/place", placeRoutes);
 api.route("/admin/place", adminPlaceRoutes);
 api.route("/me/listing-requests", myListingRequestRoutes);
@@ -212,6 +214,8 @@ for (const path of ["/ride", "/ride/*"]) app.get(path, ridePage);
 for (const path of ["/admin", "/admin/*"]) app.get(path, adminPage);
 const storePage = appPage({ manifest: "/store.webmanifest", icon: "/icons/store-apple-touch-icon.png", name: "NOHIVO STORE", title: "NOHIVO STORE - Espace vendeurs" });
 for (const path of ["/store", "/store/*"]) app.get(path, storePage);
+const placePage = appPage({ manifest: "/place.webmanifest", icon: "/icons/place-apple-touch-icon.png", name: "NOHIVO PLACE", title: "NOHIVO PLACE - Espace propriétaires" });
+for (const path of ["/place", "/place/*"]) app.get(path, placePage);
 
 // Everything else is the web application.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));

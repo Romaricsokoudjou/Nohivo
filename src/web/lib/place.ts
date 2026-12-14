@@ -174,6 +174,8 @@ const ERRORS: Record<string, T> = {
   place_suspended: { fr: "Votre établissement est suspendu. Contactez NOHIVO.", en: "Your property is suspended. Contact NOHIVO." },
   place_currency_locked: { fr: "Des séjours sont en cours : la devise ne peut pas changer.", en: "Stays are in progress: the currency can't change." },
   place_owner_email_missing: { fr: "Le compte du propriétaire n'a pas d'e-mail.", en: "The owner's account has no e-mail." },
+  place_status_conflict: { fr: "Cette action n'est pas possible à cette étape du séjour.", en: "This action is not possible at this stage of the stay." },
+  withdrawal_below_threshold: { fr: "Montant en dessous du minimum de retrait.", en: "Amount below the withdrawal minimum." },
   insufficient_funds: { fr: "Solde du portefeuille insuffisant. Rechargez-le puis réessayez.", en: "Not enough in your wallet. Top it up and try again." },
   note_required: { fr: "Écrivez la raison.", en: "Write the reason." },
   too_many_photos: { fr: "Nombre maximal de photos atteint.", en: "Maximum number of photos reached." },

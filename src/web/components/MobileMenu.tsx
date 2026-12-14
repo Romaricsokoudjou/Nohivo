@@ -26,6 +26,7 @@ export function MobileMenu({
   pro = false,
   ride = false,
   store = false,
+  place = false,
   always = false,
   settingsPath = "/parametres",
 }: {
@@ -42,6 +43,8 @@ export function MobileMenu({
   ride?: boolean;
   /** NOHIVO STORE (suppliers only): STORE logo and home, and sign-up leads back to the supplier space. */
   store?: boolean;
+  /** NOHIVO PLACE (owners only): PLACE logo and home. */
+  place?: boolean;
   /** Shown on every screen size, not only on phones. */
   always?: boolean;
   /** Where "Paramètres" leads (NOHIVO STORE keeps it inside its own frame). */
@@ -87,7 +90,7 @@ export function MobileMenu({
         style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-          <Link to={store ? "/store" : ride ? "/ride" : pro ? "/pro" : "/"} replace aria-label={store ? "NOHIVO STORE" : ride ? "NOHIVO RIDE" : pro ? "NOHIVO PRO" : "NOHIVO"} onClick={onLeave}><Logo pro={pro && !ride && !store} ride={ride} store={store} /></Link>
+          <Link to={place ? "/place" : store ? "/store" : ride ? "/ride" : pro ? "/pro" : "/"} replace aria-label={place ? "NOHIVO PLACE" : store ? "NOHIVO STORE" : ride ? "NOHIVO RIDE" : pro ? "NOHIVO PRO" : "NOHIVO"} onClick={onLeave}><Logo pro={pro && !ride && !store && !place} ride={ride} store={store} place={place} /></Link>
           <button type="button" onClick={onClose} aria-label={l("Fermer le menu", "Close menu")} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
             <X className="h-5 w-5" />
           </button>

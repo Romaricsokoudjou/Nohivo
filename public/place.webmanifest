@@ -1,0 +1,49 @@
+{
+  "id": "/place",
+  "name": "NOHIVO PLACE - Espace propriétaires",
+  "short_name": "NOHIVO PLACE",
+  "description": "L'application des propriétaires NOHIVO PLACE : hôtels, résidences et logements. Chambres, photos, calendrier, réservations, séjours en cours et revenus. Les clients réservent dans l'application NOHIVO.",
+  "lang": "fr",
+  "start_url": "/place?source=place-app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070a09",
+  "theme_color": "#070a09",
+  "categories": [
+    "business",
+    "travel"
+  ],
+  "icons": [
+    {
+      "src": "/icons/place-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/place-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/place-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Réservations",
+      "short_name": "Réservations",
+      "url": "/place/reservations?source=place-app"
+    },
+    {
+      "name": "Séjours en cours",
+      "short_name": "Séjours",
+      "url": "/place/sejours?source=place-app"
+    }
+  ]
+}
