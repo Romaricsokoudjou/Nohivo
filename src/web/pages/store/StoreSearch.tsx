@@ -1,13 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { SlidersHorizontal, X } from "lucide-react";
 import { Spinner } from "../../components/ui";
 import { api, qs, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { catName, storageText, useStoreMeta, type ProductCard } from "../../lib/storeCatalog";
-import { ProductGrid, StoreSearchBar } from "./StoreParts";
+import { clickRecorder, rememberSearch, type AlternativeCard, type ShopCriteria, type ShopSearchAnswer } from "../../lib/smartSearch";
+import { ProductGrid, ProductTile, StoreSearchBar } from "./StoreParts";
 
-const FILTER_KEYS = ["q", "category", "brand", "storage", "ram", "color", "size", "min", "max", "inStock", "warranty", "sort", "shop"] as const;
+const FILTER_KEYS = ["q", "category", "brand", "storage", "ram", "color", "size", "min", "max", "inStock", "warranty", "sort", "shop", "ignore"] as const;
+/** Criteria understood from the phrase and the filter that replaces each of them. */
+const CRITERIA_PARAMS: [keyof ShopCriteria, string | null][] = [
+  ["categories", "category"], ["brand", "brand"], ["model", null], ["minPrice", "min"], ["maxPrice", "max"],
+  ["storage", "storage"], ["ram", "ram"], ["color", "color"], ["size", "size"], ["inStock", "inStock"],
+];
 
 /** Search and category page: every filter of the specification (brand, storage, memory, colour, screen, price, stock, warranty, shop). */
 export function StoreSearchPage() {
@@ -16,15 +22,29 @@ export function StoreSearchPage() {
   const meta = useStoreMeta();
   const [params, setParams] = useSearchParams();
   const [products, setProducts] = useState<ProductCard[] | null>(null);
+  const [smart, setSmart] = useState<ShopSearchAnswer | null>(null);
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
   const get = (k: string) => params.get(k) ?? "";
   const key = FILTER_KEYS.map((k) => `${k}=${get(k)}`).join("&");
 
+  // A phrase goes to NOHIVO SMART SEARCH (prices typed in FCFA); browsing a category stays on the catalogue.
+  const smartQuery = (pageNo: number) => {
+    const query: Record<string, string | undefined> = { lang, page: pageNo > 1 ? String(pageNo) : undefined };
+    for (const k of FILTER_KEYS) query[k] = params.get(k) || undefined;
+    return api.get<ShopSearchAnswer>(`/search/shop${qs(query)}`);
+  };
+
   useEffect(() => {
     setProducts(null);
     setPage(1);
+    if (get("q")) {
+      rememberSearch(get("q"));
+      smartQuery(1).then((r) => { setSmart(r); setProducts(r.products); setMore(r.more); }).catch(() => { setSmart(null); setProducts([]); });
+      return;
+    }
+    setSmart(null);
     const query: Record<string, string | undefined> = {};
     for (const k of FILTER_KEYS) query[k] = params.get(k) || undefined;
     // Prices are typed in FCFA by the client; the API compares minor units.
@@ -33,10 +53,14 @@ export function StoreSearchPage() {
     api.get<{ products: ProductCard[]; more: boolean }>(`/store/catalog/products${qs(query)}`)
       .then((r) => { setProducts(r.products); setMore(r.more); }).catch(() => setProducts([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, lang]);
 
   const loadMore = () => {
     const next = page + 1;
+    if (get("q")) {
+      smartQuery(next).then((r) => { setProducts((p) => [...(p ?? []), ...r.products]); setMore(r.more); setPage(next); });
+      return;
+    }
     const query: Record<string, string | undefined> = { page: String(next) };
     for (const k of FILTER_KEYS) query[k] = params.get(k) || undefined;
     if (query.min) query.min = String(toMinor(Number(query.min), "XAF"));
@@ -57,8 +81,43 @@ export function StoreSearchPage() {
   const current = cats.find((c) => c.code === get("category"));
   const main = current?.parent ? cats.find((c) => c.code === current.parent) : current;
   const subs = main ? cats.filter((c) => c.parent === main.code) : [];
-  const title = current ? catName(current, lang) : get("q") ? `« ${get("q")} »` : l("Tous les produits", "All products");
-  const activeCount = FILTER_KEYS.filter((k) => !["q", "category", "sort"].includes(k) && get(k)).length;
+  const title = get("q") ? `« ${smart?.corrected ?? get("q")} »` : current ? catName(current, lang) : l("Tous les produits", "All products");
+  const activeCount = FILTER_KEYS.filter((k) => !["q", "category", "sort", "ignore"].includes(k) && get(k)).length;
+
+  // What was understood from the phrase, as filters the client can remove.
+  const chips: { key: string; label: ReactNode; remove: () => void }[] = [];
+  if (smart) {
+    const c = smart.criteria;
+    const label = (k: keyof ShopCriteria): string | null => {
+      switch (k) {
+        case "categories": return c.categories?.length ? c.categories.slice(0, 3).map((code) => { const cat = cats.find((x) => x.code === code); return cat ? catName(cat, lang) : code; }).join(" · ") : null;
+        case "brand": return c.brand ? (meta?.brands.find((b) => b.code === c.brand)?.name ?? c.brand) : null;
+        case "model": return c.model ? c.model.split(" ").map((w) => ({ iphone: "iPhone", ipad: "iPad", macbook: "MacBook" } as Record<string, string>)[w] ?? (/^[a-z]\d/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(" ") : null;
+        case "minPrice": return c.minPrice ? `≥ ${c.minPrice.toLocaleString("fr-FR")} FCFA` : null;
+        case "maxPrice": return c.maxPrice ? `≤ ${c.maxPrice.toLocaleString("fr-FR")} FCFA` : null;
+        case "storage": return c.storage ? storageText(c.storage, lang) : null;
+        case "ram": return c.ram ? `${storageText(c.ram, lang)} RAM` : null;
+        case "color": return c.color ? c.color.charAt(0).toUpperCase() + c.color.slice(1) : null;
+        case "size": return c.size ? `${String(c.size).replace(".", ",")} ${l("pouces", "inches")}` : null;
+        case "inStock": return c.inStock ? l("Disponible", "Available") : null;
+        default: return null;
+      }
+    };
+    for (const [k, param] of CRITERIA_PARAMS) {
+      const text = label(k);
+      if (!text) continue;
+      chips.push({
+        key: k, label: text,
+        remove: () => {
+          const next = new URLSearchParams(params);
+          if (param && next.get(param)) next.delete(param);
+          else next.set("ignore", [...(next.get("ignore") ?? "").split(",").filter(Boolean), k].join(","));
+          setParams(next, { replace: true });
+        },
+      });
+    }
+  }
+  const alternatives: AlternativeCard[] = smart?.alternatives ?? [];
 
   const filters = (
     <div className="space-y-4 text-sm">
@@ -140,7 +199,17 @@ export function StoreSearchPage() {
           </button>
         </div>
       </div>
-      {subs.length > 0 && (
+      {chips.length > 0 && (
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          {chips.map((chip) => (
+            <button key={chip.key} onClick={chip.remove} className="flex shrink-0 items-center gap-1 rounded-full border border-gold-300 bg-gold-50 px-3 py-1.5 text-sm font-semibold text-ink"
+              aria-label={`${l("Retirer", "Remove")} ${typeof chip.label === "string" ? chip.label : ""}`}>
+              {chip.label}<X className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+      {!get("q") && subs.length > 0 && (
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
           <button onClick={() => set("category", main!.code)} className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold ${current?.code === main!.code ? "border-ink bg-ink text-white" : "border-slate-200 bg-white"}`}>
             {l("Tout", "All")}
@@ -156,9 +225,24 @@ export function StoreSearchPage() {
         <aside className="hidden lg:block"><div className="card sticky top-20 p-4">{filters}</div></aside>
         <div className="space-y-4">
           {!products ? <Spinner /> : (
-            <ProductGrid products={products} empty={<p className="card p-8 text-center text-slate-600">{l("Aucun produit ne correspond.", "No matching product.")}</p>} />
+            <div onClickCapture={clickRecorder(smart?.logId ?? null, products.map((p) => p.id))}>
+              <ProductGrid products={products} empty={alternatives.length ? null : <p className="card p-8 text-center text-slate-600">{l("Aucun produit ne correspond.", "No matching product.")}</p>} />
+            </div>
           )}
           {more && <button className="btn-outline w-full" onClick={loadMore}>{l("Voir plus", "See more")}</button>}
+          {alternatives.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="font-display text-lg font-bold text-ink">{products?.length ? l("Proches de votre recherche", "Close to your search") : l("Pas trouvé exactement. Proches :", "Not found exactly. Close:")}</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" onClickCapture={clickRecorder(smart?.logId ?? null, alternatives.map((p) => p.id), true)}>
+                {alternatives.map((p) => (
+                  <div key={p.id} className="flex flex-col gap-1">
+                    <ProductTile p={p} />
+                    <p className="px-1 text-xs text-slate-500">{p.differences.join(" · ")}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
       {showFilters && (

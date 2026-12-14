@@ -42,7 +42,7 @@ export function GlobalSearchPage() {
   const keyboard = useKeyboardOffset();
   const input = useRef<HTMLInputElement>(null);
   const [pros, setPros] = useState<ProCard[] | null>(null);
-  const [products, setProducts] = useState<ProductCard[] | null>(null);
+  const [products, setProducts] = useState<(ProductCard & { differences?: string[] })[] | null>(null);
   const [places, setPlaces] = useState<FoundPlace[] | null>(null);
 
   useEffect(() => {
@@ -56,7 +56,10 @@ export function GlobalSearchPage() {
     let live = true;
     api.get<{ results: ProCard[] }>(`/pros/search${qs({ q: term, lang })}`).then((r) => live && setPros(r.results.slice(0, 5))).catch(() => live && setPros([]));
     // Devices come from NOHIVO STORE.
-    api.get<{ products: ProductCard[] }>(`/store/catalog/products${qs({ q: term })}`).then((r) => live && setProducts(r.products.slice(0, 5))).catch(() => live && setProducts([]));
+    // NOHIVO SMART SEARCH: phrases, mistakes, budgets; the closest products when nothing matches.
+    api.get<{ products: ProductCard[]; alternatives: (ProductCard & { differences: string[] })[] }>(`/search/shop${qs({ q: term, lang, live: "1" })}`)
+      .then((r) => live && setProducts(r.products.length ? r.products.slice(0, 5) : r.alternatives.slice(0, 3)))
+      .catch(() => live && setProducts([]));
     // Places also query the map provider (daily quota), so they wait for three letters.
     if (term.length >= 3) api.get<{ results: FoundPlace[] }>(`/places/search${qs({ q: term, country, wide: "1" })}`).then((r) => live && setPlaces(r.results.slice(0, 5))).catch(() => live && setPlaces([]));
     else setPlaces([]);
@@ -122,7 +125,7 @@ export function GlobalSearchPage() {
           {show("shop") && !!products?.length && (
             <Section title="STORE">
               {products.map((p) => (
-                <Row key={p.id} to={`/boutique/produit/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={p.name} sub={p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : p.brand} />
+                <Row key={p.id} to={`/boutique/produit/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={p.name} sub={[p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : p.brand, p.differences?.join(" · ")].filter(Boolean).join(" · ")} />
               ))}
             </Section>
           )}
