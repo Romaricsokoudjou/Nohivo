@@ -7,11 +7,12 @@ import { Alert, Spinner } from "../components/ui";
 import { api, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import type { ProCard as Pro } from "../lib/types";
+import { recordClick } from "../lib/smartSearch";
 
 export function SearchPage() {
   const { t, lang, errorText } = useI18n();
   const [params, setParams] = useSearchParams();
-  const [data, setData] = useState<{ results: Pro[]; total: number; page: number; pageSize: number; understood?: Understood | null } | null>(null);
+  const [data, setData] = useState<{ results: Pro[]; total: number; page: number; pageSize: number; understood?: Understood | null; logId?: string | null } | null>(null);
   const [error, setError] = useState("");
 
   const radius = Number(params.get("radiusKm") ?? 25);
@@ -115,7 +116,10 @@ export function SearchPage() {
                 <div className="card p-8 text-center text-slate-600">{t("search.none")}</div>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {data.results.map((p) => <ProCard key={p.id} pro={p} />)}
+                  {data.results.map((p, i) => (
+                    // NOHIVO SMART SEARCH: the profile opened after a search, for ADMIN's statistics.
+                    <div key={p.id} onClickCapture={() => recordClick(data.logId ?? null, p.id, (page - 1) * data.pageSize + i)}><ProCard pro={p} /></div>
+                  ))}
                 </div>
               )}
               {data.total > data.pageSize && (

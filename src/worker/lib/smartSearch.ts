@@ -41,6 +41,11 @@ type Row = Record<string, unknown>;
 
 let vocabCache: { at: number; vocab: ShopVocab } | null = null;
 
+/** Drops the shop vocabulary kept in memory, so that a synonym changed in ADMIN is used at once on this worker. */
+export function forgetShopVocab() {
+  vocabCache = null;
+}
+
 export async function shopVocab(db: Database): Promise<ShopVocab> {
   if (vocabCache && Date.now() - vocabCache.at < 10 * 60_000) return vocabCache.vocab;
   const [cats, brands, names, syn] = await Promise.all([

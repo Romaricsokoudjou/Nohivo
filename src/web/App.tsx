@@ -76,6 +76,7 @@ const PlaceSearchPage = lazy(() => import("./pages/place/Place").then((m) => ({ 
 const PlaceEstablishmentPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceEstablishmentPage })));
 const PlaceCheckoutPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceCheckoutPage })));
 const MyStaysPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.MyStaysPage })));
+const AdminSearch = lazy(() => import("./pages/admin/AdminSearch").then((m) => ({ default: m.AdminSearch })));
 const AdminPlace = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlace })));
 const AdminPlaceDetail = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceDetail })));
 const AdminPlaceBookings = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceBookings })));
@@ -288,6 +289,7 @@ export function App() {
         <Route path="verifications" element={<AdminVerifications />} />
         <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
         <Route path="catalogue" element={<AdminCatalog />} />
+        <Route path="recherche" element={<Lazy><AdminSearch /></Lazy>} />
         <Route path="langues" element={<AdminLessons />} />
         <Route path="langues/parametres" element={<AdminLessonSettings />} />
         <Route path="langues/:offerId" element={<AdminLessonDetail />} />
