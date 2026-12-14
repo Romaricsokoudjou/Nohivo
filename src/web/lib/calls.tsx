@@ -115,7 +115,7 @@ if (typeof window !== "undefined") {
 }
 
 /** Ringtones made with Web Audio: no file to download, works offline. */
-function createTone(kind: "ring" | "ringback") {
+function createTone(kind: "ring" | "ringback" | "alarm") {
   let timer: ReturnType<typeof setInterval> | undefined;
   let active = false;
   const voices: { osc: OscillatorNode; gain: GainNode }[] = [];
@@ -124,14 +124,17 @@ function createTone(kind: "ring" | "ringback") {
     if (!ctx || !active) return;
     const now = ctx.currentTime;
     // Ring: two quick double tones, like a phone. Ringback: one long, soft tone.
-    const notes = kind === "ring" ? [[880, 0], [660, 0.2], [880, 0.6], [660, 0.8]] : [[440, 0]];
+    // Alarm (new order in NOHIVO RIDE): louder and faster, high notes that carry.
+    const notes = kind === "alarm" ? [[1320, 0], [990, 0.15], [1320, 0.3], [990, 0.45], [1320, 0.6], [990, 0.75]]
+      : kind === "ring" ? [[880, 0], [660, 0.2], [880, 0.6], [660, 0.8]] : [[440, 0]];
     notes.forEach(([f, at]) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.frequency.value = f;
-      const len = kind === "ring" ? 0.18 : 1;
+      if (kind === "alarm") osc.type = "square";
+      const len = kind === "alarm" ? 0.13 : kind === "ring" ? 0.18 : 1;
       gain.gain.setValueAtTime(0.0001, now + at);
-      gain.gain.exponentialRampToValueAtTime(kind === "ring" ? 0.4 : 0.08, now + at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(kind === "alarm" ? 1 : kind === "ring" ? 0.4 : 0.08, now + at + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + at + len);
       osc.connect(gain).connect(ctx.destination);
       osc.start(now + at);
@@ -143,13 +146,13 @@ function createTone(kind: "ring" | "ringback") {
         voices.splice(voices.indexOf(voice), 1);
       };
     });
-    if (kind === "ring" && "vibrate" in navigator) navigator.vibrate?.([400, 200, 400]);
+    if (kind !== "ringback" && "vibrate" in navigator) navigator.vibrate?.(kind === "alarm" ? [700, 200, 700] : [400, 200, 400]);
   };
   return {
     start() {
       active = true;
       beep();
-      timer = setInterval(beep, kind === "ring" ? 2200 : 3000);
+      timer = setInterval(beep, kind === "alarm" ? 1400 : kind === "ring" ? 2200 : 3000);
     },
     stop() {
       active = false;
@@ -167,6 +170,17 @@ function createTone(kind: "ring" | "ringback") {
   };
 }
 
+
+/**
+ * Rings loudly (and vibrates) for a new order in NOHIVO RIDE, until stop() or `seconds` have passed.
+ * The sound plays only once the page has been touched since it opened (a browser rule).
+ */
+export function startOfferRing(seconds = 30) {
+  const tone = createTone("alarm");
+  tone.start();
+  const t = setTimeout(() => tone.stop(), seconds * 1000);
+  return () => { clearTimeout(t); tone.stop(); };
+}
 
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();

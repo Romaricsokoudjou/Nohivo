@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { BadgeCheck, CalendarClock, CircleDot, FileUp, MapPin, Navigation, Power, Star } from "lucide-react";
+import { BadgeCheck, BellRing, CalendarClock, CircleDot, FileUp, MapPin, Navigation, Power, Star } from "lucide-react";
+import { startOfferRing } from "../../lib/calls";
 import { Alert, Spinner } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
@@ -66,15 +67,41 @@ export function CourierDashboard({ courier, reload, onEdit, hideDocuments = fals
   const canWork = !sub.required || sub.active;
   const money = (v: number) => formatMoney(v, courier.stats.currencyCode ?? "XAF", lang);
 
+  // A new order rings loudly until the partner looks at it (or for 30 seconds).
+  const seen = useRef<Set<string> | null>(null);
+  const stopRing = useRef<(() => void) | null>(null);
+  const [ringing, setRinging] = useState(false);
+  const silence = useCallback(() => { stopRing.current?.(); stopRing.current = null; setRinging(false); }, []);
   const loadOffers = useCallback(() => {
-    if (!approved || !courier.available || courier.activeRideId) return setOffers(null);
-    api.get<{ offers: Offer[] }>("/mobility/courier/offers").then((r) => setOffers(r.offers)).catch(() => setOffers([]));
-  }, [approved, courier.available, courier.activeRideId]);
+    if (!approved || !courier.available || courier.activeRideId) { silence(); return setOffers(null); }
+    api.get<{ offers: Offer[] }>("/mobility/courier/offers").then((r) => {
+      const fresh = seen.current ? r.offers.filter((o) => !seen.current!.has(o.id)) : [];
+      seen.current = new Set(r.offers.map((o) => o.id));
+      setOffers(r.offers);
+      if (fresh.length && !stopRing.current) {
+        const stop = startOfferRing(30);
+        stopRing.current = stop;
+        setRinging(true);
+        setTimeout(() => { if (stopRing.current === stop) silence(); }, 30_000);
+      }
+    }).catch(() => setOffers([]));
+  }, [approved, courier.available, courier.activeRideId, silence]);
   useEffect(() => {
     loadOffers();
-    const t = setInterval(loadOffers, 15000);
-    return () => clearInterval(t);
-  }, [loadOffers]);
+    const t = setInterval(loadOffers, 8000);
+    return () => { clearInterval(t); silence(); };
+  }, [loadOffers, silence]);
+  // While online, the position is sent about once a minute so that new orders ring for the nearest partners first.
+  useEffect(() => {
+    if (!approved || !courier.available || !("geolocation" in navigator)) return;
+    let last = 0;
+    const id = navigator.geolocation.watchPosition((p) => {
+      if (Date.now() - last < 60_000) return;
+      last = Date.now();
+      void api.post("/mobility/courier/position", { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => null);
+    }, () => null, { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 });
+    return () => navigator.geolocation.clearWatch(id);
+  }, [approved, courier.available]);
   useEffect(() => {
     api.get<{ rides: Ride[] }>("/mobility/courier/rides").then((r) => setRides(r.rides)).catch(() => setRides([]));
   }, [courier]);
@@ -143,8 +170,16 @@ export function CourierDashboard({ courier, reload, onEdit, hideDocuments = fals
             {l("Courses disponibles", "Available rides")}
           </h2>
           {!courier.available && <p className="mt-2 text-sm text-slate-600">{l("Passez en ligne pour voir les courses autour de vous.", "Go online to see rides around you.")}</p>}
+          {courier.available && (
+            <p className="mt-2 text-xs text-slate-500">{l("Une nouvelle course sonne fort sur cet écran. Les plus proches du client sont prévenus en premier : laissez la localisation activée. Une course acceptée puis rendue suspend votre compte jusqu'à minuit.", "A new ride rings loudly on this screen. Those nearest the client are told first: keep location on. A ride accepted then handed back suspends your account until midnight.")}</p>
+          )}
+          {ringing && (
+            <button type="button" onClick={silence} className="btn-gold mt-3 w-full animate-pulse">
+              <BellRing className="h-4 w-4" aria-hidden="true" />{l("Nouvelle course ! Arrêter la sonnerie", "New ride! Stop the ringing")}
+            </button>
+          )}
           {courier.available && !offers && <Spinner />}
-          {courier.available && offers?.length === 0 && <p className="mt-2 text-sm text-slate-600">{l("Aucune course pour le moment. La liste se met à jour toutes les 15 secondes.", "No rides right now. The list refreshes every 15 seconds.")}</p>}
+          {courier.available && offers?.length === 0 && <p className="mt-2 text-sm text-slate-600">{l("Aucune course pour le moment. La liste se met à jour toutes les 8 secondes.", "No rides right now. The list refreshes every 8 seconds.")}</p>}
           <ul className="mt-3 space-y-3">
             {offers?.map((o) => (
               <li key={o.id} className="rounded-xl border border-slate-200 p-4">
@@ -166,7 +201,7 @@ export function CourierDashboard({ courier, reload, onEdit, hideDocuments = fals
                   <RideMap className="mt-2 h-52" center={{ lat: o.pickupLat, lng: o.pickupLng }} pickup={{ lat: o.pickupLat, lng: o.pickupLng }}
                     dropoff={o.dropoffAddress ? { lat: o.dropoffLat, lng: o.dropoffLng } : null} />
                 )}
-                <button className="btn-primary mt-3" disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${o.id}/accept`), l("Course acceptée.", "Ride accepted.")).then(loadOffers)}>
+                <button className="btn-primary mt-3" disabled={action.busy} onClick={() => { silence(); act(() => api.post(`/mobility/rides/${o.id}/accept`), l("Course acceptée.", "Ride accepted.")).then(loadOffers); }}>
                   {l("Accepter", "Accept")}
                 </button>
               </li>

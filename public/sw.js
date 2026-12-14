@@ -81,8 +81,8 @@ async function handlePush(data) {
 
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const visible = windows.some((w) => w.visibilityState === "visible");
-  // The open app already rings and shows the call screen. Apple devices must still show every push.
-  if (kind === "call" && visible && !isApple) return;
+  // The open app already rings and shows the call screen (or the new order). Apple devices must still show every push.
+  if ((kind === "call" || kind === "ride") && visible && !isApple) return;
 
   const options = {
     body: data.body || "",
@@ -100,6 +100,11 @@ async function handlePush(data) {
       { action: "answer", title: "Répondre / Answer" },
       { action: "decline", title: "Refuser / Decline" },
     ];
+  } else if (kind === "ride") {
+    // A new order for the nearest riders and drivers: stays on screen and vibrates like a call until opened.
+    options.requireInteraction = true;
+    options.vibrate = RING_VIBRATION;
+    options.actions = [{ action: "open", title: "Voir la course / See the ride" }];
   } else {
     options.vibrate = [200, 100, 200];
   }

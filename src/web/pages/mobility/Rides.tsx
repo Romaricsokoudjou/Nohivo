@@ -202,7 +202,10 @@ export function RideDetailPage() {
               <button className="btn-primary w-full" disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/start`), flash ? l("Colis récupéré.", "Parcel picked up.") : l("Course démarrée.", "Ride started."))}>
                 {flash ? l("J'ai récupéré le colis", "I picked up the parcel") : l("Le client est à bord", "The client is on board")}
               </button>
-              <button className="btn-outline w-full" disabled={action.busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/cancel`, {}), l("Course rendue.", "Ride handed back."))}>
+              <button className="btn-outline w-full" disabled={action.busy} onClick={() => {
+                if (window.confirm(l("Rendre cette course ? Votre compte sera suspendu jusqu'à minuit.", "Hand back this ride? Your account will be suspended until midnight.")))
+                  act(() => api.post(`/mobility/rides/${ride.id}/cancel`, {}), l("Course rendue. Compte suspendu jusqu'à minuit.", "Ride handed back. Account suspended until midnight."));
+              }}>
                 {l("Je ne peux plus y aller", "I can no longer go")}
               </button>
             </section>

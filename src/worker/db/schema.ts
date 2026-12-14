@@ -1106,6 +1106,10 @@ export const couriers = pgTable(
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     verifiedBy: uuid("verified_by").references(() => users.id),
     available: boolean("available").notNull().default(false),
+    /** Last position sent by NOHIVO RIDE while online, to alert the nearest partners for a new order. */
+    lastLat: doublePrecision("last_lat"),
+    lastLng: doublePrecision("last_lng"),
+    locatedAt: timestamp("located_at", { withTimezone: true }),
     ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
     ratingCount: integer("rating_count").notNull().default(0),
     createdAt: createdAt(),
