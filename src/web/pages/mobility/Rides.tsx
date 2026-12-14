@@ -192,6 +192,8 @@ export function RideDetailPage() {
 
           {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
 
+          <PauseBox ride={ride} busy={action.busy} act={act} />
+
           <PaymentBox ride={ride} busy={action.busy} act={act} />
 
           {/* Rider or driver actions */}
@@ -254,6 +256,81 @@ export function RideDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Longest single pause, in minutes (the server also caps the total of a ride at 120 minutes). */
+const MAX_PAUSE_MINUTES = 60;
+const PAUSE_CHOICES = [5, 10, 15, 30];
+
+/**
+ * Paid pauses of a GO ride. The client picks how many minutes, sees the price and adds the pause; the driver sees it.
+ * The minutes are added to the price of the ride.
+ */
+function PauseBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [minutes, setMinutes] = useState(5);
+  const pauses = ride.pauses ?? [];
+  const isClient = ride.role === "client";
+  const rate = ride.pauseRateMinor ?? 0;
+  const canAdd = isClient && ride.status === "in_progress" && rate > 0;
+  if (!canAdd && !pauses.length) return null;
+  const now = Date.now();
+  const running = pauses.find((p) => new Date(p.startsAt).getTime() <= now && new Date(p.endsAt).getTime() > now);
+  const lastEnd = pauses.length ? new Date(pauses[pauses.length - 1].endsAt) : null;
+  const time = (d: string | Date) => new Date(d).toLocaleTimeString(lang === "en" ? "en-GB" : "fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const money = (m: number) => formatMoney(m, ride.currencyCode, lang);
+  const total = pauses.reduce((n, p) => n + p.minutes, 0);
+  return (
+    <section className="card space-y-3 p-5">
+      <h2 className="font-display text-lg font-bold">{l("Pauses", "Pauses")}</h2>
+      {running && (
+        <p className="rounded-lg bg-gold-50 p-3 text-sm font-semibold text-gold-700">
+          {l("Pause en cours jusqu'à ", "Pause until ")}{time(running.endsAt)}
+        </p>
+      )}
+      {pauses.length > 0 && (
+        <ul className="space-y-1 text-sm text-slate-700">
+          {pauses.map((p) => (
+            <li key={p.id} className="flex justify-between gap-2">
+              <span>{p.minutes} min · {time(p.startsAt)} – {time(p.endsAt)}</span>
+              <span className="font-semibold">{money(p.amountMinor)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canAdd && (
+        <>
+          <p className="text-sm text-slate-600">
+            {l("Besoin de vous arrêter ? Choisissez la durée de la pause : ", "Need to stop? Choose how long the pause lasts: ")}
+            <b>{money(rate)} {l("la minute", "per minute")}</b>{l(", ajoutés au prix de la course.", ", added to the ride price.")}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {PAUSE_CHOICES.map((m) => (
+              <button key={m} type="button" onClick={() => setMinutes(m)}
+                className={`badge py-1.5 ${minutes === m ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800"}`}>{m} min</button>
+            ))}
+            <label className="flex items-center gap-1 text-sm">
+              <input className="input w-20 py-1" type="number" min={1} max={MAX_PAUSE_MINUTES} value={minutes}
+                onChange={(e) => setMinutes(Math.max(1, Math.min(MAX_PAUSE_MINUTES, Math.round(Number(e.target.value) || 1))))} />
+              min
+            </label>
+          </div>
+          <button className="btn-primary w-full" disabled={busy || total + minutes > 120}
+            onClick={() => {
+              const msg = l(`Ajouter une pause de ${minutes} min pour ${money(minutes * rate)} ?`, `Add a ${minutes}-minute pause for ${money(minutes * rate)}?`);
+              if (window.confirm(msg)) act(() => api.post(`/mobility/rides/${ride.id}/pauses`, { minutes }), l("Pause ajoutée. Votre chauffeur est prévenu.", "Pause added. Your driver has been told."));
+            }}>
+            {l(`Ajouter une pause · ${money(minutes * rate)}`, `Add a pause · ${money(minutes * rate)}`)}
+          </button>
+          {lastEnd && lastEnd.getTime() > now && (
+            <p className="text-xs text-slate-500">{l("Une nouvelle pause commencera à la fin de la pause en cours.", "A new pause starts when the current one ends.")}</p>
+          )}
+          {ride.paymentMethod === "wallet" && <p className="text-xs text-slate-500">{l("Le montant est réservé sur votre portefeuille.", "The amount is reserved on your wallet.")}</p>}
+        </>
+      )}
+    </section>
   );
 }
 

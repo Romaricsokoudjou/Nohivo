@@ -1147,6 +1147,8 @@ export const mobilityTariffs = pgTable(
     minMinor: bigint("min_minor", { mode: "number" }).notNull().default(0),
     /** GO "à la durée": price of one hour with a driver. Null: not offered for this vehicle. */
     perHourMinor: bigint("per_hour_minor", { mode: "number" }),
+    /** GO: price of one minute of pause asked by the client during the ride. Null: 200 for XAF, no pause elsewhere. */
+    pausePerMinuteMinor: bigint("pause_per_minute_minor", { mode: "number" }),
     minDistanceM: integer("min_distance_m").notNull().default(0),
     feeBp: integer("fee_bp").notNull().default(0),
     currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
@@ -1384,4 +1386,22 @@ export const referralRewards = pgTable(
     index("referral_rewards_beneficiary_idx").on(t.beneficiaryId, t.createdAt),
     index("referral_rewards_due_idx").on(t.status, t.availableAt),
   ],
+);
+
+/** NOHIVO GO: a paid pause asked by the client during a ride, for a number of minutes chosen in advance. */
+export const ridePauses = pgTable(
+  "ride_pauses",
+  {
+    id: id(),
+    rideId: uuid("ride_id").notNull().references(() => rides.id, { onDelete: "cascade" }),
+    minutes: integer("minutes").notNull(),
+    rateMinor: bigint("rate_minor", { mode: "number" }).notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currencyCode: char("currency_code", { length: 3 }).notNull().references(() => currencies.code),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ride_pauses_ride_idx").on(t.rideId)],
 );

@@ -634,7 +634,35 @@ export function AdminPartnerSubscriptions() {
 interface TariffRow {
   id: string; cityId: string | null; cityName: string | null; service: Service; vehicleType: Vehicle;
   baseMinor: number; perKmMinor: number; minMinor: number; feeBp: number; currencyCode: string; active: boolean;
-  perHourMinor: number | null; minDistanceM: number;
+  perHourMinor: number | null; minDistanceM: number; pausePerMinuteMinor: number | null;
+}
+
+/** Price of a minute of pause in a GO ride: 200 FCFA by default in Central Africa (XAF), else nothing until set. */
+const DEFAULT_PAUSE_RATE: Record<string, number> = { XAF: 200 };
+
+/** Price of a minute of pause of a GO tariff, editable in place. Empty goes back to the default; 0 removes pauses. */
+function PausePrice({ t, factor, canEdit, onSave }: { t: TariffRow; factor: number; canEdit: boolean; onSave: (minor: number | null) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [value, setValue] = useState(t.pausePerMinuteMinor != null ? String(t.pausePerMinuteMinor / factor) : "");
+  if (t.service !== "go") return <span className="text-slate-400">—</span>;
+  const fallback = DEFAULT_PAUSE_RATE[t.currencyCode];
+  const shown = t.pausePerMinuteMinor ?? fallback ?? 0;
+  if (!edit) {
+    return (
+      <span className="whitespace-nowrap">
+        {shown > 0 ? <>{formatMoney(shown, t.currencyCode, "fr")} / min{t.pausePerMinuteMinor == null && <span className="text-slate-400"> (par défaut)</span>}</>
+          : <span className="text-slate-400">Pas de pause</span>}
+        {canEdit && t.active && <button type="button" className="ml-2 text-brand-700 underline" onClick={() => setEdit(true)}>Modifier</button>}
+      </span>
+    );
+  }
+  return (
+    <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); onSave(value.trim() === "" ? null : Math.round(Number(value) * factor)); setEdit(false); }}>
+      <input className="input w-24 py-1" type="number" min={0} step="any" value={value} placeholder={fallback ? String(fallback / factor) : ""} onChange={(e) => setValue(e.target.value)} autoFocus />
+      <span>/ min</span>
+      <button className="text-brand-700 underline">OK</button>
+    </form>
+  );
 }
 
 /** Shortest ride "à la distance", in km, editable in place. Empty or 0: no minimum. */
@@ -685,7 +713,7 @@ export function AdminMobilityTariffs() {
   const [country, setCountry] = useState("CM");
   const cities = useCities(country);
   const [rows, setRows] = useState<TariffRow[] | null>(null);
-  const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", perHour: "", minKm: "", fee: "0" });
+  const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", perHour: "", pause: "", minKm: "", fee: "0" });
   const action = useAction();
   const canEdit = user?.permissions.includes("finance.manage");
   const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
@@ -697,7 +725,7 @@ export function AdminMobilityTariffs() {
 
   return (
     <>
-      <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du prix minimum. Une course plus courte que la distance minimale est refusée. GO à la durée : heures × prix par heure ; l'option s'active dès qu'un prix par heure est saisi. Un tarif propre à une ville remplace le tarif national.">Tarifs DELIVERY et GO</PageTitle>
+      <PageTitle sub="Prix = prise en charge + prix au kilomètre, jamais en dessous du prix minimum. Une course plus courte que la distance minimale est refusée. GO à la durée : heures × prix par heure ; l'option s'active dès qu'un prix par heure est saisi. Pause (GO) : prix d'une minute de pause demandée par le client pendant la course (200 FCFA par défaut en FCFA d'Afrique centrale ; 0 = pas de pause). Un tarif propre à une ville remplace le tarif national.">Tarifs DELIVERY et GO</PageTitle>
       <select className="input mb-4 w-64" value={country} onChange={(e) => setCountry(e.target.value)}>
         {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
       </select>
@@ -706,10 +734,10 @@ export function AdminMobilityTariffs() {
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr><th className="px-3 py-2">Service</th><th className="px-3 py-2">Véhicule</th><th className="px-3 py-2">Zone</th><th className="px-3 py-2">Prise en charge</th><th className="px-3 py-2">Par km</th><th className="px-3 py-2">Prix minimum</th><th className="px-3 py-2">Distance min.</th><th className="px-3 py-2">Par heure (GO)</th><th className="px-3 py-2">Part NOHIVO</th><th className="px-3 py-2">Statut</th>{canEdit && <th />}</tr>
+              <tr><th className="px-3 py-2">Service</th><th className="px-3 py-2">Véhicule</th><th className="px-3 py-2">Zone</th><th className="px-3 py-2">Prise en charge</th><th className="px-3 py-2">Par km</th><th className="px-3 py-2">Prix minimum</th><th className="px-3 py-2">Distance min.</th><th className="px-3 py-2">Par heure (GO)</th><th className="px-3 py-2">Pause (GO)</th><th className="px-3 py-2">Part NOHIVO</th><th className="px-3 py-2">Statut</th>{canEdit && <th />}</tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={11} className="px-3 py-3 text-slate-500">Aucun tarif : le service n'est pas proposé dans ce pays.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={12} className="px-3 py-3 text-slate-500">Aucun tarif : le service n'est pas proposé dans ce pays.</td></tr>}
               {rows.map((t) => (
                 <tr key={t.id} className={`border-t border-slate-100 ${t.active ? "" : "text-slate-400"}`}>
                   <td className="px-3 py-2 font-medium">{serviceName(t.service)}</td>
@@ -720,6 +748,7 @@ export function AdminMobilityTariffs() {
                   <td className="px-3 py-2">{formatMoney(t.minMinor, t.currencyCode, "fr")}</td>
                   <td className="px-3 py-2"><MinDistance t={t} canEdit={!!canEdit} onSave={(minDistanceM) => act(() => api.patch(`/admin/mobility/tariffs/${t.id}`, { minDistanceM }), "Distance minimale enregistrée.")} /></td>
                   <td className="px-3 py-2"><HourPrice t={t} factor={factor} canEdit={!!canEdit} onSave={(perHourMinor) => act(() => api.patch(`/admin/mobility/tariffs/${t.id}`, { perHourMinor }), "Prix par heure enregistré.")} /></td>
+                  <td className="px-3 py-2"><PausePrice t={t} factor={factor} canEdit={!!canEdit} onSave={(pausePerMinuteMinor) => act(() => api.patch(`/admin/mobility/tariffs/${t.id}`, { pausePerMinuteMinor }), "Prix de la minute de pause enregistré.")} /></td>
                   <td className="px-3 py-2">{(t.feeBp / 100).toFixed(1)} %</td>
                   <td className="px-3 py-2">{t.active ? "Actif" : "Inactif"}</td>
                   {canEdit && <td className="px-3 py-2 text-right"><button className="text-brand-700 underline" onClick={() => act(() => api.patch(`/admin/mobility/tariffs/${t.id}`, { active: !t.active }), "Tarif mis à jour.")}>{t.active ? "Désactiver" : "Activer"}</button></td>}
@@ -739,8 +768,9 @@ export function AdminMobilityTariffs() {
               minMinor: Math.round(Number(form.min || 0) * factor), feeBp: Math.round(Number(form.fee || 0) * 100),
               perHourMinor: form.service === "go" && Number(form.perHour) > 0 ? Math.round(Number(form.perHour) * factor) : null,
               minDistanceM: Math.round(Number(form.minKm || 0) * 1000),
+              pausePerMinuteMinor: form.service === "go" && form.pause.trim() !== "" ? Math.round(Number(form.pause) * factor) : null,
             }), "Tarif enregistré. Il remplace l'ancien tarif de la même zone.");
-            if (ok) setForm({ ...form, base: "", perKm: "", min: "", perHour: "", minKm: "" });
+            if (ok) setForm({ ...form, base: "", perKm: "", min: "", perHour: "", pause: "", minKm: "" });
           }}>
           <h2 className="font-display text-lg font-bold text-ink md:col-span-4">Nouveau tarif ({currency})</h2>
           <select className="input" value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value as Service })}>
@@ -758,6 +788,7 @@ export function AdminMobilityTariffs() {
           <input className="input" type="number" min={0} max={50} step="0.1" required placeholder="Part NOHIVO (%)" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />
           <input className="input md:col-span-2" type="number" min={0} max={50} step="0.1" placeholder="Distance minimale en km (facultatif)" value={form.minKm} onChange={(e) => setForm({ ...form, minKm: e.target.value })} />
           {form.service === "go" && <input className="input md:col-span-2" type="number" min={0} step="any" placeholder="Prix par heure, course à la durée (facultatif)" value={form.perHour} onChange={(e) => setForm({ ...form, perHour: e.target.value })} />}
+          {form.service === "go" && <input className="input md:col-span-2" type="number" min={0} step="any" placeholder={`Prix d'une minute de pause (vide : ${DEFAULT_PAUSE_RATE[currency] ? `${DEFAULT_PAUSE_RATE[currency]} par défaut` : "pas de pause"})`} value={form.pause} onChange={(e) => setForm({ ...form, pause: e.target.value })} />}
           <button className="btn-primary md:col-span-4">Enregistrer le tarif</button>
         </form>
       )}

@@ -70,6 +70,7 @@ interface Tariff {
   perKmMinor: number;
   minMinor: number;
   perHourMinor: number | null;
+  pausePerMinuteMinor: number | null;
   minDistanceM: number;
   feeBp: number;
   currencyCode: string;
@@ -103,7 +104,8 @@ const MAX_MIN_DISTANCE_M = 50_000;
 async function findTariff(db: Database, cityId: string, service: string, vehicle: string) {
   const rows = await db.execute(sql`
     SELECT t.id, t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
-           t.per_hour_minor::float8 AS "perHourMinor", t.min_distance_m AS "minDistanceM", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode"
+           t.per_hour_minor::float8 AS "perHourMinor", t.pause_per_minute_minor::float8 AS "pausePerMinuteMinor",
+           t.min_distance_m AS "minDistanceM", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode"
     FROM cities ci
     JOIN mobility_tariffs t ON t.country_code = ci.country_code AND (t.city_id = ci.id OR t.city_id IS NULL)
     WHERE ci.id = ${cityId} AND ci.active AND t.active AND t.service = ${service}::mobility_service AND t.vehicle_type = ${vehicle}::vehicle_type
@@ -198,14 +200,40 @@ const createRideSchema = tripSchema.extend({
  * NOHIVO keeps the amount until the ride is completed, then pays the partner (lib/referrals.ts onRideCompleted).
  */
 async function payRideFromWallet(tx: Executor, ride: { id: string; service: string; clientId: string; priceMinor: number; currency: string }) {
+  const fromBonus = await chargeClientWallet(tx, ride, ride.priceMinor);
+  await tx.execute(sql`UPDATE rides SET payment_state = 'held', paid_minor = ${ride.priceMinor}, bonus_used_minor = ${fromBonus} WHERE id = ${ride.id}`);
+}
+
+/** Takes an amount from the client's wallet for a ride, bonuses first; returns the part taken from bonuses. */
+async function chargeClientWallet(tx: Executor, ride: { id: string; service: string; clientId: string; currency: string }, amountMinor: number, note?: string) {
   const wallet = await walletId(tx, ride.clientId, ride.currency);
   const [w] = (await tx.execute(sql`SELECT bonus_minor::float8 AS bonus FROM wallets WHERE id = ${wallet} FOR UPDATE`)) as unknown as { bonus: number }[];
-  const fromBonus = Math.min(Number(w?.bonus ?? 0), ride.priceMinor);
-  const fromMain = ride.priceMinor - fromBonus;
+  const fromBonus = Math.min(Number(w?.bonus ?? 0), amountMinor);
+  const fromMain = amountMinor - fromBonus;
   const kind = ride.service === "flash" ? "delivery_payment" : "ride_payment";
-  if (fromBonus > 0) await move(tx, wallet, -fromBonus, kind, { bucket: "bonus", rideId: ride.id, actorId: ride.clientId });
-  if (fromMain > 0) await move(tx, wallet, -fromMain, kind, { bucket: "main", rideId: ride.id, actorId: ride.clientId });
-  await tx.execute(sql`UPDATE rides SET payment_state = 'held', paid_minor = ${ride.priceMinor}, bonus_used_minor = ${fromBonus} WHERE id = ${ride.id}`);
+  if (fromBonus > 0) await move(tx, wallet, -fromBonus, kind, { bucket: "bonus", rideId: ride.id, actorId: ride.clientId, note });
+  if (fromMain > 0) await move(tx, wallet, -fromMain, kind, { bucket: "main", rideId: ride.id, actorId: ride.clientId, note });
+  return fromBonus;
+}
+
+/* ---------------- Paid pauses (NOHIVO GO) ---------------- */
+
+/** Longest single pause and longest total of pauses on one ride, in minutes. */
+export const MAX_PAUSE_MINUTES = 60;
+export const MAX_PAUSE_TOTAL_MINUTES = 120;
+/** Price of a minute of pause when the administrator has not set one: 200 FCFA in Central Africa (XAF). */
+const DEFAULT_PAUSE_RATE: Record<string, number> = { XAF: 200 };
+
+/**
+ * Price of one minute of pause for a ride: the one set on the current tariff of its city, service and vehicle,
+ * else the default of its currency. Null: pauses are not offered there.
+ */
+async function pauseRateFor(db: Executor, ride: { cityId: string; service: string; vehicleType: string; currencyCode: string; billing: string }) {
+  if (ride.service !== "go" || ride.billing !== "distance") return null;
+  const t = await findTariff(db as Database, ride.cityId, ride.service, ride.vehicleType);
+  const set = t && t.currencyCode === ride.currencyCode ? t.pausePerMinuteMinor : null;
+  const rate = set != null ? Number(set) : DEFAULT_PAUSE_RATE[String(ride.currencyCode)] ?? null;
+  return rate && rate > 0 ? rate : null;
 }
 
 /**
@@ -437,6 +465,12 @@ async function rideView(db: Database, { ride, role }: RideAccess) {
   const [dispute] = await db.execute(sql`SELECT reference, status, resolution, opener_role AS "openerRole", created_at AS "createdAt"
     FROM ride_disputes WHERE ride_id = ${ride.id} ORDER BY created_at DESC LIMIT 1`);
   out.dispute = dispute ?? null;
+  // Paid pauses (GO): each side sees them; the client also sees the price of a minute while the ride is under way.
+  out.pauses = await db.execute(sql`SELECT id, minutes, rate_minor::float8 AS "rateMinor", amount_minor::float8 AS "amountMinor",
+      starts_at AS "startsAt", ends_at AS "endsAt" FROM ride_pauses WHERE ride_id = ${ride.id} ORDER BY starts_at`);
+  out.pauseRateMinor = ride.status === "in_progress"
+    ? await pauseRateFor(db, ride as unknown as { cityId: string; service: string; vehicleType: string; currencyCode: string; billing: string })
+    : null;
   return out;
 
 }
@@ -477,6 +511,62 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
     await notify(db, ride.courierUserId, "ride.cancelled", { fr: "Course annulée par le client", en: "Ride cancelled by the client" }, null, RIDE_HOME);
   }
   return c.json({ ok: true });
+});
+
+/**
+ * The client asks for a paid pause during a GO ride, for a number of minutes chosen now. The minutes are paid at the
+ * price of a minute set by the administrator; they are added to the ride's price (taken at once from the wallet for a
+ * wallet ride, collected by the driver for a cash ride) and shared like the rest of the ride. A pause asked while
+ * another one runs starts when that one ends.
+ */
+mobilityRoutes.post("/rides/:id/pauses", async (c) => {
+  const user = requireUser(c);
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "client") throw new ApiError(403, "forbidden");
+  const { minutes } = await parseBody(c, z.object({ minutes: z.number().int().min(1).max(MAX_PAUSE_MINUTES) }));
+  const db = c.var.db;
+  const r = ride as unknown as { id: string; service: string; status: string; clientId: string; cityId: string; vehicleType: string;
+    currencyCode: string; billing: string; paymentMethod: string; paymentState: string | null; courierUserId: string | null };
+  if (r.service !== "go" || r.billing !== "distance") throw new ApiError(422, "pause_not_available");
+  if (r.status !== "in_progress") throw new ApiError(409, "ride_status_invalid");
+  const rate = await pauseRateFor(db, r);
+  if (!rate) throw new ApiError(422, "pause_not_available");
+  const tariff = await findTariff(db, r.cityId, r.service, r.vehicleType);
+  const amount = minutes * rate;
+  const fee = Math.floor((amount * Number(tariff?.feeBp ?? 0)) / 10000);
+
+  const pause = await db.transaction(async (tx) => {
+    const locked = await tx.execute(sql`SELECT payment_method AS "paymentMethod", payment_state AS "paymentState" FROM rides
+      WHERE id = ${r.id} AND status = 'in_progress' FOR UPDATE`);
+    const row = locked[0] as { paymentMethod: string; paymentState: string | null } | undefined;
+    if (!row) throw new ApiError(409, "ride_status_invalid");
+    const [sum] = (await tx.execute(sql`SELECT coalesce(sum(minutes), 0)::int AS total, max(ends_at) AS "lastEnd"
+      FROM ride_pauses WHERE ride_id = ${r.id}`)) as unknown as { total: number; lastEnd: string | null }[];
+    if (Number(sum.total) + minutes > MAX_PAUSE_TOTAL_MINUTES) throw new ApiError(422, "pause_limit_reached");
+    const wallet = row.paymentMethod === "wallet";
+    if (wallet && row.paymentState !== "held") throw new ApiError(409, "ride_status_invalid");
+    let fromBonus = 0;
+    if (wallet) fromBonus = await chargeClientWallet(tx, { ...r, currency: r.currencyCode }, amount, `Pause de ${minutes} min`);
+    await tx.execute(sql`UPDATE rides SET price_minor = price_minor + ${amount}::bigint, fee_minor = fee_minor + ${fee}::bigint,
+        paid_minor = CASE WHEN ${wallet}::boolean THEN paid_minor + ${amount}::bigint ELSE paid_minor END,
+        bonus_used_minor = CASE WHEN ${wallet}::boolean THEN bonus_used_minor + ${fromBonus}::bigint ELSE bonus_used_minor END, updated_at = now()
+      WHERE id = ${r.id}`);
+    const [p] = (await tx.execute(sql`INSERT INTO ride_pauses (ride_id, minutes, rate_minor, amount_minor, currency_code, starts_at, ends_at, created_by)
+      SELECT ${r.id}::uuid, ${minutes}::int, ${rate}::bigint, ${amount}::bigint, ${r.currencyCode}::char(3), s.t,
+        s.t + make_interval(mins => ${minutes}::int), ${user.id}::uuid
+      FROM (SELECT greatest(now(), coalesce(max(ends_at), now())) AS t FROM ride_pauses WHERE ride_id = ${r.id}) s
+      RETURNING id, minutes, amount_minor::float8 AS "amountMinor", starts_at AS "startsAt", ends_at AS "endsAt"`)) as unknown as {
+      id: string; minutes: number; amountMinor: number; startsAt: string; endsAt: string }[];
+    return p;
+  });
+
+  if (r.courierUserId) {
+    const cur = String(r.currencyCode);
+    const money = `${amount.toLocaleString("fr-FR")} ${cur === "XAF" || cur === "XOF" ? "FCFA" : cur}`;
+    await notify(db, r.courierUserId, "ride.pause", { fr: `Pause de ${minutes} min demandée par le client`, en: `${minutes}-minute pause asked by the client` },
+      { fr: `Ajoutée au prix de la course : ${money}.`, en: `Added to the ride price: ${money}.` }, rideLink(r.id));
+  }
+  return c.json({ pause }, 201);
 });
 
 mobilityRoutes.post("/rides/:id/rate", async (c) => {
@@ -1570,7 +1660,8 @@ mobilityAdminRoutes.get("/tariffs", async (c) => {
   const rows = await c.var.db.execute(sql`
     SELECT t.id, t.city_id AS "cityId", ci.name AS "cityName", t.service, t.vehicle_type AS "vehicleType",
            t.base_minor::float8 AS "baseMinor", t.per_km_minor::float8 AS "perKmMinor", t.min_minor::float8 AS "minMinor",
-           t.per_hour_minor::float8 AS "perHourMinor", t.min_distance_m AS "minDistanceM", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode", t.active
+           t.per_hour_minor::float8 AS "perHourMinor", t.pause_per_minute_minor::float8 AS "pausePerMinuteMinor",
+           t.min_distance_m AS "minDistanceM", t.fee_bp AS "feeBp", t.currency_code AS "currencyCode", t.active
     FROM mobility_tariffs t LEFT JOIN cities ci ON ci.id = t.city_id
     WHERE t.country_code = ${country} ORDER BY t.service, t.vehicle_type, ci.name NULLS FIRST`);
   return c.json({ tariffs: rows });
@@ -1590,6 +1681,8 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
     minMinor: money,
     /** GO "à la durée". Null or absent: not offered. */
     perHourMinor: money.nullable().optional(),
+    /** GO: price of one minute of pause. Null or absent: the default (200 for XAF), 0: no pause. */
+    pausePerMinuteMinor: money.nullable().optional(),
     /** Shortest ride "à la distance", in metres. 0: no minimum. */
     minDistanceM: z.number().int().min(0).max(MAX_MIN_DISTANCE_M).default(0),
     feeBp: z.number().int().min(0).max(5000),
@@ -1608,9 +1701,10 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
     AND city_id IS NOT DISTINCT FROM ${input.cityId ?? null}::uuid AND service = ${input.service}::mobility_service
     AND vehicle_type = ${input.vehicleType}::vehicle_type AND active`);
   const [row] = await db.execute(sql`INSERT INTO mobility_tariffs (country_code, city_id, service, vehicle_type, base_minor, per_km_minor, min_minor,
-                                                                   per_hour_minor, min_distance_m, fee_bp, currency_code)
+                                                                   per_hour_minor, pause_per_minute_minor, min_distance_m, fee_bp, currency_code)
     VALUES (${input.countryCode}, ${input.cityId ?? null}, ${input.service}, ${input.vehicleType}, ${input.baseMinor}, ${input.perKmMinor},
-            ${input.minMinor}, ${input.service === "go" && input.perHourMinor ? input.perHourMinor : null}, ${input.minDistanceM},
+            ${input.minMinor}, ${input.service === "go" && input.perHourMinor ? input.perHourMinor : null},
+            ${input.service === "go" && input.pausePerMinuteMinor != null ? input.pausePerMinuteMinor : null}, ${input.minDistanceM},
             ${input.feeBp}, ${country.currencyCode}) RETURNING id`);
   await audit(c, "mobility_tariff.created", "mobility_tariff", (row as { id: string }).id, input);
   return c.json({ tariff: row }, 201);
@@ -1625,10 +1719,15 @@ mobilityAdminRoutes.patch("/tariffs/:id", async (c) => {
     active: z.boolean().optional(),
     perHourMinor: money.nullable().optional(),
     minDistanceM: z.number().int().min(0).max(MAX_MIN_DISTANCE_M).optional(),
-  }).refine((v) => v.active !== undefined || v.perHourMinor !== undefined || v.minDistanceM !== undefined));
+    /** GO: price of one minute of pause; null goes back to the default (200 for XAF), 0 removes pauses. */
+    pausePerMinuteMinor: money.nullable().optional(),
+  }).refine((v) => v.active !== undefined || v.perHourMinor !== undefined || v.minDistanceM !== undefined || v.pausePerMinuteMinor !== undefined));
   const db = c.var.db;
   const rows = input.active !== undefined
     ? await db.execute(sql`UPDATE mobility_tariffs SET active = ${input.active} WHERE id = ${id} RETURNING id`)
+    : input.pausePerMinuteMinor !== undefined
+      ? await db.execute(sql`UPDATE mobility_tariffs SET pause_per_minute_minor = ${input.pausePerMinuteMinor}
+          WHERE id = ${id} AND service = 'go' RETURNING id`)
     : input.minDistanceM !== undefined
       ? await db.execute(sql`UPDATE mobility_tariffs SET min_distance_m = ${input.minDistanceM} WHERE id = ${id} RETURNING id`)
       : await db.execute(sql`UPDATE mobility_tariffs SET per_hour_minor = ${input.perHourMinor || null}

@@ -42,6 +42,10 @@ export interface RideDetail extends Ride {
   paymentRequestedAt?: string | null; paymentRequestCount?: number; paymentDeclinedAt?: string | null; paymentConfirmedAt?: string | null;
   settlement?: { reference: string; totalMinor: number; createdAt: string; bonusMinor?: number; earningMinor?: number } | null;
   dispute?: { reference: string; status: "open" | "resolved"; resolution: string | null; openerRole: "client" | "courier"; createdAt: string } | null;
+  /** Paid pauses asked by the client during a GO ride. */
+  pauses?: { id: string; minutes: number; rateMinor: number; amountMinor: number; startsAt: string; endsAt: string }[];
+  /** Price of one minute of pause while the ride is under way; null when pauses are not offered. */
+  pauseRateMinor?: number | null;
 }
 
 export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO DELIVERY" : "NOHIVO GO");
