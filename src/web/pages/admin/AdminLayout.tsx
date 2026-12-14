@@ -42,6 +42,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/store/produits", label: "NOHIVO STORE · Produits", icon: Smartphone, perm: "store.read" },
       { to: "/admin/store/commandes", label: "NOHIVO STORE · Commandes", icon: ClipboardList, perm: "store.read" },
       { to: "/admin/store/fournisseurs", label: "NOHIVO STORE · Fournisseurs", icon: Truck, perm: "store.read" },
+      { to: "/admin/store/echelonne", label: "NOHIVO STORE · Paiement échelonné", icon: CalendarClock, perm: "store.read" },
       { to: "/admin/store/sav", label: "NOHIVO STORE · SAV, avis, promotions", icon: HeartHandshake, perm: "store.read" },
       { to: "/admin/place", label: "NOHIVO PLACE · Établissements", icon: BedDouble, perm: "place.read" },
       { to: "/admin/place/reservations", label: "NOHIVO PLACE · Réservations", icon: CalendarCheck, perm: "place.read" },

@@ -122,6 +122,7 @@ export function StoreMyOrdersPage() {
         <span className="flex gap-4">
           <Link to="/boutique/favoris" className="text-sm font-semibold text-brand-700">{l("Favoris", "Wishlist")}</Link>
           <Link to="/boutique/sav" className="text-sm font-semibold text-brand-700">{l("SAV", "After-sales")}</Link>
+          <Link to="/boutique/echelonne" className="text-sm font-semibold text-brand-700">{l("Paiements échelonnés", "Instalments")}</Link>
           <Link to="/boutique/garanties" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{l("Mes garanties", "My warranties")}</Link>
         </span>
       </div>
@@ -170,8 +171,13 @@ export function StoreOrderPage() {
         <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">{l("Produit", "Product")}</span><span>{formatMoney(o.itemsMinor, o.currency, lang)}</span></div>
           <div className="flex justify-between"><span className="text-slate-600">{l("Livraison", "Delivery")}</span><span>{o.deliveryMinor ? formatMoney(o.deliveryMinor, o.currency, lang) : l("Offerte", "Free")}</span></div>
-          <div className="flex justify-between font-semibold"><span>{l("Total payé", "Total paid")}</span><span>{formatMoney(o.totalMinor, o.currency, lang)}</span></div>
+          <div className="flex justify-between font-semibold"><span>{o.installmentPlanId ? l("Prix total", "Total price") : l("Total payé", "Total paid")}</span><span>{formatMoney(o.totalMinor, o.currency, lang)}</span></div>
         </div>
+        {o.installmentPlanId && (
+          <Link to={`/boutique/echelonne/${o.installmentPlanId}`} className="block rounded-xl bg-gold-50 p-3 text-sm font-semibold text-ink">
+            {l("Payée en plusieurs fois : voir l'échéancier et payer la prochaine tranche", "Paid in instalments: see the schedule and pay the next one")}
+          </Link>
+        )}
         {o.status === "cancelled" && (o.refusalReason || o.cancelReason) && <Alert kind="info">{o.refusalReason || o.cancelReason}</Alert>}
       </div>
       {o.handoverCode && (

@@ -10,7 +10,7 @@ import { getObject, putObject } from "../lib/storage";
 import { notify } from "../lib/notify";
 import { audit } from "../lib/audit";
 import { move, platformWalletId, walletId } from "../lib/wallet";
-import { financeEntry, loadCore, setStatus, tell } from "./storeOrders";
+import { endInstallmentPlan, financeEntry, loadCore, orderPaidMinor, setStatus, tell } from "./storeOrders";
 
 /**
  * NOHIVO STORE, lot 4: after-sales service, reviews and promotions.
@@ -445,14 +445,17 @@ adminStoreAfterSalesRoutes.post("/claims/:id/decide", async (c) => {
     if (refund > 0) {
       const o = await loadCore(tx, cl.orderId, true);
       if (o.status !== "received") throw new ApiError(409, "store_refund_after_payout");
-      if (refund > o.totalMinor) throw new ApiError(422, "store_refund_too_high");
+      // A paiement échelonné can only give back what the client paid so far.
+      const paid = await orderPaidMinor(tx, o.id, o.totalMinor);
+      if (refund > paid) throw new ApiError(422, "store_refund_too_high");
       const ok = await setStatus(tx, o, ["received"], "returned", actor.id, input.resolution,
         sql`, returned_at = now(), refunded_minor = ${refund}`);
       if (!ok) throw new ApiError(409, "store_status_conflict");
       await move(tx, await walletId(tx, o.clientId, o.currency), refund, "store_refund", { actorId: actor.id, note: `NOHIVO STORE ${o.number} : ${cl.number}` });
       await financeEntry(tx, o, "refund", -refund, actor.id, cl.number);
       await financeEntry(tx, o, "cancellation", -o.sellerMinor, actor.id, `Part du vendeur annulée (${cl.number})`);
-      const kept = o.totalMinor - refund;
+      await endInstallmentPlan(tx, o.id, `Retour ${cl.number}`);
+      const kept = paid - refund;
       if (kept > 0) {
         await move(tx, await platformWalletId(tx, o.currency), kept, "store_commission", { actorId: actor.id, counterpartyId: o.clientId, note: `NOHIVO STORE ${o.number} : non remboursé` });
         await financeEntry(tx, o, "correction", kept, actor.id, "Montant non remboursé gardé par NOHIVO");

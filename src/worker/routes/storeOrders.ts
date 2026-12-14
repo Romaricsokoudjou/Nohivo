@@ -126,10 +126,26 @@ export async function tell(env: Env, db: Database, o: OrderCore, to: OrderStatus
 }
 
 /** Refunds the whole amount paid and frees the reserved units (before the device left the shop). */
+/** What the client paid for an order: the full total, or the sum of the instalments paid when it is a paiement échelonné. */
+export async function orderPaidMinor(tx: Executor, orderId: string, totalMinor: number) {
+  const [r] = (await tx.execute(sql`SELECT pl.id, coalesce((SELECT sum(p.amount_minor) FROM store_installment_payments p WHERE p.plan_id = pl.id AND p.paid_at IS NOT NULL), 0)::float8 AS paid
+    FROM store_installment_plans pl WHERE pl.order_id = ${orderId}`)) as unknown as { id: string; paid: number }[];
+  return r ? Number(r.paid) : totalMinor;
+}
+
+/** Ends the paiement échelonné of a cancelled or returned order: nothing more is asked of the client. */
+export async function endInstallmentPlan(tx: Executor, orderId: string, reason: string) {
+  await tx.execute(sql`UPDATE store_installment_plans SET status = 'cancelled', cancelled_at = now(), review_note = coalesce(review_note, ${reason.slice(0, 500)}), updated_at = now()
+    WHERE order_id = ${orderId} AND status IN ('active', 'late')`);
+}
+
 async function refundAndRelease(tx: Executor, o: OrderCore, actorId: string | null, reason: string) {
+  // A paiement échelonné refunds what the client paid so far; the instalments still to come are dropped with the plan.
+  const paid = await orderPaidMinor(tx, o.id, o.totalMinor);
   const client = await walletId(tx, o.clientId, o.currency);
-  await move(tx, client, o.totalMinor, "store_refund", { actorId, note: `NOHIVO STORE ${o.number} : ${reason}`.slice(0, 250) });
-  await financeEntry(tx, o, "refund", -o.totalMinor, actorId, reason);
+  if (paid > 0) await move(tx, client, paid, "store_refund", { actorId, note: `NOHIVO STORE ${o.number} : ${reason}`.slice(0, 250) });
+  await financeEntry(tx, o, "refund", -paid, actorId, reason);
+  await endInstallmentPlan(tx, o.id, reason);
   const rows = await tx.execute(sql`UPDATE store_product_variants SET stock_reserved = stock_reserved - ${o.quantity}, updated_at = now()
     WHERE id = ${o.variantId} AND stock_reserved >= ${o.quantity} RETURNING stock_on_hand AS "onHand", stock_reserved AS reserved`);
   const after = rows[0] as { onHand: number; reserved: number } | undefined;
@@ -194,14 +210,20 @@ storeOrderRoutes.get("/quote", async (c) => {
   });
 });
 
-storeOrderRoutes.post("/", async (c) => {
-  const user = requireUser(c);
-  const input = await parseBody(c, orderInput);
-  const db = c.var.db;
-  const order = await db.transaction(async (tx) => {
+export type StoreOrderInput = z.infer<typeof orderInput>;
+export const storeOrderInput = orderInput;
+
+/**
+ * Creates a paid order inside the caller's transaction: reserves the variant, debits the client's wallet and records it.
+ * A NOHIVO paiement échelonné passes `installment`: the price frozen when the plan was approved, and only the first
+ * instalment is debited now (the order still records the full price; later instalments are recorded as they are paid).
+ */
+export async function createStoreOrderTx(tx: Executor, userId: string, input: StoreOrderInput,
+  installment?: { planId: string; unitPriceMinor: number; firstMinor: number; label: string }) {
     const v = await variantForSale(tx, input.variantId);
     if (!v) throw new ApiError(404, "product_not_found");
-    if (v.ownerId === user.id) throw new ApiError(422, "store_own_product");
+    if (v.ownerId === userId) throw new ApiError(422, "store_own_product");
+    if (installment) v.priceMinor = installment.unitPriceMinor;
     // Free delivery for the client: NOHIVO pays it. Its cost, when NOHIVO set one for this city, is recorded below.
     const fee = 0;
     const cost = await deliveryCost(tx, input.deliveryCountry, input.deliveryCity);
@@ -220,31 +242,44 @@ storeOrderRoutes.post("/", async (c) => {
         quantity, unit_price_minor, items_minor, delivery_minor, total_minor, currency_code, commission_bp, commission_minor, seller_minor, tax_bp,
         warranty_months, return_days, delivery_name, delivery_phone, delivery_country, delivery_city, delivery_address, delivery_lat, delivery_lng,
         delivery_note, handover_code)
-      VALUES (${user.id}, ${v.shopId}, ${v.productId}, ${v.variantId}, ${v.productName}, ${v.productModel}, ${v.brand}, ${variantText(v)},
+      VALUES (${userId}, ${v.shopId}, ${v.productId}, ${v.variantId}, ${v.productName}, ${v.productModel}, ${v.brand}, ${variantText(v)},
         ${input.quantity}, ${v.priceMinor}, ${items}, ${fee}, ${total}, ${v.currency}, ${v.commissionBp}, ${commission}, ${seller}, ${taxBp},
         ${v.warrantyMonths}, ${v.returnDays}, ${input.deliveryName}, ${input.deliveryPhone}, ${input.deliveryCountry}, ${input.deliveryCity},
         ${input.deliveryAddress}, ${input.deliveryLat ?? null}, ${input.deliveryLng ?? null}, ${input.deliveryNote}, ${code})
       RETURNING id, number`)) as unknown as { id: string; number: string }[];
     // The client's wallet is debited now; a balance too low cancels the whole order (nothing reserved, nothing recorded).
-    const wallet = await walletId(tx, user.id, v.currency);
-    await move(tx, wallet, -total, "store_payment", { actorId: user.id, note: `NOHIVO STORE ${o.number}` });
-    await tx.execute(sql`UPDATE store_orders SET payment_ref = ${`wallet:${o.number}`} WHERE id = ${o.id}`);
+    const charged = installment ? installment.firstMinor : total;
+    const wallet = await walletId(tx, userId, v.currency);
+    await move(tx, wallet, -charged, "store_payment", { actorId: userId, note: installment ? `NOHIVO STORE ${o.number} : ${installment.label}` : `NOHIVO STORE ${o.number}` });
+    await tx.execute(sql`UPDATE store_orders SET payment_ref = ${installment ? `installment:${o.number}` : `wallet:${o.number}`},
+      installment_plan_id = ${installment?.planId ?? null} WHERE id = ${o.id}`);
     // NOHIVO's catalogue: the suppliers who ticked the product have 2 hours to make it available.
     if (v.isHouse) await tx.execute(sql`UPDATE store_orders SET supplier_deadline_at = now() + interval '2 hours' WHERE id = ${o.id}`);
     await tx.execute(sql`INSERT INTO store_stock_movements (variant_id, kind, quantity, on_hand_after, reserved_after, reason, order_id, actor_id)
-      VALUES (${v.variantId}, 'reserve', ${input.quantity}, ${after.onHand}, ${after.reserved}, ${`Commande ${o.number}`}, ${o.id}, ${user.id})`);
-    await recordEvent(tx, o.id, null, "paid", user.id, null);
+      VALUES (${v.variantId}, 'reserve', ${input.quantity}, ${after.onHand}, ${after.reserved}, ${`Commande ${o.number}`}, ${o.id}, ${userId})`);
+    await recordEvent(tx, o.id, null, "paid", userId, installment ? installment.label : null);
     const core = { id: o.id, shopId: v.shopId, currency: v.currency };
-    await financeEntry(tx, core, "payment_received", total, user.id);
+    await financeEntry(tx, core, "payment_received", charged, userId, installment ? installment.label : null);
     await financeEntry(tx, core, "commission", commission, null, `${v.commissionBp / 100} %`);
     await financeEntry(tx, core, "seller_due", seller, null);
     if (cost && cost > 0) await financeEntry(tx, core, "delivery_fee", -cost, null, "Livraison payée par NOHIVO");
-    await tx.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
+    await tx.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${userId}, 'client') ON CONFLICT DO NOTHING`);
     return o;
-  });
-  const core = await loadCore(db, order.id);
-  await tell(c.env, db, core, "paid", { seller: true, ctx: c.executionCtx });
+}
+
+/** After the order's transaction: tells the seller (and the suppliers of NOHIVO's catalogue). */
+export async function afterStoreOrderCreated(env: Env, db: Database, orderId: string, ctx?: { waitUntil(p: Promise<unknown>): void }) {
+  const core = await loadCore(db, orderId);
+  await tell(env, db, core, "paid", { seller: true, ctx });
   if (core.isHouse) await askSuppliers(db, core);
+}
+
+storeOrderRoutes.post("/", async (c) => {
+  const user = requireUser(c);
+  const input = await parseBody(c, orderInput);
+  const db = c.var.db;
+  const order = await db.transaction((tx) => createStoreOrderTx(tx, user.id, input));
+  await afterStoreOrderCreated(c.env, db, order.id, c.executionCtx);
   return c.json({ id: order.id, number: order.number }, 201);
 });
 
@@ -255,7 +290,7 @@ const clientOrderSelect = sql`o.id, o.number, o.status, o.product_id AS "product
   o.delivery_address AS "deliveryAddress", o.carrier_kind AS "carrierKind", o.carrier_name AS "carrierName", o.carrier_phone AS "carrierPhone",
   o.tracking_ref AS "trackingRef", o.invoice_number AS "invoiceNumber", o.refusal_reason AS "refusalReason", o.cancel_reason AS "cancelReason",
   o.created_at AS "createdAt", o.shipped_at AS "shippedAt", o.received_at AS "receivedAt", o.payout_due_at AS "returnUntil",
-  s.trade_name AS "shopName", s.slug AS "shopSlug",
+  s.trade_name AS "shopName", s.slug AS "shopSlug", o.installment_plan_id AS "installmentPlanId",
   (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = o.product_id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "photoKey"`;
 
 storeOrderRoutes.get("/", async (c) => {

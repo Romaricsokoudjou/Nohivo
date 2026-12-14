@@ -28,5 +28,5 @@ export interface ClientOrder {
   returnDays: number; deliveryName: string; deliveryPhone: string; deliveryCity: string; deliveryAddress: string; carrierKind: string | null;
   carrierName: string | null; carrierPhone: string | null; trackingRef: string | null; invoiceNumber: string | null; refusalReason: string | null;
   cancelReason: string | null; createdAt: string; shippedAt: string | null; receivedAt: string | null; returnUntil: string | null;
-  shopName: string; shopSlug: string; photoKey: string | null; handoverCode?: string | null;
+  shopName: string; shopSlug: string; photoKey: string | null; handoverCode?: string | null; installmentPlanId?: string | null;
 }

@@ -57,6 +57,8 @@ import { AdminStoreBrands, AdminStoreProductDetail, AdminStoreProducts } from ".
 import { AdminStore, AdminStoreDetail, AdminStoreSettings } from "./pages/admin/AdminStore";
 import { AdminStoreFinance, AdminStoreOrderDetail, AdminStoreOrders, AdminStoreSalesSettings } from "./pages/admin/AdminStoreOrders";
 import { StoreCheckoutPage, StoreMyOrdersPage, StoreOrderPage, StoreWarrantiesPage } from "./pages/store/StoreOrders";
+import { StoreInstallmentApplyPage, StoreInstallmentPage, StoreMyInstallmentsPage } from "./pages/store/StoreInstallments";
+import { AdminStoreInstallmentDetail, AdminStoreInstallments } from "./pages/admin/AdminStoreInstallments";
 import { StoreSellerOrderPage, StoreSellerOrdersPage } from "./pages/store/StoreSellerOrders";
 import { StoreClaimPage, StoreClaimsPage, StoreSellerClaimPage, StoreSellerClaimsPage, StoreSellerPromotionsPage, StoreSellerReviewsPage } from "./pages/store/StoreAfterSales";
 import { AdminStoreSuppliers } from "./pages/admin/AdminStoreSuppliers";
@@ -184,6 +186,9 @@ export function App() {
         <Route path="boutique/commande" element={<RequireAuth><StoreCheckoutPage /></RequireAuth>} />
         <Route path="boutique/commandes" element={<RequireAuth><StoreMyOrdersPage /></RequireAuth>} />
         <Route path="boutique/commandes/:id" element={<RequireAuth><StoreOrderPage /></RequireAuth>} />
+        <Route path="boutique/echelonne" element={<RequireAuth><StoreMyInstallmentsPage /></RequireAuth>} />
+        <Route path="boutique/echelonne/demande" element={<RequireAuth><StoreInstallmentApplyPage /></RequireAuth>} />
+        <Route path="boutique/echelonne/:id" element={<RequireAuth><StoreInstallmentPage /></RequireAuth>} />
         <Route path="boutique/garanties" element={<RequireAuth><StoreWarrantiesPage /></RequireAuth>} />
         <Route path="boutique/sav" element={<RequireAuth><StoreClaimsPage /></RequireAuth>} />
         <Route path="boutique/sav/:id" element={<RequireAuth><StoreClaimPage /></RequireAuth>} />
@@ -302,6 +307,8 @@ export function App() {
         <Route path="store/avis" element={<AdminStoreReviews />} />
         <Route path="store/promotions" element={<AdminStorePromotions />} />
         <Route path="store/fournisseurs" element={<AdminStoreSuppliers />} />
+        <Route path="store/echelonne" element={<AdminStoreInstallments />} />
+        <Route path="store/echelonne/:planId" element={<AdminStoreInstallmentDetail />} />
         <Route path="store/:shopId" element={<AdminStoreDetail />} />
         <Route path="place" element={<Lazy><AdminPlace /></Lazy>} />
         <Route path="place/reservations" element={<Lazy><AdminPlaceBookings /></Lazy>} />

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { ApiRequestError } from "./api";
 import { useI18n } from "./i18n";
+import { planErrors } from "./storeInstallments";
 
 /** NOHIVO STORE: shared types and labels of the seller space and of the administration. */
 
@@ -163,6 +164,7 @@ export interface StoreEvent {
 }
 
 const ERRORS: Record<string, T> = {
+  ...planErrors,
   store_request_taken: { fr: "Un autre fournisseur a déjà confirmé cette commande.", en: "Another supplier already confirmed this order." },
   store_supplier_not_found: { fr: "Inscrivez-vous d'abord comme fournisseur.", en: "Sign up as a supplier first." },
   store_supplier_not_active: { fr: "Votre compte fournisseur est suspendu.", en: "Your supplier account is suspended." },
