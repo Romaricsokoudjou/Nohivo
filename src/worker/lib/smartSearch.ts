@@ -18,8 +18,8 @@ import {
  */
 
 /** Readers tried in order: the first that answers is used (a model can be busy or withdrawn). */
+// In production (14/12/2026) gemma-4-26b did not answer within 5 s; llama-3.1-8b fp8-fast answered.
 export const PARSE_MODELS = [
-  { id: "@cf/google/gemma-4-26b-a4b-it", inN: 9091, outN: 27273 },
   { id: "@cf/meta/llama-3.1-8b-instruct-fp8-fast", inN: 4119, outN: 34868 },
   { id: "@cf/meta/llama-3.1-8b-instruct", inN: 25608, outN: 75147 },
 ];
@@ -136,7 +136,7 @@ export async function understandShop(env: Env, db: Database, raw: string, opts: 
       const out = await withTimeout(env.AI.run(model.id as never, {
         messages: [{ role: "system", content: prompt }, { role: "user", content: raw.slice(0, 200) }],
         max_tokens: 400,
-      } as never), 5000);
+      } as never), 3500);
       const { text, usage } = aiText(out);
       const inTok = usage?.prompt_tokens ?? Math.ceil((prompt.length + raw.length) / 4);
       const outTok = usage?.completion_tokens ?? Math.ceil(text.length / 4);

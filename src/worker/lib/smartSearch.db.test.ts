@@ -27,7 +27,7 @@ let firstReaderDown = false;
 const fakeAi = {
   async run(model: string, input: { input?: string[]; messages?: { content: string }[] }) {
     if (model.includes("embedding")) return { data: (input.input ?? []).map((t) => ({ embedding: fakeVector(t) })), usage: { prompt_tokens: 10 } };
-    if (firstReaderDown && model.includes("gemma")) throw new Error("5035: model not available");
+    if (firstReaderDown && model.includes("fp8-fast")) throw new Error("5035: model not available");
     chatCalls++;
     return {
       choices: [{ message: { content: 'Voici {"categories":["earbuds","nope"],"brand":"apple","maxPrice":90000,"color":"blanc","features":["musique"],"keywords":["ecouteurs"]}' } }],
