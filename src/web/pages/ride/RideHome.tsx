@@ -11,7 +11,7 @@ import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities, useCountries, flag } from "../../lib/ref";
 import { AVATAR_MAX, shrinkImage } from "../../lib/images";
-import { canCarryPassengers, GO_VEHICLES, vehicleLabel, VEHICLES, type Vehicle } from "../../lib/mobility";
+import { canCarryPassengers, GO_VEHICLES, vehicleHint, vehicleLabel, VEHICLES, type Vehicle } from "../../lib/mobility";
 import { clearReferral, storedReferral } from "../../lib/referral";
 import { RIDE_HOME } from "../../lib/rideApp";
 import {
@@ -404,7 +404,7 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={l("Véhicule", "Vehicle")}>
             <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
-              {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}</option>)}
+              {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}{vehicleHint(v, lang) ? ` (${vehicleHint(v, lang).toLowerCase()})` : ""}</option>)}
             </select>
           </Field>
           <Field label={l("Immatriculation", "Licence plate")}>

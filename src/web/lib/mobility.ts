@@ -53,10 +53,23 @@ export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO DELIVERY" : 
 export function vehicleLabel(v: Vehicle, lang: string) {
   const l = L(lang);
   return ({
-    moto: l("Moto", "Motorbike"), tricycle: l("Tricycle", "Tricycle"), car: l("Voiture", "Car"), sedan: l("Berline", "Sedan"),
-    suv: l("SUV", "SUV"), minibus: l("Minibus", "Minibus"), panel_van: l("Fourgonnette", "Panel van"), van: l("Camionnette", "Pickup van"),
+    moto: l("Moto", "Motorbike"), tricycle: l("Tricycle", "Tricycle"), car: l("Voiture Classique", "Classic car"), sedan: l("Voiture VIP", "VIP car"),
+    suv: l("Voiture VIP PLUS", "VIP PLUS car"), minibus: l("Minibus", "Minibus"), panel_van: l("Fourgonnette", "Panel van"), van: l("Camionnette", "Pickup van"),
     truck: l("Camion", "Truck"),
   } as Record<string, string>)[v] ?? v;
+}
+
+/**
+ * The three ranges of NOHIVO GO cars: Classique (no air conditioning), VIP (air-conditioned) and VIP PLUS (very large luxury cars).
+ * Each range is a vehicle category, checked by NOHIVO when the vehicle is validated.
+ */
+export function vehicleHint(v: Vehicle, lang: string) {
+  const l = L(lang);
+  return ({
+    car: l("Sans climatisation", "No air conditioning"),
+    sedan: l("Climatisée", "Air-conditioned"),
+    suv: l("Grande voiture de luxe, climatisée", "Large luxury car, air-conditioned"),
+  } as Record<string, string>)[v] ?? "";
 }
 
 export function rideStatusLabel(s: RideStatus, service: Service, lang: string) {

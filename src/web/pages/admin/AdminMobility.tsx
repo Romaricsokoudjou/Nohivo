@@ -9,7 +9,7 @@ import {
   type RideAccountStatus, type VehicleStatus,
 } from "../../lib/rideAccount";
 import { reportLabel, urgencyLabel } from "../../lib/reportCatalog";
-import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleLabel, VEHICLES, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleHint, vehicleLabel, VEHICLES, type Ride, type Service, type Vehicle } from "../../lib/mobility";
 
 interface CourierRow {
   id: string; name: string; email: string | null; phone: string | null; city: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
@@ -777,7 +777,7 @@ export function AdminMobilityTariffs() {
             <option value="flash">NOHIVO DELIVERY</option><option value="go">NOHIVO GO</option>
           </select>
           <select className="input" value={form.vehicleType} onChange={(e) => setForm({ ...form, vehicleType: e.target.value as Vehicle })}>
-            {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, "fr")}</option>)}
+            {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, "fr")}{vehicleHint(v, "fr") ? ` (${vehicleHint(v, "fr").toLowerCase()})` : ""}</option>)}
           </select>
           <select className="input md:col-span-2" value={form.cityId} onChange={(e) => setForm({ ...form, cityId: e.target.value })}>
             <option value="">Tout le pays</option>{cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

@@ -11,7 +11,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { defaultLocalInput, L, localInputToIso } from "../../lib/jobs";
 import { useCities, useSearchCountry } from "../../lib/ref";
-import { haversineKm, vehicleLabel, type Point, type Ride, type Tariff, type Vehicle } from "../../lib/mobility";
+import { haversineKm, MAX_PASSENGERS, vehicleHint, vehicleLabel, type Point, type Ride, type Tariff, type Vehicle } from "../../lib/mobility";
 import { vehicleIcons } from "./Order";
 
 type Billing = "distance" | "duration";
@@ -542,7 +542,8 @@ export function GoOrderPage() {
                                     byHours
                                       ? `${formatMoney(t.perHourMinor, t.currencyCode, lang)} / h`
                                       : q && "distanceM" in q ? `${(q.distanceM / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km` : "",
-                                    t.vehicleType === "car" ? l("4 places", "4 seats") : t.vehicleType === "moto" ? l("1 place", "1 seat") : "",
+                                    vehicleHint(t.vehicleType, lang),
+                                    MAX_PASSENGERS[t.vehicleType] ? l(`${MAX_PASSENGERS[t.vehicleType]} place${MAX_PASSENGERS[t.vehicleType]! > 1 ? "s" : ""}`, `${MAX_PASSENGERS[t.vehicleType]} seat${MAX_PASSENGERS[t.vehicleType]! > 1 ? "s" : ""}`) : "",
                                   ].filter(Boolean).join(" · ")}
                                 </span>
                               </span>
