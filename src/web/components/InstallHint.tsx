@@ -21,7 +21,7 @@ export function InstallHint({ app = "nohivo" }: { app?: "nohivo" | "pro" | "ride
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [show, setShow] = useState(false);
   const storageKey = app === "nohivo" ? KEY : `${KEY}.${app}`;
-  const name = app === "admin" ? "NOHIVO ADMIN" : app === "ride" ? "NOHIVO RIDE" : app === "pro" ? "NOHIVO PRO" : "NOHIVO";
+  const name = app === "admin" ? "NOHIVO ADMIN" : app === "ride" ? "NOHIVO RIDE" : app === "pro" ? "NOHIVO WORKERS" : "NOHIVO";
   const icon = app === "nohivo" ? "/icons/apple-touch-icon.png" : `/icons/${app}-apple-touch-icon.png`;
 
   useEffect(() => {

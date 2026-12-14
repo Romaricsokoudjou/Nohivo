@@ -1,8 +1,8 @@
 {
   "id": "/pro",
-  "name": "NOHIVO PRO - Le bon professionnel, partout dans le monde",
-  "short_name": "NOHIVO PRO",
-  "description": "L'application officielle des professionnels NOHIVO : profil, prestations, tarifs, commandes, messages et revenus.",
+  "name": "NOHIVO WORKERS - Le bon professionnel, partout dans le monde",
+  "short_name": "NOHIVO WORKERS",
+  "description": "NOHIVO WORKERS, l'application officielle des professionnels NOHIVO : profil, prestations, tarifs, commandes, messages et revenus.",
   "lang": "fr",
   "start_url": "/pro?source=pro-app",
   "scope": "/",

@@ -218,7 +218,7 @@ function appPage(app: { manifest: string; icon: string; name: string; title: str
       .transform(res);
   };
 }
-const proPage = appPage({ manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "NOHIVO PRO", title: "NOHIVO PRO - Le bon professionnel, partout dans le monde" });
+const proPage = appPage({ manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "NOHIVO WORKERS", title: "NOHIVO WORKERS - Le bon professionnel, partout dans le monde" });
 const ridePage = appPage({ manifest: "/ride.webmanifest", icon: "/icons/ride-apple-touch-icon.png", name: "NOHIVO RIDE", title: "NOHIVO RIDE - Votre activité, votre liberté" });
 for (const path of ["/pro", "/pro/*", "/devenir-pro", "/devenir-pro/*"]) app.get(path, proPage);
 const adminPage = appPage({ manifest: "/admin.webmanifest", icon: "/icons/admin-apple-touch-icon.png", name: "NOHIVO ADMIN", title: "NOHIVO ADMIN - Contrôle et gestion de la plateforme" });

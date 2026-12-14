@@ -1,6 +1,6 @@
 /* NOHIVO service worker: app shell cache for installed use on iPhone and Android.
    API calls and private files are never cached. */
-const VERSION = "nohivo-v3";
+const VERSION = "nohivo-v4";
 const SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/favicon.svg", "/icons/apple-touch-icon.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

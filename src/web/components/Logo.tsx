@@ -31,10 +31,10 @@ export function Logo({ light = false, pro = false, ride = false, admin = false, 
       <span className={`font-display text-[1.6rem] font-extrabold leading-none tracking-tight ${light ? "text-white" : "text-brand-800"}`}>
         nohivo<span className="text-gold-500">.</span>
       </span>
-      {/* NOHIVO PRO, the professionals' application. */}
+      {/* NOHIVO WORKERS (formerly NOHIVO PRO), the professionals' application. */}
       {pro && (
         <span className="rounded-md bg-gradient-to-b from-gold-300 to-gold-500 px-1.5 py-0.5 font-display text-[0.72rem] font-extrabold leading-none tracking-[0.14em] text-[#070a09]">
-          PRO
+          WORKERS
         </span>
       )}
       {/* NOHIVO RIDE, the drivers' and riders' application. */}

@@ -45,7 +45,7 @@ function ProWelcome() {
       <div className="mx-auto flex max-w-xl flex-col items-center px-6 py-14 text-center">
         <LogoMark className="h-20 w-20" />
         <p className="mt-6 font-display text-4xl font-extrabold tracking-tight">
-          nohivo<span className="text-gold-400">.</span> <span className="text-gold-300">PRO</span>
+          nohivo<span className="text-gold-400">.</span> <span className="text-gold-300">WORKERS</span>
         </p>
         <p className="mt-3 text-lg text-white/75">{l("Le bon professionnel, partout dans le monde.", "The right professional, anywhere in the world.")}</p>
         <ul className="mt-10 w-full space-y-3 text-left">

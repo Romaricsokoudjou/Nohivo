@@ -951,7 +951,7 @@ function FinishStep({ data, checklist, reload, go, onDone }: {
         ))}
       </ul>
       <div className="mt-8 flex flex-wrap gap-3">
-        <button type="button" className="btn-primary px-6" onClick={onDone}>{l("Ouvrir NOHIVO PRO", "Open NOHIVO PRO")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+        <button type="button" className="btn-primary px-6" onClick={onDone}>{l("Ouvrir NOHIVO WORKERS", "Open NOHIVO WORKERS")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
         <Link to={`/p/${p.slug}`} className="btn-outline">{l("Voir ma page publique", "View my public page")}</Link>
       </div>
     </section>
