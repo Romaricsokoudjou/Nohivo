@@ -1434,7 +1434,7 @@ mobilityAdminRoutes.get("/subscriptions", async (c) => {
         count(*) FILTER (WHERE x.covered AND x.until < now() + interval '3 days')::int AS "toRenew",
         count(*) FILTER (WHERE NOT x.covered AND x.until IS NOT NULL)::int AS expired,
         count(*) FILTER (WHERE NOT x.covered AND x.until IS NULL)::int AS "neverPaid"
-      FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type <> 'moto' THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'
+      FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type NOT IN ('moto', 'moto_duo') THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'
                         WHEN co.offers_go THEN 'driver_moto' ELSE 'delivery' END AS plan,
                    ${coveredSql()} AS covered,
                    (SELECT max(s.ends_at) FROM courier_subscriptions s WHERE s.courier_id = co.id) AS until

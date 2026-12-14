@@ -37,7 +37,7 @@ interface Services {
 /** Plan a partner needs, from the services they offer and their vehicle. */
 export function planFor(c: Services): Plan {
   const needed: Plan[] = [];
-  if (c.offersGo) needed.push(c.vehicleType === "moto" ? "driver_moto" : "driver_car");
+  if (c.offersGo) needed.push(c.vehicleType === "moto" || c.vehicleType === "moto_duo" ? "driver_moto" : "driver_car");
   if (c.offersFlash) needed.push("delivery");
   if (!needed.length) return "delivery";
   return needed.reduce((a, b) => (PLANS.indexOf(b) > PLANS.indexOf(a) ? b : a));
@@ -136,7 +136,7 @@ export function canWork(s: SubscriptionState) {
   return !s.required || s.active;
 }
 
-const PLAN_SQL = sql`(CASE WHEN co.offers_go AND co.vehicle_type <> 'moto' THEN 'driver_car'
+const PLAN_SQL = sql`(CASE WHEN co.offers_go AND co.vehicle_type NOT IN ('moto', 'moto_duo') THEN 'driver_car'
   WHEN co.offers_flash THEN 'delivery' WHEN co.offers_go THEN 'driver_moto' ELSE 'delivery' END)`;
 const ORDER_SQL = sql`ARRAY['driver_moto', 'delivery', 'driver_car']`;
 

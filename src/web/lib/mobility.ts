@@ -2,13 +2,13 @@ import { L } from "./jobs";
 
 export type Service = "flash" | "go";
 /** The nine vehicle categories of NOHIVO RIDE ("car" is an ordinary car, "van" a light pickup, as before). */
-export const VEHICLES = ["moto", "tricycle", "car", "sedan", "suv", "minibus", "panel_van", "van", "truck"] as const;
+export const VEHICLES = ["moto", "moto_duo", "tricycle", "car", "sedan", "suv", "minibus", "panel_van", "van", "truck"] as const;
 export type Vehicle = (typeof VEHICLES)[number];
 /** Categories that may carry passengers (NOHIVO GO); every category may deliver. Same rule as the server. */
-export const GO_VEHICLES: readonly Vehicle[] = ["moto", "car", "sedan", "suv", "minibus"];
+export const GO_VEHICLES: readonly Vehicle[] = ["moto", "moto_duo", "car", "sedan", "suv", "minibus"];
 export const canCarryPassengers = (v: string) => (GO_VEHICLES as readonly string[]).includes(v);
 /** Most passengers on a GO ride, by category. */
-export const MAX_PASSENGERS: Partial<Record<Vehicle, number>> = { moto: 1, car: 4, sedan: 4, suv: 6, minibus: 15 };
+export const MAX_PASSENGERS: Partial<Record<Vehicle, number>> = { moto: 1, moto_duo: 2, car: 4, sedan: 4, suv: 6, minibus: 15 };
 export type RideStatus = "requested" | "accepted" | "in_progress" | "completed" | "cancelled";
 export type Point = { lat: number; lng: number };
 
@@ -53,7 +53,7 @@ export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO DELIVERY" : 
 export function vehicleLabel(v: Vehicle, lang: string) {
   const l = L(lang);
   return ({
-    moto: l("Moto", "Motorbike"), tricycle: l("Tricycle", "Tricycle"), car: l("Voiture Classique", "Classic car"), sedan: l("Voiture VIP", "VIP car"),
+    moto: l("Moto 1 place", "Motorbike, 1 seat"), moto_duo: l("Moto 2 places", "Motorbike, 2 seats"), tricycle: l("Tricycle", "Tricycle"), car: l("Voiture Classique", "Classic car"), sedan: l("Voiture VIP", "VIP car"),
     suv: l("Voiture VIP PLUS", "VIP PLUS car"), minibus: l("Minibus", "Minibus"), panel_van: l("Fourgonnette", "Panel van"), van: l("Camionnette", "Pickup van"),
     truck: l("Camion", "Truck"),
   } as Record<string, string>)[v] ?? v;

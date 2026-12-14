@@ -139,7 +139,8 @@ export function GoOrderPage() {
   useEffect(() => {
     if (vehicles.length && !vehicles.some((v) => v.vehicleType === vehicle)) setVehicle(vehicles[0].vehicleType);
   }, [vehicles.map((v) => v.vehicleType).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (vehicle === "moto") setPassengers(1); }, [vehicle]);
+  // No more passengers than the vehicle carries (a 1-seat motorbike takes one, a 2-seat motorbike two).
+  useEffect(() => { if (vehicle) setPassengers((n) => Math.min(n, MAX_PASSENGERS[vehicle] ?? 4)); }, [vehicle]);
 
   // Price of the trip for each vehicle, as soon as the trip is known.
   const ready = !!pickup && !!cityId && (byHours || !!dropoff);
@@ -560,11 +561,11 @@ export function GoOrderPage() {
                           className={`rounded-full border px-3 py-1.5 ${later ? "border-brand-700 bg-brand-50 font-semibold text-brand-800" : "border-slate-200 text-ink"}`}>
                           {later ? l("Programmée", "Scheduled") : l("Maintenant", "Now")}
                         </button>
-                        {vehicle !== "moto" && (
+                        {vehicle && (MAX_PASSENGERS[vehicle] ?? 4) > 1 && (
                           <span className="flex items-center gap-2 rounded-full border border-slate-200 px-2 py-0.5">
                             <button type="button" aria-label={l("Moins de passagers", "Fewer passengers")} onClick={() => setPassengers((n) => Math.max(1, n - 1))} className="p-1"><Minus className="h-3.5 w-3.5" aria-hidden="true" /></button>
                             <span>{passengers} {l(passengers > 1 ? "passagers" : "passager", passengers > 1 ? "passengers" : "passenger")}</span>
-                            <button type="button" aria-label={l("Plus de passagers", "More passengers")} onClick={() => setPassengers((n) => Math.min(4, n + 1))} className="p-1"><Plus className="h-3.5 w-3.5" aria-hidden="true" /></button>
+                            <button type="button" aria-label={l("Plus de passagers", "More passengers")} onClick={() => setPassengers((n) => Math.min(vehicle ? MAX_PASSENGERS[vehicle] ?? 4 : 4, n + 1))} className="p-1"><Plus className="h-3.5 w-3.5" aria-hidden="true" /></button>
                           </span>
                         )}
                         <button type="button" onClick={() => setShowNote((v) => !v)}

@@ -1085,7 +1085,7 @@ export const storedFiles = pgTable("stored_files", {
 /* ------------------------------------------------------------------ */
 
 export const mobilityService = pgEnum("mobility_service", ["flash", "go"]);
-export const vehicleType = pgEnum("vehicle_type", ["moto", "car", "tricycle", "van", "sedan", "suv", "minibus", "panel_van", "truck"]);
+export const vehicleType = pgEnum("vehicle_type", ["moto", "car", "tricycle", "van", "sedan", "suv", "minibus", "panel_van", "truck", "moto_duo"]);
 export const rideStatus = pgEnum("ride_status", ["requested", "accepted", "in_progress", "completed", "cancelled"]);
 
 /** Delivery riders and drivers. Verified by the team before they can take any ride. */
