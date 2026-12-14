@@ -74,7 +74,6 @@ const PlaceSearchPage = lazy(() => import("./pages/place/Place").then((m) => ({ 
 const PlaceEstablishmentPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceEstablishmentPage })));
 const PlaceCheckoutPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceCheckoutPage })));
 const MyStaysPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.MyStaysPage })));
-const StayPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.StayPage })));
 const AdminPlace = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlace })));
 const AdminPlaceDetail = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceDetail })));
 const AdminPlaceBookings = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceBookings })));
@@ -86,6 +85,13 @@ const PlaceOwnerStays = lazy(() => import("./pages/place/PlaceOwner").then((m) =
 const PlaceOwnerBooking = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerBooking })));
 const PlaceOwnerEstablishment = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerEstablishment })));
 const PlaceOwnerFinance = lazy(() => import("./pages/place/PlaceOwner").then((m) => ({ default: m.PlaceOwnerFinance })));
+const StayWithSupport = lazy(() => import("./pages/place/PlaceSupport").then((m) => ({ default: m.StayWithSupport })));
+const ClientReportPage = lazy(() => import("./pages/place/PlaceSupport").then((m) => ({ default: m.ClientReportPage })));
+const ListingReportPage = lazy(() => import("./pages/place/PlaceSupport").then((m) => ({ default: m.ListingReportPage })));
+const OwnerReportsPage = lazy(() => import("./pages/place/PlaceSupport").then((m) => ({ default: m.OwnerReportsPage })));
+const OwnerReportPage = lazy(() => import("./pages/place/PlaceSupport").then((m) => ({ default: m.OwnerReportPage })));
+const AdminPlaceReports = lazy(() => import("./pages/place/PlaceSupport").then((m) => ({ default: m.AdminPlaceReports })));
+const AdminPlaceReport = lazy(() => import("./pages/place/PlaceSupport").then((m) => ({ default: m.AdminPlaceReport })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
 import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
 import { AdminPlaces } from "./pages/admin/AdminPlaces";
@@ -187,7 +193,9 @@ export function App() {
         <Route path="hebergement" element={<Lazy><PlaceSearchPage /></Lazy>} />
         <Route path="hebergement/reserver" element={<RequireAuth><Lazy><PlaceCheckoutPage /></Lazy></RequireAuth>} />
         <Route path="hebergement/sejours" element={<RequireAuth><Lazy><MyStaysPage /></Lazy></RequireAuth>} />
-        <Route path="hebergement/sejours/:id" element={<RequireAuth><Lazy><StayPage /></Lazy></RequireAuth>} />
+        <Route path="hebergement/sejours/:id" element={<RequireAuth><Lazy><StayWithSupport /></Lazy></RequireAuth>} />
+        <Route path="hebergement/signalements/:id" element={<RequireAuth><Lazy><ClientReportPage /></Lazy></RequireAuth>} />
+        <Route path="hebergement/:code/signaler" element={<RequireAuth><Lazy><ListingReportPage /></Lazy></RequireAuth>} />
         <Route path="hebergement/:code" element={<Lazy><PlaceEstablishmentPage /></Lazy>} />
         <Route path="location" element={<RentalListPage />} />
         <Route path="location/:id" element={<VehiclePage />} />
@@ -264,6 +272,8 @@ export function App() {
         <Route path="sejours" element={<RequireAuth><Lazy><PlaceOwnerStays /></Lazy></RequireAuth>} />
         <Route path="etablissement/:id" element={<RequireAuth><Lazy><PlaceOwnerEstablishment /></Lazy></RequireAuth>} />
         <Route path="finances" element={<RequireAuth><Lazy><PlaceOwnerFinance /></Lazy></RequireAuth>} />
+        <Route path="reclamations" element={<RequireAuth><Lazy><OwnerReportsPage /></Lazy></RequireAuth>} />
+        <Route path="reclamations/:id" element={<RequireAuth><Lazy><OwnerReportPage /></Lazy></RequireAuth>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/place" replace />} />
       </Route>
@@ -296,6 +306,8 @@ export function App() {
         <Route path="place" element={<Lazy><AdminPlace /></Lazy>} />
         <Route path="place/reservations" element={<Lazy><AdminPlaceBookings /></Lazy>} />
         <Route path="place/finances" element={<Lazy><AdminPlaceFinance /></Lazy>} />
+        <Route path="place/signalements" element={<Lazy><AdminPlaceReports /></Lazy>} />
+        <Route path="place/signalements/:id" element={<Lazy><AdminPlaceReport /></Lazy>} />
         <Route path="place/:id" element={<Lazy><AdminPlaceDetail /></Lazy>} />
         <Route path="annonces" element={<AdminListings />} />
         <Route path="prestations" element={<AdminServices />} />
