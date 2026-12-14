@@ -4,7 +4,7 @@ import { Alert, Field } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { L, useAction } from "../../lib/jobs";
-import { canCarryPassengers, MAX_PASSENGERS, vehicleLabel, VEHICLES, type Vehicle } from "../../lib/mobility";
+import { canCarryPassengers, MAX_PASSENGERS, vehicleHint, vehicleLabel, VEHICLES, type Vehicle } from "../../lib/mobility";
 import {
   RIDE_EXPIRING_DOCS, rideDocLabel, VEHICLE_DOC_KINDS, VEHICLE_REQUIRED_DOCS, vehicleStatusLabel, vehicleStatusTone, type RideDocKind, type VehicleStatus,
 } from "../../lib/rideAccount";
@@ -195,7 +195,7 @@ function VehicleEditor({ vehicle, onDone, onCancel }: { vehicle: RideVehicle | n
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label={l("Catégorie", "Category")}>
           <select className="input" value={form.category} onChange={set("category")}>
-            {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}</option>)}
+            {VEHICLES.map((v) => <option key={v} value={v}>{vehicleLabel(v, lang)}{vehicleHint(v, lang) ? ` (${vehicleHint(v, lang).toLowerCase()})` : ""}</option>)}
           </select>
         </Field>
         <Field label={l("Marque", "Make")}><input className="input" required maxLength={60} value={form.brand} onChange={set("brand")} placeholder="Toyota" /></Field>

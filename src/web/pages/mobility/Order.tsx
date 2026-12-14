@@ -11,7 +11,7 @@ import { useCities, useSearchCountry } from "../../lib/ref";
 import { formatKm, MAX_PASSENGERS, serviceName, vehicleLabel, type Point, type Service, type Tariff, type Vehicle } from "../../lib/mobility";
 
 export const vehicleIcons: Record<Vehicle, LucideIcon> = {
-  moto: Bike, tricycle: Truck, car: Car, sedan: Car, suv: CarFront, minibus: Bus, panel_van: Truck, van: Truck, truck: Truck,
+  moto: Bike, moto_duo: Bike, tricycle: Truck, car: Car, sedan: Car, suv: CarFront, minibus: Bus, panel_van: Truck, van: Truck, truck: Truck,
 };
 
 export function OrderRidePage({ service }: { service: Service }) {

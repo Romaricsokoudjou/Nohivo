@@ -2,17 +2,17 @@ import { sql } from "drizzle-orm";
 import type { Executor } from "./wallet";
 
 /**
- * The nine vehicle categories of NOHIVO RIDE. "car" is an ordinary car and "van" a light pickup (camionnette),
+ * The vehicle categories of NOHIVO RIDE ("moto" carries one passenger, "moto_duo" two). "car" is an ordinary car and "van" a light pickup (camionnette),
  * as before NOHIVO RIDE, so existing tariffs and rides keep their meaning.
  */
-export const VEHICLE_CATEGORIES = ["moto", "tricycle", "car", "sedan", "suv", "minibus", "panel_van", "van", "truck"] as const;
+export const VEHICLE_CATEGORIES = ["moto", "moto_duo", "tricycle", "car", "sedan", "suv", "minibus", "panel_van", "van", "truck"] as const;
 export type VehicleCategory = (typeof VEHICLE_CATEGORIES)[number];
 
 /** Categories that may carry passengers (NOHIVO GO). Every category may deliver (NOHIVO FLASH). */
-export const GO_CATEGORIES: readonly VehicleCategory[] = ["moto", "car", "sedan", "suv", "minibus"];
+export const GO_CATEGORIES: readonly VehicleCategory[] = ["moto", "moto_duo", "car", "sedan", "suv", "minibus"];
 
 /** Most passengers a GO ride may carry, by category. */
-export const MAX_PASSENGERS: Partial<Record<VehicleCategory, number>> = { moto: 1, car: 4, sedan: 4, suv: 6, minibus: 15 };
+export const MAX_PASSENGERS: Partial<Record<VehicleCategory, number>> = { moto: 1, moto_duo: 2, car: 4, sedan: 4, suv: 6, minibus: 15 };
 
 export const canCarryPassengers = (category: string) => (GO_CATEGORIES as readonly string[]).includes(category);
 
