@@ -63,13 +63,12 @@ describe.skipIf(!url)("smart search with the database", () => {
     expect(chatCalls).toBe(before + 1);
   });
 
-  it("falls back to the next reader and keeps why the first did not answer", async () => {
+  it("uses the rules and keeps why the reader did not answer", async () => {
     firstReaderDown = true;
     try {
       const r = await understandShop(env, db, `un truc pour ecouter la musique sans fil encore ${Date.now()}`);
-      expect(r.by).toBe("ai");
+      expect(r.by).toBe("rules");
       expect(r.error).toContain("5035");
-      expect(r.criteria.categories).toEqual(["earbuds"]);
     } finally {
       firstReaderDown = false;
     }

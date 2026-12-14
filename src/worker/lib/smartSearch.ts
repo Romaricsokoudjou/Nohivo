@@ -19,9 +19,9 @@ import {
 
 /** Readers tried in order: the first that answers is used (a model can be busy or withdrawn). */
 // In production (14/12/2026) gemma-4-26b did not answer within 5 s; llama-3.1-8b fp8-fast answered.
+// llama-3.1-8b-instruct (non fast) was withdrawn by Cloudflare on 2026-05-30 (error 5028).
 export const PARSE_MODELS = [
   { id: "@cf/meta/llama-3.1-8b-instruct-fp8-fast", inN: 4119, outN: 34868 },
-  { id: "@cf/meta/llama-3.1-8b-instruct", inN: 25608, outN: 75147 },
 ];
 export const EMBED_MODEL = "@cf/google/embeddinggemma-2";
 /** Phrases read by the AI per day (≈10 neurons each, inside the free 10 000 neurons of Workers AI). */
@@ -77,7 +77,7 @@ function systemPrompt(vocab: ShopVocab): string {
   const brands = vocab.brands.filter((b) => b.code !== "other").map((b) => `${b.code}=${b.name}`).join("; ");
   return [
     "Tu lis une recherche de produits électroniques sur une boutique au Cameroun. Elle peut être en français, en anglais, en camfranglais, avec des fautes.",
-    "Réponds seulement par un objet JSON avec les champs utiles parmi :",
+    "Réponds seulement par un objet JSON sur une ligne, sans texte avant ni après, sans commentaire, avec les champs utiles parmi :",
     '{"categories":[codes],"brand":code,"model":"texte","minPrice":nombre,"maxPrice":nombre,"storage":"128GB","ram":"8GB","color":"noir","size":nombre,"inStock":true,"features":["photo"],"keywords":["mot"],"corrected":"phrase corrigée"}',
     "Règles : n'invente rien. Omets tout champ que la phrase ne dit pas. Les prix sont en FCFA (300k = 300000).",
     "features décrit un besoin (photo, autonomie, performance, gaming, travail, leger, prix bas). keywords : mots utiles en français.",
@@ -142,7 +142,7 @@ export async function understandShop(env: Env, db: Database, raw: string, opts: 
       const outTok = usage?.completion_tokens ?? Math.ceil(text.length / 4);
       const neurons = (inTok * model.inN + outTok * model.outN) / 1_000_000;
       const answer = parseJsonObject(text);
-      if (!answer) { errors.push(`${model.id}: no JSON (${text.slice(0, 80)})`); continue; }
+      if (!answer) { errors.push(`${model.id}: no JSON (${text.slice(0, 300)})`); continue; }
       await db.execute(sql`INSERT INTO search_cache (domain, normalized, criteria) VALUES ('shop', ${key}, ${JSON.stringify({ ai: answer, model: model.id })}::jsonb)
         ON CONFLICT (domain, normalized) DO UPDATE SET criteria = EXCLUDED.criteria, last_used_at = now()`).catch(() => null);
       const merged = mergeAiCriteria(raw, rules.criteria, answer, vocab);
