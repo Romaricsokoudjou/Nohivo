@@ -17,13 +17,16 @@ import {
  *   Prices, stock and names always come from the catalogue tables, never from the AI.
  */
 
-export const PARSE_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+/** Readers tried in order: the first that answers is used (a model can be busy or withdrawn). */
+export const PARSE_MODELS = [
+  { id: "@cf/google/gemma-4-26b-a4b-it", inN: 9091, outN: 27273 },
+  { id: "@cf/meta/llama-3.1-8b-instruct-fp8-fast", inN: 4119, outN: 34868 },
+  { id: "@cf/meta/llama-3.1-8b-instruct", inN: 25608, outN: 75147 },
+];
 export const EMBED_MODEL = "@cf/google/embeddinggemma-2";
 /** Phrases read by the AI per day (≈10 neurons each, inside the free 10 000 neurons of Workers AI). */
 export const AI_DAILY_LIMIT = 700;
 // Neurons per million tokens (Workers AI price list).
-const NEURONS_IN = 9091;
-const NEURONS_OUT = 27273;
 const NEURONS_EMBED = 155;
 
 type Row = Record<string, unknown>;
@@ -88,8 +91,11 @@ function aiText(out: unknown): { text: string; usage?: { prompt_tokens?: number;
   const o = out as { response?: unknown; choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   if (typeof o?.response === "string") return { text: o.response, usage: o.usage };
   if (o?.response && typeof o.response === "object") return { text: JSON.stringify(o.response), usage: o.usage };
-  const content = o?.choices?.[0]?.message?.content;
-  return { text: typeof content === "string" ? content : "", usage: o?.usage };
+  const message = o?.choices?.[0]?.message as { content?: unknown; reasoning_content?: unknown } | undefined;
+  const content = message?.content;
+  if (typeof content === "string" && content.trim()) return { text: content, usage: o?.usage };
+  if (Array.isArray(content)) return { text: content.map((c) => (typeof c === "string" ? c : (c as { text?: string })?.text ?? "")).join(""), usage: o?.usage };
+  return { text: typeof message?.reasoning_content === "string" ? message.reasoning_content : "", usage: o?.usage };
 }
 
 export interface Understanding {
@@ -97,6 +103,8 @@ export interface Understanding {
   corrected: string | null;
   by: "rules" | "ai" | "cache";
   neurons: number;
+  /** Why the AI did not answer, kept in the journal to follow the engine. */
+  error?: string;
 }
 
 /** Reads a shop search phrase: rules, then the cache, then the AI when it is worth it and allowed. */
@@ -114,26 +122,37 @@ export async function understandShop(env: Env, db: Database, raw: string, opts: 
     }
   } catch { /* the cache is optional */ }
   if (!env.AI || opts.allowAi === false) return { ...rules, by: "rules", neurons: 0 };
+  let used = 0;
   try {
-    if ((await aiUsedToday(db)) >= AI_DAILY_LIMIT) return { ...rules, by: "rules", neurons: 0 };
-    const out = await withTimeout(env.AI.run(PARSE_MODEL as never, {
-      messages: [{ role: "system", content: systemPrompt(vocab) }, { role: "user", content: raw.slice(0, 200) }],
-      max_tokens: 300, temperature: 0,
-    } as never), 4000);
-    const { text, usage } = aiText(out);
-    const answer = parseJsonObject(text);
-    const inTok = usage?.prompt_tokens ?? Math.ceil((systemPrompt(vocab).length + raw.length) / 4);
-    const outTok = usage?.completion_tokens ?? Math.ceil(text.length / 4);
-    const neurons = (inTok * NEURONS_IN + outTok * NEURONS_OUT) / 1_000_000;
-    if (!answer) return { ...rules, by: "ai", neurons };
-    await db.execute(sql`INSERT INTO search_cache (domain, normalized, criteria) VALUES ('shop', ${key}, ${JSON.stringify({ ai: answer })}::jsonb)
-      ON CONFLICT (domain, normalized) DO UPDATE SET criteria = EXCLUDED.criteria, last_used_at = now()`).catch(() => null);
-    const merged = mergeAiCriteria(raw, rules.criteria, answer, vocab);
-    return { criteria: merged.criteria, corrected: merged.corrected ?? rules.corrected, by: "ai", neurons };
-  } catch (e) {
-    console.error("smart search: AI unavailable, rules used", e);
+    used = await aiUsedToday(db);
+  } catch {
     return { ...rules, by: "rules", neurons: 0 };
   }
+  if (used >= AI_DAILY_LIMIT) return { ...rules, by: "rules", neurons: 0 };
+  const errors: string[] = [];
+  const prompt = systemPrompt(vocab);
+  for (const model of PARSE_MODELS) {
+    try {
+      const out = await withTimeout(env.AI.run(model.id as never, {
+        messages: [{ role: "system", content: prompt }, { role: "user", content: raw.slice(0, 200) }],
+        max_tokens: 400,
+      } as never), 5000);
+      const { text, usage } = aiText(out);
+      const inTok = usage?.prompt_tokens ?? Math.ceil((prompt.length + raw.length) / 4);
+      const outTok = usage?.completion_tokens ?? Math.ceil(text.length / 4);
+      const neurons = (inTok * model.inN + outTok * model.outN) / 1_000_000;
+      const answer = parseJsonObject(text);
+      if (!answer) { errors.push(`${model.id}: no JSON (${text.slice(0, 80)})`); continue; }
+      await db.execute(sql`INSERT INTO search_cache (domain, normalized, criteria) VALUES ('shop', ${key}, ${JSON.stringify({ ai: answer, model: model.id })}::jsonb)
+        ON CONFLICT (domain, normalized) DO UPDATE SET criteria = EXCLUDED.criteria, last_used_at = now()`).catch(() => null);
+      const merged = mergeAiCriteria(raw, rules.criteria, answer, vocab);
+      return { criteria: merged.criteria, corrected: merged.corrected ?? rules.corrected, by: "ai", neurons, error: errors.join(" | ") || undefined };
+    } catch (e) {
+      errors.push(`${model.id}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
+    }
+  }
+  console.error("smart search: AI unavailable, rules used", errors);
+  return { ...rules, by: "rules", neurons: 0, error: errors.join(" | ").slice(0, 600) };
 }
 
 /** One vector per text (768 numbers), or null when the AI is not there. */
@@ -226,11 +245,13 @@ export interface ShopHit {
 export async function searchShop(env: Env, db: Database, input: {
   text: string; criteria: ShopCriteria; cardSelect: ReturnType<typeof sql>; cardFrom: ReturnType<typeof sql>; visible: ReturnType<typeof sql>;
   overrides: ShopOverrides; page: number; lang: "fr" | "en";
+  /** Vector of the phrase, computed while the phrase was being read. */
+  queryVector?: Promise<{ vectors: number[][]; neurons: number } | null>;
 }): Promise<{ results: ShopHit[]; alternatives: ShopHit[]; more: boolean; neurons: number }> {
   const c = input.criteria;
   const l = (fr: string, en: string) => (input.lang === "en" ? en : fr);
   const qText = normalize([input.text, ...(c.features ?? [])].join(" ")).slice(0, 200);
-  const emb = qText.length >= 3 ? await embed(env, [`task: search result | query: ${qText}`]) : null;
+  const emb = input.queryVector ? await input.queryVector : qText.length >= 3 ? await embed(env, [`task: search result | query: ${qText}`]) : null;
   const qv = emb ? sql`${vectorText(emb.vectors[0])}::vector` : sql`NULL::vector`;
   const arr = (v: string[]) => `{${v.map((x) => x.replace(/[{},"\\]/g, "")).join(",")}}`;
   const cats = c.categories?.length ? c.categories : null;
@@ -350,10 +371,12 @@ function titleCase(model: string) {
 
 export async function logSearch(db: Database, entry: {
   domain: string; query: string; criteria: ShopCriteria; by: string; neurons: number; results: number; alternatives: number; ms: number; userId: string | null;
+  /** Timings and AI errors, to follow the engine's performance. */
+  diag?: Record<string, unknown>;
 }): Promise<string | null> {
   try {
     const [r] = await db.execute<{ id: string }>(sql`INSERT INTO search_logs (domain, query, normalized, criteria, understood_by, ai_neurons, result_count, alternative_count, duration_ms, user_id)
-      VALUES (${entry.domain}, ${entry.query.slice(0, 200)}, ${normalize(entry.query).slice(0, 200)}, ${JSON.stringify(entry.criteria)}::jsonb, ${entry.by},
+      VALUES (${entry.domain}, ${entry.query.slice(0, 200)}, ${normalize(entry.query).slice(0, 200)}, ${JSON.stringify(entry.diag ? { ...entry.criteria, _diag: entry.diag } : entry.criteria)}::jsonb, ${entry.by},
         ${entry.neurons.toFixed(2)}, ${entry.results}, ${entry.alternatives}, ${entry.ms}, ${entry.userId}) RETURNING id`);
     return r?.id ?? null;
   } catch (e) {

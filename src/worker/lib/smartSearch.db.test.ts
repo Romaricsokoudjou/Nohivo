@@ -23,9 +23,11 @@ function fakeVector(text: string): number[] {
 }
 
 let chatCalls = 0;
+let firstReaderDown = false;
 const fakeAi = {
   async run(model: string, input: { input?: string[]; messages?: { content: string }[] }) {
     if (model.includes("embedding")) return { data: (input.input ?? []).map((t) => ({ embedding: fakeVector(t) })), usage: { prompt_tokens: 10 } };
+    if (firstReaderDown && model.includes("gemma")) throw new Error("5035: model not available");
     chatCalls++;
     return {
       choices: [{ message: { content: 'Voici {"categories":["earbuds","nope"],"brand":"apple","maxPrice":90000,"color":"blanc","features":["musique"],"keywords":["ecouteurs"]}' } }],
@@ -59,6 +61,18 @@ describe.skipIf(!url)("smart search with the database", () => {
     const second = await understandShop(env, db, phrase);
     expect(second.by).toBe("cache");
     expect(chatCalls).toBe(before + 1);
+  });
+
+  it("falls back to the next reader and keeps why the first did not answer", async () => {
+    firstReaderDown = true;
+    try {
+      const r = await understandShop(env, db, `un truc pour ecouter la musique sans fil encore ${Date.now()}`);
+      expect(r.by).toBe("ai");
+      expect(r.error).toContain("5035");
+      expect(r.criteria.categories).toEqual(["earbuds"]);
+    } finally {
+      firstReaderDown = false;
+    }
   });
 
   it("does not ask the AI for a short search", async () => {
