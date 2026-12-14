@@ -31,6 +31,8 @@ export interface Env {
   GOOGLE_MAPS_BROWSER_KEY?: string;
   /** Optional: Geoapify key (free plan, no card) for place search with OpenStreetMap data. Ignored when the Google key is set. */
   GEOAPIFY_API_KEY?: string;
+  /** Workers AI (binding, no key): NOHIVO SMART SEARCH reads search phrases and compares meanings. Optional: without it, rules only. */
+  AI?: Ai;
 }
 
 export interface SessionUser {

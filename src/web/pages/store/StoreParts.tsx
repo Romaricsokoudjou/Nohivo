@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { Search, ShieldCheck, Smartphone, Star } from "lucide-react";
+import { History, Search, ShieldCheck, Smartphone, Star, TrendingUp } from "lucide-react";
 import { api, fileUrl, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import type { ProductCard } from "../../lib/storeCatalog";
+import { forgetSearches, rememberSearch, searchHistory } from "../../lib/smartSearch";
 
 export function ProductTile({ p }: { p: ProductCard }) {
   const { lang } = useI18n();
@@ -49,57 +50,106 @@ export function ProductGrid({ products, empty }: { products: ProductCard[]; empt
   return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{products.map((p) => <ProductTile key={p.id} p={p} />)}</div>;
 }
 
-interface Suggest { products: { id: string; name: string; brand: string }[]; brands: { code: string; name: string }[]; categories: { code: string; name: string }[] }
+interface Suggest {
+  products: { id: string; name: string; brand: string }[];
+  brands: { code: string; name: string }[];
+  categories: { code: string; name: string }[];
+  searches?: string[];
+}
 
-/** Search field with suggestions as the client types (products, brands, categories). */
+/** Search field: suggestions as the client types (tolerant of mistakes), recent and popular searches when empty. */
 export function StoreSearchBar({ initial = "", autoFocus = false }: { initial?: string; autoFocus?: boolean }) {
   const { lang } = useI18n();
   const navigate = useNavigate();
   const [q, setQ] = useState(initial);
   const [s, setS] = useState<Suggest | null>(null);
   const [open, setOpen] = useState(false);
+  const [history, setHistory] = useState<string[]>(() => searchHistory());
+  const [popular, setPopular] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => setQ(initial), [initial]);
   useEffect(() => {
     if (q.trim().length < 2) return setS(null);
-    const t = setTimeout(() => api.get<Suggest>(`/store/catalog/suggest?q=${encodeURIComponent(q.trim())}&lang=${lang}`).then(setS).catch(() => setS(null)), 200);
+    const t = setTimeout(() => api.get<Suggest>(`/search/shop/suggest?q=${encodeURIComponent(q.trim())}&lang=${lang}`).then(setS).catch(() => setS(null)), 200);
     return () => clearTimeout(t);
   }, [q, lang]);
+  useEffect(() => {
+    if (!open || popular.length) return;
+    api.get<{ searches: string[] }>("/search/shop/popular").then((r) => setPopular(r.searches)).catch(() => null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const search = (text: string) => {
+    const t = text.trim();
     setOpen(false);
-    navigate(`/boutique/recherche?q=${encodeURIComponent(q.trim())}`);
+    if (!t) return;
+    rememberSearch(t);
+    setHistory(searchHistory());
+    navigate(`/boutique/recherche?q=${encodeURIComponent(t)}`);
   };
+  const submit = (e: FormEvent) => { e.preventDefault(); search(q); };
   const go = (to: string) => { setOpen(false); navigate(to); };
-  const has = s && (s.products.length || s.brands.length || s.categories.length);
+  const typing = q.trim().length >= 2;
+  const has = typing ? s && (s.products.length || s.brands.length || s.categories.length || s.searches?.length) : history.length || popular.length;
+  const row = "block w-full px-4 py-2 text-left text-sm hover:bg-ivory";
   return (
     <div ref={box} className="relative">
       <form onSubmit={submit} role="search">
         <label className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 shadow-sm focus-within:ring-4 focus-within:ring-gold-200">
           <Search className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
           <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} autoFocus={autoFocus}
-            className="w-full bg-transparent text-ink outline-none placeholder:text-slate-400" type="search"
+            className="w-full bg-transparent text-ink outline-none placeholder:text-slate-400" type="search" enterKeyHint="search"
             placeholder={lang === "en" ? "iPhone 16, MacBook Air, AirPods…" : "iPhone 16, MacBook Air, AirPods…"} aria-label={lang === "en" ? "Search" : "Rechercher"} />
         </label>
       </form>
       {open && has ? (
-        <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
-          {s!.products.map((p) => (
-            <button key={p.id} className="block w-full px-4 py-2 text-left text-sm hover:bg-ivory" onClick={() => go(`/boutique/produit/${p.id}`)}>
-              <span className="font-semibold text-ink">{p.name}</span> <span className="text-slate-500">{p.brand}</span>
-            </button>
-          ))}
-          {s!.brands.map((b) => (
-            <button key={b.code} className="block w-full px-4 py-2 text-left text-sm hover:bg-ivory" onClick={() => go(`/boutique/recherche?brand=${b.code}`)}>{b.name}</button>
-          ))}
-          {s!.categories.map((cat) => (
-            <button key={cat.code} className="block w-full px-4 py-2 text-left text-sm text-brand-700 hover:bg-ivory" onClick={() => go(`/boutique/recherche?category=${cat.code}`)}>{cat.name}</button>
-          ))}
+        <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-[70vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-lg">
+          {typing ? (
+            <>
+              {s!.searches?.map((t) => (
+                <button key={`s-${t}`} className={`${row} flex items-center gap-2`} onClick={() => search(t)}>
+                  <Search className="h-4 w-4 text-slate-400" aria-hidden="true" /><span className="text-ink">{t}</span>
+                </button>
+              ))}
+              {s!.products.map((p) => (
+                <button key={p.id} className={row} onClick={() => go(`/boutique/produit/${p.id}`)}>
+                  <span className="font-semibold text-ink">{p.name}</span> <span className="text-slate-500">{p.brand}</span>
+                </button>
+              ))}
+              {s!.brands.map((b) => <button key={b.code} className={row} onClick={() => go(`/boutique/recherche?brand=${b.code}`)}>{b.name}</button>)}
+              {s!.categories.map((cat) => (
+                <button key={cat.code} className={`${row} text-brand-700`} onClick={() => go(`/boutique/recherche?category=${cat.code}`)}>{cat.name}</button>
+              ))}
+            </>
+          ) : (
+            <>
+              {history.length > 0 && (
+                <div className="flex items-center justify-between px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <span>{lang === "en" ? "Recent" : "Récentes"}</span>
+                  <button className="font-semibold normal-case text-brand-700" onClick={() => { forgetSearches(); setHistory([]); }}>{lang === "en" ? "Clear" : "Effacer"}</button>
+                </div>
+              )}
+              {history.map((t) => (
+                <button key={`h-${t}`} className={`${row} flex items-center gap-2`} onClick={() => search(t)}>
+                  <History className="h-4 w-4 text-slate-400" aria-hidden="true" /><span className="text-ink">{t}</span>
+                </button>
+              ))}
+              {popular.length > 0 && <p className="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">{lang === "en" ? "Popular" : "Populaires"}</p>}
+              {popular.length > 0 && (
+                <div className="flex flex-wrap gap-2 px-4 pb-3 pt-2">
+                  {popular.map((t) => (
+                    <button key={`p-${t}`} className="flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1 text-sm text-ink hover:bg-ivory" onClick={() => search(t)}>
+                      <TrendingUp className="h-3.5 w-3.5 text-gold-600" aria-hidden="true" />{t}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </div>
       ) : null}
     </div>

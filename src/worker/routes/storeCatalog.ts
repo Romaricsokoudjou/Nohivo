@@ -46,7 +46,7 @@ const langOf = (c: Ctx, q?: string): Lang => (q === "en" || q === "fr" ? q : c.v
 /* ------------------------------------------------------------------ */
 
 /** Columns of a product card: cheapest active variant, stock available, first photo, shop. */
-const cardSelect = sql`p.id, p.code, p.name, p.model, p.category_code AS "category", p.brand_code AS "brandCode", b.name AS brand,
+export const cardSelect = sql`p.id, p.code, p.name, p.model, p.category_code AS "category", p.brand_code AS "brandCode", b.name AS brand,
   p.currency_code AS currency, p.warranty_months AS "warrantyMonths", p.published_at AS "publishedAt",
   s.trade_name AS "shopName", s.slug AS "shopSlug", s.city AS "shopCity",
   store_promo_price((SELECT min(v.price_minor) FROM store_product_variants v WHERE v.product_id = p.id AND v.active), store_promo_bp(p.id))::float8 AS "priceMinor",
@@ -56,8 +56,8 @@ const cardSelect = sql`p.id, p.code, p.name, p.model, p.category_code AS "catego
   (SELECT count(*)::int FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS reviews,
   (SELECT coalesce(sum(v.stock_on_hand - v.stock_reserved), 0)::int FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS available,
   (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = p.id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "photoKey"`;
-const visible = sql`p.status = 'approved' AND s.status = 'active'`;
-const cardFrom = sql`FROM store_products p JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code`;
+export const visible = sql`p.status = 'approved' AND s.status = 'active'`;
+export const cardFrom = sql`FROM store_products p JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code`;
 
 storeCatalogRoutes.get("/meta", async (c) => {
   const db = c.var.db;

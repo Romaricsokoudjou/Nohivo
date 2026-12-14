@@ -45,6 +45,8 @@ import { adminPlaceRoutes } from "./routes/placeAdmin";
 import { placeOwnerRoutes } from "./routes/placeOwner";
 import { adminPlaceSupportRoutes, myPlaceSupportRoutes, ownerPlaceSupportRoutes, sendPlaceFollowups } from "./routes/placeSupport";
 import { runPlaceJobs } from "./lib/place";
+import { searchRoutes } from "./routes/search";
+import { indexShop } from "./lib/smartSearch";
 
 const api = new Hono<AppEnv>();
 
@@ -135,6 +137,7 @@ api.route("/training", trainingRoutes);
 api.route("/cases", caseRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
+api.route("/search", searchRoutes);
 api.route("/places", placesRoutes);
 api.route("/webhooks", walletWebhookRoutes);
 api.route("/", jobsRoutes);
@@ -256,6 +259,9 @@ export default {
         // Every 10 minutes: the next follow-up question of each NOHIVO PLACE stay.
         .then(() => sendPlaceFollowups(env, db))
         .catch((e) => console.error("place follow-ups failed", e))
+        // Every 10 minutes: NOHIVO SMART SEARCH index of the shop (new or changed products).
+        .then(() => indexShop(env, db, 60))
+        .catch((e) => console.error("smart search index failed", e))
         // Every day: old look-ups of intermediaries are forgotten.
         .then(() => (daily ? db.execute(sql`DELETE FROM member_lookups WHERE created_at < now() - interval '1 day'`) : null))
         .catch((e) => console.error("member lookups cleanup failed", e))
