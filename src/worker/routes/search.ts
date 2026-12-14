@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { parseBody, parseQuery } from "../lib/http";
 import { normalize, STORAGE_VALUES, RAM_VALUES, type ShopCriteria } from "../lib/smartQuery";
-import { indexShop, logSearch, searchShop, understandShop, type ShopHit } from "../lib/smartSearch";
+import { embed, indexShop, logSearch, searchShop, understandShop, type ShopHit } from "../lib/smartSearch";
 import { cardFrom, cardSelect, visible } from "./storeCatalog";
 
 /**
@@ -55,8 +55,12 @@ searchRoutes.get("/shop", async (c) => {
     c.executionCtx.waitUntil(indexShop(c.env, db, 20).catch((e) => console.error("smart search: index failed", e)));
   }
 
-  let understood = { criteria: { keywords: [] } as ShopCriteria, corrected: null as string | null, by: "rules" as string, neurons: 0 };
+  // The phrase's vector is computed while the phrase is read: both take time, neither waits for the other.
+  const queryVector = p.q.trim().length >= 3 ? embed(c.env, [`task: search result | query: ${normalize(p.q).slice(0, 200)}`]) : undefined;
+  let understood: { criteria: ShopCriteria; corrected: string | null; by: string; neurons: number; error?: string } =
+    { criteria: { keywords: [] }, corrected: null, by: "rules", neurons: 0 };
   if (p.q) understood = await understandShop(c.env, db, p.q, { allowAi: !p.live });
+  const understoodMs = Date.now() - started;
   const criteria: ShopCriteria = { ...understood.criteria, keywords: [...understood.criteria.keywords] };
   const ignored = new Set((p.ignore ?? "").split(",").map((s) => s.trim()).filter(Boolean));
   for (const k of CRITERIA_KEYS) if (ignored.has(k)) delete criteria[k];
@@ -74,7 +78,7 @@ searchRoutes.get("/shop", async (c) => {
   let found: { results: ShopHit[]; alternatives: ShopHit[]; more: boolean; neurons: number };
   let fallback = false;
   try {
-    found = await searchShop(c.env, db, { text: understood.corrected ?? p.q, criteria, cardSelect, cardFrom, visible, overrides, page: p.page, lang });
+    found = await searchShop(c.env, db, { text: understood.corrected ?? p.q, criteria, cardSelect, cardFrom, visible, overrides, page: p.page, lang, queryVector });
   } catch (e) {
     // Classic search when the smart search cannot run (index missing, database busy…).
     console.error("smart search failed, classic search used", e);
@@ -90,6 +94,7 @@ searchRoutes.get("/shop", async (c) => {
     ? await logSearch(db, {
       domain: "shop", query: p.q, criteria, by: fallback ? "classic" : understood.by, neurons: understood.neurons + found.neurons,
       results: found.results.length, alternatives: found.alternatives.length, ms: Date.now() - started, userId: c.var.user?.id ?? null,
+      diag: { understoodMs, vector: queryVector ? Boolean(await queryVector) : false, ...(understood.error ? { aiError: understood.error } : {}) },
     })
     : null;
 
