@@ -11,6 +11,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useCities, useCountries, useSearchCountry, flag } from "../../lib/ref";
 import { photo } from "../../lib/photos";
+import { recordClick } from "../../lib/smartSearch";
 import {
   AMENITIES, LODGING_TYPES, POLICIES, SCORE_KEYS, STAY_STATES, UNIT_KINDS, addDays, formatDay, nightsBetween, today, tx, usePlaceAction,
   type PlaceBooking, type PlacePage, type PlaceResult, type PlaceUnit,
@@ -97,6 +98,7 @@ export function PlaceSearchPage() {
   const [geoError, setGeoError] = useState("");
   // NOHIVO SMART SEARCH: what was read from the phrase, and what the client removed.
   const [understood, setUnderstood] = useState<PlaceUnderstood | null>(null);
+  const [logId, setLogId] = useState<string | null>(null);
   const [ignore, setIgnore] = useState<string[]>([]);
   useEffect(() => setIgnore([]), [q]);
 
@@ -109,8 +111,8 @@ export function PlaceSearchPage() {
   useEffect(() => {
     setRows(null);
     let current = true;
-    const load = (live: boolean) => api.get<{ results: PlaceResult[]; total: number; understood?: PlaceUnderstood | null }>(`/place/search${qs({ ...query, live: live ? "1" : undefined })}`)
-      .then((r) => { if (!current) return; setRows(r.results); setTotal(r.total); setUnderstood(r.understood ?? null); })
+    const load = (live: boolean) => api.get<{ results: PlaceResult[]; total: number; understood?: PlaceUnderstood | null; logId?: string | null }>(`/place/search${qs({ ...query, live: live ? "1" : undefined })}`)
+      .then((r) => { if (!current) return; setRows(r.results); setTotal(r.total); setUnderstood(r.understood ?? null); setLogId(r.logId ?? null); })
       .catch(() => current && setRows([]));
     // While typing, the phrase is read by the rules alone; once the client stops, a full reading (AI if needed).
     const t = setTimeout(() => {
@@ -255,8 +257,8 @@ export function PlaceSearchPage() {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            {rows.map((r) => (
-              <Link key={r.id} id={`pl-${r.code}`} to={`/hebergement/${r.code}${stayQs}`}
+            {rows.map((r, i) => (
+              <Link key={r.id} id={`pl-${r.code}`} to={`/hebergement/${r.code}${stayQs}`} onClick={() => recordClick(logId, r.id, i)}
                 className={`block overflow-hidden rounded-2xl border bg-white ${active === r.code ? "border-brand-700 ring-2 ring-brand-700/30" : "border-slate-200"}`}>
                 <div className="relative h-48 bg-gradient-to-br from-brand-100 to-gold-100">
                   {r.photoKey && <img src={fileUrl(r.photoKey)!} alt="" className="h-full w-full object-cover" loading="lazy" />}

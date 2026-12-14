@@ -136,14 +136,15 @@ placeRoutes.get("/search", async (c) => {
     ORDER BY ${order}
     LIMIT ${size} OFFSET ${(q.page - 1) * size}`);
   const total = Number((rows[0] as { total?: number } | undefined)?.total ?? 0);
+  let logId: string | null = null;
   if (smart && sc && q.live !== "1" && q.page === 1) {
-    await logSearch(c.var.db, {
+    logId = await logSearch(c.var.db, {
       domain: "place", query: q.q!, criteria: sc, by: smart.by, neurons: smart.neurons, results: total, alternatives: 0,
       ms: Date.now() - started, userId: c.var.user?.id ?? null, diag: smart.error ? { aiError: smart.error.slice(0, 300) } : undefined,
     });
   }
   const understood = smart && structured ? { ...used, by: smart.by } : null;
-  return c.json({ results: rows, total, page: q.page, nights: dates ? Math.round((Date.parse(dates.checkout) - Date.parse(dates.checkin)) / 86400000) : null, understood });
+  return c.json({ results: rows, total, page: q.page, nights: dates ? Math.round((Date.parse(dates.checkout) - Date.parse(dates.checkin)) / 86400000) : null, understood, logId });
 });
 
 /** Everything shown on an establishment's page. Preview (owner, NOHIVO): any status, and photos waiting for approval too. */
