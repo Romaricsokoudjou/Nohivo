@@ -424,7 +424,7 @@ myRestaurantRoutes.post("/orders/:id/ready", async (c) => {
     return c.json({ ok: true });
   }
   const count = order.items.reduce((s, i) => s + i.quantity, 0);
-  const ride = await createDeliveryRide(db, {
+  const ride = await createDeliveryRide(db, c.env, {
     clientId: order.clientId,
     cityId: order.cityId!,
     pickup: { lat: order.lat, lng: order.lng },

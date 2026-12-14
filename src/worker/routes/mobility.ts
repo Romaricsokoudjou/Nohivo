@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import type { AppEnv } from "../env";
+import type { AppEnv, Env } from "../env";
 import type { Database } from "../db/client";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
@@ -266,7 +266,7 @@ export async function estimateDelivery(db: Database, cityId: string, pickup: { l
  * Creates a NOHIVO DELIVERY run for an order prepared elsewhere (a restaurant order) and tells the riders online.
  * With the wallet, `beforePay` runs in the same transaction just before the client pays the run.
  */
-export async function createDeliveryRide(db: Database, a: {
+export async function createDeliveryRide(db: Database, env: Env | null, a: {
   clientId: string; cityId: string; pickup: { lat: number; lng: number }; pickupAddress: string;
   dropoff: { lat: number; lng: number }; dropoffAddress: string; packageDescription: string; recipientName: string; recipientPhone: string;
   note: string | null; paymentMethod: "cash" | "wallet"; beforePay?: (tx: Executor) => Promise<void>;
@@ -290,19 +290,54 @@ export async function createDeliveryRide(db: Database, a: {
     }
     return rideId;
   });
-  const couriers = await db.execute(sql`
-    SELECT co.user_id AS "userId" FROM couriers co JOIN cities ci ON ci.id = co.city_id
-    WHERE co.city_id = ${a.cityId} AND co.verification_status = 'approved' AND co.available AND co.vehicle_type = 'moto'
-      AND co.offers_flash AND ${coveredSql()} LIMIT 50`);
-  for (const r of couriers as unknown as { userId: string }[]) {
-    if (r.userId === a.clientId) continue;
-    await notify(db, r.userId, "ride.offer", { fr: "Nouvelle livraison disponible", en: "New delivery available" },
-      { fr: `${a.pickupAddress} > ${a.dropoffAddress}`, en: `${a.pickupAddress} > ${a.dropoffAddress}` }, RIDE_HOME);
-  }
+  await alertNearest(db, env, {
+    id, service: "flash", clientId: a.clientId, cityId: a.cityId, vehicleType: "moto", pickup: a.pickup,
+    route: `${a.pickupAddress} > ${a.dropoffAddress}`, priceMinor: q.priceMinor, currency: q.tariff.currencyCode,
+  });
   return { id, priceMinor: q.priceMinor, currency: q.tariff.currencyCode };
 }
 
 const rideLink = (id: string) => `/courses/${id}`;
+
+/** How many riders or drivers ring for a new order, the nearest first. */
+const ALERT_NEAREST = 5;
+/** A position older than this does not count to find the nearest. */
+const FRESH_POSITION_MINUTES = 15;
+
+/**
+ * Alerts the riders or drivers nearest to the pickup point who can take the order (verified, online, right vehicle and
+ * service, subscription in order): an in-app notification and a ringing push that shows the route and the price.
+ * Those whose position is recent come first, by distance; the others after them. Everyone eligible still sees the order
+ * in the list of available rides; the first to accept takes it.
+ */
+async function alertNearest(db: Database, env: Env | null, o: {
+  id: string; service: string; clientId: string; cityId: string; vehicleType: string; pickup: { lat: number; lng: number };
+  route: string; priceMinor: number; currency: string;
+}) {
+  const rows = (await db.execute(sql`
+    SELECT co.user_id AS "userId" FROM couriers co JOIN cities ci ON ci.id = co.city_id
+    WHERE co.city_id = ${o.cityId} AND co.verification_status = 'approved' AND co.ride_status = 'active' AND co.available
+      AND co.vehicle_type = ${o.vehicleType}::vehicle_type AND co.user_id <> ${o.clientId}
+      AND ${o.service === "flash" ? sql`co.offers_flash` : sql`co.offers_go`} AND ${coveredSql()}
+      AND NOT EXISTS (SELECT 1 FROM rides b WHERE b.courier_id = co.id AND b.status IN ('accepted', 'in_progress'))
+    ORDER BY (co.located_at IS NOT NULL AND co.located_at > now() - make_interval(mins => ${FRESH_POSITION_MINUTES})) DESC,
+      CASE WHEN co.last_lat IS NULL THEN NULL
+        ELSE ST_Distance(ST_SetSRID(ST_MakePoint(co.last_lng, co.last_lat), 4326)::geography,
+                         ST_SetSRID(ST_MakePoint(${o.pickup.lng}::float8, ${o.pickup.lat}::float8), 4326)::geography) END ASC NULLS LAST,
+      random()
+    LIMIT ${ALERT_NEAREST}`)) as unknown as { userId: string }[];
+  const cur = o.currency === "XAF" || o.currency === "XOF" ? "FCFA" : o.currency;
+  const price = `${Number(o.priceMinor).toLocaleString("fr-FR")} ${cur}`;
+  const title = o.service === "flash" ? { fr: "Nouvelle livraison", en: "New delivery" } : { fr: "Nouvelle course", en: "New ride" };
+  const body = { fr: `${o.route} · ${price}`, en: `${o.route} · ${price}` };
+  for (const r of rows) {
+    await notify(db, r.userId, "ride.offer", title, body, RIDE_HOME);
+    if (env) {
+      await sendPushToUser(env, db, r.userId, { kind: "ride", title: title.fr, body: body.fr, tag: `ride-offer-${o.id}`, url: RIDE_HOME },
+        { ttl: 120, urgency: "high" }).catch(() => 0);
+    }
+  }
+}
 const serviceName = (s: string) => (s === "flash" ? "NOHIVO FLASH" : "NOHIVO GO");
 
 mobilityRoutes.post("/rides", async (c) => {
@@ -357,25 +392,12 @@ mobilityRoutes.post("/rides", async (c) => {
   });
   await db.execute(sql`INSERT INTO user_roles (user_id, role) VALUES (${user.id}, 'client') ON CONFLICT DO NOTHING`);
 
-  // Tell the verified riders or drivers who are online in the city.
-  const couriers = await db.execute(sql`
-    SELECT co.user_id AS "userId" FROM couriers co JOIN cities ci ON ci.id = co.city_id
-    WHERE co.city_id = ${input.cityId} AND co.verification_status = 'approved' AND co.available AND co.vehicle_type = ${input.vehicleType}
-      AND ${input.service === "flash" ? sql`co.offers_flash` : sql`co.offers_go`} AND ${coveredSql()}
-    LIMIT 50`);
-  for (const r of couriers as unknown as { userId: string }[]) {
-    if (r.userId === user.id) continue;
-    await notify(
-      db,
-      r.userId,
-      "ride.offer",
-      input.service === "flash" ? { fr: "Nouvelle livraison disponible", en: "New delivery available" } : { fr: "Nouvelle course disponible", en: "New ride available" },
-      byHours
-        ? { fr: `${input.pickupAddress} · ${input.hours} h`, en: `${input.pickupAddress} · ${input.hours} h` }
-        : { fr: `${input.pickupAddress} > ${dropoffAddress}`, en: `${input.pickupAddress} > ${dropoffAddress}` },
-      RIDE_HOME,
-    );
-  }
+  // The nearest verified riders or drivers online in the city are alerted with a ringing notification.
+  await alertNearest(db, c.env, {
+    id, service: input.service, clientId: user.id, cityId: input.cityId, vehicleType: input.vehicleType, pickup: input.pickup,
+    route: byHours ? `${input.pickupAddress} · ${input.hours} h` : `${input.pickupAddress} > ${dropoffAddress}`,
+    priceMinor: q.priceMinor, currency: q.tariff.currencyCode,
+  });
   // Names typed for points chosen on the map become proposals for the team (lieux NOHIVO).
   try {
     const [ci] = (await db.execute(sql`SELECT country_code AS "countryCode" FROM cities WHERE id = ${input.cityId}`)) as unknown as { countryCode: string }[];
@@ -490,6 +512,17 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
     const rows = await db.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, updated_at = now()
       WHERE id = ${ride.id} AND status = 'accepted' RETURNING id`);
     if (!rows.length) throw new ApiError(409, "ride_status_invalid");
+    // A ride taken then handed back: the partner is suspended until midnight (their city's time), then works again.
+    const [blocked] = (await db.execute(sql`UPDATE couriers co SET ride_status = 'suspended', available = false,
+        suspended_until = (date_trunc('day', now() AT TIME ZONE ci.timezone) + interval '1 day') AT TIME ZONE ci.timezone,
+        status_reason = ${"Course acceptée puis rendue : suspendu jusqu'à minuit."}, status_changed_at = now(), updated_at = now()
+      FROM cities ci WHERE ci.id = co.city_id AND co.id = ${ride.courierId} AND co.ride_status = 'active'
+      RETURNING co.user_id AS "userId"`)) as unknown as { userId: string }[];
+    if (blocked) {
+      await notify(db, blocked.userId, "ride.day_suspension", { fr: "Compte suspendu jusqu'à minuit", en: "Account suspended until midnight" },
+        { fr: "Vous avez rendu une course après l'avoir acceptée. Vous pourrez reprendre des courses demain.",
+          en: "You handed back a ride after accepting it. You can take rides again tomorrow." }, RIDE_HOME);
+    }
     await onDeliveryRide(db, ride.id, "released");
     await notify(db, ride.clientId, "ride.released",
       { fr: `${serviceName(ride.service)} : recherche d'un autre partenaire`, en: `${serviceName(ride.service)}: looking for another partner` },
@@ -1011,6 +1044,14 @@ mobilityRoutes.post("/courier/availability", async (c) => {
   const { available } = await parseBody(c, z.object({ available: z.boolean() }));
   if (available && !canWork(await subscriptionState(c.var.db, courier))) throw new ApiError(409, "subscription_required");
   await c.var.db.execute(sql`UPDATE couriers SET available = ${available}, updated_at = now() WHERE id = ${courier.id}`);
+  return c.json({ ok: true });
+});
+
+/** Position of a partner who is online, sent by NOHIVO RIDE about once a minute, to alert the nearest for new orders. */
+mobilityRoutes.post("/courier/position", async (c) => {
+  const courier = await requireCourier(c, true);
+  const p = await parseBody(c, point);
+  await c.var.db.execute(sql`UPDATE couriers SET last_lat = ${p.lat}, last_lng = ${p.lng}, located_at = now() WHERE id = ${courier.id}`);
   return c.json({ ok: true });
 });
 
