@@ -72,11 +72,11 @@ export async function shopVocab(db: Database): Promise<ShopVocab> {
 /* AI                                                                  */
 /* ------------------------------------------------------------------ */
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error("ai_timeout")), ms))]);
 }
 
-async function aiUsedToday(db: Database): Promise<number> {
+export async function aiUsedToday(db: Database): Promise<number> {
   const [r] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM search_logs WHERE understood_by = 'ai' AND created_at >= date_trunc('day', now())`);
   return r?.n ?? 0;
 }
@@ -96,7 +96,7 @@ function systemPrompt(vocab: ShopVocab): string {
   ].join("\n");
 }
 
-function aiText(out: unknown): { text: string; usage?: { prompt_tokens?: number; completion_tokens?: number } } {
+export function aiText(out: unknown): { text: string; usage?: { prompt_tokens?: number; completion_tokens?: number } } {
   const o = out as { response?: unknown; choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
   if (typeof o?.response === "string") return { text: o.response, usage: o.usage };
   if (o?.response && typeof o.response === "object") return { text: JSON.stringify(o.response), usage: o.usage };

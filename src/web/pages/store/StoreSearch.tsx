@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
-import { SlidersHorizontal, X } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router";
+import { Camera, SlidersHorizontal, X } from "lucide-react";
 import { Spinner } from "../../components/ui";
 import { api, qs, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { catName, storageText, useStoreMeta, type ProductCard } from "../../lib/storeCatalog";
-import { clickRecorder, rememberSearch, type AlternativeCard, type ShopCriteria, type ShopSearchAnswer } from "../../lib/smartSearch";
+import { clickRecorder, pendingPhotoUri, rememberSearch, type AlternativeCard, type PhotoSearchAnswer, type ShopCriteria, type ShopSearchAnswer } from "../../lib/smartSearch";
+import type { ApiRequestError } from "../../lib/api";
 import { ProductGrid, ProductTile, StoreSearchBar } from "./StoreParts";
 
 const FILTER_KEYS = ["q", "category", "brand", "storage", "ram", "color", "size", "min", "max", "inStock", "warranty", "sort", "shop", "ignore"] as const;
@@ -27,7 +28,11 @@ export function StoreSearchPage() {
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
   const get = (k: string) => params.get(k) ?? "";
-  const key = FILTER_KEYS.map((k) => `${k}=${get(k)}`).join("&");
+  const navigate = useNavigate();
+  // Search by photo: the photo waits in memory (never stored) and is read once on this page.
+  const photoMode = get("photo") === "1" && !get("q");
+  const [photo, setPhoto] = useState<{ preview: string | null; read: string | null; product: boolean; error: string | null } | null>(null);
+  const key = `${FILTER_KEYS.map((k) => `${k}=${get(k)}`).join("&")}&photo=${get("photo")}&t=${get("t")}`;
 
   // A phrase goes to NOHIVO SMART SEARCH (prices typed in FCFA); browsing a category stays on the catalogue.
   const smartQuery = (pageNo: number) => {
@@ -39,6 +44,32 @@ export function StoreSearchPage() {
   useEffect(() => {
     setProducts(null);
     setPage(1);
+    setPhoto(null);
+    if (photoMode) {
+      const image = pendingPhotoUri();
+      setMore(false);
+      if (!image) {
+        setSmart(null);
+        setProducts([]);
+        setPhoto({ preview: null, read: null, product: true, error: l("Reprenez la photo avec l'appareil photo de la barre de recherche.", "Take the photo again with the camera in the search bar.") });
+        return;
+      }
+      let live = true;
+      api.post<PhotoSearchAnswer>("/search/shop/photo", { image, lang })
+        .then((r) => { if (!live) return; setSmart(r); setProducts(r.products); setPhoto({ preview: image, read: r.photo.read, product: r.photo.product, error: null }); })
+        .catch((e: ApiRequestError) => {
+          if (!live) return;
+          setSmart(null);
+          setProducts([]);
+          const text = e.code === "photo_search_busy"
+            ? l("La recherche par photo est très demandée aujourd'hui. Tapez le nom du produit, ou réessayez demain.", "Photo search is very busy today. Type the product's name, or try again tomorrow.")
+            : e.code === "too_many_requests"
+              ? l("Beaucoup de photos en peu de temps. Réessayez dans un moment.", "Many photos in a short time. Try again in a moment.")
+              : l("Nous n'avons pas pu lire cette photo. Essayez une photo plus nette, de face, ou tapez le nom du produit.", "We could not read this photo. Try a sharper photo, from the front, or type the product's name.");
+          setPhoto({ preview: image, read: null, product: true, error: text });
+        });
+      return () => { live = false; };
+    }
     if (get("q")) {
       rememberSearch(get("q"));
       smartQuery(1).then((r) => { setSmart(r); setProducts(r.products); setMore(r.more); }).catch(() => { setSmart(null); setProducts([]); });
@@ -74,6 +105,12 @@ export function StoreSearchPage() {
 
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
+    // A filter chosen after a photo goes on as a text search with what was seen, without reading the photo again.
+    if (photoMode) {
+      next.delete("photo");
+      next.delete("t");
+      if (photo?.read) next.set("q", photo.read);
+    }
     if (v) next.set(k, v); else next.delete(k);
     setParams(next, { replace: true });
   };
@@ -81,7 +118,7 @@ export function StoreSearchPage() {
   const current = cats.find((c) => c.code === get("category"));
   const main = current?.parent ? cats.find((c) => c.code === current.parent) : current;
   const subs = main ? cats.filter((c) => c.parent === main.code) : [];
-  const title = get("q") ? `« ${smart?.corrected ?? get("q")} »` : current ? catName(current, lang) : l("Tous les produits", "All products");
+  const title = photoMode ? l("Recherche par photo", "Photo search") : get("q") ? `« ${smart?.corrected ?? get("q")} »` : current ? catName(current, lang) : l("Tous les produits", "All products");
   const activeCount = FILTER_KEYS.filter((k) => !["q", "category", "sort", "ignore"].includes(k) && get(k)).length;
 
   // What was understood from the phrase, as filters the client can remove.
@@ -109,6 +146,11 @@ export function StoreSearchPage() {
       chips.push({
         key: k, label: text,
         remove: () => {
+          // After a photo, removing a criterion goes on as a text search with what was seen.
+          if (photoMode && photo?.read) {
+            navigate(`/boutique/recherche?q=${encodeURIComponent(photo.read)}&ignore=${k}`);
+            return;
+          }
           const next = new URLSearchParams(params);
           if (param && next.get(param)) next.delete(param);
           else next.set("ignore", [...(next.get("ignore") ?? "").split(",").filter(Boolean), k].join(","));
@@ -199,6 +241,22 @@ export function StoreSearchPage() {
           </button>
         </div>
       </div>
+      {photoMode && photo && (
+        <div className="card flex items-center gap-3 p-3">
+          {photo.preview
+            ? <img src={photo.preview} alt={l("Votre photo", "Your photo")} className="h-16 w-16 shrink-0 rounded-xl object-cover" />
+            : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-ivory text-brand-700"><Camera className="h-6 w-6" aria-hidden="true" /></span>}
+          <div className="min-w-0 flex-1 text-sm">
+            {photo.error ? <p className="text-slate-700">{photo.error}</p>
+              : !photo.product ? <p className="text-slate-700">{l("Cette photo ne montre pas un appareil vendu dans la boutique. Essayez une photo du téléphone, de l'ordinateur ou de l'accessoire.", "This photo does not show a device sold in the shop. Try a photo of the phone, computer or accessory.")}</p>
+              : <>
+                <p className="text-slate-600">{l("Nous avons vu", "We saw")} : <span className="font-semibold text-ink">{photo.read ? `« ${photo.read} »` : l("un appareil", "a device")}</span></p>
+                {photo.read && <button className="mt-1 font-semibold text-brand-700" onClick={() => navigate(`/boutique/recherche?q=${encodeURIComponent(photo.read!)}`)}>{l("Chercher ce texte à la place", "Search this text instead")}</button>}
+              </>}
+            <p className="mt-1 text-xs text-slate-500">{l("La photo n'est pas gardée.", "The photo is not kept.")}</p>
+          </div>
+        </div>
+      )}
       {chips.length > 0 && (
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
           {chips.map((chip) => (

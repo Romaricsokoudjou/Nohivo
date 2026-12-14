@@ -70,3 +70,56 @@ export function clickRecorder(logId: string | null, ids: string[], alternative =
     if (position >= 0) recordClick(logId, id, position, alternative);
   };
 }
+
+/* ---------------- Search by photo ---------------- */
+
+/** What the photo search answers: the usual shop answer, plus what was seen on the photo. */
+export type PhotoSearchAnswer = ShopSearchAnswer & { photo: { product: boolean; read: string | null } };
+
+// The photo waits here, in memory only, between the search bar and the results page. It is never written to
+// the device's storage and disappears when the page is closed or another photo is taken.
+let pendingPhoto: { dataUri: string; at: number } | null = null;
+
+export function setPendingPhoto(dataUri: string) {
+  pendingPhoto = { dataUri, at: Date.now() };
+}
+
+export function pendingPhotoUri(): string | null {
+  return pendingPhoto && Date.now() - pendingPhoto.at < 10 * 60_000 ? pendingPhoto.dataUri : null;
+}
+
+/** Shrinks a photo to 768 px at most, as a JPEG: lighter to send, and enough to recognise a device. */
+export async function photoToDataUri(file: File, max = 768): Promise<string> {
+  const draw = (source: CanvasImageSource, w: number, h: number) => {
+    const scale = Math.min(1, max / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no_canvas");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.82);
+  };
+  if ("createImageBitmap" in window) {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const uri = draw(bitmap, bitmap.width, bitmap.height);
+      bitmap.close();
+      return uri;
+    } catch { /* older browsers: read it as an image below */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("unreadable_photo"));
+      i.src = url;
+    });
+    return draw(img, img.naturalWidth, img.naturalHeight);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { History, Search, ShieldCheck, Smartphone, Star, TrendingUp } from "lucide-react";
+import { Camera, History, Loader2, Search, ShieldCheck, Smartphone, Star, TrendingUp } from "lucide-react";
 import { api, fileUrl, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import type { ProductCard } from "../../lib/storeCatalog";
-import { forgetSearches, rememberSearch, searchHistory } from "../../lib/smartSearch";
+import { forgetSearches, photoToDataUri, rememberSearch, searchHistory, setPendingPhoto } from "../../lib/smartSearch";
 
 export function ProductTile({ p }: { p: ProductCard }) {
   const { lang } = useI18n();
@@ -67,7 +67,26 @@ export function StoreSearchBar({ initial = "", autoFocus = false }: { initial?: 
   const [history, setHistory] = useState<string[]>(() => searchHistory());
   const [popular, setPopular] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   useEffect(() => setQ(initial), [initial]);
+  // NOHIVO SMART SEARCH: a photo taken or picked on the phone, shrunk here, read on the results page.
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoError("");
+    setReading(true);
+    try {
+      setPendingPhoto(await photoToDataUri(file));
+      setOpen(false);
+      navigate(`/boutique/recherche?photo=1&t=${Date.now()}`);
+    } catch {
+      setPhotoError(lang === "en" ? "This photo cannot be opened. Try another one." : "Cette photo ne s'ouvre pas. Essayez-en une autre.");
+    } finally {
+      setReading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
   useEffect(() => {
     if (q.trim().length < 2) return setS(null);
     const t = setTimeout(() => api.get<Suggest>(`/search/shop/suggest?q=${encodeURIComponent(q.trim())}&lang=${lang}`).then(setS).catch(() => setS(null)), 200);
@@ -104,8 +123,15 @@ export function StoreSearchBar({ initial = "", autoFocus = false }: { initial?: 
           <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} autoFocus={autoFocus}
             className="w-full bg-transparent text-ink outline-none placeholder:text-slate-400" type="search" enterKeyHint="search"
             placeholder={lang === "en" ? "iPhone 16, MacBook Air, AirPods…" : "iPhone 16, MacBook Air, AirPods…"} aria-label={lang === "en" ? "Search" : "Rechercher"} />
+          <button type="button" onClick={() => fileInput.current?.click()} disabled={reading}
+            className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-brand-700 hover:bg-ivory"
+            aria-label={lang === "en" ? "Search with a photo" : "Chercher avec une photo"} title={lang === "en" ? "Search with a photo" : "Chercher avec une photo"}>
+            {reading ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Camera className="h-5 w-5" aria-hidden="true" />}
+          </button>
+          <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={(e) => pickPhoto(e.target.files?.[0])} />
         </label>
       </form>
+      {photoError && <p className="mt-1 px-4 text-sm text-red-700" role="alert">{photoError}</p>}
       {open && has ? (
         <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-[70vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-lg">
           {typing ? (
