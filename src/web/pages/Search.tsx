@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { BadgeCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import { BadgeCheck, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { SearchBar } from "../components/SearchBar";
 import { ProCard } from "../components/ProCard";
 import { Alert, Spinner } from "../components/ui";
@@ -11,7 +11,7 @@ import type { ProCard as Pro } from "../lib/types";
 export function SearchPage() {
   const { t, lang, errorText } = useI18n();
   const [params, setParams] = useSearchParams();
-  const [data, setData] = useState<{ results: Pro[]; total: number; page: number; pageSize: number } | null>(null);
+  const [data, setData] = useState<{ results: Pro[]; total: number; page: number; pageSize: number; understood?: Understood | null } | null>(null);
   const [error, setError] = useState("");
 
   const radius = Number(params.get("radiusKm") ?? 25);
@@ -34,6 +34,7 @@ export function SearchPage() {
       verified: verified ? "1" : undefined,
       page,
       lang,
+      ignore: params.get("ignore"),
     });
     api.get<typeof data & object>(`/pros/search${query}`).then(setData).catch((e) => setError(errorText(e.code)));
   }, [params, lang]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,6 +47,15 @@ export function SearchPage() {
   };
 
   const label = params.get("label") ?? params.get("q") ?? "";
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+
+  // NOHIVO SMART SEARCH: what was understood from the phrase, as filters the client can remove.
+  const u = data?.understood;
+  const ignore = (key: string) => update({ ignore: [...(params.get("ignore") ?? "").split(",").filter(Boolean), key].join(",") });
+  const chips: { key: string; label: string }[] = [];
+  if (u?.trades.length) chips.push({ key: "trades", label: u.trades.map((x) => x.name).join(" · ") });
+  if (u?.city?.name) chips.push({ key: "city", label: u.city.name });
+  if (u?.atHome) chips.push({ key: "mode", label: l("À domicile", "At home") });
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
@@ -85,6 +95,17 @@ export function SearchPage() {
             <BadgeCheck className="h-4 w-4" aria-hidden="true" />
             {t("search.verifiedOnly")}
           </button>
+          {u?.corrected && <p className="mb-2 text-sm text-slate-600">{l("Résultats pour", "Results for")} « <span className="font-semibold text-ink">{u.corrected}</span> »</p>}
+          {chips.length > 0 && (
+            <div className="mb-4 flex flex-wrap gap-2">
+              {chips.map((c) => (
+                <button key={c.key} onClick={() => ignore(c.key)} aria-label={`${l("Retirer", "Remove")} ${c.label}`}
+                  className="flex items-center gap-1 rounded-full border border-gold-300 bg-gold-50 px-3 py-1.5 text-sm font-semibold text-ink">
+                  {c.label}<X className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
           {error && <Alert>{error}</Alert>}
           {!data && !error && <Spinner />}
           {data && (
@@ -110,4 +131,11 @@ export function SearchPage() {
       </div>
     </div>
   );
+}
+
+interface Understood {
+  trades: { slug: string; name: string }[];
+  city: { id: string; name?: string } | null;
+  atHome: boolean;
+  corrected: string | null;
 }

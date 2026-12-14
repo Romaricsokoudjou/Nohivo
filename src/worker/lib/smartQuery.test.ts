@@ -145,4 +145,8 @@ describe("local ways of writing", () => {
     expect(criteria.model).toBe("s26 ultra");
     expect(criteria.storage).toBe("512GB");
   });
+  it("understands « pas chère » in the feminine like « pas cher »", () => {
+    expect(parseShopRules("tablette pas chère", vocab).criteria.features).toContain("prix bas");
+    expect(parseShopRules("laptop pas trop cher", vocab).criteria.features).toContain("prix bas");
+  });
 });

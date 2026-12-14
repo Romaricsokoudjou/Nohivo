@@ -67,7 +67,7 @@ export function editDistance(a: string, b: string): number {
   return d[a.length][b.length];
 }
 
-const STOP = new Set(("je tu il nous vous on le la les un une des du de d l a au aux et ou en pour par avec sans sur dans qui que quoi " +
+export const STOP = new Set(("je tu il nous vous on le la les un une des du de d l a au aux et ou en pour par avec sans sur dans qui que quoi " +
   "cherche chercher recherche cherches veux voudrais voulais besoin trouve trouver trouvez moi me mon ma mes ton ta tes son sa ses " +
   "est sont c ce cet cette ces bon bonne beau belle belles beaux tres plus bien fait font faire qu quel quelle svp stp please " +
   "i want need looking for find me a an the with of to my some any good nice which that is are " +
@@ -105,7 +105,7 @@ const FEATURES: [RegExp, string][] = [
   [/\b(photos?|camera|cameras|selfie|appareil photo)\b/, "photo"], [/\b(batterie|autonomie|battery)\b/, "autonomie"],
   [/\b(puissant|puissante|rapide|performant|performante|powerful|fast)\b/, "performance"], [/\b(gaming|gamer|jeux|jeu|games?)\b/, "gaming"],
   [/\b(travail|travailler|bureautique|bureau|work|office|etudes?|etudiant)\b/, "travail"], [/\b(leger|legere|fin|fine|light|thin)\b/, "leger"],
-  [/\b(pas cher|pas trop cher|moins cher|bon marche|cheap|petit prix|abordable|economique)\b/, "prix bas"],
+  [/\b(pas (trop )?chere?s?|moins chere?s?|bon marche|cheap|petit prix|abordable|economique)\b/, "prix bas"],
 ];
 
 const SERIES = /^(iphone|ipad|galaxy|macbook|pixel|redmi|note|airpods|watch|tab|spark|camon|hot|zero|nova|reno|s\d+|a\d+|z)$/;
