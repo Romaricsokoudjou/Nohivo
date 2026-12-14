@@ -483,13 +483,16 @@ export function categoryLabel(category: string, lang: string) {
     nohivo_commission: l("Commission NOHIVO", "NOHIVO commission"),
     store_payment: l("Achat NOHIVO STORE", "NOHIVO STORE purchase"),
     store_commission: l("Commission NOHIVO STORE", "NOHIVO STORE commission"),
+    place_payment: l("Réservation NOHIVO PLACE", "NOHIVO PLACE booking"),
+    place_commission: l("Commission NOHIVO PLACE", "NOHIVO PLACE commission"),
+    place_reversal: l("Reprise NOHIVO PLACE", "NOHIVO PLACE reversal"),
   };
   return map[category] ?? category;
 }
 
 function bucketLabel(bucket: string, lang: string) {
   const l = L(lang);
-  return ({ main: l("Solde", "Balance"), bonus: l("Bonus", "Bonuses"), commission: l("Commissions", "Commissions") } as Record<string, string>)[bucket] ?? bucket;
+  return ({ main: l("Solde", "Balance"), bonus: l("Bonus", "Bonuses"), commission: l("Commissions", "Commissions"), place: l("Revenus PLACE", "PLACE earnings") } as Record<string, string>)[bucket] ?? bucket;
 }
 
 /** Full, filterable financial history. */

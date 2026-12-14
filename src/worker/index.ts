@@ -39,6 +39,9 @@ import { foodRoutes, myRestaurantRoutes } from "./routes/food";
 import { careAdminRoutes, careRoutes } from "./routes/care";
 import { trainingAdminRoutes, trainingRoutes } from "./routes/training";
 import { caseAdminRoutes, caseRoutes, liftDueSuspensions } from "./routes/cases";
+import { myPlaceBookingRoutes, placeManageRoutes, placeRoutes } from "./routes/place";
+import { adminPlaceRoutes } from "./routes/placeAdmin";
+import { runPlaceJobs } from "./lib/place";
 
 const api = new Hono<AppEnv>();
 
@@ -97,6 +100,10 @@ api.route("/admin/store/catalog", adminStoreCatalogRoutes);
 api.route("/admin/store/sales", adminStoreOrderRoutes);
 api.route("/store", storeRoutes);
 api.route("/admin/store", adminStoreRoutes);
+api.route("/me/place/bookings", myPlaceBookingRoutes);
+api.route("/me/place/manage", placeManageRoutes);
+api.route("/place", placeRoutes);
+api.route("/admin/place", adminPlaceRoutes);
 api.route("/me/listing-requests", myListingRequestRoutes);
 api.route("/me/listings", myListingRoutes);
 api.route("/listings", listingRoutes);
@@ -229,6 +236,9 @@ export default {
         // Every 10 minutes: NOHIVO STORE orders whose return period is over are closed and their sellers paid.
         .then(() => closeDueStoreOrders(db))
         .catch((e) => console.error("store payouts failed", e))
+        // Every 10 minutes: NOHIVO PLACE stays over are completed, owners' shares whose waiting time is over are credited.
+        .then(() => runPlaceJobs(db))
+        .catch((e) => console.error("place jobs failed", e))
         // Every day: old look-ups of intermediaries are forgotten.
         .then(() => (daily ? db.execute(sql`DELETE FROM member_lookups WHERE created_at < now() - interval '1 day'`) : null))
         .catch((e) => console.error("member lookups cleanup failed", e))

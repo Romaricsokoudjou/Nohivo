@@ -35,7 +35,7 @@ async function withdrawMethodsOf(db: AppEnv["Variables"]["db"], countryCode: str
 }
 
 /** Withdrawals come from earnings (main balance, professionals and partners) or from referral commissions. */
-const SOURCE_BUCKET: Record<string, Bucket> = { earnings: "main", commission: "commission" };
+const SOURCE_BUCKET: Record<string, Bucket> = { earnings: "main", commission: "commission", place: "place" };
 
 async function minorUnits(db: AppEnv["Variables"]["db"], currency: string) {
   const rows = await db.execute(sql`SELECT minor_units AS m FROM currencies WHERE code = ${currency}`);
@@ -142,7 +142,7 @@ walletRoutes.get("/withdrawal-quote", async (c) => {
 const HISTORY_CATEGORIES = [
   "topup", "ride_bonus", "delivery_bonus", "ride_payment", "delivery_payment", "expedition_payment",
   "driver_referral", "user_referral", "withdrawal_request", "withdrawal_paid", "refund", "adjustment",
-  "job_payment", "earning", "subscription", "nohivo_commission", "store_payment",
+  "job_payment", "earning", "subscription", "nohivo_commission", "store_payment", "place_payment",
 ] as const;
 
 /** Ledger kind(s) behind each category of the history. */
@@ -157,21 +157,22 @@ const CATEGORY_KINDS: Record<string, string[]> = {
   user_referral: ["user_referral"],
   withdrawal_request: ["withdrawal"],
   withdrawal_paid: ["withdrawal"],
-  refund: ["booking_refund", "ride_refund", "withdrawal_reversal", "store_refund"],
+  refund: ["booking_refund", "ride_refund", "withdrawal_reversal", "store_refund", "place_refund"],
   adjustment: ["adjustment", "reward_reversal"],
   job_payment: ["booking_payment"],
-  earning: ["booking_earning", "ride_earning", "store_earning"],
+  earning: ["booking_earning", "ride_earning", "store_earning", "place_earning"],
   subscription: ["subscription"],
   nohivo_commission: ["commission"],
   store_payment: ["store_payment"],
+  place_payment: ["place_payment"],
 };
 
 const kindToCategory = sql`CASE t.kind::text
     WHEN 'withdrawal' THEN CASE WHEN wd.status = 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_request' END
-    WHEN 'booking_refund' THEN 'refund' WHEN 'ride_refund' THEN 'refund' WHEN 'withdrawal_reversal' THEN 'refund' WHEN 'store_refund' THEN 'refund'
+    WHEN 'booking_refund' THEN 'refund' WHEN 'ride_refund' THEN 'refund' WHEN 'withdrawal_reversal' THEN 'refund' WHEN 'store_refund' THEN 'refund' WHEN 'place_refund' THEN 'refund'
     WHEN 'reward_reversal' THEN 'adjustment'
     WHEN 'booking_payment' THEN 'job_payment'
-    WHEN 'booking_earning' THEN 'earning' WHEN 'ride_earning' THEN 'earning' WHEN 'store_earning' THEN 'earning'
+    WHEN 'booking_earning' THEN 'earning' WHEN 'ride_earning' THEN 'earning' WHEN 'store_earning' THEN 'earning' WHEN 'place_earning' THEN 'earning'
     WHEN 'commission' THEN 'nohivo_commission'
     ELSE t.kind::text END`;
 
@@ -342,7 +343,8 @@ walletWebhookRoutes.post("/notchpay", async (c) => {
 walletRoutes.post("/withdrawals", async (c) => {
   const user = requireUser(c);
   const input = await parseBody(c, z.object({
-    source: z.enum(["earnings", "commission"]).default("earnings"),
+    // "place": a NOHIVO PLACE owner's earnings, which can only be withdrawn.
+    source: z.enum(["earnings", "commission", "place"]).default("earnings"),
     amountMinor: z.number().int().positive().max(1e12),
     currency: z.string().length(3).toUpperCase(),
     method: z.enum(WITHDRAW_METHODS),
@@ -356,8 +358,13 @@ walletRoutes.post("/withdrawals", async (c) => {
     const partner = await db.execute(sql`SELECT 1 FROM couriers WHERE user_id = ${user.id}`);
     if (!user.roles.includes("pro") && !partner.length && !user.adminRole) throw new ApiError(403, "withdrawal_pro_only");
   }
+  if (input.source === "place") {
+    const owner = await db.execute(sql`SELECT 1 FROM lodging_establishments WHERE owner_id = ${user.id} LIMIT 1`);
+    if (!owner.length) throw new ApiError(403, "withdrawal_pro_only");
+  }
   // From 10 US dollars for earnings and 30 for referral commissions (set by the administration), in the local equivalent.
-  if (input.amountMinor < (await withdrawalMinimumMinor(db, input.currency, input.source))) throw new ApiError(422, "withdrawal_below_threshold");
+  const threshold = await withdrawalMinimumMinor(db, input.currency, input.source === "commission" ? "commission" : "earnings");
+  if (input.amountMinor < threshold) throw new ApiError(422, "withdrawal_below_threshold");
   const { feeMinor, netMinor } = await withdrawalFee(db, user.countryCode, input.amountMinor);
   if (netMinor <= 0) throw new ApiError(422, "withdrawal_fee_too_high");
   // Bank or Mobile Money details never confirmed by this person: confirmed first with the code sent by e-mail.

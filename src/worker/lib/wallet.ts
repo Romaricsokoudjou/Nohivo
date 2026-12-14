@@ -43,14 +43,20 @@ export type TxKind =
   | "store_payment"
   | "store_refund"
   | "store_earning"
-  | "store_commission";
+  | "store_commission"
+  | "place_payment"
+  | "place_refund"
+  | "place_earning"
+  | "place_commission"
+  | "place_reversal";
 
 /**
  * Compartments of a wallet. "main" holds top-ups and earnings, "bonus" the 5 % order bonuses
- * (spendable on orders, never withdrawable) and "commission" the referral commissions (withdrawable).
+ * (spendable on orders, never withdrawable), "commission" the referral commissions (withdrawable) and "place" the
+ * NOHIVO PLACE owners' earnings (withdrawable only: never spent, never sent to another account).
  */
-export type Bucket = "main" | "bonus" | "commission";
-const BUCKET_COLUMN: Record<Bucket, string> = { main: "balance_minor", bonus: "bonus_minor", commission: "commission_minor" };
+export type Bucket = "main" | "bonus" | "commission" | "place";
+const BUCKET_COLUMN: Record<Bucket, string> = { main: "balance_minor", bonus: "bonus_minor", commission: "commission_minor", place: "place_minor" };
 
 export async function walletId(db: Executor, userId: string, currency: string) {
   const rows = await db.execute(sql`INSERT INTO wallets (user_id, currency_code) VALUES (${userId}, ${currency})

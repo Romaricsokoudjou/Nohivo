@@ -253,9 +253,10 @@ export function ForgotPasswordPage() {
   const [params] = useSearchParams();
   const next = params.get("next");
   const en = lang === "en";
-  const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
+  // A link sent by NOHIVO (a NOHIVO PLACE owner's first access) carries the e-mail and the code: straight to choosing the password.
+  const [step, setStep] = useState<"email" | "code">(params.get("email") && params.get("code") ? "code" : "email");
+  const [email, setEmail] = useState(params.get("email") ?? "");
+  const [code, setCode] = useState(params.get("code") ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
