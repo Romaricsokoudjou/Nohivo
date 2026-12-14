@@ -46,6 +46,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/place", label: "NOHIVO PLACE · Établissements", icon: BedDouble, perm: "place.read" },
       { to: "/admin/place/reservations", label: "NOHIVO PLACE · Réservations", icon: CalendarCheck, perm: "place.read" },
       { to: "/admin/place/finances", label: "NOHIVO PLACE · Finances", icon: Coins, perm: "place.read" },
+      { to: "/admin/place/signalements", label: "NOHIVO PLACE · Signalements", icon: Flag, perm: "place.read" },
       { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },
       { to: "/admin/care", label: "NOHIVO HOME SERVICES", icon: HeartHandshake, perm: "care.manage" },
       { to: "/admin/formation", label: "Vidéos de formation", icon: Video, perm: "pros.verify" },

@@ -184,6 +184,14 @@ const ERRORS: Record<string, T> = {
   file_too_large: { fr: "Fichier trop lourd.", en: "File too large." },
   forbidden: { fr: "Votre rôle ne permet pas cette action.", en: "Your role does not allow this action." },
   city_invalid: { fr: "Choisissez la ville.", en: "Pick the city." },
+  place_report_closed: { fr: "Ce dossier est clos.", en: "This case is closed." },
+  place_review_exists: { fr: "Vous avez déjà donné votre avis sur ce séjour.", en: "You already reviewed this stay." },
+  place_review_not_allowed: { fr: "L'avis s'ouvre une fois le séjour commencé.", en: "Reviews open once the stay has started." },
+  place_review_replied: { fr: "Une réponse a déjà été publiée.", en: "A reply was already posted." },
+  place_followup_answered: { fr: "Vous avez déjà répondu.", en: "You already answered." },
+  place_booking_not_found: { fr: "Réservation introuvable.", en: "Booking not found." },
+  place_not_found: { fr: "Établissement introuvable.", en: "Property not found." },
+  too_many_requests: { fr: "Patientez une minute avant d'envoyer un autre signalement.", en: "Wait a minute before sending another report." },
 };
 
 export function placeError(lang: string, code: string, fallback: (code: string) => string) {

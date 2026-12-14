@@ -42,6 +42,7 @@ import { caseAdminRoutes, caseRoutes, liftDueSuspensions } from "./routes/cases"
 import { myPlaceBookingRoutes, placeManageRoutes, placeRoutes } from "./routes/place";
 import { adminPlaceRoutes } from "./routes/placeAdmin";
 import { placeOwnerRoutes } from "./routes/placeOwner";
+import { adminPlaceSupportRoutes, myPlaceSupportRoutes, ownerPlaceSupportRoutes, sendPlaceFollowups } from "./routes/placeSupport";
 import { runPlaceJobs } from "./lib/place";
 
 const api = new Hono<AppEnv>();
@@ -103,8 +104,11 @@ api.route("/store", storeRoutes);
 api.route("/admin/store", adminStoreRoutes);
 api.route("/me/place/bookings", myPlaceBookingRoutes);
 api.route("/me/place/manage", placeManageRoutes);
+api.route("/me/place/owner/support", ownerPlaceSupportRoutes);
 api.route("/me/place/owner", placeOwnerRoutes);
+api.route("/me/place/support", myPlaceSupportRoutes);
 api.route("/place", placeRoutes);
+api.route("/admin/place/support", adminPlaceSupportRoutes);
 api.route("/admin/place", adminPlaceRoutes);
 api.route("/me/listing-requests", myListingRequestRoutes);
 api.route("/me/listings", myListingRoutes);
@@ -243,6 +247,9 @@ export default {
         // Every 10 minutes: NOHIVO PLACE stays over are completed, owners' shares whose waiting time is over are credited.
         .then(() => runPlaceJobs(db))
         .catch((e) => console.error("place jobs failed", e))
+        // Every 10 minutes: the next follow-up question of each NOHIVO PLACE stay.
+        .then(() => sendPlaceFollowups(env, db))
+        .catch((e) => console.error("place follow-ups failed", e))
         // Every day: old look-ups of intermediaries are forgotten.
         .then(() => (daily ? db.execute(sql`DELETE FROM member_lookups WHERE created_at < now() - interval '1 day'`) : null))
         .catch((e) => console.error("member lookups cleanup failed", e))

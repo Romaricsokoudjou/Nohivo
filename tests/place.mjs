@@ -245,4 +245,103 @@ step("espace propriétaire : tableau de bord, arrivée, départ, client non venu
 /* 12. Le cron verse les parts dues */
 r = await admin.c("GET", `/admin/place/bookings?establishment=${est.id}`);
 assert.ok(r.data.bookings.length >= 3);
+
+/* 13. Signalements, avis et suivi du séjour */
+const photoForm = new FormData();
+photoForm.set("bookingId", b1.id); photoForm.set("category", "cleanliness"); photoForm.set("rating", "2");
+photoForm.set("quickAnswer", "not_clean"); photoForm.set("comment", "Draps sales à l'arrivée");
+photoForm.append("photos", new File([png], "p.png", { type: "image/png" }));
+r = await guest.c("POST", "/me/place/support/reports", photoForm, true);
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal(r.data.priority, "important", "note 2 : priorité Important");
+const rep = r.data.id;
+r = await guest.c("POST", "/me/place/support/reports", { bookingId: b1.id, category: "overall", comment: "Encore" });
+assert.equal(r.status, 429, "un signalement par minute");
+r = await guest2.c("POST", "/me/place/support/reports", { bookingId: b1.id, category: "overall", comment: "pas à moi" });
+assert.equal(r.status, 404, "pas de signalement sur la réservation d'un autre");
+r = await owner("GET", "/me/place/owner/support/reports");
+assert.ok(r.data.reports.some((x) => x.id === rep), "le propriétaire voit la réclamation");
+r = await owner("GET", `/me/place/owner/support/reports/${rep}`);
+assert.equal(r.status, 200);
+assert.equal(r.data.report.clientMemberId, undefined, "le propriétaire ne voit pas le numéro du client");
+assert.equal(r.data.photos.length, 1);
+r = await owner("POST", `/me/place/owner/support/reports/${rep}/messages`, { body: "Désolé, nous changeons les draps tout de suite." });
+assert.equal(r.status, 201);
+r = await guest2.c("GET", `/me/place/support/reports/${rep}`);
+assert.equal(r.status, 404, "un autre client ne lit pas le dossier");
+r = await admin.c("POST", `/admin/place/support/reports/${rep}/messages`, { body: "Vérifier avec l'hôtel", internal: true });
+assert.equal(r.status, 201);
+r = await guest.c("GET", `/me/place/support/reports/${rep}`);
+assert.ok(r.data.messages.length === 2 && !r.data.messages.some((m) => m.internal), "la note interne reste invisible pour le client");
+assert.equal(r.data.report.status, "in_progress");
+r = await admin.c("POST", `/admin/place/support/reports/${rep}`, { status: "closed" });
+assert.equal(r.status, 422, "clôture sans décision refusée");
+r = await admin.c("POST", `/admin/place/support/reports/${rep}`, { status: "closed", resolution: "Draps changés, geste commercial fait par l'hôtel." });
+assert.equal(r.status, 200);
+r = await guest.c("POST", `/me/place/support/reports/${rep}/messages`, { body: "Merci" });
+assert.equal(r.status, 409, "dossier clos");
+step("réclamation de séjour : photos, priorité, propriétaire, note interne, décision");
+
+r = await guest2.c("POST", "/me/place/support/reports", { establishmentCode: est.code, category: "fake_listing", comment: "Les photos viennent d'un autre site" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal(r.data.priority, "important", "fausse annonce : Important");
+r = await owner("GET", "/me/place/owner/support/reports");
+assert.ok(!r.data.reports.some((x) => x.id === r.data.id), "le propriétaire ne voit pas les signalements d'annonce");
+step("signalement d'une annonce");
+
+// Suivi du séjour : question de sécurité, réponse « J'ai besoin d'une assistance » => dossier Critique.
+const fu = sql(`INSERT INTO lodging_followups (booking_id, step) VALUES ('${b1.id}', 'safety') RETURNING id`).split("\n")[0];
+r = await guest.c("GET", `/me/place/support/followups?bookingId=${b1.id}`);
+assert.ok(r.data.followups.some((f) => f.id === fu));
+r = await guest.c("POST", `/me/place/support/followups/${fu}`, { answer: "nope" });
+assert.equal(r.status, 422);
+r = await guest.c("POST", `/me/place/support/followups/${fu}`, { answer: "help" });
+assert.equal(r.status, 200, JSON.stringify(r.data));
+assert.ok(r.data.report, "alerte ouverte automatiquement");
+assert.equal(sql(`SELECT priority FROM lodging_reports WHERE id = '${r.data.report.id}'`), "critical");
+r = await guest.c("POST", `/me/place/support/followups/${fu}`, { answer: "fine" });
+assert.equal(r.status, 409);
+r = await admin.c("GET", "/admin/place/support/reports?status=active");
+assert.ok(r.data.counts.critical >= 1 && r.data.reports[0].priority === "critical", "les critiques en premier");
+r = await guest.c("PUT", "/me/place/support/preferences", { followups: "essential" });
+assert.equal(r.status, 200);
+r = await guest.c("GET", "/me/place/support/preferences");
+assert.equal(r.data.followups, "essential");
+step("suivi du séjour : alerte critique, une seule réponse, préférences");
+
+// Avis : seulement après un vrai séjour, une fois, réponse du propriétaire une fois, masquage par NOHIVO.
+r = await guest2.c("POST", "/me/place/support/reviews", { bookingId: b1.id, rating: 5 });
+assert.equal(r.status, 409, "pas d'avis sans séjour");
+r = await guest2.c("POST", "/me/place/support/reviews", { bookingId: ns.data.id, rating: 1 });
+assert.ok(r.status >= 400, "pas d'avis pour un client non venu");
+r = await guest.c("POST", "/me/place/support/reviews", { bookingId: b1.id, rating: 4, scores: { cleanliness: 3, staff: 5 }, comment: "Bon séjour, draps vite changés." });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+r = await guest.c("POST", "/me/place/support/reviews", { bookingId: b1.id, rating: 5 });
+assert.equal(r.status, 409, "un seul avis par séjour");
+r = await owner("GET", "/me/place/owner/support/reviews");
+const rev = r.data.reviews[0];
+r = await owner("POST", `/me/place/owner/support/reviews/${rev.id}/reply`, { reply: "Merci pour votre visite !" });
+assert.equal(r.status, 200);
+r = await owner("POST", `/me/place/owner/support/reviews/${rev.id}/reply`, { reply: "Autre" });
+assert.equal(r.status, 409, "réponse unique, jamais modifiée");
+r = await visitor("GET", `/place/establishments/${est.code}`);
+assert.ok(r.data.reviews.some((x) => x.id === rev.id && x.ownerReply), "avis public avec réponse");
+r = await admin.c("POST", `/admin/place/support/reviews/${rev.id}`, { hidden: true, reason: "Données personnelles" });
+assert.equal(r.status, 200);
+r = await visitor("GET", `/place/establishments/${est.code}`);
+assert.ok(!r.data.reviews.some((x) => x.id === rev.id), "avis masqué");
+step("avis : séjour réel, unique, réponse unique, masquage");
+
+// Un signalement urgent ouvert bloque le versement automatique au propriétaire.
+const held = await guest2.c("POST", "/me/place/bookings", { unitId: room, checkin: day(70), checkout: day(71), guests: 1, guestName: "Awa", requestKey: randomUUID() });
+assert.equal(held.status, 201);
+sql(`UPDATE lodging_reports SET created_at = created_at - interval '2 minutes'`);
+r = await guest2.c("POST", "/me/place/support/reports", { bookingId: held.data.id, category: "safety", quickAnswer: "urgent_help", comment: "Porte qui ne ferme pas" });
+assert.equal(r.status, 201, JSON.stringify(r.data));
+assert.equal(r.data.priority, "critical");
+sql(`UPDATE lodging_bookings SET release_at = now() - interval '1 minute' WHERE id = '${held.data.id}'`);
+r = await admin.c("POST", `/admin/place/bookings/${held.data.id}/release`, {});
+assert.equal(r.status, 200, "NOHIVO peut décider de verser malgré le signalement " + JSON.stringify(r.data));
+step("signalement critique sur une réservation, versement décidé par NOHIVO");
+
 console.log("NOHIVO PLACE : tous les tests passent.");

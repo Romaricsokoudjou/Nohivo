@@ -443,6 +443,7 @@ export function EstablishmentView({ page, preview = false }: { page: PlacePage; 
       <Section title={l("Coordonnées", "Contact")}>
         <a href={`tel:${e.phone}`} className="flex items-center gap-2 text-sm font-semibold text-brand-700"><Phone className="h-4 w-4" aria-hidden="true" />{e.phone}</a>
       </Section>
+      {!preview && <Link to={`/hebergement/${e.code}/signaler`} className="block text-center text-xs font-semibold text-slate-500 underline">{l("Signaler cette annonce", "Report this listing")}</Link>}
     </div>
   );
 }
