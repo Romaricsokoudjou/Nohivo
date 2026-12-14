@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import {
+import { BedDouble,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
   PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, type LucideIcon,
@@ -43,6 +43,9 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/store/commandes", label: "NOHIVO STORE · Commandes", icon: ClipboardList, perm: "store.read" },
       { to: "/admin/store/fournisseurs", label: "NOHIVO STORE · Fournisseurs", icon: Truck, perm: "store.read" },
       { to: "/admin/store/sav", label: "NOHIVO STORE · SAV, avis, promotions", icon: HeartHandshake, perm: "store.read" },
+      { to: "/admin/place", label: "NOHIVO PLACE · Établissements", icon: BedDouble, perm: "place.read" },
+      { to: "/admin/place/reservations", label: "NOHIVO PLACE · Réservations", icon: CalendarCheck, perm: "place.read" },
+      { to: "/admin/place/finances", label: "NOHIVO PLACE · Finances", icon: Coins, perm: "place.read" },
       { to: "/admin/annonces", label: "Annonces location et immobilier", icon: KeyRound, perm: "pros.verify" },
       { to: "/admin/care", label: "NOHIVO HOME SERVICES", icon: HeartHandshake, perm: "care.manage" },
       { to: "/admin/formation", label: "Vidéos de formation", icon: Video, perm: "pros.verify" },

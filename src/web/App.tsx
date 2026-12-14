@@ -69,6 +69,16 @@ const MyRidesPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ d
 const MyComplaintsPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.MyComplaintsPage })));
 const RideDetailPage = lazy(() => import("./pages/mobility/Rides").then((m) => ({ default: m.RideDetailPage })));
 const RideHomePage = lazy(() => import("./pages/ride/RideHome").then((m) => ({ default: m.RideHomePage })));
+// NOHIVO PLACE (stays) loads its map only when opened.
+const PlaceSearchPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceSearchPage })));
+const PlaceEstablishmentPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceEstablishmentPage })));
+const PlaceCheckoutPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceCheckoutPage })));
+const MyStaysPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.MyStaysPage })));
+const StayPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.StayPage })));
+const AdminPlace = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlace })));
+const AdminPlaceDetail = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceDetail })));
+const AdminPlaceBookings = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceBookings })));
+const AdminPlaceFinance = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceFinance })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<Spinner />}>{children}</Suspense>;
 import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRides } from "./pages/admin/AdminMobility";
 import { AdminPlaces } from "./pages/admin/AdminPlaces";
@@ -164,6 +174,12 @@ export function App() {
         <Route path="boutique/sav/:id" element={<RequireAuth><StoreClaimPage /></RequireAuth>} />
         <Route path="boutique/*" element={<Navigate to="/boutique" replace />} />
         <Route path="pro/boutique" element={<Navigate to="/store" replace />} />
+        {/* NOHIVO PLACE for clients: hotels and stays, booked and paid in NOHIVO. */}
+        <Route path="hebergement" element={<Lazy><PlaceSearchPage /></Lazy>} />
+        <Route path="hebergement/reserver" element={<RequireAuth><Lazy><PlaceCheckoutPage /></Lazy></RequireAuth>} />
+        <Route path="hebergement/sejours" element={<RequireAuth><Lazy><MyStaysPage /></Lazy></RequireAuth>} />
+        <Route path="hebergement/sejours/:id" element={<RequireAuth><Lazy><StayPage /></Lazy></RequireAuth>} />
+        <Route path="hebergement/:code" element={<Lazy><PlaceEstablishmentPage /></Lazy>} />
         <Route path="location" element={<RentalListPage />} />
         <Route path="location/:id" element={<VehiclePage />} />
         <Route path="immobilier" element={<RealEstateListPage />} />
@@ -257,6 +273,10 @@ export function App() {
         <Route path="store/promotions" element={<AdminStorePromotions />} />
         <Route path="store/fournisseurs" element={<AdminStoreSuppliers />} />
         <Route path="store/:shopId" element={<AdminStoreDetail />} />
+        <Route path="place" element={<Lazy><AdminPlace /></Lazy>} />
+        <Route path="place/reservations" element={<Lazy><AdminPlaceBookings /></Lazy>} />
+        <Route path="place/finances" element={<Lazy><AdminPlaceFinance /></Lazy>} />
+        <Route path="place/:id" element={<Lazy><AdminPlaceDetail /></Lazy>} />
         <Route path="annonces" element={<AdminListings />} />
         <Route path="prestations" element={<AdminServices />} />
         <Route path="care" element={<AdminCare />} />

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { ComponentType, SVGProps } from "react";
-import { Building2, Car, ChevronRight, HandHeart, KeyRound, Languages, Search, ShoppingBag, UtensilsCrossed, Zap } from "lucide-react";
+import { BedDouble, Building2, Car, ChevronRight, HandHeart, KeyRound, Languages, Search, ShoppingBag, UtensilsCrossed, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { magazinePhotos, photo } from "../lib/photos";
@@ -24,6 +24,7 @@ export function ServicesPage() {
   const more: { to: string; name: string; icon: Icon }[] = [
     { to: "/restaurants", name: "RESTAURANTS", icon: UtensilsCrossed },
     { to: "/location", name: "CAR RENTAL", icon: KeyRound },
+    { to: "/hebergement", name: "PLACE", icon: BedDouble },
     { to: "/immobilier", name: "REAL ESTATE", icon: Building2 },
     { to: "/boutique", name: "STORE", icon: ShoppingBag },
     { to: "/langues", name: l("Cours de langue", "Language lessons"), icon: Languages },
