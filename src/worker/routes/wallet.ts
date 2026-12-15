@@ -7,7 +7,7 @@ import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
-import { creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
+import { amountText, creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
 import { ensureReferralCode, RATES_BP, releaseDueRewards, unverifiedWorkerSql, withdrawalFee, withdrawalMinimumMinor } from "../lib/referrals";
 import { getSplit } from "../lib/settlement";
 import { fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
@@ -286,6 +286,9 @@ walletRoutes.post("/topups", async (c) => {
     VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${currency}, 'manual', ${input.method}, ${input.payerPhone || null}, ${input.reference})
     ON CONFLICT (provider, provider_ref) DO NOTHING RETURNING id`);
   if (!rows.length) throw new ApiError(409, "reference_already_used");
+  const a = await amountText(db, input.amountMinor, currency);
+  await notify(db, user.id, "wallet.topup_pending", { fr: `Recharge de ${a.fr} reçue`, en: `Top-up of ${a.en} received` },
+    { fr: "NOHIVO vérifie votre paiement avant de créditer votre portefeuille.", en: "NOHIVO is checking your payment before crediting your wallet." }, "/portefeuille");
   return c.json({ topupId: (rows[0] as { id: string }).id }, 201);
 });
 
@@ -327,8 +330,14 @@ async function syncNotchpay(env: AppEnv["Bindings"], db: AppEnv["Variables"]["db
     }
     await creditTopup(db, topupId, null, p.reference);
   } else if (["failed", "canceled", "expired"].includes(p.status)) {
-    await db.execute(sql`UPDATE wallet_topups SET status = ${p.status === "canceled" ? "cancelled" : "failed"}, updated_at = now()
-      WHERE id = ${topupId} AND status = 'pending'`);
+    const changed = await db.execute(sql`UPDATE wallet_topups SET status = ${p.status === "canceled" ? "cancelled" : "failed"}, updated_at = now()
+      WHERE id = ${topupId} AND status = 'pending' RETURNING user_id AS "userId"`);
+    const row = changed[0] as { userId: string } | undefined;
+    if (row) {
+      const a = await amountText(db, Number(t.amountMinor), t.currency);
+      await notify(db, row.userId, "wallet.topup_failed", { fr: `Recharge de ${a.fr} non aboutie`, en: `Top-up of ${a.en} not completed` },
+        { fr: "Votre portefeuille n'a pas été crédité.", en: "Your wallet was not credited." }, "/portefeuille");
+    }
   }
 }
 
@@ -379,9 +388,13 @@ walletRoutes.post("/withdrawals", async (c) => {
       VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${feeMinor}, ${netMinor}, ${input.source}, ${input.currency}, ${input.method}, ${input.accountNumber}, ${input.accountName})
       RETURNING id`);
     const withdrawalId = (rows[0] as { id: string }).id;
-    await move(tx, wallet, -input.amountMinor, "withdrawal", { withdrawalId, actorId: user.id, bucket: SOURCE_BUCKET[input.source] });
+    await move(tx, wallet, -input.amountMinor, "withdrawal", { withdrawalId, actorId: user.id, bucket: SOURCE_BUCKET[input.source], quiet: true });
     return withdrawalId;
   });
+  const asked = await amountText(db, input.amountMinor, input.currency);
+  const net = await amountText(db, netMinor, input.currency);
+  await notify(db, user.id, "wallet.withdrawal_requested", { fr: `Demande de retrait de ${asked.fr}`, en: `Withdrawal request of ${asked.en}` },
+    { fr: `Vous recevrez ${net.fr} après les frais. NOHIVO traite votre demande.`, en: `You will receive ${net.en} after fees. NOHIVO is processing your request.` }, "/portefeuille");
   return c.json({ withdrawalId: created, feeMinor, netMinor }, 201);
 });
 
@@ -389,14 +402,18 @@ walletRoutes.post("/withdrawals/:id/cancel", async (c) => {
   const user = requireUser(c);
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "withdrawal_not_found");
-  await c.var.db.transaction(async (tx) => {
+  const cancelled = await c.var.db.transaction(async (tx) => {
     const rows = await tx.execute(sql`UPDATE withdrawals SET status = 'cancelled', processed_at = now()
       WHERE id = ${id} AND user_id = ${user.id} AND status = 'pending' AND source <> 'platform'
-      RETURNING wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source`);
-    const w = rows[0] as { walletId: string; amountMinor: number; source: string } | undefined;
+      RETURNING wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source, currency_code AS currency`);
+    const w = rows[0] as { walletId: string; amountMinor: number; source: string; currency: string } | undefined;
     if (!w) throw new ApiError(409, "withdrawal_not_pending");
-    await move(tx, w.walletId, Number(w.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: user.id, bucket: SOURCE_BUCKET[w.source] ?? "main" });
+    await move(tx, w.walletId, Number(w.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: user.id, bucket: SOURCE_BUCKET[w.source] ?? "main", quiet: true });
+    return w;
   });
+  const a = await amountText(c.var.db, Number(cancelled.amountMinor), cancelled.currency);
+  await notify(c.var.db, user.id, "wallet.withdrawal_cancelled", { fr: `Retrait de ${a.fr} annulé`, en: `Withdrawal of ${a.en} cancelled` },
+    { fr: "Le montant est revenu dans votre portefeuille.", en: "The amount is back in your wallet." }, "/portefeuille");
   return c.json({ ok: true });
 });
 
@@ -464,8 +481,9 @@ walletAdminRoutes.post("/topups/:id", async (c) => {
   const input = await parseBody(c, z.object({ action: z.enum(["approve", "reject"]), note: z.string().trim().max(500).optional() }));
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "topup_not_found");
-  const rows = await c.var.db.execute(sql`SELECT user_id AS "userId" FROM wallet_topups WHERE id = ${id} AND status = 'pending' AND provider = 'manual'`);
-  const t = rows[0] as { userId: string } | undefined;
+  const rows = await c.var.db.execute(sql`SELECT user_id AS "userId", amount_minor::float8 AS "amountMinor", currency_code AS currency
+    FROM wallet_topups WHERE id = ${id} AND status = 'pending' AND provider = 'manual'`);
+  const t = rows[0] as { userId: string; amountMinor: number; currency: string } | undefined;
   if (!t) throw new ApiError(409, "topup_not_pending");
   if (input.action === "approve") {
     if (input.note) await c.var.db.execute(sql`UPDATE wallet_topups SET note = ${input.note} WHERE id = ${id}`);
@@ -476,7 +494,8 @@ walletAdminRoutes.post("/topups/:id", async (c) => {
     const upd = await c.var.db.execute(sql`UPDATE wallet_topups SET status = 'failed', note = ${input.note}, reviewed_by = ${actor.id},
       reviewed_at = now(), updated_at = now() WHERE id = ${id} AND status = 'pending' RETURNING id`);
     if (!upd.length) throw new ApiError(409, "topup_not_pending");
-    await notify(c.var.db, t.userId, "wallet.topup_rejected", { fr: "Recharge non validée", en: "Top-up not approved" },
+    const a = await amountText(c.var.db, Number(t.amountMinor), t.currency);
+    await notify(c.var.db, t.userId, "wallet.topup_rejected", { fr: `Recharge de ${a.fr} non validée`, en: `Top-up of ${a.en} not approved` },
       { fr: input.note, en: input.note }, "/portefeuille");
   }
   await audit(c, "wallet.topup_" + input.action, "wallet_topup", id, { note: input.note });
@@ -513,16 +532,20 @@ walletAdminRoutes.post("/withdrawals/:id", async (c) => {
     const rows = await tx.execute(sql`UPDATE withdrawals SET status = ${input.action}, reference = ${input.reference ?? null},
         note = ${input.note ?? null}, processed_by = ${actor.id}, processed_at = now()
       WHERE id = ${id} AND status = 'pending'
-      RETURNING user_id AS "userId", wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source`);
-    const row = rows[0] as { userId: string; walletId: string; amountMinor: number; source: string } | undefined;
+      RETURNING user_id AS "userId", wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source,
+        net_minor::float8 AS "netMinor", currency_code AS currency`);
+    const row = rows[0] as { userId: string; walletId: string; amountMinor: number; source: string; netMinor: number; currency: string } | undefined;
     if (!row) throw new ApiError(409, "withdrawal_not_pending");
     if (input.action === "rejected") {
-      await move(tx, row.walletId, Number(row.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: actor.id, note: input.note, bucket: SOURCE_BUCKET[row.source] ?? "main" });
+      await move(tx, row.walletId, Number(row.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: actor.id, note: input.note, bucket: SOURCE_BUCKET[row.source] ?? "main", quiet: true });
     }
     return row;
   });
+  const sentAmount = await amountText(c.var.db, Number(w.netMinor), w.currency);
+  const backAmount = await amountText(c.var.db, Number(w.amountMinor), w.currency);
   await notify(c.var.db, w.userId, "wallet.withdrawal_" + input.action,
-    input.action === "paid" ? { fr: "Retrait envoyé", en: "Withdrawal sent" } : { fr: "Retrait refusé, montant recrédité", en: "Withdrawal rejected, amount credited back" },
+    input.action === "paid" ? { fr: `Retrait de ${sentAmount.fr} envoyé`, en: `Withdrawal of ${sentAmount.en} sent` }
+      : { fr: `Retrait refusé, ${backAmount.fr} recrédités`, en: `Withdrawal rejected, ${backAmount.en} credited back` },
     input.action === "paid" ? { fr: `Référence : ${input.reference}`, en: `Reference: ${input.reference}` } : { fr: input.note!, en: input.note! },
     "/portefeuille");
   await audit(c, "wallet.withdrawal_" + input.action, "withdrawal", id, { reference: input.reference, note: input.note });

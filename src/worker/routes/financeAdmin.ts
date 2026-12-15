@@ -6,7 +6,6 @@ import { confirmPayoutDetails } from "../lib/payoutCode";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission } from "../lib/session";
 import { audit } from "../lib/audit";
-import { notify } from "../lib/notify";
 import { move, walletId } from "../lib/wallet";
 import { RATES_BP, releaseReward } from "../lib/referrals";
 import { getSetting, setSetting } from "../lib/money";
@@ -134,9 +133,6 @@ financeAdminRoutes.post("/rewards/:id", async (c) => {
     return null;
   });
   await audit(c, "reward." + input.action, "referral_reward", id, { reason: input.reason, credited: Boolean(credited) });
-  if (credited) {
-    await notify(c.var.db, credited.beneficiaryId, "wallet.reward", { fr: "Montant crédité sur votre portefeuille", en: "Amount credited to your wallet" }, null, "/portefeuille");
-  }
   return c.json({ ok: true, credited: Boolean(credited) });
 });
 
@@ -450,8 +446,6 @@ financeAdminRoutes.post("/transfers", async (c) => {
     await move(tx, await walletId(tx, to.id, input.currency), input.amountMinor, "adjustment",
       { actorId: actor.id, counterpartyId: input.from === "own" ? actor.id : null, note: `Virement de ${fromLabel} : ${input.note}` });
   });
-  await notify(db, to.id, "wallet.transfer_received", { fr: "Virement reçu", en: "Transfer received" },
-    { fr: `Virement de ${fromLabel} : ${input.note}`, en: `Transfer from NOHIVO: ${input.note}` }, "/portefeuille");
   await audit(c, "finance.admin_transfer", "user", to.id, input);
   return c.json({ ok: true, recipient: to.name });
 });
