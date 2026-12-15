@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { BadgeCheck, HandCoins, Settings, Share2 } from "lucide-react";
+import { BadgeCheck, ChevronRight, HandCoins, Settings, Share2, Wallet } from "lucide-react";
 import { BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
-import { api, fileUrl } from "../lib/api";
+import { api, fileUrl, formatMoney } from "../lib/api";
 import { useNameRules } from "../lib/names";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
@@ -115,6 +115,25 @@ function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
   );
 }
 
+/** Everything about money is in the wallet (Romaric, 2026-12-15): Mon compte shows its balance and leads there. */
+function WalletCard() {
+  const { lang } = useI18n();
+  const [w, setW] = useState<{ currency: string; balanceMinor: number } | null>(null);
+  useEffect(() => {
+    api.get<{ wallets: { currency: string; balanceMinor: number }[] }>("/me/wallet").then((r) => setW(r.wallets[0] ?? null)).catch(() => setW(null));
+  }, []);
+  return (
+    <Link to="/portefeuille" className="card flex items-center gap-3 p-4 hover:border-brand-300">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300"><Wallet className="h-5 w-5" aria-hidden="true" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-ink">{lang === "en" ? "Wallet" : "Portefeuille"}</span>
+        <span className="block text-sm text-slate-600">{w ? formatMoney(w.balanceMinor, w.currency, lang) : "…"}</span>
+      </span>
+      <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
+    </Link>
+  );
+}
+
 /**
  * Mon compte: who the person is (photo, name), their NOHIVO identifier and shortcuts. Every setting (e-mail, WhatsApp,
  * country, password, language, theme...) is in Paramètres only (Romaric, 2026-12-15).
@@ -132,6 +151,7 @@ export function AccountPage() {
       <PageTitle>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
         <ProfileHeader user={user!} isPro={isPro} />
+        <WalletCard />
         <MemberIdCard user={user!} />
         {user!.roles.includes("pro") && <ProVerificationStatus />}
         {!base && (
