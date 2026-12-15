@@ -388,7 +388,7 @@ walletRoutes.post("/withdrawals", async (c) => {
       VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${feeMinor}, ${netMinor}, ${input.source}, ${input.currency}, ${input.method}, ${input.accountNumber}, ${input.accountName})
       RETURNING id`);
     const withdrawalId = (rows[0] as { id: string }).id;
-    await move(tx, wallet, -input.amountMinor, "withdrawal", { withdrawalId, actorId: user.id, bucket: SOURCE_BUCKET[input.source] });
+    await move(tx, wallet, -input.amountMinor, "withdrawal", { withdrawalId, actorId: user.id, bucket: SOURCE_BUCKET[input.source], quiet: true });
     return withdrawalId;
   });
   const asked = await amountText(db, input.amountMinor, input.currency);
@@ -408,7 +408,7 @@ walletRoutes.post("/withdrawals/:id/cancel", async (c) => {
       RETURNING wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source, currency_code AS currency`);
     const w = rows[0] as { walletId: string; amountMinor: number; source: string; currency: string } | undefined;
     if (!w) throw new ApiError(409, "withdrawal_not_pending");
-    await move(tx, w.walletId, Number(w.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: user.id, bucket: SOURCE_BUCKET[w.source] ?? "main" });
+    await move(tx, w.walletId, Number(w.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: user.id, bucket: SOURCE_BUCKET[w.source] ?? "main", quiet: true });
     return w;
   });
   const a = await amountText(c.var.db, Number(cancelled.amountMinor), cancelled.currency);
@@ -537,7 +537,7 @@ walletAdminRoutes.post("/withdrawals/:id", async (c) => {
     const row = rows[0] as { userId: string; walletId: string; amountMinor: number; source: string; netMinor: number; currency: string } | undefined;
     if (!row) throw new ApiError(409, "withdrawal_not_pending");
     if (input.action === "rejected") {
-      await move(tx, row.walletId, Number(row.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: actor.id, note: input.note, bucket: SOURCE_BUCKET[row.source] ?? "main" });
+      await move(tx, row.walletId, Number(row.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: actor.id, note: input.note, bucket: SOURCE_BUCKET[row.source] ?? "main", quiet: true });
     }
     return row;
   });

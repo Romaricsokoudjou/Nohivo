@@ -83,7 +83,50 @@ interface MoveRefs {
   rewardId?: string | null;
   counterpartyId?: string | null;
   bucket?: Bucket;
+  /** No wallet notification for this line: the caller sends its own, with the amount (top-ups and withdrawals). */
+  quiet?: boolean;
 }
+
+/** What each ledger line is, in the wallet notification. */
+const KIND_LABEL: Record<TxKind, { fr: string; en: string }> = {
+  topup: { fr: "Recharge", en: "Top-up" },
+  booking_payment: { fr: "Paiement d'une prestation", en: "Job payment" },
+  booking_refund: { fr: "Remboursement d'une prestation", en: "Job refund" },
+  booking_earning: { fr: "Paiement reçu pour une prestation", en: "Payment received for a job" },
+  commission: { fr: "Commission NOHIVO", en: "NOHIVO commission" },
+  withdrawal: { fr: "Retrait", en: "Withdrawal" },
+  withdrawal_reversal: { fr: "Retrait recrédité", en: "Withdrawal credited back" },
+  adjustment: { fr: "Opération NOHIVO", en: "NOHIVO operation" },
+  subscription: { fr: "Abonnement", en: "Subscription" },
+  ride_payment: { fr: "Course GO", en: "GO ride" },
+  delivery_payment: { fr: "Livraison", en: "Delivery" },
+  expedition_payment: { fr: "Expédition", en: "Shipment" },
+  ride_refund: { fr: "Remboursement de course", en: "Ride refund" },
+  ride_earning: { fr: "Gain de course", en: "Ride earning" },
+  ride_bonus: { fr: "Bonus de course", en: "Ride bonus" },
+  delivery_bonus: { fr: "Bonus de livraison", en: "Delivery bonus" },
+  driver_referral: { fr: "Commission de parrainage", en: "Referral commission" },
+  user_referral: { fr: "Commission de parrainage", en: "Referral commission" },
+  reward_reversal: { fr: "Récompense annulée", en: "Reward cancelled" },
+  platform_share: { fr: "Part NOHIVO", en: "NOHIVO share" },
+  performance_reward: { fr: "Prime NOHIVO", en: "NOHIVO bonus" },
+  food_payment: { fr: "Commande de repas", en: "Food order" },
+  food_refund: { fr: "Remboursement de repas", en: "Food refund" },
+  food_earning: { fr: "Vente de repas", en: "Food sale" },
+  store_payment: { fr: "Achat NOHIVO STORE", en: "NOHIVO STORE purchase" },
+  store_refund: { fr: "Remboursement NOHIVO STORE", en: "NOHIVO STORE refund" },
+  store_earning: { fr: "Vente NOHIVO STORE", en: "NOHIVO STORE sale" },
+  store_commission: { fr: "Commission NOHIVO STORE", en: "NOHIVO STORE commission" },
+  place_payment: { fr: "Réservation NOHIVO PLACE", en: "NOHIVO PLACE booking" },
+  place_refund: { fr: "Remboursement NOHIVO PLACE", en: "NOHIVO PLACE refund" },
+  place_earning: { fr: "Revenu NOHIVO PLACE", en: "NOHIVO PLACE earning" },
+  place_commission: { fr: "Commission NOHIVO PLACE", en: "NOHIVO PLACE commission" },
+  place_reversal: { fr: "Annulation NOHIVO PLACE", en: "NOHIVO PLACE reversal" },
+};
+const BUCKET_LABEL: Record<Bucket, { fr: string; en: string }> = {
+  main: { fr: "Solde", en: "Balance" }, bonus: { fr: "Solde bonus", en: "Bonus balance" },
+  commission: { fr: "Solde commissions", en: "Commission balance" }, place: { fr: "Solde PLACE", en: "PLACE balance" },
+};
 
 /**
  * Adds a signed amount to a wallet and records it in the ledger.
@@ -95,8 +138,8 @@ export async function move(db: Executor, wallet: string, amountMinor: number, ki
   const col = sql.raw(BUCKET_COLUMN[bucket]);
   const rows = await db.execute(sql`UPDATE wallets SET ${col} = ${col} + ${amountMinor}, updated_at = now()
     WHERE id = ${wallet} AND ${col} + ${amountMinor} >= 0
-    RETURNING ${col}::float8 AS balance`);
-  const row = rows[0] as { balance: number } | undefined;
+    RETURNING ${col}::float8 AS balance, currency_code AS currency, user_id AS "userId"`);
+  const row = rows[0] as { balance: number; currency: string; userId: string | null } | undefined;
   if (!row) throw new ApiError(409, "insufficient_funds");
   const after = Number(row.balance);
   await db.execute(sql`INSERT INTO wallet_transactions (wallet_id, kind, bucket, amount_minor, balance_before_minor, balance_after_minor,
@@ -104,6 +147,22 @@ export async function move(db: Executor, wallet: string, amountMinor: number, ki
     VALUES (${wallet}, ${kind}, ${bucket}, ${amountMinor}, ${after - amountMinor}, ${after}, ${refs.bookingId ?? null}, ${refs.topupId ?? null},
             ${refs.withdrawalId ?? null}, ${refs.rideId ?? null}, ${refs.rewardId ?? null}, ${refs.counterpartyId ?? null},
             ${refs.actorId ?? null}, ${refs.note ?? null}, clock_timestamp())`);
+  // Every money movement of a person (client, professional, driver, owner...) reaches their notifications, in the same
+  // transaction as the ledger line, with the amount and the new balance (Romaric, 2026-12-15). NOHIVO's own wallet: none.
+  if (row.userId && !refs.quiet) {
+    const amount = await amountText(db, Math.abs(amountMinor), row.currency);
+    const balance = await amountText(db, after, row.currency);
+    const sign = amountMinor > 0 ? "+" : "−";
+    const label = KIND_LABEL[kind] ?? { fr: kind, en: kind };
+    const b = BUCKET_LABEL[bucket];
+    const note = refs.note ? `${refs.note.slice(0, 140)} · ` : "";
+    await db.execute(sql`INSERT INTO notifications (user_id, type, title, body, link)
+      SELECT u.id, ${"wallet." + kind},
+        CASE WHEN u.language = 'en' THEN ${`${sign}${amount.en} · ${label.en}`} ELSE ${`${sign}${amount.fr} · ${label.fr}`} END,
+        CASE WHEN u.language = 'en' THEN ${`${note}${b.en}: ${balance.en}`} ELSE ${`${note}${b.fr} : ${balance.fr}`} END,
+        '/portefeuille'
+      FROM users u WHERE u.id = ${row.userId}`);
+  }
   return after;
 }
 
@@ -129,7 +188,7 @@ export async function creditTopup(db: Database, topupId: string, actorId: string
       RETURNING wallet_id AS "walletId", user_id AS "userId", amount_minor::float8 AS "amountMinor", currency_code AS currency`);
     const t = rows[0] as { walletId: string; userId: string; amountMinor: number; currency: string } | undefined;
     if (!t) return null;
-    await move(tx, t.walletId, Number(t.amountMinor), "topup", { topupId, actorId });
+    await move(tx, t.walletId, Number(t.amountMinor), "topup", { topupId, actorId, quiet: true });
     return t;
   });
   if (credited) {
@@ -189,10 +248,6 @@ export async function releaseBooking(db: Database, bookingId: string, actorId: s
     }
     return b;
   });
-  if (done) {
-    await notify(db, done.proUserId, "wallet.earning", { fr: "Paiement reçu sur votre portefeuille", en: "Payment received in your wallet" },
-      { fr: "Le montant de l'intervention est disponible au retrait.", en: "The job amount is available for withdrawal." }, "/portefeuille");
-  }
   return done;
 }
 
@@ -205,10 +260,6 @@ export async function refundBooking(db: Database, bookingId: string, actorId: st
     await move(tx, wallet, Number(b.paidMinor), "booking_refund", { bookingId, actorId });
     return b;
   });
-  if (done) {
-    await notify(db, done.clientId, "wallet.refund", { fr: "Remboursement sur votre portefeuille", en: "Refund to your wallet" },
-      { fr: "Le montant payé pour l'intervention vous a été rendu.", en: "The amount paid for the job was returned to you." }, "/portefeuille");
-  }
   return done;
 }
 
