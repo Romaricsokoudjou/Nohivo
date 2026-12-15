@@ -74,9 +74,9 @@ export function PlaceLayout() {
             {user ? (
               <>
                 <Link to="/notifications" className="rounded-full p-2 text-white/80 hover:bg-white/10" aria-label="Notifications"><Bell className="h-5 w-5" aria-hidden="true" /></Link>
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60" aria-hidden="true">
+                <Link to="/place/compte" aria-label={l("Mon compte", "My account")} className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
                   {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
-                </span>
+                </Link>
               </>
             ) : (
               <Link to="/connexion?next=/place" className="rounded-full bg-gradient-to-b from-gold-300 to-gold-500 px-4 py-2 text-sm font-bold text-[#070a09]">{l("Se connecter", "Sign in")}</Link>
@@ -96,7 +96,7 @@ export function PlaceLayout() {
           </div>
         )}
       </header>
-      <MobileMenu open={open} items={menuItems} onClose={closeMenu} onLeave={leaveMenu} signedIn={!!user} showRegister={false} place always settingsPath="/place/parametres"
+      <MobileMenu open={open} items={menuItems} onClose={closeMenu} onLeave={leaveMenu} signedIn={!!user} showRegister={false} place always settingsPath="/place/parametres" accountPath="/place/compte"
         onLogout={async () => { leaveMenu(); await logout(); navigate("/place", { replace: true }); }} />
       <main className="mx-auto max-w-6xl px-4 py-6"><Outlet context={own} /></main>
       {user && <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-white/10 bg-[#070a09] pt-2 sm:hidden"

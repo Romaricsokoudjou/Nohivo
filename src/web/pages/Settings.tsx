@@ -20,6 +20,7 @@ import { useTheme, type ThemeChoice } from "../lib/theme";
 import { useCities, useCountries, flag } from "../lib/ref";
 import { addPasskey, passkeyCancelled, passkeysAvailable } from "../lib/passkeys";
 import type { User } from "../lib/types";
+import { appBase } from "../lib/appBase";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
 type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "langue" | "apparence" | "notifications" | "supprimer";
@@ -503,7 +504,7 @@ function DeleteSettings({ user }: { user: User }) {
       <button className="btn w-full bg-red-700 text-white hover:bg-red-800" disabled={busy || confirm.trim().toUpperCase() !== user.memberId.toUpperCase() || !password}>
         {l("Supprimer mon compte", "Delete my account")}
       </button>
-      <Link to="/parametres" className="block text-center text-sm font-semibold text-brand-700">{l("Annuler", "Cancel")}</Link>
+      <Link to={`${appBase(window.location.pathname)}/parametres`} className="block text-center text-sm font-semibold text-brand-700">{l("Annuler", "Cancel")}</Link>
     </form>
   );
 }
@@ -535,10 +536,13 @@ export function SettingsPage() {
   const { lang } = useI18n();
   const { user, logout } = useAuth();
   const { choice } = useTheme();
-  const { hash } = useLocation();
+  const { hash, pathname } = useLocation();
   const navigate = useNavigate();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const countries = useCountries();
+  // NOHIVO STORE, PLACE and ADMIN show these settings inside their own frame: links and sign-out stay there.
+  const base = appBase(pathname);
+  const root = `${base}/parametres`;
   const id = hash.slice(1) as ScreenId;
   const screen = SCREENS.includes(id) ? id : null;
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
@@ -566,7 +570,7 @@ export function SettingsPage() {
     return (
       <div className="mx-auto max-w-xl px-4 py-6">
         <div className="mb-5 flex items-center gap-2">
-          <Link to="/parametres" aria-label={l("Retour", "Back")} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-slate-100">
+          <Link to={root} aria-label={l("Retour", "Back")} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-slate-100">
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           </Link>
           <h1 className="font-display text-2xl font-bold text-ink">{titles[screen]}</h1>
@@ -581,7 +585,7 @@ export function SettingsPage() {
           {screen === "langue" && <LanguageSettings />}
           {screen === "apparence" && <AppearanceSettings />}
           {screen === "notifications" && <CallRingingCard />}
-          {screen === "supprimer" && <DeleteSettings user={u} />}
+          {screen === "supprimer" && base !== "/admin" && <DeleteSettings user={u} />}
         </div>
       </div>
     );
@@ -606,8 +610,8 @@ export function SettingsPage() {
         <Row to="#notifications" icon={Bell} label="Notifications" />
       </Group>
       <Group>
-        <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate("/"); }} />
-        <Row to="#supprimer" icon={UserX} label={titles.supprimer} danger />
+        <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate(base || "/"); }} />
+        {base !== "/admin" && <Row to="#supprimer" icon={UserX} label={titles.supprimer} danger />}
       </Group>
     </div>
   );

@@ -190,8 +190,9 @@ export function Layout() {
             : <Link to="/" aria-label="NOHIVO"><Logo /></Link>}
           <nav className={`hidden items-center gap-7 text-[15px] font-medium md:flex ${dark ? "text-white/75" : "text-slate-600"}`}>{links()}</nav>
           <div className="hidden items-center gap-3 md:flex">
-            {!dark && <LanguageMenu />}
-            {!dark && <ThemeSwitcher compact />}
+            {/* Signed in, language and theme are in Paramètres only. */}
+            {!dark && !user && <LanguageMenu />}
+            {!dark && !user && <ThemeSwitcher compact />}
             {user ? (
               <>
                 <Link to="/notifications" className={`relative rounded-full p-2 ${dark ? "text-white/80 hover:bg-white/10 hover:text-gold-300" : "text-slate-600 hover:bg-slate-100 hover:text-brand-700"}`} aria-label="Notifications" title="Notifications">

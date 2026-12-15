@@ -76,9 +76,9 @@ export function StoreLayout() {
                 <Link to="/notifications" className="rounded-full p-2 text-white/80 hover:bg-white/10" aria-label={l("Notifications", "Notifications")}>
                   <Bell className="h-5 w-5" aria-hidden="true" />
                 </Link>
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60" aria-hidden="true">
+                <Link to="/store/compte" aria-label={l("Mon compte", "My account")} className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
                   {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
-                </span>
+                </Link>
               </>
             ) : (
               <Link to="/connexion?next=/store" className="rounded-full bg-gradient-to-b from-gold-300 to-gold-500 px-4 py-2 text-sm font-bold text-[#070a09]">
@@ -112,6 +112,7 @@ export function StoreLayout() {
         store
         always
         settingsPath="/store/parametres"
+        accountPath="/store/compte"
         onLogout={async () => { leaveMenu(); await logout(); navigate("/store", { replace: true }); }}
       />
       <main className="mx-auto max-w-6xl px-4 py-6">

@@ -29,6 +29,7 @@ export function MobileMenu({
   place = false,
   always = false,
   settingsPath = "/parametres",
+  accountPath = "/compte",
 }: {
   open: boolean;
   items: MenuItem[];
@@ -49,6 +50,8 @@ export function MobileMenu({
   always?: boolean;
   /** Where "Paramètres" leads (NOHIVO STORE keeps it inside its own frame). */
   settingsPath?: string;
+  /** Where "Mon compte" leads (NOHIVO STORE and PLACE keep it inside their own frame). */
+  accountPath?: string;
 }) {
   const { t, lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
@@ -110,7 +113,7 @@ export function MobileMenu({
           <div className="mx-1 mt-3 border-t border-slate-200/70 pt-3">
             {signedIn ? (
               <>
-                <NavLink to="/compte" replace className={row} onClick={onLeave}>
+                <NavLink to={accountPath} replace className={row} onClick={onLeave}>
                   <UserRound className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
                   <span className="flex-1">{t("nav.account")}</span>
                 </NavLink>
@@ -133,10 +136,13 @@ export function MobileMenu({
           </div>
         </nav>
 
-        <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-slate-200 p-3">
-          <ThemeSwitcher full />
-          <LanguageMenu full up />
-        </div>
+        {/* Signed in, language and theme are in Paramètres only; a visitor still picks them here. */}
+        {!signedIn && (
+          <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-slate-200 p-3">
+            <ThemeSwitcher full />
+            <LanguageMenu full up />
+          </div>
+        )}
       </aside>
     </div>
   );
