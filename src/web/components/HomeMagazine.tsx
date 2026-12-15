@@ -177,7 +177,6 @@ export function HomeMagazine() {
     <div className="bg-ivory pb-4 pt-4 md:hidden">
       <p className="px-4 text-[15px] text-slate-500">
         {hello}{user ? `, ${user.firstName}` : ""}
-        <span className="mt-0.5 block font-display text-2xl font-bold leading-tight text-ink">{l("Partout dans le monde, près de chez vous.", "All over the world, close to home.")}</span>
       </p>
 
       {/* Cover */}
