@@ -267,6 +267,7 @@ export function App() {
         <Route path="vendeur/avis" element={<RequireAuth><StoreSellerReviewsPage /></RequireAuth>} />
         <Route path="vendeur/promotions" element={<RequireAuth><StoreSellerPromotionsPage /></RequireAuth>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         {/* Former client addresses of NOHIVO STORE (links in older notifications): buying is now in NOHIVO. */}
         <Route path="*" element={<StoreClientToNohivo />} />
       </Route>
@@ -281,6 +282,7 @@ export function App() {
         <Route path="reclamations" element={<RequireAuth><Lazy><OwnerReportsPage /></Lazy></RequireAuth>} />
         <Route path="reclamations/:id" element={<RequireAuth><Lazy><OwnerReportPage /></Lazy></RequireAuth>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/place" replace />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
@@ -346,6 +348,7 @@ export function App() {
         <Route path="portefeuilles" element={<AdminWallet />} />
         <Route path="formation" element={<AdminTraining />} />
         <Route path="comptes-signales" element={<AdminCases />} />
+        <Route path="parametres" element={<SettingsPage />} />
         <Route path="primes" element={<AdminBonuses />} />
         <Route path="parrainage" element={<AdminReferrals />} />
       </Route>

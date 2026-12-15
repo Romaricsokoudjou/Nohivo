@@ -3,14 +3,12 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { BedDouble,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
-  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, type LucideIcon,
+  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useAppInstallMetadata } from "../../lib/proApp";
 import { Logo } from "../../components/Logo";
-import { LanguageMenu } from "../../components/LanguageMenu";
-import { ThemeSwitcher } from "../../components/ThemeSwitcher";
 import { InstallHint } from "../../components/InstallHint";
 import { ScrollToTop } from "../../components/ScrollToTop";
 import { Spinner } from "../../components/ui";
@@ -96,7 +94,10 @@ const groups: { title: string; items: Item[] }[] = [
   },
   {
     title: "Contrôle",
-    items: [{ to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" }],
+    items: [
+      { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
+      { to: "/admin/parametres", label: "Paramètres", icon: Settings, perm: null },
+    ],
   },
 ];
 
@@ -199,11 +200,8 @@ export function AdminLayout() {
             <p className="hidden text-sm text-slate-500 lg:block">{l("Contrôle et gestion de la plateforme", "Platform control and management")}</p>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden items-center gap-2 sm:flex">
-              <LanguageMenu />
-              <ThemeSwitcher compact />
-            </div>
-            <div className="flex items-center gap-2">
+            {/* Language, theme, profile and password: Paramètres of NOHIVO ADMIN. */}
+            <Link to="/admin/parametres" aria-label="Paramètres" className="flex items-center gap-2 rounded-lg hover:bg-slate-100">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60" aria-hidden="true">
                 {(user.firstName[0] ?? "").toUpperCase()}{(user.lastName?.[0] ?? "").toUpperCase()}
               </span>
@@ -211,7 +209,7 @@ export function AdminLayout() {
                 <span className="block text-sm font-semibold text-ink">{user.firstName} {user.lastName}</span>
                 <span className="block text-xs text-slate-500">{role}</span>
               </span>
-            </div>
+            </Link>
             <button className="btn-outline px-3" onClick={signOut} aria-label={l("Se déconnecter", "Sign out")} title={l("Se déconnecter", "Sign out")}>
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>

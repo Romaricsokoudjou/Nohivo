@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import { BadgeCheck, HandCoins, Share2 } from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { BadgeCheck, ChevronRight, HandCoins, Settings, Share2, Wallet } from "lucide-react";
 import { BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
-import { api, fileUrl } from "../lib/api";
+import { api, fileUrl, formatMoney } from "../lib/api";
 import { useNameRules } from "../lib/names";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
 import { useAuth } from "../lib/auth";
+import { appBase } from "../lib/appBase";
 import { useI18n } from "../lib/i18n";
-import { useCities, useCountries } from "../lib/ref";
 import type { User } from "../lib/types";
 
 /** The member identifier, to give to the people one invites, and whether the account is active yet. */
@@ -115,53 +115,54 @@ function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
   );
 }
 
-/** Details of the account, read only; changes are made in the settings. */
-function AccountDetails({ user }: { user: User }) {
-  const { t, lang } = useI18n();
-  const countries = useCountries();
-  const cities = useCities(user.countryCode);
-  const rows: [string, React.ReactNode][] = [
-    [t("auth.email"), user.email ? (
-      <span className="inline-flex items-center gap-1">{user.email}{user.emailVerifiedAt && <BadgeCheck className="h-4 w-4 text-brand-700" aria-label={lang === "en" ? "Verified" : "Vérifié"} />}</span>
-    ) : "-"],
-    ["WhatsApp", user.whatsapp ?? "-"],
-    [t("auth.country"), countries.find((c) => c.code === user.countryCode)?.name ?? user.countryCode],
-    [t("auth.city"), cities.find((c) => c.id === user.cityId)?.name ?? "-"],
-  ];
+/** Everything about money is in the wallet (Romaric, 2026-12-15): Mon compte shows its balance and leads there. */
+function WalletCard() {
+  const { lang } = useI18n();
+  const [w, setW] = useState<{ currency: string; balanceMinor: number } | null>(null);
+  useEffect(() => {
+    api.get<{ wallets: { currency: string; balanceMinor: number }[] }>("/me/wallet").then((r) => setW(r.wallets[0] ?? null)).catch(() => setW(null));
+  }, []);
   return (
-    <section className="card p-6">
-      <dl className="divide-y divide-slate-100 text-sm">
-        {rows.map(([k, v]) => (
-          <div key={k} className="flex flex-wrap justify-between gap-2 py-2.5">
-            <dt className="text-slate-500">{k}</dt>
-            <dd className="break-all font-medium text-slate-800">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <Link to="/portefeuille" className="card flex items-center gap-3 p-4 hover:border-brand-300">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300"><Wallet className="h-5 w-5" aria-hidden="true" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-ink">{lang === "en" ? "Wallet" : "Portefeuille"}</span>
+        <span className="block text-sm text-slate-600">{w ? formatMoney(w.balanceMinor, w.currency, lang) : "…"}</span>
+      </span>
+      <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
+    </Link>
   );
 }
 
+/**
+ * Mon compte: who the person is (photo, name), their NOHIVO identifier and shortcuts. Every setting (e-mail, WhatsApp,
+ * country, password, language, theme...) is in Paramètres only (Romaric, 2026-12-15).
+ */
 export function AccountPage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const { rules } = useNameRules();
+  const { pathname } = useLocation();
+  const base = appBase(pathname);
   const isPro = rules?.rule === "pro";
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
-      <PageTitle sub={user!.email ?? user!.phone}>{t("nav.account")}</PageTitle>
+      <PageTitle>{t("nav.account")}</PageTitle>
       <div className="space-y-6">
         <ProfileHeader user={user!} isPro={isPro} />
-        <AccountDetails user={user!} />
+        <WalletCard />
         <MemberIdCard user={user!} />
         {user!.roles.includes("pro") && <ProVerificationStatus />}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Link to="/courses" className="card p-4 font-semibold text-brand-800 hover:border-brand-300">
+        {!base && (
+          <Link to="/courses" className="card block p-4 font-semibold text-brand-800 hover:border-brand-300">
             {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
             <span className="block text-sm font-normal text-slate-600">NOHIVO DELIVERY · NOHIVO GO</span>
           </Link>
-        </div>
+        )}
+        <Link to={`${base}/parametres`} className="btn-primary w-full py-3 text-base">
+          <Settings className="h-5 w-5" aria-hidden="true" />{lang === "en" ? "Settings" : "Paramètres"}
+        </Link>
       </div>
     </div>
   );
