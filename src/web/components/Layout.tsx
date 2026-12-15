@@ -162,6 +162,7 @@ export function Layout() {
       <NavLink to="/care" className={navCls}>HOME SERVICES</NavLink>
       <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/boutique" className={navCls}>STORE</NavLink>
+      <NavLink to="/fil" className={navCls}>{l("Fil", "Feed")}</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>

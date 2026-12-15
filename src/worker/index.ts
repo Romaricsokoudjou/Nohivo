@@ -47,6 +47,7 @@ import { placeOwnerRoutes } from "./routes/placeOwner";
 import { adminPlaceSupportRoutes, myPlaceSupportRoutes, ownerPlaceSupportRoutes, sendPlaceFollowups } from "./routes/placeSupport";
 import { runPlaceJobs } from "./lib/place";
 import { searchRoutes } from "./routes/search";
+import { adminSocialRoutes, socialRoutes } from "./routes/social";
 import { indexShop } from "./lib/smartSearch";
 
 const api = new Hono<AppEnv>();
@@ -83,6 +84,8 @@ api.route("/auth/passkey", passkeyAuthRoutes);
 api.route("/auth", authRoutes);
 api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
+api.route("/social", socialRoutes);
+api.route("/admin/social", adminSocialRoutes);
 api.route("/me/pro", myProRoutes);
 api.route("/me/company", companyRoutes);
 api.route("/me/wallet", walletRoutes);
