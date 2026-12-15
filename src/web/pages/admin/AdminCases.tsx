@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { formatDateTime, useAction } from "../../lib/jobs";
 
 type Subject = "pro" | "care";
-const APP: Record<Subject, string> = { pro: "NOHIVO PRO", care: "HOME SERVICES" };
+const APP: Record<Subject, string> = { pro: "NOHIVO WORKERS", care: "HOME SERVICES" };
 const STATE: Record<string, string> = {
   active: "Actif", approved: "Actif", validated: "Validé", suspended: "Suspendu", disabled: "Hors service", rejected: "Refusé",
   candidate: "Candidat", verifying: "Vérification", training: "Formation", awaiting_validation: "À valider",

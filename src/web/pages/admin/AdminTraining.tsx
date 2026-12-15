@@ -6,7 +6,7 @@ import { useAction } from "../../lib/jobs";
 
 type Kind = "pro" | "ride";
 const LABELS: [Kind, string][] = [
-  ["pro", "Vidéo des professionnels (NOHIVO PRO et HOME SERVICES)"],
+  ["pro", "Vidéo des professionnels (NOHIVO WORKERS et HOME SERVICES)"],
   ["ride", "Vidéo des chauffeurs et livreurs (NOHIVO RIDE)"],
 ];
 

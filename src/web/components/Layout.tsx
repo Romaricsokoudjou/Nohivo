@@ -186,7 +186,7 @@ export function Layout() {
           {rideChrome
             ? <Link to={RIDE_HOME} aria-label="NOHIVO RIDE"><Logo light ride /></Link>
             : proChrome
-            ? <Link to="/pro" aria-label="NOHIVO PRO"><Logo light pro /></Link>
+            ? <Link to="/pro" aria-label="NOHIVO WORKERS"><Logo light pro /></Link>
             : <Link to="/" aria-label="NOHIVO"><Logo /></Link>}
           <nav className={`hidden items-center gap-7 text-[15px] font-medium md:flex ${dark ? "text-white/75" : "text-slate-600"}`}>{links()}</nav>
           <div className="hidden items-center gap-3 md:flex">

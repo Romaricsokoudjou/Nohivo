@@ -73,7 +73,7 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
       <div className="relative z-10 flex items-center justify-center px-4 pb-10 pt-[calc(env(safe-area-inset-top)+72px)] md:items-start md:py-12">
         <div className="card auth-glass w-full max-w-lg p-7 md:p-8">
           <LogoMark className="mx-auto h-12 w-12" />
-          {pro && <p className="mt-2 text-center font-display text-sm font-extrabold tracking-[0.2em] text-gold-600">NOHIVO PRO</p>}
+          {pro && <p className="mt-2 text-center font-display text-sm font-extrabold tracking-[0.2em] text-gold-600">NOHIVO WORKERS</p>}
           <h1 className="mt-4 text-center font-display font-bold text-3xl text-ink">{title}</h1>
           <div className="mt-6">{children}</div>
         </div>
