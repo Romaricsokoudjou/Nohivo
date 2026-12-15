@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { Bike, Bus, Car, CarFront, Clock, LocateFixed, MapPin, Navigation, Package, ShieldCheck, Truck, Users, type LucideIcon } from "lucide-react";
 import { Alert, Field } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
+import { AddressField } from "../../components/AddressField";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -230,10 +231,17 @@ export function OrderRidePage({ service }: { service: Service }) {
               </div>
 
               <Field label={l("Adresse de départ (A)", "Pickup address (A)")} hint={l("Quartier, rue, point de repère", "Area, street, landmark")}>
-                <input className="input" required minLength={3} maxLength={255} value={form.pickupAddress} onChange={set("pickupAddress")} placeholder={l("Ex. Akwa, face à la pharmacie du Centre", "e.g. Akwa, opposite the central pharmacy")} />
+                {/* NOHIVO SMART SEARCH: places proposed under the address; one tap places the point on the map. */}
+                <AddressField lang={lang} country={country} near={pickup ?? (city ? { lat: city.lat, lng: city.lng } : null)} required
+                  value={form.pickupAddress} onChange={(t) => setForm((f) => ({ ...f, pickupAddress: t }))}
+                  onPick={(pl, address) => { setForm((f) => ({ ...f, pickupAddress: address })); onPick("pickup", { lat: pl.lat, lng: pl.lng }); }}
+                  placeholder={l("Ex. Akwa, face à la pharmacie du Centre", "e.g. Akwa, opposite the central pharmacy")} />
               </Field>
               <Field label={l("Adresse d'arrivée (B)", "Destination address (B)")}>
-                <input className="input" required minLength={3} maxLength={255} value={form.dropoffAddress} onChange={set("dropoffAddress")} placeholder={l("Ex. Bonapriso, rue Tokoto, immeuble bleu", "e.g. Bonapriso, Tokoto street, blue building")} />
+                <AddressField lang={lang} country={country} near={dropoff ?? pickup ?? (city ? { lat: city.lat, lng: city.lng } : null)} required
+                  value={form.dropoffAddress} onChange={(t) => setForm((f) => ({ ...f, dropoffAddress: t }))}
+                  onPick={(pl, address) => { setForm((f) => ({ ...f, dropoffAddress: address })); onPick("dropoff", { lat: pl.lat, lng: pl.lng }); }}
+                  placeholder={l("Ex. Bonapriso, rue Tokoto, immeuble bleu", "e.g. Bonapriso, Tokoto street, blue building")} />
               </Field>
 
               {flash ? (

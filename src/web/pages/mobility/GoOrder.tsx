@@ -5,7 +5,7 @@ import { Alert } from "../../components/ui";
 import { Avatar } from "../../components/ProCard";
 import { PhoneInput } from "../../components/PhoneInput";
 import { RideMap, type MapHandle } from "../../components/RideMap";
-import { PlaceSearch, type FoundPlace } from "../../components/PlaceSearch";
+import { PlaceSearch, placeWithRelation, type FoundPlace } from "../../components/PlaceSearch";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -260,7 +260,7 @@ export function GoOrderPage() {
 
   /** A place from the search: its name is kept, and the pin can still be moved a little. */
   const chooseFound = (which: "pickup" | "dropoff", f: FoundPlace) => {
-    const name = f.district && !f.name.includes(f.district) ? `${f.name}, ${f.district}` : f.name;
+    const name = placeWithRelation(f.district && !f.name.includes(f.district) ? `${f.name}, ${f.district}` : f.name, f.relation);
     const p = { lat: f.lat, lng: f.lng };
     if (which === "pickup") { setPickup(p); setPickupAddress(name); setPickupPlace(f.id); }
     else { setDropoff(p); setDropoffAddress(name); setDropoffPlace(f.id); }
