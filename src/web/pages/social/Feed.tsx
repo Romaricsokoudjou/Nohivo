@@ -55,7 +55,7 @@ export function FeedPage() {
   return (
     <SocialShell>
       <div className="flex items-center justify-between px-4 pt-4">
-        <h1 className="font-display text-[26px] font-extrabold">{l("Fil", "Feed")}</h1>
+        <h1 className="font-display text-[26px] text-white font-extrabold">{l("Fil", "Feed")}</h1>
         <Link to="/fil/chercher" aria-label={l("Rechercher des profils", "Find profiles")} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"><Search className="h-5 w-5" aria-hidden="true" /></Link>
       </div>
       <div className="flex gap-6 border-b border-white/10 px-4 pt-1">
