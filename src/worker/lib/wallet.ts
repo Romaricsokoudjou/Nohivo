@@ -107,6 +107,16 @@ export async function move(db: Executor, wallet: string, amountMinor: number, ki
   return after;
 }
 
+/** An amount as people read it in a notification, in French and English: "25 000 FCFA", "12.50 EUR". */
+export async function amountText(db: Executor, amountMinor: number, currency: string) {
+  const rows = await db.execute(sql`SELECT minor_units AS m FROM currencies WHERE code = ${currency}`);
+  const units = Number((rows[0] as { m: number } | undefined)?.m ?? 2);
+  const value = Number(amountMinor) / 10 ** units;
+  const unit = currency === "XAF" || currency === "XOF" ? "FCFA" : currency;
+  const fmt = (locale: string) => value.toLocaleString(locale, { minimumFractionDigits: units, maximumFractionDigits: units }).replace(/[\u202f\u00a0]/g, " ");
+  return { fr: `${fmt("fr-FR")} ${unit}`, en: `${fmt("en-US")} ${unit}` };
+}
+
 /**
  * Credits a pending top-up once its payment is established (finance team check or provider confirmation).
  * Safe to call twice: only the first call changes the status and credits the wallet.
@@ -123,8 +133,9 @@ export async function creditTopup(db: Database, topupId: string, actorId: string
     return t;
   });
   if (credited) {
-    await notify(db, credited.userId, "wallet.topup", { fr: "Recharge créditée", en: "Top-up credited" },
-      { fr: "Votre portefeuille NOHIVO a été rechargé.", en: "Your NOHIVO wallet has been topped up." }, "/portefeuille");
+    const a = await amountText(db, credited.amountMinor, credited.currency);
+    await notify(db, credited.userId, "wallet.topup", { fr: `Recharge de ${a.fr} créditée`, en: `Top-up of ${a.en} credited` },
+      { fr: "Le montant est disponible dans votre portefeuille NOHIVO.", en: "The amount is available in your NOHIVO wallet." }, "/portefeuille");
   }
   return credited;
 }
