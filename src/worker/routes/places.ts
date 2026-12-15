@@ -7,6 +7,9 @@ import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { requirePermission } from "../lib/session";
 import { audit } from "../lib/audit";
 import { searchProvider, type PlaceResult } from "../lib/geocoder";
+import { readAddress } from "../../shared/addressQuery";
+import { findCity } from "../lib/smartDomains";
+import { proVocab } from "../lib/smartSearch";
 
 /**
  * Place search for NOHIVO GO: NOHIVO's own places (popular and local names, points proposed by clients and
@@ -58,15 +61,30 @@ placesRoutes.get("/search", async (c) => {
     lng: z.coerce.number().min(-180).max(180).optional(),
     wide: z.enum(["0", "1"]).default("0"),
   }));
-  const near = p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : undefined;
+  const db = c.var.db;
+  // NOHIVO SMART SEARCH: « en face de la pharmacie du centre, akwa » is looked for as « pharmacie du centre akwa »;
+  // a city written in the phrase centres the search on it.
+  const reading = readAddress(p.q);
+  const cities = await proVocab(db).then((v) => v.cities.filter((ci) => ci.country === p.country)).catch(() => []);
+  const city = findCity(reading.core, cities, p.country);
+  let near = p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : undefined;
+  if (city && !near) {
+    const [centre] = await db.execute<{ lat: number; lng: number }>(sql`SELECT ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng FROM cities WHERE id = ${city.id}`).catch(() => []);
+    if (centre) near = centre;
+  }
+  const term = reading.core.length >= 2 ? reading.core : p.q;
   const [own, provider] = await Promise.all([
-    searchOwnPlaces(c.var.db, p.q, p.country, near),
-    searchProvider(c.env, { q: p.q, country: p.country, near: p.wide === "1" ? undefined : near }).catch(() => [] as PlaceResult[]),
+    searchOwnPlaces(db, term, p.country, near).then(async (r) => (r.length || term === p.q ? r : searchOwnPlaces(db, p.q, p.country, near))),
+    searchProvider(c.env, { q: term, country: p.country, near: p.wide === "1" ? undefined : near }).catch(() => [] as PlaceResult[]),
   ]);
   // NOHIVO's places first; a provider result at the same spot with the same name is dropped.
   const seen = own.map((o) => ({ name: o.name.toLowerCase(), lat: o.lat, lng: o.lng }));
   const merged = [...own, ...provider.filter((r) => !seen.some((s) => s.name === r.name.toLowerCase() && distanceM(s, r) < 150))];
-  return c.json({ results: merged.slice(0, 10) });
+  return c.json({
+    results: merged.slice(0, 10),
+    // What was looked for, shown under the box when it differs from what was typed.
+    understood: reading.changed || reading.relation ? { core: reading.core, relation: reading.relation, city: city?.name ?? null } : null,
+  });
 });
 
 /**

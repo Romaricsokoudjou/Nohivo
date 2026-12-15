@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { googleResolve, googleSessionToken, googleSuggest, loadGoogleMaps, type GoogleNs, type GoogleSuggestion } from "../lib/googleMaps";
 import { L } from "../lib/jobs";
 import type { Point } from "../lib/mobility";
+import { readAddress } from "../../shared/addressQuery";
 
 export interface FoundPlace {
   /** "nohivo:<uuid>" or "google:<place id>". */
@@ -16,7 +17,13 @@ export interface FoundPlace {
   kind: string;
   lat: number;
   lng: number;
+  /** How the client placed themselves from this place (« En face de »), when they wrote it. */
+  relation?: string | null;
 }
+
+/** « En face de Pharmacie du Centre »: the place's name with the way the client placed themselves, if any. */
+export const placeWithRelation = (name: string, relation?: string | null) =>
+  relation ? `${relation} ${/^[A-ZÀ-Ý]/.test(name) && !/^[A-Z]{2,}/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name}` : name;
 
 const kindIcons: Record<string, LucideIcon> = {
   carrefour: Signpost, marche: ShoppingBasket, sante: Cross, ecole: GraduationCap, etablissement: Building2,
@@ -66,19 +73,21 @@ interface Props {
 }
 
 /** Full-height search for a pickup or destination: results as you type, with the other ways to set the point. */
-export function PlaceSearch({ lang, which, initial, country, near, onPick, onShared, onMap, onMyPosition, onClose }: Props) {
-  const l = L(lang);
-  const [q, setQ] = useState(initial);
-  const [wide, setWide] = useState(false);
+/**
+ * Places for a typed address: NOHIVO's places and the map provider (server), plus Google suggestions when the
+ * site has a key. Shared by the full-screen search of GO and the address fields of DELIVERY.
+ */
+export function usePlaceSuggestions({ q, country, near, wide, lang, enabled = true, delay = 250 }: {
+  q: string; country: string; near: Point | null; wide: boolean; lang: string; enabled?: boolean; delay?: number;
+}) {
   const [results, setResults] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
   const [g, setG] = useState<GoogleNs | null>(null);
   const token = useRef<unknown>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const shared = parseSharedLocation(q);
+  // NOHIVO SMART SEARCH: « face à la pharma du centre, akwa » is looked for as « pharmacie du centre akwa ».
+  const reading = readAddress(q, lang === "en" ? "en" : "fr");
 
-  useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   // Google Places, when the site has a key: one billing session per search, ended by the choice.
   useEffect(() => {
     loadGoogleMaps(lang).then(async (gm) => {
@@ -91,7 +100,7 @@ export function PlaceSearch({ lang, which, initial, country, near, onPick, onSha
   useEffect(() => {
     setResults(null);
     const term = q.trim();
-    if (term.length < 2 || shared) return;
+    if (term.length < 2 || !enabled) return;
     setBusy(true);
     let live = true;
     const t = setTimeout(async () => {
@@ -99,7 +108,7 @@ export function PlaceSearch({ lang, which, initial, country, near, onPick, onSha
       if (near) { p.set("lat", String(near.lat)); p.set("lng", String(near.lng)); }
       const [own, fromGoogle] = await Promise.all([
         api.get<{ results: FoundPlace[] }>(`/places/search?${p}`).then((r) => r.results).catch(() => [] as FoundPlace[]),
-        g ? googleSuggest(g, term, { country, near, wide, token: token.current, lang }).catch(() => [] as GoogleSuggestion[]) : Promise.resolve([] as GoogleSuggestion[]),
+        g ? googleSuggest(g, reading.core.length >= 2 ? reading.core : term, { country, near, wide, token: token.current, lang }).catch(() => [] as GoogleSuggestion[]) : Promise.resolve([] as GoogleSuggestion[]),
       ]);
       if (!live) return;
       const names = new Set(own.map((o) => o.name.toLowerCase()));
@@ -108,20 +117,40 @@ export function PlaceSearch({ lang, which, initial, country, near, onPick, onSha
         ...fromGoogle.filter((s) => !names.has(s.name.toLowerCase())).map((s) => ({ key: s.id, name: s.name, line: s.line, kind: "autre", google: s })),
       ]);
       setBusy(false);
-    }, 250);
+    }, delay);
     return () => { live = false; clearTimeout(t); setBusy(false); };
-  }, [q, wide, country, near?.lat, near?.lng, g]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, wide, country, near?.lat, near?.lng, g, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const choose = async (r: Row) => {
-    if (r.own) return onPick(r.own);
-    if (!r.google || opening) return;
+  /** The chosen row as a place with its position (a Google suggestion is read only now), or null. */
+  const resolve = async (r: Row): Promise<FoundPlace | null> => {
+    if (r.own) return { ...r.own, relation: reading.relation };
+    if (!r.google || opening) return null;
     setOpening(true);
     try {
       const d = await googleResolve(r.google);
-      onPick({ id: r.google.id, source: "google", name: r.name, district: d.district, area: d.area, city: d.city, kind: "autre", lat: d.lat, lng: d.lng });
+      return { id: r.google.id, source: "google", name: r.name, district: d.district, area: d.area, city: d.city, kind: "autre", lat: d.lat, lng: d.lng, relation: reading.relation };
     } catch {
+      return null;
+    } finally {
       setOpening(false);
     }
+  };
+  return { results, busy, opening, reading, resolve };
+}
+
+export function PlaceSearch({ lang, which, initial, country, near, onPick, onShared, onMap, onMyPosition, onClose }: Props) {
+  const l = L(lang);
+  const [q, setQ] = useState(initial);
+  const [wide, setWide] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const shared = parseSharedLocation(q);
+  const { results, busy, opening, reading, resolve } = usePlaceSuggestions({ q, country, near, wide, lang, enabled: !shared });
+
+  useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
+
+  const choose = async (r: Row) => {
+    const place = await resolve(r);
+    if (place) onPick(place);
   };
 
   const paste = async () => {
@@ -168,6 +197,12 @@ export function PlaceSearch({ lang, which, initial, country, near, onPick, onSha
           </button>
         )}
 
+        {q.trim().length >= 2 && !shared && (reading.changed || reading.relation) && (
+          <p className="border-b border-slate-100 px-5 py-2 text-xs text-slate-500">
+            {l("Nous cherchons", "Looking for")} « <span className="font-semibold text-ink">{reading.core}</span> »
+            {reading.relation && <> · « {reading.relation} … » {l("gardé dans l'adresse", "kept in the address")}</>}
+          </p>
+        )}
         {results?.map((r) => {
           const Icon = kindIcons[r.kind] ?? MapPin;
           return (

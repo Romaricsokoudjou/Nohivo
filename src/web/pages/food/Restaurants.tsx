@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Bike, Check, Clock, MapPin, Minus, Plus, Search, Star, UtensilsCrossed } from "lucide-react";
 import { Alert, BlueCheck, Spinner } from "../../components/ui";
-import { PlaceSearch, placeLine } from "../../components/PlaceSearch";
+import { PlaceSearch, placeLine, placeWithRelation } from "../../components/PlaceSearch";
 import { api, fileUrl, formatMoney, qs } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -298,7 +298,7 @@ function Checkout({ restaurant: r, cart, setCart, onBack }: { restaurant: Restau
       {searching && (
         <PlaceSearch
           lang={lang} which="dropoff" initial="" country={country} near={null}
-          onPick={(p) => { setPlace({ lat: p.lat, lng: p.lng, address: [p.name, placeLine(p)].filter(Boolean).join(", ").slice(0, 250) }); setSearching(false); }}
+          onPick={(p) => { setPlace({ lat: p.lat, lng: p.lng, address: [placeWithRelation(p.name, p.relation), placeLine(p)].filter(Boolean).join(", ").slice(0, 250) }); setSearching(false); }}
           onShared={(p) => { setPlace({ ...p, address: l("Position partagée", "Shared location") }); setSearching(false); }}
           onMap={() => setSearching(false)}
           onMyPosition={() => {
