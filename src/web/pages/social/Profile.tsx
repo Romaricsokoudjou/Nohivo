@@ -100,7 +100,7 @@ function ProfileView({ handle, me = false }: { handle: string; me?: boolean }) {
         </div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="flex items-center gap-1.5 font-display text-[28px] font-extrabold leading-tight">
+            <h1 className="flex items-center gap-1.5 font-display text-white text-[28px] font-extrabold leading-tight">
               <span className="min-w-0 break-words">{fullName(p)}</span>{p.blueBadge && <BlueCheck className="h-5 w-5 shrink-0" />}
             </h1>
             <p className="text-[15px] text-brand-200">@{p.handle}</p>
@@ -248,7 +248,7 @@ export function EditProfilePage() {
       <form onSubmit={save} className="flex flex-col gap-5 px-4 py-4">
         <div className="flex items-center justify-between">
           <button type="button" onClick={() => navigate(-1)} className="h-11 font-semibold text-slate-300">{l("Annuler", "Cancel")}</button>
-          <h1 className="font-display text-lg font-extrabold">{l("Modifier le profil", "Edit profile")}</h1>
+          <h1 className="font-display text-lg font-extrabold text-white">{l("Modifier le profil", "Edit profile")}</h1>
           <button type="submit" disabled={busy} className="h-10 rounded-full bg-gold-400 px-5 font-extrabold text-brand-950 disabled:opacity-50">{l("Enregistrer", "Save")}</button>
         </div>
         <button type="button" onClick={() => fileInput.current?.click()} className="mx-auto flex flex-col items-center gap-2 font-semibold text-gold-300" disabled={busy}>
