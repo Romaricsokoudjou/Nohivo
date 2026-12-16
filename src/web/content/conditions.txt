@@ -6,11 +6,11 @@ PRÉAMBULE
 
 Les présentes Conditions Générales d’Utilisation et de Services (CGU/CGS) définissent les règles d’accès, d’utilisation et de fonctionnement de la plateforme NOHIVO.
 
-NOHIVO est une plateforme numérique multiservices destinée à faciliter la mise en relation entre particuliers, professionnels, chauffeurs, livreurs, établissements d’hébergement, vendeurs et entreprises.
+NOHIVO est une plateforme numérique multiservices destinée à faciliter la mise en relation entre particuliers, professionnels, chauffeurs, livreurs, établissements d’hébergement, fournisseurs et entreprises.
 
 La plateforme est exploitée par :
 
-DOLVEbi & HORIZIA SARL
+DOLVEBI & HORIZIA SARL
 Raison sociale : Dolvebi & Horizia SARL
 RCCM : CM-DLA-01-2026-B12-00843
 NIU : M092619006614R
@@ -38,7 +38,7 @@ Chauffeur : personne autorisée à effectuer des déplacements ou des courses vi
 
 Livreur : personne autorisée à effectuer des opérations de livraison via NOHIVO.
 
-Vendeur : commerçant ou entreprise autorisé à commercialiser des produits sur NOHIVO STORE.
+Fournisseur : commerçant ou entreprise autorisé à fournir à NOHIVO les produits vendus sur NOHIVO STORE.
 
 Hébergeur : propriétaire, gestionnaire ou exploitant d’un établissement ou logement proposé sur NOHIVO PLACE.
 
@@ -56,11 +56,13 @@ Les services proposés comprennent notamment :
 
 1. NOHIVO GO : commande de courses et déplacements.
 2. NOHIVO RIDE : interface de gestion des chauffeurs et des opérations de transport.
-3. NOHIVO FLASH : livraison de colis, marchandises et autres biens autorisés.
+3. NOHIVO DELIVERY : livraison de colis, marchandises et autres biens autorisés.
 4. NOHIVO WORKERS : mise en relation avec des professionnels pour différents travaux et prestations.
-5. NOHIVO CARE : services à domicile, notamment entretien, ménage, assistance et garde d’enfants.
+5. NOHIVO HOME SERVICES : services à domicile, notamment entretien, ménage, assistance et garde d’enfants.
 6. NOHIVO PLACE : recherche et réservation d’hôtels, appartements, maisons, villas et autres hébergements.
 7. NOHIVO STORE : commercialisation de produits, notamment téléphones, ordinateurs, tablettes et accessoires.
+8. NOHIVO ADS : diffusion de publicités dans l’application.
+9. Profils et fil d’actualité : profils publics, abonnements entre profils, publications, stories et commentaires.
 
 La Société peut faire évoluer, ajouter, suspendre ou retirer certaines fonctionnalités selon ses besoins opérationnels, techniques et commerciaux, sous réserve des obligations légales et contractuelles applicables.
 
@@ -148,9 +150,9 @@ Les tarifs, frais éventuels et modalités de paiement sont affichés avant la c
 
 Toute annulation peut entraîner des frais lorsque les conditions correspondantes ont été préalablement communiquées.
 
-ARTICLE 7 – UTILISATION DE NOHIVO FLASH
+ARTICLE 7 – UTILISATION DE NOHIVO DELIVERY
 
-NOHIVO FLASH permet de solliciter des services de livraison de colis, marchandises et autres biens autorisés.
+NOHIVO DELIVERY permet de solliciter des services de livraison de colis, marchandises et autres biens autorisés.
 
 Le client doit fournir des informations exactes concernant :
 
@@ -185,9 +187,9 @@ Le professionnel est tenu d’exécuter les prestations conformément aux engage
 
 NOHIVO peut intervenir dans le traitement des réclamations, la vérification des profils et la gestion des paiements selon les modalités du service.
 
-ARTICLE 9 – UTILISATION DE NOHIVO CARE
+ARTICLE 9 – UTILISATION DE NOHIVO HOME SERVICES
 
-NOHIVO CARE est destiné à faciliter l’accès aux services à domicile, notamment :
+NOHIVO HOME SERVICES est destiné à faciliter l’accès aux services à domicile, notamment :
 
 * Le ménage et l’entretien.
 * L’assistance à domicile.
@@ -195,7 +197,7 @@ NOHIVO CARE est destiné à faciliter l’accès aux services à domicile, notam
 * Les prestations domestiques autorisées.
 * D’autres services définis par NOHIVO.
 
-Les personnes recrutées ou autorisées à exercer dans le cadre de NOHIVO CARE peuvent être soumises à des procédures de vérification, de formation et de contrôle.
+Les personnes recrutées ou autorisées à exercer dans le cadre de NOHIVO HOME SERVICES peuvent être soumises à des procédures de vérification, de formation et de contrôle.
 
 La Société peut établir des règles spécifiques de sélection, de sécurité et de suivi des intervenants.
 
@@ -228,18 +230,16 @@ NOHIVO peut suspendre une annonce en cas de fausse information, de plainte séri
 
 ARTICLE 11 – UTILISATION DE NOHIVO STORE
 
-NOHIVO STORE permet la commercialisation de produits par la Société et les vendeurs autorisés.
+NOHIVO STORE permet à la Société de vendre des produits fournis par des fournisseurs autorisés. NOHIVO publie elle-même les produits.
 
 Les produits proposés doivent respecter les catégories et critères de qualité définis par NOHIVO.
 
-Pour les catégories de produits soumises à des exigences particulières, notamment les téléphones, ordinateurs et tablettes, les vendeurs doivent respecter les conditions de garantie et d’authenticité annoncées.
+Pour les catégories de produits soumises à des exigences particulières, notamment les téléphones, ordinateurs et tablettes, les fournisseurs doivent respecter les conditions de garantie et d’authenticité annoncées.
 
-Les vendeurs s’engagent à :
+Les fournisseurs s’engagent à :
 
-* Présenter des produits authentiques et conformes à leur description.
-* Afficher des prix exacts.
+* Livrer à NOHIVO des produits authentiques et conformes à leur description, dans les délais convenus.
 * Indiquer les garanties applicables.
-* Respecter les délais de préparation et d’expédition.
 * Fournir les documents commerciaux requis.
 * Respecter les règles de protection des consommateurs.
 
@@ -264,7 +264,7 @@ Chaque opération fait l’objet de conditions contractuelles particulières.
 
 ARTICLE 12 – TARIFS, COMMISSIONS ET FRAIS
 
-Les tarifs des services sont déterminés selon les catégories, les distances, les prestations, les vendeurs, les établissements et les conditions commerciales applicables.
+Les tarifs des services sont déterminés selon les catégories, les distances, les prestations, les fournisseurs, les établissements et les conditions commerciales applicables.
 
 Les frais et commissions applicables sont communiqués aux utilisateurs concernés avant la validation des opérations, ou dans leurs contrats professionnels.
 
@@ -273,7 +273,7 @@ NOHIVO peut percevoir des commissions sur les opérations réalisées par l’in
 À titre de règles commerciales actuellement prévues :
 
 * NOHIVO PLACE : commission de 15 % sur les réservations concernées.
-* NOHIVO STORE : commission de 15 % sur les ventes concernées.
+* NOHIVO STORE : commission de 10 % sur les ventes concernées.
 
 Les autres commissions, frais de service, abonnements et rémunérations sont définis dans les conditions propres à chaque module et les contrats correspondants.
 
@@ -343,6 +343,8 @@ Certains profils professionnels peuvent être soumis à un abonnement périodiqu
 Lorsque cette condition s’applique, le montant, la durée et les modalités de renouvellement sont affichés avant la souscription.
 
 En cas d’expiration ou de non-renouvellement d’un abonnement nécessaire à l’activité, NOHIVO peut limiter temporairement l’accès aux commandes ou rendre le profil indisponible jusqu’à régularisation.
+
+Les chauffeurs et livreurs reçoivent un essai gratuit de 10 jours à la validation de leur dossier, puis passent hors service jusqu’au paiement de leur abonnement mensuel.
 
 Les abonnements et leurs conditions ne doivent pas être confondus avec les commissions prélevées sur les transactions.
 
@@ -424,9 +426,9 @@ La responsabilité de NOHIVO est appréciée selon son rôle effectif dans chaqu
 
 Aucune disposition des présentes conditions ne peut supprimer une responsabilité que la loi impose à la Société.
 
-ARTICLE 22 – RESPONSABILITÉS DES PRESTATAIRES ET VENDEURS
+ARTICLE 22 – RESPONSABILITÉS DES PRESTATAIRES ET FOURNISSEURS
 
-Les chauffeurs, livreurs, professionnels, hébergeurs et vendeurs restent responsables de leurs activités, de leurs autorisations et de leurs obligations professionnelles.
+Les chauffeurs, livreurs, professionnels, hébergeurs et fournisseurs restent responsables de leurs activités, de leurs autorisations et de leurs obligations professionnelles.
 
 Ils doivent notamment :
 
@@ -534,7 +536,7 @@ Les présentes conditions générales constituent le cadre commun d’utilisatio
 
 CONTACT OFFICIEL
 
-DOLVEbi & HORIZIA SARL – Exploitant de NOHIVO
+DOLVEBI & HORIZIA SARL – Exploitant de NOHIVO
 
 Adresse : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
 
