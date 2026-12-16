@@ -50,6 +50,8 @@ import { runPlaceJobs } from "./lib/place";
 import { searchRoutes } from "./routes/search";
 import { adminSocialRoutes, socialRoutes } from "./routes/social";
 import { indexShop } from "./lib/smartSearch";
+import { adminAdsRoutes, adsRoutes, myAdsRoutes } from "./routes/ads";
+import { runAdJobs } from "./lib/ads";
 
 const api = new Hono<AppEnv>();
 
@@ -87,6 +89,9 @@ api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
 api.route("/social", socialRoutes);
 api.route("/admin/social", adminSocialRoutes);
+api.route("/ads", adsRoutes);
+api.route("/me/ads", myAdsRoutes);
+api.route("/admin/ads", adminAdsRoutes);
 api.route("/me/pro", myProRoutes);
 api.route("/me/company", companyRoutes);
 api.route("/me/wallet", walletRoutes);
@@ -271,6 +276,9 @@ export default {
         // Every 10 minutes: NOHIVO SMART SEARCH index of the shop (new or changed products).
         .then(() => indexShop(env, db, 60))
         .catch((e) => console.error("smart search index failed", e))
+        // Every 10 minutes: NOHIVO ADS whose days or budget are over end and give back what is left; every day: interests.
+        .then(() => runAdJobs(db, daily))
+        .catch((e) => console.error("ads jobs failed", e))
         // Every day: old look-ups of intermediaries are forgotten.
         .then(() => (daily ? db.execute(sql`DELETE FROM member_lookups WHERE created_at < now() - interval '1 day'`) : null))
         .catch((e) => console.error("member lookups cleanup failed", e))

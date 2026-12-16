@@ -49,7 +49,9 @@ export type TxKind =
   | "place_refund"
   | "place_earning"
   | "place_commission"
-  | "place_reversal";
+  | "place_reversal"
+  | "ad_payment"
+  | "ad_refund";
 
 /**
  * Compartments of a wallet. "main" holds top-ups and earnings, "bonus" the 5 % order bonuses
@@ -123,6 +125,8 @@ const KIND_LABEL: Record<TxKind, { fr: string; en: string }> = {
   place_earning: { fr: "Revenu NOHIVO PLACE", en: "NOHIVO PLACE earning" },
   place_commission: { fr: "Commission NOHIVO PLACE", en: "NOHIVO PLACE commission" },
   place_reversal: { fr: "Annulation NOHIVO PLACE", en: "NOHIVO PLACE reversal" },
+  ad_payment: { fr: "Publicité NOHIVO ADS", en: "NOHIVO ADS advertising" },
+  ad_refund: { fr: "Budget publicitaire rendu", en: "Advertising budget returned" },
 };
 const BUCKET_LABEL: Record<Bucket, { fr: string; en: string }> = {
   main: { fr: "Solde", en: "Balance" }, bonus: { fr: "Solde bonus", en: "Bonus balance" },

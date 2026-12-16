@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ArrowRight } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -7,6 +7,8 @@ import { useCatalog } from "../lib/ref";
 import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
 import { homeBanners } from "../lib/banners";
 import { PartnerBanners } from "./PartnerBanners";
+import { api, fileUrl } from "../lib/api";
+import { openAd, useAds, type Ad } from "../lib/ads";
 
 const COVER_MS = 120_000;
 const SLIDE_MS = 5_000;
@@ -85,10 +87,21 @@ function useRotatingCover(list: string[]) {
 
 const BANNER_MS = 3_000;
 
-/** Full-width advertising banners that move on by themselves every three seconds and loop; a touch pauses them for a while. */
-function PromoBanners({ title, pick }: { title: string; pick: (fr: string, en: string) => string }) {
+/** One slide of the banner row: an ad paid on NOHIVO ADS, or one of NOHIVO's own banners. */
+type Slide = { key: string; img: string; tag: string; title: string; sub: string; to?: string; ad?: Ad; sponsored: boolean };
+
+/** Full-width advertising banners that move on by themselves every three seconds and loop; a touch pauses them for a while.
+ * Ads bought on NOHIVO ADS come first, marked « Sponsorisé », then NOHIVO's own banners. */
+function PromoBanners({ title, pick, ads }: { title: string; pick: (fr: string, en: string) => string; ads: Ad[] }) {
   const ref = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
   const [index, setIndex] = useState(0);
+  const slides: Slide[] = [
+    ...ads.map((a) => ({ key: `ad-${a.id}`, img: fileUrl(a.imageKey) ?? "", tag: pick("Sponsorisé", "Sponsored"), title: a.title, sub: a.body ?? a.advertiser.name, ad: a, sponsored: true })),
+    ...homeBanners.map((b) => ({ key: b.id, img: photo(b.photo, 900, 400), tag: pick(b.tag[0], b.tag[1]), title: pick(b.title[0], b.title[1]), sub: pick(b.sub[0], b.sub[1]), to: b.to, sponsored: false })),
+  ];
+  const count = useRef(slides.length);
+  count.current = slides.length;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -101,7 +114,7 @@ function PromoBanners({ title, pick }: { title: string; pick: (fr: string, en: s
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const t = still ? 0 : window.setInterval(() => {
       if (document.hidden || Date.now() < pausedUntil) return;
-      const next = (Math.round(el.scrollLeft / el.clientWidth) + 1) % homeBanners.length;
+      const next = (Math.round(el.scrollLeft / el.clientWidth) + 1) % count.current;
       el.scrollTo({ left: next * el.clientWidth, behavior: next === 0 ? "auto" : "smooth" });
     }, BANNER_MS);
     return () => {
@@ -110,29 +123,55 @@ function PromoBanners({ title, pick }: { title: string; pick: (fr: string, en: s
       el.removeEventListener("scroll", onScroll);
     };
   }, []);
+  const inner = (s: Slide, i: number) => (
+    <span className="relative block h-[190px] overflow-hidden rounded-[24px] bg-brand-900 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)]">
+      {s.img && <img src={s.img} alt="" loading={i < 2 ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />}
+      <span className="absolute inset-0 bg-gradient-to-r from-brand-950/90 via-brand-950/55 to-transparent" aria-hidden="true" />
+      <span className="absolute inset-y-0 left-0 flex max-w-[72%] flex-col justify-center gap-1.5 px-5 text-left">
+        <span className={`w-fit rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide ${s.sponsored ? "bg-white/90 text-brand-800" : "bg-gold-300 text-brand-950"}`}>{s.tag}</span>
+        <span className="line-clamp-2 font-display text-[22px] font-extrabold leading-tight text-white">{s.title}</span>
+        <span className="line-clamp-2 text-sm leading-snug text-brand-50/90">{s.sub}</span>
+        <span className="mt-1 inline-flex w-fit items-center gap-1 text-sm font-bold text-gold-200">{pick("Découvrir", "Discover")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
+      </span>
+    </span>
+  );
   return (
     <section className="mt-8">
       <h2 className="mx-4 font-display text-[23px] font-bold">{title}</h2>
       <div ref={ref} className="no-scrollbar mt-3 flex snap-x snap-mandatory overflow-x-auto">
-        {homeBanners.map((b, i) => (
-          <Link key={b.id} to={b.to} className="w-full shrink-0 snap-center px-3">
-            <span className="relative block h-[190px] overflow-hidden rounded-[24px] bg-brand-900 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)]">
-              <img src={photo(b.photo, 900, 400)} alt="" loading={i < 2 ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />
-              <span className="absolute inset-0 bg-gradient-to-r from-brand-950/90 via-brand-950/55 to-transparent" aria-hidden="true" />
-              <span className="absolute inset-y-0 left-0 flex max-w-[72%] flex-col justify-center gap-1.5 px-5">
-                <span className="w-fit rounded-full bg-gold-300 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-brand-950">{pick(b.tag[0], b.tag[1])}</span>
-                <span className="font-display text-[22px] font-extrabold leading-tight text-white">{pick(b.title[0], b.title[1])}</span>
-                <span className="text-sm leading-snug text-brand-50/90">{pick(b.sub[0], b.sub[1])}</span>
-                <span className="mt-1 inline-flex w-fit items-center gap-1 text-sm font-bold text-gold-200">{pick("Découvrir", "Discover")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
-              </span>
-            </span>
-          </Link>
-        ))}
+        {slides.map((s, i) => s.ad
+          ? <button key={s.key} type="button" onClick={() => openAd(s.ad!, navigate)} className="w-full shrink-0 snap-center px-3">{inner(s, i)}</button>
+          : <Link key={s.key} to={s.to!} className="w-full shrink-0 snap-center px-3">{inner(s, i)}</Link>)}
       </div>
       <div className="mt-3 flex justify-center gap-1.5" aria-hidden="true">
-        {homeBanners.map((b, i) => (
-          <span key={b.id} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-brand-700" : "w-1.5 bg-slate-300"}`} />
+        {slides.map((s, i) => (
+          <span key={s.key} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-brand-700" : "w-1.5 bg-slate-300"}`} />
         ))}
+      </div>
+    </section>
+  );
+}
+
+/** Asked once to a signed-in person: ads after their interests, yes or no. The answer can change in Paramètres › Publicités. */
+function AdsConsentCard({ pick }: { pick: (fr: string, en: string) => string }) {
+  const { user } = useAuth();
+  const [ask, setAsk] = useState(false);
+  useEffect(() => {
+    if (!user) return;
+    api.get<{ consent: boolean | null }>("/me/ads/settings").then((r) => setAsk(r.consent === null)).catch(() => setAsk(false));
+  }, [user]);
+  if (!ask) return null;
+  const answer = (consent: boolean) => { setAsk(false); void api.put("/me/ads/consent", { consent }).catch(() => undefined); };
+  return (
+    <section className="mx-3 mt-8 rounded-[22px] border border-slate-200/80 bg-white p-4">
+      <p className="font-display text-lg font-bold leading-snug text-ink">{pick("Des pubs selon ce qui vous intéresse ?", "Ads based on what interests you?")}</p>
+      <p className="mt-1 text-sm text-slate-500">
+        {pick("Vos recherches et vos commandes sur NOHIVO, jamais vendues.", "Your searches and orders on NOHIVO, never sold.")}{" "}
+        <Link to="/parametres#publicites" className="font-semibold text-brand-700 underline">{pick("Détails", "Details")}</Link>
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => answer(true)} className="btn-primary h-11 rounded-xl">{pick("Oui", "Yes")}</button>
+        <button type="button" onClick={() => answer(false)} className="btn-outline h-11 rounded-xl">{pick("Non merci", "No thanks")}</button>
       </div>
     </section>
   );
@@ -144,6 +183,7 @@ export function HomeMagazine() {
   const { user } = useAuth();
   const categories = useCatalog() ?? [];
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [homeAds] = useAds("home", 3);
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? l("Bonjour", "Good morning") : hour < 18 ? l("Bon après-midi", "Good afternoon") : l("Bonsoir", "Good evening");
@@ -217,7 +257,8 @@ export function HomeMagazine() {
       </div>
 
       {/* Advertising banners */}
-      <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} />
+      <AdsConsentCard pick={l} />
+      <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} ads={homeAds} />
 
       {/* Partners: 20 banners that change every 3 seconds */}
       <PartnerBanners signedIn={!!user} pick={l} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { BadgeCheck, ChevronRight, HandCoins, Settings, Share2, Wallet } from "lucide-react";
+import { BadgeCheck, ChevronRight, HandCoins, Megaphone, Settings, Share2, Wallet } from "lucide-react";
 import { BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
@@ -169,6 +169,16 @@ export function AccountPage() {
           <Link to="/courses" className="card block p-4 font-semibold text-brand-800 hover:border-brand-300">
             {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
             <span className="block text-sm font-normal text-slate-600">NOHIVO DELIVERY · NOHIVO GO</span>
+          </Link>
+        )}
+        {!base && (
+          <Link to="/ads" className="card flex items-center gap-3 p-4 hover:border-brand-300">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-anthracite text-gold-400"><Megaphone className="h-5 w-5" aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-ink">NOHIVO ADS</span>
+              <span className="block text-sm text-slate-600">{lang === "en" ? "Advertise on NOHIVO" : "Faire de la publicité sur NOHIVO"}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
           </Link>
         )}
         <Link to={`${base}/parametres`} className="btn-primary w-full py-3 text-base">

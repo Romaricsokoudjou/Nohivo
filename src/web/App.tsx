@@ -84,6 +84,10 @@ const MyProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({
 const UserProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.UserProfilePage })));
 const EditProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.EditProfilePage })));
 const FollowsPage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.FollowsPage })));
+const AdsHomePage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdsHomePage })));
+const NewAdPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.NewAdPage })));
+const AdDetailPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdDetailPage })));
+const AdminAds = lazy(() => import("./pages/admin/AdminAds").then((m) => ({ default: m.AdminAds })));
 const AdminSocial = lazy(() => import("./pages/admin/AdminSocial").then((m) => ({ default: m.AdminSocial })));
 const AdminSearch = lazy(() => import("./pages/admin/AdminSearch").then((m) => ({ default: m.AdminSearch })));
 const AdminPlace = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlace })));
@@ -234,6 +238,9 @@ export function App() {
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="fil" element={<Lazy><FeedPage /></Lazy>} />
+        <Route path="ads" element={<RequireAuth><Lazy><AdsHomePage /></Lazy></RequireAuth>} />
+        <Route path="ads/nouvelle" element={<RequireAuth><Lazy><NewAdPage /></Lazy></RequireAuth>} />
+        <Route path="ads/:id" element={<RequireAuth><Lazy><AdDetailPage /></Lazy></RequireAuth>} />
         <Route path="fil/publier" element={<RequireAuth><Lazy><NewPostPage /></Lazy></RequireAuth>} />
         <Route path="fil/chercher" element={<Lazy><FindPeoplePage /></Lazy>} />
         <Route path="fil/:id" element={<Lazy><PostPage /></Lazy>} />
@@ -311,6 +318,7 @@ export function App() {
         <Route path="catalogue" element={<AdminCatalog />} />
         <Route path="recherche" element={<Lazy><AdminSearch /></Lazy>} />
         <Route path="fil" element={<Lazy><AdminSocial /></Lazy>} />
+        <Route path="publicites" element={<Lazy><AdminAds /></Lazy>} />
         <Route path="langues" element={<AdminLessons />} />
         <Route path="langues/parametres" element={<AdminLessonSettings />} />
         <Route path="langues/:offerId" element={<AdminLessonDetail />} />
