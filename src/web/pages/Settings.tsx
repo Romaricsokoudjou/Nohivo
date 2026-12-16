@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, Fingerprint, Globe, ImagePlus, KeyRound, LogOut, Mail,
-  MapPin, MessageCircle, Monitor, Moon, Sun, Trash2, UserRound, UserX,
+  MapPin, Megaphone, MessageCircle, Monitor, Moon, Sun, Trash2, UserRound, UserX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Alert, Field, PageTitle, PasswordInput } from "../components/ui";
@@ -14,6 +14,7 @@ import { ProfileBanner } from "../components/ProfileBanner";
 import { PhoneInput } from "../components/PhoneInput";
 import { LANGUAGES } from "../components/LanguageMenu";
 import { CallRingingCard } from "../components/CallRingingCard";
+import { AdsSettings } from "../components/AdsSettings";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme, type ThemeChoice } from "../lib/theme";
@@ -23,8 +24,8 @@ import type { User } from "../lib/types";
 import { appBase } from "../lib/appBase";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
-type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "langue" | "apparence" | "notifications" | "supprimer";
-const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "langue", "apparence", "notifications", "supprimer"];
+type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "langue" | "apparence" | "notifications" | "publicites" | "supprimer";
+const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "langue", "apparence", "notifications", "publicites", "supprimer"];
 
 function useSave() {
   const { errorText } = useI18n();
@@ -563,6 +564,7 @@ export function SettingsPage() {
     langue: l("Langue", "Language"),
     apparence: l("Apparence", "Appearance"),
     notifications: "Notifications",
+    publicites: l("Publicités", "Ads"),
     supprimer: l("Supprimer le compte", "Delete the account"),
   };
 
@@ -585,6 +587,7 @@ export function SettingsPage() {
           {screen === "langue" && <LanguageSettings />}
           {screen === "apparence" && <AppearanceSettings />}
           {screen === "notifications" && <CallRingingCard />}
+          {screen === "publicites" && <AdsSettings />}
           {screen === "supprimer" && base !== "/admin" && <DeleteSettings user={u} />}
         </div>
       </div>
@@ -608,6 +611,7 @@ export function SettingsPage() {
         <Row to="#langue" icon={Globe} label={titles.langue} value={LANGUAGES.find((x) => x.code === lang)?.name} />
         <Row to="#apparence" icon={Sun} label={titles.apparence} value={themeLabels(l)[choice]} />
         <Row to="#notifications" icon={Bell} label="Notifications" />
+        {base === "" && <Row to="#publicites" icon={Megaphone} label={titles.publicites} />}
       </Group>
       <Group>
         <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate(base || "/"); }} />

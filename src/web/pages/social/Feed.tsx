@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Camera, ChevronLeft, Image as ImageIcon, Plus, Search, X } from "lucide-react";
 import { api, ApiRequestError } from "../../lib/api";
@@ -8,6 +8,10 @@ import { useI18n } from "../../lib/i18n";
 import { Spinner } from "../../components/ui";
 import { ago, fullName, type SocialAuthor, type SocialComment, type SocialPost } from "../../lib/social";
 import { PostCard, SocialAvatar, WorkersBadge } from "./PostCard";
+import { SponsoredPost } from "./SponsoredPost";
+import { useAds } from "../../lib/ads";
+
+const FEED_AD_EVERY = 6;
 
 /** Dark full-width page of the feed and profiles, as on the approved mockup. */
 export function SocialShell({ children }: { children: React.ReactNode }) {
@@ -31,14 +35,24 @@ function usePosts(path: string | null) {
   return { posts, more, update, remove, next };
 }
 
-export function PostList({ path }: { path: string }) {
+export function PostList({ path, ads: withAds = false }: { path: string; ads?: boolean }) {
   const { lang } = useI18n();
   const { posts, more, update, remove, next } = usePosts(path);
+  // One sponsored post after every six posts of the feed (NOHIVO ADS).
+  const [ads, setAds] = useAds("feed", 3, null, withAds);
   if (!posts) return <div className="py-16"><Spinner /></div>;
   if (!posts.length) return <p className="px-4 py-16 text-center text-brand-300">{lang === "en" ? "No posts yet." : "Aucune publication pour l'instant."}</p>;
   return (
     <>
-      {posts.map((p) => <PostCard key={p.id} post={p} onChange={update} onRemoved={() => remove(p.id)} />)}
+      {posts.map((p, i) => {
+        const ad = (i + 1) % FEED_AD_EVERY === 0 ? ads[(i + 1) / FEED_AD_EVERY - 1] : undefined;
+        return (
+          <Fragment key={p.id}>
+            <PostCard post={p} onChange={update} onRemoved={() => remove(p.id)} />
+            {ad && <SponsoredPost ad={ad} onHidden={() => setAds(ads.filter((x) => x.id !== ad.id))} />}
+          </Fragment>
+        );
+      })}
       {more && <button type="button" onClick={next} className="mx-auto my-6 block h-11 rounded-full bg-white/10 px-6 text-sm font-semibold hover:bg-white/15">{lang === "en" ? "More" : "Voir plus"}</button>}
     </>
   );
@@ -62,7 +76,7 @@ export function FeedPage() {
         <button type="button" className={tabCls(tab === "all")} onClick={() => setParams({}, { replace: true })}>{l("Pour toi", "For you")}</button>
         <button type="button" className={tabCls(tab === "following")} onClick={() => setParams(user ? { onglet: "abonnements" } : {}, { replace: true })}>{l("Abonnements", "Following")}</button>
       </div>
-      <PostList key={tab} path={`/social/feed?tab=${tab}`} />
+      <PostList key={tab} path={`/social/feed?tab=${tab}`} ads />
       <Link
         to={user ? "/fil/publier" : "/connexion"}
         aria-label={l("Nouvelle publication", "New post")}
