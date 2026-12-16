@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, Car, ChartLine, Home, Info, ClipboardList, HandHeart, Languages, LayoutDashboard, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Star, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Bell, Building2, Car, ChartLine, Info, ClipboardList, HandHeart, Languages, LayoutDashboard, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Star, UserRound, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -102,13 +102,12 @@ export function Layout() {
 
   type MaybeItem = MenuItem | false | null | undefined | "";
   // NOHIVO PRO and NOHIVO RIDE, like NOHIVO STORE: the menu with three lines lists every page of the application,
-  // on every screen size, then the way back to NOHIVO.
+  // on every screen size. No way to NOHIVO: each application is installed on its own (his rule, 2026-12-16).
   const menuItems: MenuItem[] = (rideChrome
     ? ([
         user && { to: RIDE_HOME, label: l("Tableau de bord", "Dashboard"), icon: LayoutDashboard, end: true },
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         user && { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
-        { to: "/", label: "NOHIVO", icon: Home, end: true },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : isPro
@@ -124,7 +123,6 @@ export function Layout() {
         { to: "/pro/langues", label: l("Cours de langue", "Language lessons"), icon: Languages },
         // Every professional can register a company and its team from here.
         { to: "/entreprise", label: l("Entreprise et équipe", "Company and team"), icon: Building2 },
-        { to: "/", label: "NOHIVO", icon: Home, end: true },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : proChrome

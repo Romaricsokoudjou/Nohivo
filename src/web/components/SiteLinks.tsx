@@ -5,6 +5,7 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
 import { useProChrome } from "../lib/proApp";
+import { useRideChrome } from "../lib/rideApp";
 
 /** Site links, social accounts and credits: the desktop footer, and the À propos page on phones. */
 export function SiteLinks() {
@@ -12,7 +13,12 @@ export function SiteLinks() {
   const { user } = useAuth();
   const catalog = useCatalog();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const isPro = useProChrome() && !!user?.roles.includes("pro");
+  const proChrome = useProChrome();
+  const rideChrome = useRideChrome();
+  const isPro = proChrome && !!user?.roles.includes("pro");
+  // Inside a professionals' application (WORKERS, RIDE), no link leads to the clients' pages:
+  // each NOHIVO application is installed on its own (his rule, 2026-12-16).
+  const proApp = proChrome || rideChrome;
   return (
   <div className="mx-auto max-w-7xl px-4 pb-8 pt-14">
     <div className="grid gap-10 md:grid-cols-[1.3fr_1fr_1fr]">
@@ -65,7 +71,7 @@ export function SiteLinks() {
         </ul>
       </div>
         </>
-      ) : (
+      ) : proApp ? null : (
         <>
       <div>
         <h3 className="text-sm font-semibold text-ink">{l("Catégories", "Categories")}</h3>

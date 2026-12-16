@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
-import { BadgeCheck, Bell, Home, Inbox, Menu, Package, Store, Wallet } from "lucide-react";
+import { BadgeCheck, Bell, Inbox, Menu, Package, Wallet } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
 import { ScrollToTop } from "../../components/ScrollToTop";
@@ -51,8 +51,6 @@ export function StoreLayout() {
     { to: "/store", label: l("Demandes et commandes", "Requests and orders"), icon: Inbox, end: true },
     { to: "/store/produits", label: l("Mes produits", "My products"), icon: Package },
     ...(user ? [{ to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet }] : []),
-    { to: "/boutique", label: l("Voir la boutique NOHIVO", "See the NOHIVO shop"), icon: Store },
-    { to: "/", label: "NOHIVO", icon: Home, end: true },
   ];
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300");
   const tab = ({ isActive }: { isActive: boolean }) =>
