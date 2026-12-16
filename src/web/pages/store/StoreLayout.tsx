@@ -4,6 +4,7 @@ import { BadgeCheck, Bell, Home, Inbox, Menu, Package, Store, Wallet } from "luc
 import { Logo } from "../../components/Logo";
 import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
 import { ScrollToTop } from "../../components/ScrollToTop";
+import { InstallHint } from "../../components/InstallHint";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useAppInstallMetadata } from "../../lib/proApp";
@@ -125,6 +126,7 @@ export function StoreLayout() {
         <NavLink to="/store/produits" className={tab}><Package className="h-5 w-5" aria-hidden="true" />{l("Produits", "Products")}</NavLink>
         <NavLink to="/portefeuille" className={tab}><Wallet className="h-5 w-5" aria-hidden="true" />{l("Portefeuille", "Wallet")}</NavLink>
       </nav>}
+      <InstallHint app="store" />
     </div>
   );
 }

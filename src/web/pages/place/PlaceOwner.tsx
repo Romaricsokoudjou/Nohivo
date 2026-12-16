@@ -4,6 +4,7 @@ import { BadgeCheck, BedDouble, Bell, CalendarCheck, Home, Hotel, LayoutDashboar
 import { Logo } from "../../components/Logo";
 import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
 import { ScrollToTop } from "../../components/ScrollToTop";
+import { InstallHint } from "../../components/InstallHint";
 import { Alert, Spinner } from "../../components/ui";
 import { isPayoutPending, PayoutCodeBox, type PayoutPending } from "../../components/PayoutCode";
 import { CalendarManager, ConditionsForm, PhotosManager, UnitsManager, useManaged } from "../../components/place/ManageEstablishment";
@@ -106,6 +107,7 @@ export function PlaceLayout() {
         <NavLink to="/place/sejours" className={tab}><CalendarCheck className="h-5 w-5" aria-hidden="true" />{l("Séjours", "Stays")}</NavLink>
         <NavLink to="/place/finances" className={tab}><Wallet className="h-5 w-5" aria-hidden="true" />{l("Revenus", "Earnings")}</NavLink>
       </nav>}
+      <InstallHint app="place" />
     </div>
   );
 }
