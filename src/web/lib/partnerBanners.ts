@@ -1,7 +1,7 @@
 /**
  * The 20 banners of « Gagnez avec NOHIVO » on the home page (Romaric, 2026-12-16): each explains the partnership in
  * another way, over its own photo (Unsplash, hot-linked like the other home photos), and keeps the « Devenir
- * partenaire » button. They change every 3 seconds. Only rules NOHIVO really applies are promised here: 3,5 % on the
+ * partenaire » button. They change every 5 seconds, sliding towards the right. Only rules NOHIVO really applies are promised here: 3,5 % on the
  * rides and deliveries of invited drivers and couriers and on the payments of recommended WORKERS professionals,
  * withdrawable commissions, and a partnership of 90 days that each paid order extends by 30 days.
  */
@@ -9,7 +9,8 @@ type Pair = [fr: string, en: string];
 export type PartnerIcon = "trend" | "team" | "wallet" | "calendar" | "tools";
 export interface PartnerBanner { title: Pair; text: Pair; icon: PartnerIcon; photo: string }
 
-export const PARTNER_BANNER_MS = 3_000;
+/** Romaric, 2026-12-16: every 5 seconds, moving towards the right. */
+export const PARTNER_BANNER_MS = 5_000;
 
 export const partnerBanners: PartnerBanner[] = [
   { title: ["Gagnez avec NOHIVO", "Earn with NOHIVO"], text: ["Invitez des chauffeurs et des livreurs, gagnez 3,5 % sur chaque course qu'ils font.", "Invite drivers and couriers, earn 3.5% on every ride they make."], icon: "trend", photo: "photo-1766087124181-0677409b73eb" },
