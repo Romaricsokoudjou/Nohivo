@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
+import { imeiSchema, serialSchema } from "../lib/device";
 import { requireUser } from "../lib/session";
 import { randomToken } from "../lib/crypto";
 import { BUSINESS_KINDS, proFileStatus } from "../lib/proFile";
@@ -296,6 +297,9 @@ const profileSchema = z.object({
   spokenLanguages: z.array(z.string().trim().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/)).max(12).optional(),
   /** Date of birth of the account holder (YYYY-MM-DD). Left out: unchanged. */
   birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  /** IMEI and serial number of the phone that carries NOHIVO WORKERS. Left out: unchanged. */
+  deviceImei: imeiSchema.optional(),
+  deviceSerial: serialSchema.optional(),
 });
 
 /** Professionals must be adults: 18 to 100 years old on the given date of birth. */
@@ -339,6 +343,8 @@ myProRoutes.put("/", async (c) => {
     publicPhone: input.publicPhone ?? null,
     ...(input.neighborhood !== undefined && { neighborhood: input.neighborhood || null }),
     ...(input.spokenLanguages !== undefined && { spokenLanguages: [...new Set(input.spokenLanguages)] }),
+    ...(input.deviceImei !== undefined && { deviceImei: input.deviceImei }),
+    ...(input.deviceSerial !== undefined && { deviceSerial: input.deviceSerial }),
     updatedAt: new Date(),
   };
 

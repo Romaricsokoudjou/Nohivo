@@ -232,7 +232,8 @@ performanceAdminRoutes.get("/overview", async (c) => {
         count(*) FILTER (WHERE x.covered AND x.until < now() + interval '3 days')::int AS "toRenew",
         (SELECT count(*) FROM courier_subscriptions s JOIN couriers c2 ON c2.id = s.courier_id JOIN cities ci2 ON ci2.id = c2.city_id
           WHERE ci2.country_code = ${q.country} AND ${range("s.created_at")}
-            AND EXISTS (SELECT 1 FROM courier_subscriptions p WHERE p.courier_id = s.courier_id AND p.created_at < s.created_at))::int AS renewals,
+            AND s.method <> 'trial'
+            AND EXISTS (SELECT 1 FROM courier_subscriptions p WHERE p.courier_id = s.courier_id AND p.created_at < s.created_at AND p.method <> 'trial'))::int AS renewals,
         (SELECT coalesce(sum(s.price_minor), 0) FROM courier_subscriptions s JOIN couriers c2 ON c2.id = s.courier_id JOIN cities ci2 ON ci2.id = c2.city_id
           WHERE ci2.country_code = ${q.country} AND ${range("s.created_at")})::float8 AS "revenueMinor"
       FROM (SELECT CASE WHEN co.offers_go AND co.vehicle_type NOT IN ('moto', 'moto_duo') THEN 'driver_car' WHEN co.offers_flash THEN 'delivery'

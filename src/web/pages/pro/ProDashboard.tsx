@@ -1,3 +1,4 @@
+import { DeviceFields, deviceComplete } from "../../components/DeviceFields";
 import { RefereeForm } from "../../components/RefereeForm";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isBusinessKind } from "../../lib/business";
@@ -22,6 +23,7 @@ interface ProfileData {
     publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; rejectionReason: string | null;
     published: boolean; neighborhood: string | null; spokenLanguages: string[];
     refereeName?: string | null; refereePhone?: string | null; refereeEmail?: string | null;
+    deviceImei?: string | null; deviceSerial?: string | null;
   };
   account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
@@ -90,6 +92,8 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
     neighborhood: p?.neighborhood ?? "",
     spokenLanguages: p?.spokenLanguages ?? [],
     birthDate: data.account?.birthDate ?? "",
+    deviceImei: p?.deviceImei ?? "",
+    deviceSerial: p?.deviceSerial ?? "",
   });
   const { msg, run } = useMsg();
   const { rules: nameRules, reload: reloadNameRules } = useNameRules();
@@ -116,6 +120,8 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
         travelRadiusKm: Number(form.travelRadiusKm),
         neighborhood: form.neighborhood.trim() || null,
         birthDate: form.birthDate || undefined,
+        deviceImei: deviceComplete(form.deviceImei, form.deviceSerial) ? form.deviceImei : undefined,
+        deviceSerial: deviceComplete(form.deviceImei, form.deviceSerial) ? form.deviceSerial : undefined,
       }).finally(reloadNameRules);
       onSaved();
     });
@@ -166,6 +172,9 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
         <Field label={lang === "en" ? "Date of birth" : "Date de naissance"} hint={lang === "en" ? "Only seen by the NOHIVO verification team." : "Visible uniquement par l'équipe de vérification NOHIVO."}>
           <input className="input" type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })} />
         </Field>
+        <div className="sm:col-span-2">
+          <DeviceFields imei={form.deviceImei} serial={form.deviceSerial} onChange={(v) => setForm({ ...form, deviceImei: v.imei, deviceSerial: v.serial })} />
+        </div>
         <div className="sm:col-span-2">
           <Field label={lang === "en" ? "Languages spoken with clients" : "Langues parlées avec vos clients"}>
             <SpokenLanguagesPicker value={form.spokenLanguages} onChange={(v) => setForm({ ...form, spokenLanguages: v })} />

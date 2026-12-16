@@ -38,7 +38,7 @@ interface SubscriptionInfo {
 interface CourierDetail {
   courier: CourierRow & {
     rejectionReason: string | null; rideStatus: string; statusReason: string | null; statusChangedAt: string | null; verifiedAt: string | null;
-    infoRequest: string | null; infoRequestedAt: string | null; residenceArea: string | null; recommendedById: string | null; recommendedByName: string | null;
+    infoRequest: string | null; infoRequestedAt: string | null; residenceArea: string | null; deviceImei?: string | null; deviceSerial?: string | null; recommendedById: string | null; recommendedByName: string | null;
     phoneVerified: boolean; userStatus: string; verificationStatus: string;
     suspendedUntil: string | null; explanationRequest: string | null; explanationRequestedAt: string | null;
     explanationReply: string | null; explanationRepliedAt: string | null; alertThreshold: number;
@@ -170,6 +170,7 @@ function CourierReview({ id, onDone }: { id: string; onDone: () => void }) {
         <div><dt className="inline text-slate-500">Identifiant : </dt><dd className="inline font-mono">{courier.memberId}</dd></div>
         <div><dt className="inline text-slate-500">Téléphone : </dt><dd className="inline">{courier.phone ?? "-"}</dd></div>
         <div><dt className="inline text-slate-500">Zone de résidence : </dt><dd className="inline">{courier.residenceArea ?? "-"}</dd></div>
+        <div><dt className="inline text-slate-500">Téléphone RIDE : </dt><dd className="inline font-mono">{courier.deviceImei ? `IMEI ${courier.deviceImei} · série ${courier.deviceSerial ?? "-"}` : "-"}</dd></div>
         <div><dt className="inline text-slate-500">Recommandé par : </dt><dd className="inline">{courier.recommendedByName ? `${courier.recommendedByName} (${courier.recommendedById})` : "-"}</dd></div>
       </dl>
       {courier.rejectionReason && status === "rejected" && <Alert kind="info">Motif du refus : {courier.rejectionReason}</Alert>}
@@ -401,7 +402,7 @@ function CourierSubscription({ id, sub, history, act, busy }: {
           {history.map((h) => (
             <li key={h.id} className="flex flex-wrap justify-between gap-2 py-1.5">
               <span>{formatDateTime(h.startsAt, "fr")} → {formatDateTime(h.endsAt, "fr")} · {planLabel(h.plan)}</span>
-              <span>{formatMoney(h.priceMinor, h.currencyCode, "fr")} · {h.method === "cash" ? `espèces${h.recordedBy ? ` (${h.recordedBy})` : ""}` : "portefeuille"}{h.note ? ` · ${h.note}` : ""}</span>
+              <span>{h.method === "trial" ? (h.note ?? "Essai gratuit") : <>{formatMoney(h.priceMinor, h.currencyCode, "fr")} · {h.method === "cash" ? `espèces${h.recordedBy ? ` (${h.recordedBy})` : ""}` : "portefeuille"}{h.note ? ` · ${h.note}` : ""}</>}</span>
             </li>
           ))}
         </ul>
@@ -435,6 +436,7 @@ export function AdminPartnerSubscriptions() {
   const [data, setData] = useState<SubscriptionsData | null>(null);
   const [rates, setRates] = useState<RateRow[]>([]);
   const [reminders, setReminders] = useState("");
+  const [trialDays, setTrialDays] = useState("");
   const [base, setBase] = useState<Record<string, { price: string; currency: string; days: string }>>({});
   const [fixed, setFixed] = useState<Record<string, string>>({});
   const [rateDraft, setRateDraft] = useState("");
@@ -452,6 +454,7 @@ export function AdminPartnerSubscriptions() {
       setData(r);
       setRates(x.rates);
       setReminders(((s.settings.subscription_reminder_hours?.value as number[]) ?? []).join(", "));
+      setTrialDays(String((s.settings.courier_trial_days?.value as number | undefined) ?? 10));
       setBase(Object.fromEntries(PLANS.map(({ plan }) => {
         const p = r.base.find((b) => b.plan === plan);
         return [plan, { price: p ? fromMinor(p.priceMinor, p.currencyCode) : "", currency: p?.currencyCode ?? "USD", days: String(p?.durationDays ?? 30) }];
@@ -479,6 +482,11 @@ export function AdminPartnerSubscriptions() {
     const rate = manual ? Number(rateDraft) : null;
     if (manual && !(rate! > 0)) return;
     run(() => api.put(`/admin/finance/exchange-rates/${currency}`, { rate }), manual ? "Taux fixé." : "Taux rendu à la mise à jour quotidienne.");
+  };
+  const saveTrial = () => {
+    const value = Number(trialDays);
+    if (!Number.isInteger(value) || value < 0 || value > 90) return;
+    run(() => api.put("/admin/finance/settings/courier_trial_days", { value }), "Essai gratuit enregistré.");
   };
   const saveReminders = () => {
     const value = reminders.split(/[,; ]+/).filter(Boolean).map(Number);
@@ -597,6 +605,12 @@ export function AdminPartnerSubscriptions() {
           </div>
 
           <div className="card flex flex-wrap items-center gap-2 p-4 text-sm">
+            <span className="font-semibold">Essai gratuit des nouveaux chauffeurs et livreurs (jours)</span>
+            <input className="input w-24" type="number" min={0} max={90} disabled={!canEdit} value={trialDays} onChange={(e) => setTrialDays(e.target.value)} />
+            {canEdit && <button className="btn-outline" disabled={action.busy} onClick={saveTrial}>Enregistrer</button>}
+          </div>
+
+          <div className="card flex flex-wrap items-center gap-2 p-4 text-sm">
             <span className="font-semibold">Rappels avant l'échéance (heures)</span>
             <input className="input w-40" disabled={!canEdit} value={reminders} onChange={(e) => setReminders(e.target.value)} placeholder="48, 24" />
             {canEdit && <button className="btn-outline" disabled={action.busy} onClick={saveReminders}>Enregistrer</button>}
@@ -616,7 +630,7 @@ export function AdminPartnerSubscriptions() {
                       <td className="px-3 py-2">{planLabel(r.plan)}</td>
                       <td className="px-3 py-2">{formatDateTime(r.startsAt, "fr")} → {formatDateTime(r.endsAt, "fr")}</td>
                       <td className="px-3 py-2">{formatMoney(r.priceMinor, r.currencyCode, "fr")}</td>
-                      <td className="px-3 py-2">{r.method === "cash" ? "Espèces" : "Portefeuille"}</td>
+                      <td className="px-3 py-2">{r.method === "trial" ? "Essai gratuit" : r.method === "cash" ? "Espèces" : "Portefeuille"}</td>
                     </tr>
                   ))}
                 </tbody>

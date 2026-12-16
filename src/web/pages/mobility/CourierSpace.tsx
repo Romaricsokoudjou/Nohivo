@@ -23,7 +23,7 @@ type Plan = "driver_car" | "driver_moto" | "delivery";
 
 interface Subscription {
   plan: Plan; required: boolean; priceMinor: number | null; currencyCode: string | null; durationDays: number;
-  active: boolean; paidUntil: string | null; walletBalanceMinor: number; status: "active" | "inactive"; badge: "green" | "red";
+  active: boolean; paidUntil: string | null; walletBalanceMinor: number; status: "active" | "inactive"; badge: "green" | "red"; trial?: boolean;
   history: { id: string; plan: Plan; priceMinor: number; currencyCode: string; startsAt: string; endsAt: string; method: string }[];
 }
 
@@ -348,7 +348,9 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
       <p className="text-sm text-slate-700">
         <b>{sub.priceMinor == null ? "…" : price}</b> {l(`pour ${sub.durationDays} jours`, `for ${sub.durationDays} days`)}.
       </p>
-      {sub.active && until && <p className="text-sm text-slate-600">{l("Valable jusqu'au", "Valid until")} <b>{formatDateTime(until.toISOString(), lang)}</b></p>}
+      {sub.active && until && (
+        <p className="text-sm text-slate-600">{sub.trial ? l("Essai gratuit jusqu'au", "Free trial until") : l("Valable jusqu'au", "Valid until")} <b>{formatDateTime(until.toISOString(), lang)}</b></p>
+      )}
       {!sub.active && (
         <p className="text-sm text-slate-600">
           {approved
@@ -375,7 +377,7 @@ function SubscriptionCard({ sub, approved, busy, onPay }: { sub: Subscription; a
           {sub.history.map((h) => (
             <li key={h.id} className="flex flex-wrap justify-between gap-2 py-2">
               <span>{formatDateTime(h.startsAt, lang)} → {formatDateTime(h.endsAt, lang)}</span>
-              <span>{formatMoney(h.priceMinor, h.currencyCode, lang)} · {h.method === "cash" ? l("espèces", "cash") : l("portefeuille", "wallet")}</span>
+              <span>{h.method === "trial" ? l("Essai gratuit", "Free trial") : <>{formatMoney(h.priceMinor, h.currencyCode, lang)} · {h.method === "cash" ? l("espèces", "cash") : l("portefeuille", "wallet")}</>}</span>
             </li>
           ))}
         </ul>

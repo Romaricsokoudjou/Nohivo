@@ -100,6 +100,8 @@ export interface SubscriptionState extends PlanPrice {
   /** "active" (green badge) or "inactive" (red badge): may the partner receive orders right now. */
   status: "active" | "inactive";
   badge: "green" | "red";
+  /** The period running now is the free trial given at approval. */
+  trial: boolean;
 }
 
 interface CourierRef extends Services {
@@ -114,8 +116,10 @@ export async function subscriptionState(db: Executor, courier: CourierRef): Prom
     SELECT ci.country_code AS "countryCode",
            (SELECT max(s.ends_at) FROM courier_subscriptions s WHERE s.courier_id = ${courier.id} AND s.plan::text IN (${planList(plans)})) AS "paidUntil",
            EXISTS (SELECT 1 FROM courier_subscriptions s WHERE s.courier_id = ${courier.id} AND s.plan::text IN (${planList(plans)})
-                   AND s.starts_at <= now() AND s.ends_at > now()) AS active
-    FROM cities ci WHERE ci.id = ${courier.cityId}`)) as unknown as { countryCode: string; paidUntil: string | Date | null; active: boolean }[];
+                   AND s.starts_at <= now() AND s.ends_at > now()) AS active,
+           EXISTS (SELECT 1 FROM courier_subscriptions s WHERE s.courier_id = ${courier.id} AND s.method = 'trial'
+                   AND s.starts_at <= now() AND s.ends_at > now()) AS trial
+    FROM cities ci WHERE ci.id = ${courier.cityId}`)) as unknown as { countryCode: string; paidUntil: string | Date | null; active: boolean; trial: boolean }[];
   if (!row) throw new ApiError(422, "city_invalid");
   const price = await planPrice(db, row.countryCode, plan);
   const required = price.priceMinor !== 0;
@@ -128,7 +132,29 @@ export async function subscriptionState(db: Executor, courier: CourierRef): Prom
     paidUntil: row.paidUntil ? new Date(row.paidUntil).toISOString() : null,
     status: works ? "active" : "inactive",
     badge: works ? "green" : "red",
+    trial: Boolean(row.trial),
   };
+}
+
+export const DEFAULT_TRIAL_DAYS = 10;
+
+/**
+ * Free trial of a driver or delivery partner (Romaric, 2026-12-16): given once, when the file is first approved, as a
+ * period at 0 that covers every plan (method "trial"). When it ends the partner goes offline by the usual rule, until the
+ * monthly subscription is paid; reminders and the end notice are those of any period. The days are set in ADMIN
+ * (courier_trial_days, 0 = no trial). Returns the end date in words, or null when no trial was given.
+ */
+export async function startTrial(db: Executor, courierId: string): Promise<{ fr: string; en: string } | null> {
+  const days = await getSetting<number>(db, "courier_trial_days", DEFAULT_TRIAL_DAYS);
+  if (!Number.isFinite(days) || days <= 0) return null;
+  const rows = (await db.execute(sql`INSERT INTO courier_subscriptions (courier_id, plan, price_minor, currency_code, starts_at, ends_at, method, note)
+    SELECT co.id, 'driver_car', 0, cn.currency_code, now(), now() + make_interval(days => ${Math.floor(days)}), 'trial', ${`Essai gratuit ${Math.floor(days)} jours`}
+    FROM couriers co JOIN cities ci ON ci.id = co.city_id JOIN countries cn ON cn.code = ci.country_code
+    WHERE co.id = ${courierId} AND NOT EXISTS (SELECT 1 FROM courier_subscriptions s WHERE s.courier_id = co.id AND s.method = 'trial')
+    RETURNING ends_at AS "endsAt"`)) as unknown as { endsAt: string | Date }[];
+  if (!rows.length) return null;
+  const end = new Date(rows[0].endsAt);
+  return { fr: fmtDate(end, "fr"), en: fmtDate(end, "en") };
 }
 
 /** True when the partner may go online and take rides. */
@@ -211,10 +237,11 @@ export async function sendSubscriptionNotices(env: Env, db: Database) {
   const maxH = hours.length ? hours[hours.length - 1] : 0;
   const rows = (await db.execute(sql`
     WITH last AS (SELECT s.courier_id, max(s.ends_at) AS ends_at FROM courier_subscriptions s GROUP BY s.courier_id)
-    SELECT co.id, co.user_id AS "userId", l.ends_at AS "endsAt", u.email, u.language
+    SELECT co.id, co.user_id AS "userId", l.ends_at AS "endsAt", u.email, u.language,
+           (SELECT s.method FROM courier_subscriptions s WHERE s.courier_id = co.id ORDER BY s.ends_at DESC LIMIT 1) = 'trial' AS trial
     FROM last l JOIN couriers co ON co.id = l.courier_id JOIN users u ON u.id = co.user_id
     WHERE l.ends_at > now() - interval '3 days' AND l.ends_at <= now() + make_interval(hours => ${maxH})`)) as unknown as {
-    id: string; userId: string; endsAt: string | Date; email: string | null; language: string;
+    id: string; userId: string; endsAt: string | Date; email: string | null; language: string; trial: boolean;
   }[];
   let sent = 0;
   for (const r of rows) {
@@ -229,11 +256,17 @@ export async function sendSubscriptionNotices(env: Env, db: Database) {
     const when = fmtDate(end, r.language);
     const expired = kind === "expired";
     if (expired) await db.execute(sql`UPDATE couriers SET available = false, updated_at = now() WHERE id = ${r.id} AND available`);
-    const title = expired
+    const title = r.trial
+      ? (expired ? { fr: "Essai gratuit terminé", en: "Free trial ended" } : { fr: "Votre essai gratuit se termine bientôt", en: "Your free trial ends soon" })
+      : expired
       ? { fr: "Abonnement expiré", en: "Subscription expired" }
       : { fr: "Votre abonnement se termine bientôt", en: "Your subscription ends soon" };
     const body = expired
-      ? { fr: "Vous ne recevez plus de commandes. Renouvelez pour revenir en ligne.", en: "You no longer receive orders. Renew to go back online." }
+      ? (r.trial
+        ? { fr: "Vous êtes hors service. Payez votre abonnement mensuel pour revenir en ligne.", en: "You are out of service. Pay your monthly subscription to go back online." }
+        : { fr: "Vous ne recevez plus de commandes. Renouvelez pour revenir en ligne.", en: "You no longer receive orders. Renew to go back online." })
+      : r.trial
+      ? { fr: `Fin le ${when}. Payez votre abonnement mensuel pour continuer à recevoir des commandes.`, en: `Ends on ${when}. Pay your monthly subscription to keep receiving orders.` }
       : { fr: `Fin le ${when}. Renouvelez pour continuer à recevoir des commandes.`, en: `Ends on ${when}. Renew to keep receiving orders.` };
     await notify(db, r.userId, expired ? "courier.subscription_expired" : "courier.subscription_reminder", title, body, "/ride");
     const en = r.language === "en";

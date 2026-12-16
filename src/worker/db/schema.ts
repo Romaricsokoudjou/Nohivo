@@ -555,6 +555,9 @@ export const proProfiles = pgTable(
     refereeName: varchar("referee_name", { length: 120 }),
     refereePhone: varchar("referee_phone", { length: 30 }),
     refereeEmail: varchar("referee_email", { length: 160 }),
+    /** IMEI and serial number of the phone that carries NOHIVO WORKERS, typed at registration (Romaric, 2026-12-16). */
+    deviceImei: varchar("device_imei", { length: 15 }),
+    deviceSerial: varchar("device_serial", { length: 40 }),
     published: boolean("published").notNull().default(false),
     ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
     ratingCount: integer("rating_count").notNull().default(0),
