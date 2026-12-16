@@ -1,7 +1,6 @@
 import {
   Building2, Car, Droplet, House, Languages, Laptop, LayoutGrid, Scissors, Shield, Shirt, Smartphone, Snowflake, Spool, WashingMachine, Wrench, Zap,
-  type LucideIcon,
-} from "lucide-react";
+  Stethoscope, type LucideIcon } from "lucide-react";
 
 const categoryIcons: Record<string, LucideIcon> = {
   bolt: Zap,
@@ -20,6 +19,7 @@ const categoryIcons: Record<string, LucideIcon> = {
   grid: LayoutGrid,
   languages: Languages,
   tools: Wrench,
+  health: Stethoscope,
 };
 
 export const categoryIconKeys = Object.keys(categoryIcons);

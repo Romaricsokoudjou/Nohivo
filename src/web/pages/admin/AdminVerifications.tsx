@@ -13,7 +13,7 @@ const kindLabel: Record<string, string> = {
   independent: "Indépendant", artisan: "Artisan", technician: "Technicien", company: "Entreprise",
   car_rental: "Location de véhicules", real_estate: "Agence immobilière", restaurant: "Restaurant",
 };
-const docLabel: Record<string, string> = { identity: "Pièce d'identité", business_registration: "Registre de commerce", certificate: "Diplôme / certificat", insurance: "Assurance", other: "Autre" };
+const docLabel: Record<string, string> = { identity: "CNI recto", identity_back: "CNI verso", identity_selfie: "Photo en tenant sa CNI", recommendation: "Preuve ou lettre de recommandation", business_registration: "Registre de commerce", certificate: "Diplôme / certificat", insurance: "Assurance", other: "Autre" };
 const statusLabel: Record<string, string> = { pending: "En attente", in_review: "En cours", approved: "Validé", rejected: "Refusé", draft: "Incomplets" };
 
 function AccountPill({ status }: { status: ProAccountStatus }) {
@@ -77,6 +77,7 @@ interface Detail {
     id: string; memberId: string; accountStatus: ProAccountStatus; userId: string; submittedAt: string | null; reviewStartedAt: string | null; reviewer: string | null;
     infoRequest: string | null; infoRequestedAt: string | null; infoRequestDocuments: string[] | null;
     birthDate: string | null; phoneVerified: boolean; neighborhood: string | null; spokenLanguages: string[]; yearsExperience: number | null; workshopAddress: string | null;
+    refereeName: string | null; refereePhone: string | null; refereeEmail: string | null;
     slug: string; displayName: string; kind: string; status: string; headline: string | null; bio: string | null; city: string; email: string | null; phone: string | null; ownerName: string; rejectionReason: string | null; avatarKey: string | null };
   file?: ProFileChecklist;
   reputation?: Reputation;
@@ -134,6 +135,7 @@ export function AdminVerificationDetail() {
           {pro.workshopAddress && <p><span className="text-slate-500">Adresse professionnelle : </span>{pro.workshopAddress}</p>}
           <p><span className="text-slate-500">Langues parlées : </span>{pro.spokenLanguages?.length ? pro.spokenLanguages.map((c) => spokenLanguageName(c, "fr")).join(", ") : "-"}</p>
           <p><span className="text-slate-500">Expérience : </span>{pro.yearsExperience != null ? `${pro.yearsExperience} an(s)` : "-"}</p>
+          <p><span className="text-slate-500">Recommandé par : </span>{pro.refereeName ? [pro.refereeName, pro.refereePhone, pro.refereeEmail].filter(Boolean).join(" · ") : "-"}</p>
           <p><span className="text-slate-500">Accroche : </span>{pro.headline ?? "-"}</p>
           <p className="whitespace-pre-line"><span className="text-slate-500">Présentation : </span>{pro.bio ?? "-"}</p>
           <Link to={`/p/${pro.slug}`} className="text-brand-700 underline">Voir la page publique</Link>

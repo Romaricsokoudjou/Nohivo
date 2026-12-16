@@ -14,6 +14,7 @@ export type ProFileItemKey =
   | "avatar"
   | "identity"
   | "business_registration"
+  | "recommendation"
   | "work_photos"
   | "prices";
 
@@ -48,14 +49,20 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
            (SELECT count(*) FROM pro_availability a WHERE a.pro_id = pp.id)::int AS slots,
            (SELECT count(*) FROM pro_photos p WHERE p.pro_id = pp.id)::int AS photos,
            (SELECT count(*) FROM pro_prices pr WHERE pr.pro_id = pp.id)::int AS prices,
-           EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'identity' AND d.status <> 'rejected') AS identity,
+           -- Identity (Romaric, 2026-12-16): ID card front and back, each photographed beside a paper with the day's date and NOHIVO,
+           -- and a photo of the person holding the card.
+           (EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'identity' AND d.status <> 'rejected')
+            AND EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'identity_back' AND d.status <> 'rejected')
+            AND EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'identity_selfie' AND d.status <> 'rejected')) AS identity,
+           (EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'recommendation' AND d.status <> 'rejected')
+            AND coalesce(pp.referee_name, '') <> '' AND (coalesce(pp.referee_phone, '') <> '' OR coalesce(pp.referee_email, '') <> '')) AS recommendation,
            EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'business_registration' AND d.status <> 'rejected') AS registration
     FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
     WHERE pp.id = ${proId}`)) as unknown as {
     kind: string; headline: string | null; bio: string | null; yearsExperience: number | null;
     home: boolean; workshop: boolean; workshopAddress: string | null; avatarKey: string | null;
     birthDate: boolean; phoneVerified: boolean; neighborhood: string | null; languages: number;
-    trades: number; offers: number; slots: number; photos: number; prices: number; identity: boolean; registration: boolean;
+    trades: number; offers: number; slots: number; photos: number; prices: number; identity: boolean; registration: boolean; recommendation: boolean;
   }[];
   if (!row) return { items: [], complete: false, missing: [] };
 
@@ -70,6 +77,8 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
     { key: "identity", required: true, done: row.identity },
   ];
   if (needsRegistration(row.kind)) items.push({ key: "business_registration", required: true, done: row.registration });
+  // A professional working on their own shows a proof of work or a letter of recommendation, with a reachable contact.
+  else items.push({ key: "recommendation", required: true, done: row.recommendation });
   items.push({ key: "work_photos", required: false, done: row.photos > 0 });
   items.push({ key: "prices", required: false, done: row.prices > 0 });
 

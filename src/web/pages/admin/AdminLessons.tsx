@@ -12,7 +12,7 @@ const audienceLabel: Record<string, string> = { all: "Tous", native: "Natifs", n
 const kindLabel: Record<QuestionKind, string> = {
   text: "Réponse courte", long_text: "Réponse longue", number: "Nombre", yes_no: "Oui / non", choice: "Choix unique", multi: "Choix multiples",
 };
-const proDocLabel: Record<string, string> = { identity: "Pièce d'identité", business_registration: "Registre de commerce", certificate: "Diplôme / certificat", insurance: "Assurance", other: "Autre" };
+const proDocLabel: Record<string, string> = { identity: "CNI recto", identity_back: "CNI verso", identity_selfie: "Photo en tenant sa CNI", recommendation: "Preuve ou lettre de recommandation", business_registration: "Registre de commerce", certificate: "Diplôme / certificat", insurance: "Assurance", other: "Autre" };
 
 type Msg = { kind: "error" | "success"; text: string } | null;
 function useAct(reload: () => unknown) {

@@ -60,6 +60,10 @@ export const documentKind = pgEnum("document_kind", [
   "certificate",
   "insurance",
   "other",
+  // Romaric, 2026-12-16: the back of the ID card, a photo of the person holding it, and a recommendation.
+  "identity_back",
+  "identity_selfie",
+  "recommendation",
 ]);
 export const documentStatus = pgEnum("document_status", ["pending", "approved", "rejected"]);
 export const serviceLocation = pgEnum("service_location", ["at_home", "at_workshop", "online"]);
@@ -547,6 +551,10 @@ export const proProfiles = pgTable(
     infoRequest: text("info_request"),
     infoRequestedAt: timestamp("info_requested_at", { withTimezone: true }),
     infoRequestDocuments: text("info_request_documents").array(),
+    /** Who recommends the professional, reachable by WhatsApp or call (phone) or by e-mail. */
+    refereeName: varchar("referee_name", { length: 120 }),
+    refereePhone: varchar("referee_phone", { length: 30 }),
+    refereeEmail: varchar("referee_email", { length: 160 }),
     published: boolean("published").notNull().default(false),
     ratingAvg: numeric("rating_avg", { precision: 3, scale: 2 }).notNull().default("0"),
     ratingCount: integer("rating_count").notNull().default(0),

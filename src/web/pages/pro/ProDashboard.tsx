@@ -1,3 +1,4 @@
+import { RefereeForm } from "../../components/RefereeForm";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isBusinessKind } from "../../lib/business";
 import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
@@ -20,6 +21,7 @@ interface ProfileData {
     lat: number | null; lng: number | null; travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean;
     publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; rejectionReason: string | null;
     published: boolean; neighborhood: string | null; spokenLanguages: string[];
+    refereeName?: string | null; refereePhone?: string | null; refereeEmail?: string | null;
   };
   account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
@@ -334,7 +336,10 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
   const docs = useMsg();
   const [kind, setKind] = useState("identity");
   const docKinds: Record<string, [string, string]> = {
-    identity: ["Pièce d'identité", "Identity document"],
+    identity: ["CNI recto (avec la date du jour et NOHIVO)", "ID card front (with today's date and NOHIVO)"],
+    identity_back: ["CNI verso (avec la date du jour et NOHIVO)", "ID card back (with today's date and NOHIVO)"],
+    identity_selfie: ["Photo en tenant sa CNI", "Photo holding your ID card"],
+    recommendation: ["Preuve ou lettre de recommandation", "Proof or letter of recommendation"],
     business_registration: ["Registre de commerce / patente", "Business registration"],
     certificate: ["Diplôme ou certificat", "Diploma or certificate"],
     insurance: ["Assurance", "Insurance"],
@@ -391,6 +396,7 @@ function Uploads({ data, onSaved }: { data: ProfileData; onSaved: () => void }) 
             <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" onChange={upload("/me/pro/documents", { kind }, docs)} />
           </label>
         </div>
+        {data.profile && !["company", "car_rental", "real_estate", "restaurant"].includes(data.profile.kind) && <RefereeForm initial={data.profile} onSaved={onSaved} />}
       </Section>
     </div>
   );
