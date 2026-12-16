@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, Fingerprint, Globe, ImagePlus, KeyRound, LogOut, Mail,
-  MapPin, Megaphone, MessageCircle, Music, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
+  MapPin, Megaphone, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Alert, Field, PageTitle, PasswordInput } from "../components/ui";
@@ -617,6 +617,7 @@ export function SettingsPage() {
         <Row to="#sonnerie" icon={Music} label={titles.sonnerie} />
         {base === "" && <Row to="#publicites" icon={Megaphone} label={titles.publicites} />}
         <Row to="/confidentialite" icon={ShieldCheck} label={l("Confidentialité", "Privacy")} />
+        <Row to="/remboursement" icon={RotateCcw} label={l("Remboursement et annulation", "Refunds and cancellation")} />
       </Group>
       <Group>
         <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate(base || "/"); }} />

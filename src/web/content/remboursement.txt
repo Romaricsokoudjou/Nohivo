@@ -1,0 +1,185 @@
+POLITIQUE DE REMBOURSEMENT ET D’ANNULATION – NOHIVO
+
+Dernière mise à jour : 16 décembre 2026
+
+1. Présentation générale
+
+NOHIVO est une plateforme numérique multiservices exploitée par Dolvebi & Horizia SARL, qui met en relation les utilisateurs, les prestataires de services, les chauffeurs, les livreurs, les établissements d’hébergement et les vendeurs.
+
+La présente politique définit les conditions applicables aux demandes d’annulation, de remboursement et de réclamation relatives aux transactions effectuées sur NOHIVO.
+
+En utilisant la plateforme, chaque utilisateur reconnaît avoir pris connaissance de ces conditions.
+
+2. Principes généraux de remboursement
+
+Un remboursement peut être accordé lorsqu’une transaction est annulée dans les conditions prévues par la présente politique, lorsqu’un service payé n’est pas fourni ou lorsqu’une anomalie imputable à NOHIVO ou à un prestataire est constatée.
+
+Chaque demande est examinée en fonction :
+
+* Du service concerné.
+* Du motif de la réclamation.
+* De l’état d’exécution de la commande ou de la réservation.
+* Des justificatifs éventuellement fournis.
+* Des responsabilités des différentes parties.
+
+Le remboursement n’est pas automatique et doit faire l’objet d’une validation.
+
+3. NOHIVO GO et NOHIVO RIDE – Courses et déplacements
+
+Un utilisateur peut demander l’annulation d’une course dans les situations suivantes :
+
+* Le chauffeur n’a pas encore accepté la course.
+* Le chauffeur annule lui-même la course.
+* Le chauffeur ne se présente pas au lieu de prise en charge.
+* Une erreur technique entraîne un paiement injustifié.
+* La course n’a pas été effectuée malgré le paiement.
+
+Si la course est annulée avant son exécution et qu’aucun frais d’annulation légitime n’est applicable, le montant payé est remboursable.
+
+En revanche, aucun remboursement ne sera accordé lorsque la course a été correctement effectuée, sauf erreur de facturation ou problème dûment établi.
+
+Les frais d’annulation éventuellement applicables doivent être communiqués à l’utilisateur avant leur prélèvement.
+
+4. NOHIVO FLASH – Livraison
+
+Un remboursement peut être accordé dans les situations suivantes :
+
+* Le livreur ne récupère pas le colis.
+* La livraison n’est pas effectuée pour une raison imputable au livreur ou à la plateforme.
+* Le colis est perdu pendant la prise en charge par le livreur.
+* Une erreur de facturation est constatée.
+* Le service est payé mais n’est pas exécuté.
+
+Lorsqu’une livraison est déjà effectuée conformément aux instructions du client, aucun remboursement automatique n’est prévu.
+
+En cas de colis endommagé, perdu ou livré à une mauvaise adresse, une enquête peut être ouverte afin de déterminer les responsabilités.
+
+5. NOHIVO WORKERS et NOHIVO CARE – Prestations de services
+
+Pour les prestations professionnelles et les services à domicile :
+
+* Si le professionnel ne se présente pas, le client peut demander un remboursement intégral du montant payé pour une prestation non réalisée.
+* Si le professionnel annule la prestation, le client peut obtenir un remboursement.
+* Si la prestation est partiellement réalisée, un remboursement partiel peut être étudié.
+* Si le client annule après le déplacement du professionnel, des frais raisonnables peuvent être appliqués lorsque les conditions préalables ont été communiquées.
+* Si la prestation est réalisée conformément à la commande, aucun remboursement automatique n’est accordé.
+
+Toute contestation concernant la qualité du travail doit être accompagnée d’une explication et, si nécessaire, de justificatifs.
+
+6. NOHIVO PLACE – Hôtels et logements
+
+Les conditions d’annulation et de remboursement des réservations dépendent des modalités définies pour chaque établissement ou logement.
+
+Avant toute réservation, le client doit pouvoir consulter les conditions applicables.
+
+Les principes suivants s’appliquent :
+
+* Annulation gratuite : remboursement selon les conditions de la réservation.
+* Annulation après expiration du délai gratuit : des frais peuvent être retenus.
+* Logement indisponible malgré une réservation confirmée : remboursement intégral ou proposition d’une solution alternative acceptée par le client.
+* Logement non conforme à la description : possibilité d’ouvrir une réclamation et de demander un examen du dossier.
+* Séjour déjà effectué : aucun remboursement automatique, sauf situation exceptionnelle justifiée.
+
+Les remboursements sont examinés en tenant compte des conditions contractuelles entre NOHIVO et l’établissement concerné.
+
+7. NOHIVO STORE – Achats de produits
+
+Pour les produits commercialisés sur NOHIVO STORE, notamment les téléphones, ordinateurs, tablettes et accessoires :
+
+Un remboursement ou un remplacement peut être envisagé dans les cas suivants :
+
+* Produit non livré.
+* Produit différent de celui commandé.
+* Produit présentant un défaut constaté à la réception.
+* Produit endommagé pendant la livraison.
+* Produit présentant un défaut couvert par la garantie.
+
+Les produits doivent être retournés dans les conditions communiquées par NOHIVO.
+
+Les produits utilisés, endommagés par le client ou retournés sans leurs accessoires essentiels peuvent faire l’objet d’un refus de remboursement, sous réserve des droits légaux du consommateur.
+
+Les garanties commerciales annoncées par les vendeurs restent applicables selon leurs conditions.
+
+Paiement échelonné des téléphones
+
+Pour les téléphones achetés en paiement échelonné, toute demande d’annulation ou de remboursement doit faire l’objet d’un examen particulier.
+
+Les sommes déjà versées ne sont pas automatiquement remboursables en cas de défaut de paiement ou de rupture unilatérale du contrat.
+
+Les conditions de remboursement, de restitution du téléphone et de clôture du financement sont définies dans le contrat de vente correspondant.
+
+8. NOHIVO Wallet et paiements électroniques
+
+Lorsqu’un paiement est effectué par Mobile Money, carte bancaire ou tout autre moyen accepté sur NOHIVO :
+
+* Une transaction débitée deux fois peut donner lieu à un remboursement du montant excédentaire.
+* Un paiement effectué pour un service non exécuté peut être examiné.
+* Une erreur technique de transaction peut donner lieu à une régularisation.
+* Les bonus promotionnels et crédits offerts ne sont pas automatiquement convertibles en argent réel.
+* Les sommes issues d’une opération frauduleuse ou non autorisée peuvent être suspendues pendant les vérifications.
+
+Les recharges de portefeuille ne constituent pas automatiquement des achats remboursables. Leur restitution dépend de la nature de la transaction, de son utilisation et des obligations légales applicables.
+
+9. Procédure de demande de remboursement
+
+Toute demande doit être adressée au service client NOHIVO depuis l’application ou par les coordonnées officielles de la société.
+
+L’utilisateur doit communiquer :
+
+* Son identifiant NOHIVO.
+* La référence de la transaction.
+* Le service concerné.
+* Le motif précis de la demande.
+* Les justificatifs disponibles.
+
+NOHIVO peut demander des informations complémentaires afin de vérifier la réclamation.
+
+10. Délais de traitement et de remboursement
+
+NOHIVO s’engage à examiner les demandes dans un délai indicatif de 3 à 7 jours ouvrables après réception d’un dossier complet.
+
+Lorsqu’un remboursement est approuvé, il est effectué, dans la mesure du possible, par le moyen de paiement initial.
+
+Le délai effectif de réception dépend également de l’opérateur Mobile Money, de la banque ou du prestataire de paiement.
+
+Si un autre moyen de remboursement est nécessaire, celui-ci devra être convenu avec l’utilisateur.
+
+11. Cas de refus de remboursement
+
+NOHIVO peut refuser une demande lorsque :
+
+* Le service a été correctement exécuté.
+* Les conditions d’annulation n’ont pas été respectées.
+* La réclamation est manifestement infondée.
+* L’utilisateur fournit de fausses informations.
+* Une fraude ou une tentative d’abus du système est constatée.
+* Le problème résulte d’une mauvaise utilisation imputable à l’utilisateur.
+
+Tout refus doit être fondé sur les circonstances du dossier et les conditions applicables, sans porter atteinte aux droits légaux du consommateur.
+
+12. Prévention des fraudes et abus
+
+NOHIVO se réserve le droit de procéder à des vérifications raisonnables en cas de demandes répétitives ou suspectes.
+
+En présence d’indices sérieux de fraude, certaines opérations peuvent être temporairement suspendues pendant l’examen du dossier.
+
+Toute mesure prise doit respecter les obligations légales applicables.
+
+13. Modification de la politique
+
+NOHIVO se réserve le droit de modifier la présente politique afin de tenir compte de l’évolution de ses services, de ses procédures et de la réglementation applicable.
+
+Les nouvelles dispositions seront publiées sur le site officiel et dans l’application.
+
+14. Contact et réclamations
+
+Pour toute question relative à un remboursement, une annulation ou une réclamation :
+
+Société exploitante : Dolvebi & Horizia SARL
+Adresse : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
+E-mail : nohivopro@gmail.com
+Site web : www.nohivo.space
+
+⸻
+
+NOHIVO – Une plateforme, plusieurs services, une expérience simplifiée.
