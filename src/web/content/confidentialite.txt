@@ -6,19 +6,19 @@ Version : 1.0
 Date de publication : 16 décembre 2026
 Site officiel : https://www.nohivo.space
 
-Société exploitante : DOLVEBl & HORIZIA SARL
+Société exploitante : DOLVEBI & HORIZIA SARL
 
 ⸻
 
 ARTICLE 1 – PRÉSENTATION ET IDENTIFICATION
 
-NOHIVO est une plateforme numérique multiservices exploitée par la société DOLVEBl & HORIZIA SARL, société de droit camerounais.
+NOHIVO est une plateforme numérique multiservices exploitée par la société DOLVEBI & HORIZIA SARL, société de droit camerounais.
 
 La plateforme a pour objectif de faciliter les échanges et les transactions entre les particuliers, les professionnels, les commerçants, les chauffeurs, les livreurs et les établissements de services.
 
 Identification de la société :
 
-* Dénomination sociale : DOLVEBl & HORIZIA SARL
+* Dénomination sociale : DOLVEBI & HORIZIA SARL
 * Forme juridique : Société à Responsabilité Limitée (SARL)
 * RCCM : CM-DLA-01-2026-B12-00843
 * NIU : M092619006614R
@@ -52,7 +52,7 @@ Elle couvre notamment les services suivants :
 * Gestion des véhicules.
 * Suivi des activités et des rémunérations.
 
-3. NOHIVO FLASH
+3. NOHIVO DELIVERY
 
 * Livraison de colis et de marchandises.
 * Gestion des commandes et des expéditions.
@@ -64,14 +64,14 @@ Elle couvre notamment les services suivants :
 * Recherche et réservation de prestations.
 * Gestion des interventions.
 
-5. NOHIVO CARE
+5. NOHIVO HOME SERVICES
 
 * Services d’entretien à domicile.
 * Garde d’enfants et services domestiques.
 * Gestion des clients et des intervenants.
 * Vérification des profils et suivi des prestations.
 
-6. NOHIVO PRO
+6. NOHIVO WORKERS (espace professionnel)
 
 * Gestion des profils professionnels.
 * Gestion des activités et des prestations.
@@ -264,6 +264,10 @@ Les autorités compétentes :
 
 Certaines informations peuvent être communiquées lorsque la loi, une décision judiciaire ou une demande légalement valable l’exige.
 
+Les autres utilisateurs :
+
+Le profil (nom, photo, identifiant, présentation, publications, nombre d’abonnés) est visible de tous. Pour chaque publication, l’utilisateur choisit si elle est vue par tous ou seulement par ses abonnés.
+
 NOHIVO veille à limiter les informations communiquées à ce qui est nécessaire à chaque opération.
 
 ARTICLE 7 – GESTION DES PAIEMENTS
@@ -329,13 +333,13 @@ Les comptes et services soumis à une condition d’âge doivent respecter les l
 
 Lorsque le traitement de données personnelles d’un mineur nécessite l’intervention ou l’autorisation d’un représentant légal, NOHIVO doit mettre en place les mécanismes appropriés.
 
-Dans le cadre de NOHIVO CARE, les informations concernant les enfants confiés aux intervenants doivent bénéficier d’une protection renforcée.
+Dans le cadre de NOHIVO HOME SERVICES, les informations concernant les enfants confiés aux intervenants doivent bénéficier d’une protection renforcée.
 
 Ces informations ne doivent être accessibles qu’aux personnes autorisées et dans la limite des besoins du service.
 
 ARTICLE 11 – LOCALISATION ET SUIVI DES PRESTATIONS
 
-Les services NOHIVO GO, NOHIVO RIDE et NOHIVO FLASH peuvent utiliser des technologies de géolocalisation.
+Les services NOHIVO GO, NOHIVO RIDE et NOHIVO DELIVERY peuvent utiliser des technologies de géolocalisation.
 
 Ces fonctionnalités servent notamment à :
 
@@ -506,7 +510,7 @@ Ces prestataires peuvent notamment intervenir dans :
 * L’hébergement des serveurs.
 * La gestion des bases de données.
 * L’envoi des notifications.
-* L’envoi des SMS et codes de validation.
+* L’envoi des e-mails et codes de validation.
 * La cartographie et la géolocalisation.
 * Le traitement des paiements.
 * La sécurité informatique.
@@ -533,6 +537,8 @@ Lorsque le consentement est requis, l’utilisateur doit pouvoir le retirer ou s
 
 Le refus des communications commerciales ne doit pas empêcher la réception des notifications indispensables au fonctionnement des services.
 
+Avec l’accord de l’utilisateur, NOHIVO utilise ses recherches, ses achats, les services utilisés et les comptes suivis des 90 derniers jours pour lui montrer des publicités adaptées. Il peut retirer cet accord à tout moment dans Paramètres › Publicités. Sans accord, les publicités dépendent seulement du pays, de la ville et des mots recherchés. Les annonceurs ne voient que des chiffres globaux, jamais qui a vu leur publicité. Aucune donnée de santé, de religion, d’opinion politique ou d’origine n’est utilisée.
+
 ARTICLE 22 – TRAITEMENTS AUTOMATISÉS
 
 NOHIVO peut utiliser des systèmes automatisés pour certaines fonctionnalités, notamment :
@@ -548,6 +554,8 @@ NOHIVO peut utiliser des systèmes automatisés pour certaines fonctionnalités,
 Lorsque des décisions individuelles produisent des effets juridiques ou des conséquences significatives sur un utilisateur, NOHIVO applique les garanties prévues par la réglementation applicable.
 
 Les utilisateurs bénéficient des droits d’information et de contestation prévus par la loi.
+
+La photo envoyée pour une recherche est analysée puis effacée aussitôt. Elle n’est jamais conservée.
 
 ARTICLE 23 – MODIFICATION DE LA POLITIQUE
 
@@ -570,7 +578,7 @@ ARTICLE 24 – CONTACT ET RÉCLAMATIONS
 
 Pour toute question concernant la confidentialité et la protection des données personnelles, les utilisateurs peuvent contacter :
 
-DOLVEBl & HORIZIA SARL
+DOLVEBI & HORIZIA SARL
 Service de protection des données – NOHIVO
 
 Adresse : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
@@ -597,6 +605,6 @@ Dolvebi & Horizia SARL considère la protection des données personnelles comme 
 
 La présente politique constitue le document de référence relatif à la confidentialité et à la protection des données personnelles de l’écosystème NOHIVO.
 
-DOLVEBl & HORIZIA SARL
+DOLVEBI & HORIZIA SARL
 
 NOHIVO – Le bon service, au bon endroit.
