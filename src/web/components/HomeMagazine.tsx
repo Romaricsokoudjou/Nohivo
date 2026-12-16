@@ -225,9 +225,6 @@ export function HomeMagazine() {
         {previous && <img src={photo(previous, 900, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
         <img key={cover} src={photo(cover, 900, 1200)} alt="" className={`absolute inset-0 h-full w-full object-cover ${previous ? "cover-fade" : ""}`} fetchPriority="high" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-brand-950/30 to-brand-950/95" aria-hidden="true" />
-        <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-gold-300/45 bg-brand-950/40 px-3 py-1.5 text-[13px] font-semibold text-gold-200 backdrop-blur">
-          <span className="h-1.5 w-1.5 rounded-full bg-gold-300" aria-hidden="true" />{l("À la une", "Cover story")}
-        </span>
         <div className="absolute inset-x-5 bottom-6">
           <h1 className="font-display text-[clamp(2.2rem,10.5vw,2.9rem)] font-extrabold leading-[1.02] tracking-tight text-white">
             {l("Le meilleur, où que vous soyez.", "The best, wherever you are.")}
