@@ -17,6 +17,7 @@ import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { api, fileUrl } from "../lib/api";
 import { useCalls } from "../lib/calls";
+import { playMessageSound } from "../lib/sounds";
 import { realtime } from "../lib/realtime";
 import { NOTIFICATIONS_READ_EVENT } from "../pages/Notifications";
 
@@ -42,11 +43,18 @@ export function Layout() {
     `relative whitespace-nowrap py-1 transition ${rideChrome ? "hover:text-ride-300" : proChrome ? "hover:text-gold-300" : "hover:text-brand-700"} ${isActive ? `${rideChrome ? "text-ride-300 after:bg-ride-400" : proChrome ? "text-gold-300 after:bg-gold-500" : "text-brand-700 after:bg-gold-500"} after:absolute after:-bottom-[22px] after:left-0 after:h-0.5 after:w-full max-md:after:hidden` : ""}`;
 
   const { notifyIncoming } = useCalls();
+  const lastUnread = useRef<number | null>(null);
   useEffect(() => {
-    if (!user) { setNotifUnread(0); return setUnread(0); }
+    if (!user) { lastUnread.current = null; setNotifUnread(0); return setUnread(0); }
     const refresh = () => {
       api.get<{ unread: number; call: Parameters<typeof notifyIncoming>[0] }>("/conversations/unread")
-        .then((r) => { setUnread(r.unread); notifyIncoming(r.call); })
+        .then((r) => {
+          // A new message while NOHIVO is open plays the sound chosen in Settings › Sonnerie.
+          if (lastUnread.current !== null && r.unread > lastUnread.current && document.visibilityState === "visible" && !r.call) playMessageSound();
+          lastUnread.current = r.unread;
+          setUnread(r.unread);
+          notifyIncoming(r.call);
+        })
         .catch(() => null);
       api.get<{ unread: number }>("/me/notifications/unread").then((r) => setNotifUnread(r.unread)).catch(() => null);
     };
