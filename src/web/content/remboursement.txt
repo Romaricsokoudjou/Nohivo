@@ -22,7 +22,7 @@ Chaque demande est examinée en fonction :
 * Des justificatifs éventuellement fournis.
 * Des responsabilités des différentes parties.
 
-Le remboursement n’est pas automatique et doit faire l’objet d’une validation.
+Certains remboursements sont automatiques, notamment l’annulation d’une course avant son exécution, l’annulation d’un rendez-vous NOHIVO WORKERS et l’annulation d’une réservation NOHIVO PLACE selon ses conditions. Les autres remboursements doivent faire l’objet d’une validation.
 
 3. NOHIVO GO et NOHIVO RIDE – Courses et déplacements
 
@@ -40,7 +40,7 @@ En revanche, aucun remboursement ne sera accordé lorsque la course a été corr
 
 Les frais d’annulation éventuellement applicables doivent être communiqués à l’utilisateur avant leur prélèvement.
 
-4. NOHIVO FLASH – Livraison
+4. NOHIVO DELIVERY – Livraison
 
 Un remboursement peut être accordé dans les situations suivantes :
 
@@ -54,7 +54,7 @@ Lorsqu’une livraison est déjà effectuée conformément aux instructions du c
 
 En cas de colis endommagé, perdu ou livré à une mauvaise adresse, une enquête peut être ouverte afin de déterminer les responsabilités.
 
-5. NOHIVO WORKERS et NOHIVO CARE – Prestations de services
+5. NOHIVO WORKERS et NOHIVO HOME SERVICES – Prestations de services
 
 Pour les prestations professionnelles et les services à domicile :
 
@@ -98,7 +98,7 @@ Les produits doivent être retournés dans les conditions communiquées par NOHI
 
 Les produits utilisés, endommagés par le client ou retournés sans leurs accessoires essentiels peuvent faire l’objet d’un refus de remboursement, sous réserve des droits légaux du consommateur.
 
-Les garanties commerciales annoncées par les vendeurs restent applicables selon leurs conditions.
+Les garanties commerciales annoncées sur la fiche du produit restent applicables selon leurs conditions.
 
 Paiement échelonné des téléphones
 
@@ -138,7 +138,7 @@ NOHIVO peut demander des informations complémentaires afin de vérifier la réc
 
 NOHIVO s’engage à examiner les demandes dans un délai indicatif de 3 à 7 jours ouvrables après réception d’un dossier complet.
 
-Lorsqu’un remboursement est approuvé, il est effectué, dans la mesure du possible, par le moyen de paiement initial.
+Lorsqu’un remboursement est approuvé, il est crédité sur le portefeuille NOHIVO de l’utilisateur, ou envoyé par Mobile Money par l’administration lorsque cela est accordé.
 
 Le délai effectif de réception dépend également de l’opérateur Mobile Money, de la banque ou du prestataire de paiement.
 

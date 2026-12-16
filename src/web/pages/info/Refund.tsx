@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
-import policy from "../../content/remboursement.txt?raw";
+import refundText from "../../content/remboursement.txt?raw";
+import termsText from "../../content/conditions.txt?raw";
 
 /**
- * /remboursement: NOHIVO's refund and cancellation policy, Romaric's own text (16 December 2026) shown as written.
- * The words live in content/remboursement.txt and are never changed here: this page only lays them out
- * (title, numbered articles, sub-titles, lists, the e-mail address and the site as links), like /confidentialite.
+ * Public documents laid out like /confidentialite, their words kept in src/web/content and never changed here:
+ * - /remboursement: the refund and cancellation policy, Romaric's own text (16 December 2026).
+ * - /conditions: the general terms of use and sale (16 December 2026).
+ * This page only lays them out: title, numbered articles, sub-titles, lists, the e-mail address and the site as links.
  */
 
 type Block =
@@ -20,7 +22,7 @@ function parse(text: string): Block[] {
     const single = lines.length === 1;
     if (first === "⸻") blocks.push({ kind: "rule", text: "" });
     else if (lines.every((l) => l.startsWith("* "))) blocks.push({ kind: "ul", items: lines.map((l) => l.slice(2)) });
-    else if (/^POLITIQUE DE /.test(first)) blocks.push({ kind: "title", text: first });
+    else if (/^(POLITIQUE|CONDITIONS) /.test(first)) blocks.push({ kind: "title", text: first });
     else if (/^Dernière mise à jour/.test(first)) blocks.push({ kind: "date", text: first });
     else if (single && /^\d+\.\s+\S/.test(first)) blocks.push({ kind: "h2", text: first });
     else if (single && /\s:$/.test(first)) blocks.push({ kind: "lead", text: first });
@@ -30,22 +32,32 @@ function parse(text: string): Block[] {
   return blocks;
 }
 
-const BLOCKS = parse(policy);
 
 /** The e-mail address and the official site become links; every other character stays as written. */
 function linked(text: string): ReactNode[] {
-  return text.split(/(nohivopro@gmail\.com|www\.nohivo\.space)/g).map((part, i) => {
+  return text.split(/(nohivopro@gmail\.com|www\.nohivo\.space(?:\/[a-z]+)?)/g).map((part, i) => {
     if (part === "nohivopro@gmail.com") return <a key={i} href="mailto:nohivopro@gmail.com" className="font-semibold text-brand-700 underline">{part}</a>;
-    if (part === "www.nohivo.space") return <a key={i} href="https://www.nohivo.space" className="font-semibold text-brand-700 underline">{part}</a>;
+    if (part.startsWith("www.nohivo.space")) return <a key={i} href={`https://${part}`} className="font-semibold text-brand-700 underline">{part}</a>;
     return part;
   });
 }
 
+const REFUND = parse(refundText);
+const TERMS = parse(termsText);
+
 export function RefundPage() {
+  return <PolicyDocument blocks={REFUND} />;
+}
+
+export function TermsPage() {
+  return <PolicyDocument blocks={TERMS} />;
+}
+
+function PolicyDocument({ blocks }: { blocks: Block[] }) {
   return (
     <div className="bg-ivory">
       <article lang="fr" className="mx-auto max-w-3xl px-4 py-8 text-[15px] leading-relaxed text-ink">
-        {BLOCKS.map((b, i) => {
+        {blocks.map((b, i) => {
           switch (b.kind) {
             case "title":
               return <h1 key={i} className="mb-2 font-display text-2xl font-extrabold leading-tight text-ink sm:text-3xl">{b.text}</h1>;

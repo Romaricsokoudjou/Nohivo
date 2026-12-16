@@ -1,0 +1,178 @@
+CONDITIONS GÉNÉRALES D’UTILISATION ET DE VENTE – NOHIVO
+
+Dernière mise à jour : 16 décembre 2026
+
+1. Objet
+
+Les présentes conditions générales définissent les règles d’accès et d’utilisation de NOHIVO, ainsi que les conditions applicables aux commandes, réservations, achats et paiements effectués sur la plateforme.
+
+NOHIVO est une plateforme numérique multiservices exploitée par Dolvebi & Horizia SARL, société de droit camerounais, dont le siège est situé à Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
+
+En créant un compte ou en utilisant NOHIVO, chaque utilisateur accepte les présentes conditions, la Politique de confidentialité (www.nohivo.space/confidentialite) et la Politique de remboursement et d’annulation (www.nohivo.space/remboursement).
+
+2. Les services NOHIVO
+
+NOHIVO réunit dans une même application les services suivants :
+
+* NOHIVO GO : commande de courses en voiture ou en moto.
+* NOHIVO DELIVERY : livraison de colis.
+* NOHIVO WORKERS : mise en relation avec des professionnels pour des prestations de services.
+* NOHIVO HOME SERVICES : services à domicile.
+* NOHIVO PLACE : réservation d’hôtels et de logements.
+* NOHIVO STORE : vente de produits, notamment des téléphones, ordinateurs, tablettes et accessoires.
+* NOHIVO ADS : diffusion de publicités dans l’application.
+
+Les professionnels utilisent des espaces qui leur sont réservés : NOHIVO RIDE pour les chauffeurs et les livreurs, NOHIVO WORKERS pour les professionnels, NOHIVO STORE pour les fournisseurs et NOHIVO PLACE pour les établissements. Ces espaces ne permettent pas de passer des commandes en tant que client : les achats se font dans l’application NOHIVO.
+
+Sauf pour NOHIVO STORE, où NOHIVO vend les produits publiés sur la plateforme, NOHIVO agit comme intermédiaire entre les clients et les professionnels qui exécutent les prestations.
+
+3. Création et utilisation du compte
+
+Pour utiliser NOHIVO, l’utilisateur crée un compte personnel avec des informations exactes et à jour. Il doit avoir l’âge de la majorité ou utiliser NOHIVO avec l’autorisation de son représentant légal.
+
+À l’inscription, l’utilisateur indique l’identifiant d’un membre actif de NOHIVO, appelé intermédiaire.
+
+Chaque compte reçoit un identifiant unique :
+
+* AD : administrateur.
+* PR : professionnel.
+* UL : utilisateur.
+
+Le compte devient actif lors du paiement de sa première commande personnelle ou sur décision de l’administration.
+
+L’utilisateur est responsable de la confidentialité de son mot de passe et de toute activité réalisée depuis son compte. Il prévient NOHIVO sans délai en cas d’utilisation non autorisée.
+
+L’utilisateur peut supprimer son compte depuis les paramètres de l’application. La suppression n’est pas possible tant qu’un solde reste dans le portefeuille ou qu’un retrait est en attente.
+
+4. Comptes professionnels
+
+Les chauffeurs, livreurs, professionnels, établissements et fournisseurs doivent fournir les informations et documents demandés lors de leur inscription. Leur compte n’est utilisable qu’après vérification et validation par NOHIVO.
+
+Les professionnels de NOHIVO WORKERS fournissent notamment leur pièce d’identité recto et verso, une photo en tenant leur pièce d’identité et, pour les indépendants, une recommandation avec un moyen de contacter la personne qui recommande.
+
+Les chauffeurs, les livreurs et les professionnels de NOHIVO WORKERS indiquent l’IMEI et le numéro de série du téléphone sur lequel ils utilisent l’application.
+
+Le professionnel garantit l’exactitude des informations fournies et s’engage à exercer son activité dans le respect des lois applicables, de façon professionnelle et courtoise.
+
+5. Abonnement des chauffeurs et des livreurs
+
+Les chauffeurs et les livreurs accèdent aux courses et aux livraisons grâce à un abonnement mensuel dont le prix est affiché dans leur espace NOHIVO RIDE.
+
+À la première validation de son dossier, chaque chauffeur ou livreur bénéficie d’un essai gratuit de 10 jours, sauf durée différente affichée dans son espace.
+
+À la fin de l’essai ou de l’abonnement, le compte passe automatiquement hors service jusqu’au paiement de l’abonnement mensuel. Des rappels sont envoyés avant l’échéance.
+
+6. Commandes et paiements
+
+Le prix de chaque course, livraison, prestation, réservation ou produit est affiché avant la confirmation de la commande.
+
+Selon le service, le paiement s’effectue avec le portefeuille NOHIVO ou en espèces lorsque cette option est proposée.
+
+Pour NOHIVO WORKERS, le montant payé avec le portefeuille est conservé par NOHIVO jusqu’à la confirmation de la prestation, puis versé au professionnel.
+
+NOHIVO perçoit une commission sur les opérations réalisées par les professionnels. Son taux est indiqué au professionnel dans son espace. Pour NOHIVO STORE, NOHIVO retient 10 % du prix des produits fournis. Pour NOHIVO PLACE, NOHIVO retient 15 % du montant de la réservation et verse 85 % à l’établissement 24 heures après l’arrivée du client.
+
+7. Portefeuille NOHIVO
+
+Chaque compte dispose d’un portefeuille NOHIVO, alimenté par recharge en ligne ou par un versement Mobile Money ou bancaire vérifié par l’équipe financière.
+
+Les bonus et crédits offerts ne sont pas convertibles en argent réel.
+
+Les professionnels, chauffeurs, livreurs et partenaires peuvent demander le retrait de leurs gains vers un compte Mobile Money ou bancaire. Les coordonnées de retrait sont confirmées par un code envoyé par e-mail. Les retraits sont traités par l’équipe financière de NOHIVO. Les montants minimaux et les frais éventuels sont affichés avant la demande.
+
+Chaque mouvement du portefeuille fait l’objet d’une notification et apparaît dans l’historique du compte.
+
+8. Programme de parrainage
+
+Chaque membre dispose d’un code de parrainage, actif une fois son compte vérifié.
+
+Les récompenses de parrainage et les bonus de commande sont versés selon les règles affichées dans l’application. NOHIVO peut retenir ou annuler une récompense en cas de remboursement de la commande concernée ou d’indice de fraude.
+
+9. NOHIVO STORE
+
+Les produits de NOHIVO STORE sont publiés et vendus par NOHIVO. Les fournisseurs livrent les produits à NOHIVO dans les délais convenus et sont payés automatiquement après confirmation de la livraison au client.
+
+Les frais de livraison des produits sont à la charge de NOHIVO.
+
+Le client peut demander un retour, une réparation sous garantie ou signaler un problème de livraison depuis sa commande, dans les conditions affichées sur la fiche du produit.
+
+Certains téléphones peuvent être achetés en paiement échelonné. Les conditions de ce paiement sont précisées avant l’achat et dans le contrat de vente correspondant.
+
+10. NOHIVO PLACE
+
+Les conditions d’annulation de chaque établissement sont affichées avant la réservation. En cas d’annulation, le remboursement est calculé selon ces conditions.
+
+11. Annulations et remboursements
+
+Les annulations et les remboursements sont régis par la Politique de remboursement et d’annulation (www.nohivo.space/remboursement).
+
+12. Règles de conduite
+
+Chaque utilisateur s’engage à :
+
+* Respecter les autres utilisateurs, les professionnels et l’équipe NOHIVO.
+* Ne pas fournir de fausses informations ni usurper l’identité d’une autre personne.
+* Ne pas utiliser NOHIVO à des fins frauduleuses ou illégales.
+* Ne pas contourner la plateforme pour payer une prestation commandée sur NOHIVO.
+* Ne pas tenter de perturber le fonctionnement technique de NOHIVO.
+
+Un chauffeur ou un livreur qui rend une course ou une livraison après l’avoir acceptée est suspendu jusqu’à minuit.
+
+13. Signalements et suspensions
+
+Tout utilisateur peut signaler un comportement, un professionnel, un profil ou une publication.
+
+À partir de deux signalements, hors signalements jugés non fondés, le dossier est porté à l’attention de l’administration. La suspension n’est jamais automatique : l’administration examine le dossier et décide de la suite, par exemple une demande d’explication, un avertissement, une suspension de 30 jours, une mise hors service ou le classement du dossier.
+
+Pour NOHIVO HOME SERVICES, un signalement touchant à la sécurité entraîne une suspension immédiate pendant l’examen du dossier.
+
+14. Profils publics et fil d’actualité
+
+Les profils NOHIVO sont publics. Chaque utilisateur peut s’abonner à d’autres profils, publier des photos, des textes et des stories visibles 24 heures, aimer et commenter.
+
+L’utilisateur reste responsable de ce qu’il publie. Sont interdits les contenus illégaux, violents, haineux, à caractère sexuel, trompeurs, ou portant atteinte aux droits d’autrui.
+
+NOHIVO peut retirer une publication signalée et suspendre pour 30 jours la possibilité de publier et de commenter de son auteur.
+
+15. Publicités
+
+Les annonceurs de NOHIVO ADS paient la diffusion de leurs annonces selon les tarifs affichés. Leurs annonces respectent la loi et les règles de conduite de NOHIVO et peuvent être refusées ou retirées par l’administration.
+
+Les clients choisissent dans leurs paramètres s’ils acceptent des publicités adaptées à leurs centres d’intérêt.
+
+16. Responsabilité
+
+NOHIVO met tout en œuvre pour assurer l’accès à la plateforme et la qualité de ses services, sans pouvoir garantir une disponibilité permanente.
+
+Les professionnels sont responsables de l’exécution de leurs prestations. NOHIVO intervient pour la mise en relation, l’encaissement, le traitement des réclamations et, le cas échéant, le remboursement dans les conditions prévues.
+
+Rien dans les présentes conditions ne limite les droits que la loi reconnaît aux consommateurs.
+
+17. Données personnelles
+
+Les données personnelles sont traitées conformément à la Politique de confidentialité (www.nohivo.space/confidentialite).
+
+18. Propriété intellectuelle
+
+La marque NOHIVO, ses logos, l’application et leurs contenus appartiennent à Dolvebi & Horizia SARL. Toute reproduction sans autorisation est interdite.
+
+L’utilisateur accorde à NOHIVO le droit d’afficher dans l’application les contenus qu’il publie, pour la durée de leur publication.
+
+19. Modification des conditions
+
+NOHIVO peut modifier les présentes conditions pour tenir compte de l’évolution de ses services ou de la réglementation. Les nouvelles conditions sont publiées sur le site et dans l’application.
+
+20. Droit applicable et litiges
+
+Les présentes conditions sont soumises au droit camerounais. En cas de litige, les parties recherchent d’abord une solution amiable avec le service client de NOHIVO. À défaut, les tribunaux compétents de Douala pourront être saisis.
+
+21. Contact
+
+Société exploitante : Dolvebi & Horizia SARL
+Adresse : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
+E-mail : nohivopro@gmail.com
+Site web : www.nohivo.space
+
+⸻
+
+NOHIVO – Une plateforme, plusieurs services, une expérience simplifiée.

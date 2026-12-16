@@ -87,6 +87,7 @@ const NewStoryPage = lazy(() => import("./pages/social/Stories").then((m) => ({ 
 const FollowsPage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.FollowsPage })));
 const PrivacyPage = lazy(() => import("./pages/info/Privacy").then((m) => ({ default: m.PrivacyPage })));
 const RefundPage = lazy(() => import("./pages/info/Refund").then((m) => ({ default: m.RefundPage })));
+const TermsPage = lazy(() => import("./pages/info/Refund").then((m) => ({ default: m.TermsPage })));
 const AdsHomePage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdsHomePage })));
 const NewAdPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.NewAdPage })));
 const AdDetailPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdDetailPage })));
@@ -257,6 +258,7 @@ export function App() {
         <Route path="a-propos" element={<AboutPage />} />
         <Route path="confidentialite" element={<Lazy><PrivacyPage /></Lazy>} />
         <Route path="remboursement" element={<Lazy><RefundPage /></Lazy>} />
+        <Route path="conditions" element={<Lazy><TermsPage /></Lazy>} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="activite" element={<RequireAuth><ActivityPage /></RequireAuth>} />
         <Route path="chercher" element={<GlobalSearchPage />} />
