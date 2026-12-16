@@ -217,6 +217,10 @@ export const users = pgTable(
     memberId: varchar("member_id", { length: 12 }).notNull(),
     /** Empty while the account waits for activation (first personal order paid). */
     activatedAt: timestamp("activated_at", { withTimezone: true }),
+    /** End of the user's partnership (90 days at the first order, +30 days per paid order). Null for workers and team. */
+    partnerUntil: timestamp("partner_until", { withTimezone: true }),
+    partnerRemindedFor: timestamp("partner_reminded_for", { withTimezone: true }),
+    partnerEndedFor: timestamp("partner_ended_for", { withTimezone: true }),
     /** Last reset of the name-change limits by the administration: earlier changes no longer count. */
     nameChangeResetAt: timestamp("name_change_reset_at", { withTimezone: true }),
     /** Blue badge, granted or removed by the administration to any account, verified or not. */

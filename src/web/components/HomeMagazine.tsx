@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, TrendingUp } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { useCatalog } from "../lib/ref";
 import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
 import { homeBanners } from "../lib/banners";
+import { PartnerBanners } from "./PartnerBanners";
 
 const COVER_MS = 120_000;
 const SLIDE_MS = 5_000;
@@ -218,17 +219,8 @@ export function HomeMagazine() {
       {/* Advertising banners */}
       <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} />
 
-      {/* Partners */}
-      <section className="mx-3 mt-8 grid grid-cols-[minmax(0,1fr)_88px] items-center gap-3 overflow-hidden rounded-[26px] bg-brand-800 p-5 text-white">
-        <div>
-          <h3 className="font-display text-2xl font-bold leading-tight text-white">{l("Gagnez avec NOHIVO", "Earn with NOHIVO")}</h3>
-          <p className="mt-2 text-[15px] text-brand-100">{l("Invitez des chauffeurs et des livreurs, gagnez sur chaque course qu'ils font.", "Invite drivers and couriers, earn on every ride they make.")}</p>
-          <Link to={user ? "/compte" : "/inscription"} className="btn-gold mt-4 rounded-xl px-4">{l("Devenir partenaire", "Become a partner")}</Link>
-        </div>
-        <span className="flex h-[88px] w-[88px] items-center justify-center rounded-full bg-brand-700 text-gold-300">
-          <TrendingUp className="h-11 w-11" strokeWidth={2.4} aria-hidden="true" />
-        </span>
-      </section>
+      {/* Partners: 20 banners that change every 3 seconds */}
+      <PartnerBanners signedIn={!!user} pick={l} />
     </div>
   );
 }

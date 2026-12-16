@@ -68,6 +68,13 @@ export const unverifiedWorkerSql = sql`(u.admin_role_id IS NULL AND (
   OR EXISTS (SELECT 1 FROM store_shops xst WHERE xst.owner_id = u.id AND xst.status NOT IN ('accepted', 'contract_pending', 'contract_signed', 'active'))))`;
 
 /**
+ * True when a sponsor may earn their commission now (Romaric, 2026-12-16): members who work on NOHIVO and the
+ * NOHIVO team always may; a user may while their partnership runs (90 days from the first order, +30 days per paid
+ * order, kept up to date in the database by nohivo_partner_days). Needs the alias u (users).
+ */
+export const partnerActiveSql = sql`(u.partner_until > now() OR nohivo_partner_exempt(u.id))`;
+
+/**
  * Links a new account (or a new driver) to the person whose code they entered.
  * Refuses unknown codes, self-referral, a second sponsor, and, for the driver programme, a code that is not a driver's.
  * Signals that need a human look (same network address as the sponsor) are kept as flags.

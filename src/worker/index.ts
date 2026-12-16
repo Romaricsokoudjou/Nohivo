@@ -1,5 +1,6 @@
 import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
 import { sendSubscriptionNotices } from "./lib/subscriptions";
+import { sendPartnerNotices } from "./lib/partners";
 import { Hono, type Context } from "hono";
 import { sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
@@ -252,6 +253,9 @@ export default {
         // Every 10 minutes: reminders before a subscription ends, and notice when it has ended.
         .then(() => sendSubscriptionNotices(env, db))
         .catch((e) => console.error("subscription notices failed", e))
+        // Every 10 minutes: partnership of users, reminder 7 days before its end and notice when it has ended.
+        .then(() => sendPartnerNotices(db))
+        .catch((e) => console.error("partner notices failed", e))
         // Every 10 minutes: NOHIVO STORE orders whose return period is over are closed and their sellers paid.
         .then(() => closeDueStoreOrders(db))
         .catch((e) => console.error("store payouts failed", e))

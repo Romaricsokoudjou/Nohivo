@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { ApiError } from "./http";
 import { getSetting } from "./money";
 import { move, platformWalletId, walletId, type Executor } from "./wallet";
+import { partnerActiveSql } from "./referrals";
 
 /**
  * Split of every ride or delivery paid with the NOHIVO wallet, once the client has confirmed the payment.
@@ -48,10 +49,13 @@ export function splitAmount(totalMinor: number, s: PaymentSplit, hasReferrer: bo
   return { client, referrer, platform, pro, rule };
 }
 
-/** The professional's sponsor: their driver sponsor first, otherwise the intermediary who brought them to NOHIVO. */
-async function sponsorOf(tx: Executor, proUserId: string) {
+/**
+ * The professional's sponsor: their driver sponsor first, otherwise the intermediary who brought them to NOHIVO.
+ * A user whose partnership has ended earns nothing until a new order brings it back: no sponsor then.
+ */
+export async function sponsorOf(tx: Executor, proUserId: string) {
   const [row] = (await tx.execute(sql`SELECT r.id, r.referrer_id AS "referrerId" FROM referrals r JOIN users u ON u.id = r.referrer_id
-    WHERE r.referee_id = ${proUserId} AND r.status = 'active' AND u.status = 'active'
+    WHERE r.referee_id = ${proUserId} AND r.status = 'active' AND u.status = 'active' AND ${partnerActiveSql}
     ORDER BY (r.program = 'driver') DESC, r.created_at LIMIT 1`)) as unknown as { id: string; referrerId: string }[];
   return row ?? null;
 }
