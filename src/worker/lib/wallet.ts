@@ -51,7 +51,8 @@ export type TxKind =
   | "place_commission"
   | "place_reversal"
   | "ad_payment"
-  | "ad_refund";
+  | "ad_refund"
+  | "claim_refund";
 
 /**
  * Compartments of a wallet. "main" holds top-ups and earnings, "bonus" the 5 % order bonuses
@@ -127,6 +128,7 @@ const KIND_LABEL: Record<TxKind, { fr: string; en: string }> = {
   place_reversal: { fr: "Annulation NOHIVO PLACE", en: "NOHIVO PLACE reversal" },
   ad_payment: { fr: "Publicité NOHIVO ADS", en: "NOHIVO ADS advertising" },
   ad_refund: { fr: "Budget publicitaire rendu", en: "Advertising budget returned" },
+  claim_refund: { fr: "Remboursement accordé par NOHIVO", en: "Refund granted by NOHIVO" },
 };
 const BUCKET_LABEL: Record<Bucket, { fr: string; en: string }> = {
   main: { fr: "Solde", en: "Balance" }, bonus: { fr: "Solde bonus", en: "Bonus balance" },
@@ -266,6 +268,18 @@ export async function refundBooking(db: Database, bookingId: string, actorId: st
     return b;
   });
   return done;
+}
+
+/**
+ * Gives a held booking payment back to the client inside the caller's transaction (central refund system).
+ * Returns null when the payment is no longer held (released or already refunded): nothing moves then.
+ */
+export async function refundHeldBooking(tx: Executor, bookingId: string, actorId: string | null, note: string) {
+  const b = await lockHeld(tx, bookingId, "refunded");
+  if (!b) return null;
+  const wallet = await walletId(tx, b.clientId, b.currency);
+  await move(tx, wallet, Number(b.paidMinor), "booking_refund", { bookingId, actorId, note });
+  return b;
 }
 
 /** Pays one due commission from the professional's wallet and records the payment. */

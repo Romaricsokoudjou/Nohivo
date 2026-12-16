@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { BedDouble,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
-  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Newspaper, Megaphone, type LucideIcon,
+  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Newspaper, Megaphone, Undo2, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -91,6 +91,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/repartition", label: "Répartition des paiements", icon: PieChart, perm: "finance.read" },
       { to: "/admin/encaissements", label: "Encaissements", icon: Coins, perm: "finance.read" },
       { to: "/admin/portefeuilles", label: "Portefeuilles et retraits", icon: Wallet, perm: "finance.read" },
+      { to: "/admin/remboursements", label: "Gestion des remboursements", icon: Undo2, perm: "finance.read" },
       { to: "/admin/parrainage", label: "Parrainage et journal financier", icon: Gift, perm: "finance.read" },
     ],
   },
