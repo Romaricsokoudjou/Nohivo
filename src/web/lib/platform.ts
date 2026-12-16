@@ -5,8 +5,23 @@ type CapacitorGlobal = { isNativePlatform?: () => boolean };
 /** Public address of the website, shown to professionals who must sign up there. */
 export const WEBSITE_URL = "https://nohivo.space";
 
-/** Android APK, rebuilt and republished at the same address on every release. */
-export const ANDROID_APK_URL = "https://github.com/Romaricsokoudjou/Nohivo/releases/download/android/nohivo.apk";
+/** Android APKs, rebuilt and republished at the same addresses on every release: one per NOHIVO application. */
+const APK_BASE = "https://github.com/Romaricsokoudjou/Nohivo/releases/download/android/";
+export const ANDROID_APK_URL = APK_BASE + "nohivo.apk";
+
+export type InstallableApp = "nohivo" | "pro" | "ride" | "store" | "place" | "admin";
+
+export function androidApkUrl(app: InstallableApp): string {
+  if (app === "nohivo") return ANDROID_APK_URL;
+  return `${APK_BASE}nohivo-${app === "pro" ? "workers" : app}.apk`;
+}
+
+/** True inside any of the NOHIVO Android applications (Capacitor), whichever space it opens. */
+export function isNativeApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
+  return !!cap?.isNativePlatform?.() || /Nohivo\w*App/.test(navigator.userAgent);
+}
 
 const PRO_APP_KEY = "nohivo-app";
 

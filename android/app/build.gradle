@@ -16,6 +16,18 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // One application per NOHIVO space, each with its own name, icon and package, so they install side by side.
+    // Every flavor opens nohivo.space; its assets/capacitor.config.json (written by scripts/android-flavors.mjs
+    // after "npx cap sync android") gives it its own user agent, which the site reads to open the right space.
+    flavorDimensions = ["app"]
+    productFlavors {
+        client { dimension "app"; applicationId "com.nohivo.app" }
+        workers { dimension "app"; applicationId "com.nohivo.workers" }
+        ride { dimension "app"; applicationId "com.nohivo.ride" }
+        store { dimension "app"; applicationId "com.nohivo.store" }
+        place { dimension "app"; applicationId "com.nohivo.place" }
+        admin { dimension "app"; applicationId "com.nohivo.admin" }
+    }
     buildTypes {
         release {
             minifyEnabled false

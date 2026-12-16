@@ -53,11 +53,12 @@ export function isClientApp(): boolean {
 const ADMIN_APP_KEY = "nohivo-admin-app";
 
 /**
- * True inside NOHIVO ADMIN installed on the home screen (it opens on /admin?source=admin-app).
+ * True inside NOHIVO ADMIN: its Android app (user agent NohivoAdminApp) or the icon installed on the home screen (it opens on /admin?source=admin-app).
  * The flag lives in sessionStorage, like NOHIVO PRO and NOHIVO RIDE.
  */
 export function isAdminApp(): boolean {
   if (typeof window === "undefined") return false;
+  if (/NohivoAdminApp/.test(navigator.userAgent)) return true;
   try {
     if (new URLSearchParams(window.location.search).get("source") === "admin-app") sessionStorage.setItem(ADMIN_APP_KEY, "admin");
     return sessionStorage.getItem(ADMIN_APP_KEY) === "admin";
@@ -69,11 +70,12 @@ export function isAdminApp(): boolean {
 const STORE_APP_KEY = "nohivo-store-app";
 
 /**
- * True inside NOHIVO STORE installed on the home screen (it opens on /store?source=store-app).
+ * True inside NOHIVO STORE: its Android app (user agent NohivoStoreApp) or the icon installed on the home screen (it opens on /store?source=store-app).
  * The flag lives in sessionStorage, like the other NOHIVO applications.
  */
 export function isStoreApp(): boolean {
   if (typeof window === "undefined") return false;
+  if (/NohivoStoreApp/.test(navigator.userAgent)) return true;
   try {
     if (new URLSearchParams(window.location.search).get("source") === "store-app") sessionStorage.setItem(STORE_APP_KEY, "store");
     return sessionStorage.getItem(STORE_APP_KEY) === "store";
@@ -84,9 +86,10 @@ export function isStoreApp(): boolean {
 
 const PLACE_APP_KEY = "nohivo-place-app";
 
-/** True inside NOHIVO PLACE (owners) installed on the home screen (it opens on /place?source=place-app). */
+/** True inside NOHIVO PLACE (owners): its Android app (user agent NohivoPlaceApp) or the icon installed on the home screen (it opens on /place?source=place-app). */
 export function isPlaceApp(): boolean {
   if (typeof window === "undefined") return false;
+  if (/NohivoPlaceApp/.test(navigator.userAgent)) return true;
   try {
     if (new URLSearchParams(window.location.search).get("source") === "place-app") sessionStorage.setItem(PLACE_APP_KEY, "place");
     return sessionStorage.getItem(PLACE_APP_KEY) === "place";

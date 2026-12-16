@@ -7,6 +7,7 @@ on:
       - "capacitor.config.json"
       - "package-lock.json"
       - ".github/workflows/android.yml"
+      - "scripts/android-flavors.mjs"
   workflow_dispatch:
 
 permissions:
@@ -31,15 +32,38 @@ jobs:
         run: npm run build
       - name: Synchroniser le projet Android
         run: npx cap sync android
-      - name: Construire l'APK
+      - name: Configurer chaque application (WORKERS, RIDE, STORE, PLACE, ADMIN)
+        run: node scripts/android-flavors.mjs
+      - name: Construire les APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
-      - name: Renommer l'APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk nohivo.apk
+      - name: Renommer les APK
+        run: |
+          cp android/app/build/outputs/apk/client/debug/app-client-debug.apk nohivo.apk
+          for app in workers ride store place admin; do
+            cp "android/app/build/outputs/apk/$app/debug/app-$app-debug.apk" "nohivo-$app.apk"
+          done
+      - name: Verifier chaque APK (nom, identifiant, espace ouvert)
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          check() {
+            file=$1; pkg=$2; label=$3; ua=$4
+            "$AAPT" dump badging "$file" > badging.txt
+            grep -q "^package: name='$pkg'" badging.txt || { echo "$file : identifiant different de $pkg"; exit 1; }
+            grep -q "^application-label:'$label'" badging.txt || { echo "$file : nom different de $label"; exit 1; }
+            unzip -p "$file" assets/capacitor.config.json | grep -q "\"appendUserAgent\": \"$ua\"" || { echo "$file : agent different de $ua"; exit 1; }
+            echo "$file : $label ($pkg, $ua)"
+          }
+          check nohivo.apk com.nohivo.app "NOHIVO" NohivoApp
+          check nohivo-workers.apk com.nohivo.workers "NOHIVO WORKERS" NohivoProApp
+          check nohivo-ride.apk com.nohivo.ride "NOHIVO RIDE" NohivoRideApp
+          check nohivo-store.apk com.nohivo.store "NOHIVO STORE" NohivoStoreApp
+          check nohivo-place.apk com.nohivo.place "NOHIVO PLACE" NohivoPlaceApp
+          check nohivo-admin.apk com.nohivo.admin "NOHIVO ADMIN" NohivoAdminApp
       - uses: actions/upload-artifact@v4
         with:
           name: nohivo-apk
-          path: nohivo.apk
+          path: nohivo*.apk
       - name: Publier l'APK en telechargement
         if: github.ref == 'refs/heads/main'
         env:
@@ -47,5 +71,5 @@ jobs:
         run: |
           gh release view android >/dev/null 2>&1 || gh release create android --target "$GITHUB_SHA" --prerelease \
             --title "NOHIVO pour Android" \
-            --notes "Telechargez nohivo.apk sur votre telephone Android, ouvrez-le et autorisez l'installation."
-          gh release upload android nohivo.apk --clobber
+            --notes "Telechargez l'APK de votre application sur votre telephone Android, ouvrez-le et autorisez l'installation."
+          gh release upload android nohivo.apk nohivo-workers.apk nohivo-ride.apk nohivo-store.apk nohivo-place.apk nohivo-admin.apk --clobber
