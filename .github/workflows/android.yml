@@ -55,7 +55,7 @@ jobs:
             echo "$file : $label ($pkg, $ua)"
           }
           check nohivo.apk com.nohivo.app "NOHIVO" NohivoApp
-          check nohivo-workers.apk com.nohivo.workers "NOHIVO WORKERS" NohivoProApp
+          check nohivo-workers.apk com.nohivo.workers "Nohivo Workers" NohivoProApp
           check nohivo-ride.apk com.nohivo.ride "NOHIVO RIDE" NohivoRideApp
           check nohivo-store.apk com.nohivo.store "NOHIVO STORE" NohivoStoreApp
           check nohivo-place.apk com.nohivo.place "NOHIVO PLACE" NohivoPlaceApp

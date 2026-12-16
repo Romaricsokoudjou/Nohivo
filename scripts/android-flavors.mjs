@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const APPS = {
-  workers: { appId: "com.nohivo.workers", appName: "NOHIVO WORKERS", userAgent: "NohivoProApp" },
+  workers: { appId: "com.nohivo.workers", appName: "Nohivo Workers", userAgent: "NohivoProApp" },
   ride: { appId: "com.nohivo.ride", appName: "NOHIVO RIDE", userAgent: "NohivoRideApp" },
   store: { appId: "com.nohivo.store", appName: "NOHIVO STORE", userAgent: "NohivoStoreApp" },
   place: { appId: "com.nohivo.place", appName: "NOHIVO PLACE", userAgent: "NohivoPlaceApp" },

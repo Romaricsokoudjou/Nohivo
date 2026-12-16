@@ -26,7 +26,7 @@ export type AppKind = "nohivo" | "pro" | "ride" | "admin" | "store" | "place";
 
 const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; title: string }> = {
   nohivo: { manifest: "/manifest.webmanifest", icon: "/icons/apple-touch-icon.png", name: "NOHIVO", title: "NOHIVO - Le bon professionnel, partout dans le monde" },
-  pro: { manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "NOHIVO WORKERS", title: "NOHIVO WORKERS - Le bon professionnel, partout dans le monde" },
+  pro: { manifest: "/pro.webmanifest", icon: "/icons/pro-apple-touch-icon.png", name: "Nohivo Workers", title: "NOHIVO WORKERS - Le bon professionnel, partout dans le monde" },
   ride: { manifest: "/ride.webmanifest", icon: "/icons/ride-apple-touch-icon.png", name: "NOHIVO RIDE", title: "NOHIVO RIDE - Votre activité, votre liberté" },
   admin: { manifest: "/admin.webmanifest", icon: "/icons/admin-apple-touch-icon.png", name: "NOHIVO ADMIN", title: "NOHIVO ADMIN - Contrôle et gestion de la plateforme" },
   store: { manifest: "/store.webmanifest", icon: "/icons/store-apple-touch-icon.png", name: "NOHIVO STORE", title: "NOHIVO STORE - Espace vendeurs" },
@@ -41,7 +41,7 @@ export function useAppInstallMetadata(app: AppKind) {
     set('link[rel="manifest"]', "href", meta.manifest);
     set('link[rel="apple-touch-icon"]', "href", meta.icon);
     set('meta[name="apple-mobile-web-app-title"]', "content", meta.name);
-    const current = (Object.keys(APP_META) as AppKind[]).find((k) => k !== "nohivo" && document.title.startsWith(APP_META[k].name)) ?? "nohivo";
+    const current = (Object.keys(APP_META) as AppKind[]).find((k) => k !== "nohivo" && document.title.startsWith(APP_META[k].title.split(" - ")[0])) ?? "nohivo";
     if (current !== app) document.title = meta.title;
   }, [app]);
 }
