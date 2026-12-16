@@ -6,6 +6,7 @@ import { useAuth } from "./auth";
 import { useI18n } from "./i18n";
 import { realtime, type RealtimeEvent } from "./realtime";
 import { syncPush } from "./push";
+import { createTone } from "./sounds";
 
 /**
  * In-app audio and video calls between a client and a professional.
@@ -69,107 +70,6 @@ function waitForIce(pc: RTCPeerConnection, ms: number) {
     pc.addEventListener("icegatheringstatechange", check);
   });
 }
-
-/**
- * One audio context for the whole app, unlocked by the first tap or key press.
- * Browsers (iPhone above all) refuse to start sound without a user gesture, so a context
- * created later, when a call arrives, would stay silent. Unlocked early, it can ring at any time.
- */
-let sharedCtx: AudioContext | null = null;
-function audioContext(): AudioContext | null {
-  try {
-    if (!sharedCtx || sharedCtx.state === "closed") {
-      const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctor) return null;
-      sharedCtx = new Ctor();
-    }
-    if (sharedCtx.state !== "running") void sharedCtx.resume().catch(() => null);
-    return sharedCtx;
-  } catch {
-    return null;
-  }
-}
-
-if (typeof window !== "undefined") {
-  const unlock = () => {
-    const ctx = audioContext();
-    if (!ctx) return;
-    // A silent sample really unlocks output on iOS.
-    const src = ctx.createBufferSource();
-    src.buffer = ctx.createBuffer(1, 1, 22050);
-    src.connect(ctx.destination);
-    src.start(0);
-    if (ctx.state === "running") {
-      window.removeEventListener("pointerdown", unlock, true);
-      window.removeEventListener("keydown", unlock, true);
-      window.removeEventListener("touchend", unlock, true);
-    }
-  };
-  window.addEventListener("pointerdown", unlock, true);
-  window.addEventListener("keydown", unlock, true);
-  window.addEventListener("touchend", unlock, true);
-  // Back from the background: the context may have been suspended.
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && sharedCtx && sharedCtx.state !== "running") void sharedCtx.resume().catch(() => null);
-  });
-}
-
-/** Ringtones made with Web Audio: no file to download, works offline. */
-function createTone(kind: "ring" | "ringback" | "alarm") {
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let active = false;
-  const voices: { osc: OscillatorNode; gain: GainNode }[] = [];
-  const beep = () => {
-    const ctx = audioContext();
-    if (!ctx || !active) return;
-    const now = ctx.currentTime;
-    // Ring: two quick double tones, like a phone. Ringback: one long, soft tone.
-    // Alarm (new order in NOHIVO RIDE): louder and faster, high notes that carry.
-    const notes = kind === "alarm" ? [[1320, 0], [990, 0.15], [1320, 0.3], [990, 0.45], [1320, 0.6], [990, 0.75]]
-      : kind === "ring" ? [[880, 0], [660, 0.2], [880, 0.6], [660, 0.8]] : [[440, 0]];
-    notes.forEach(([f, at]) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = f;
-      if (kind === "alarm") osc.type = "square";
-      const len = kind === "alarm" ? 0.13 : kind === "ring" ? 0.18 : 1;
-      gain.gain.setValueAtTime(0.0001, now + at);
-      gain.gain.exponentialRampToValueAtTime(kind === "alarm" ? 1 : kind === "ring" ? 0.4 : 0.08, now + at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + at + len);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now + at);
-      osc.stop(now + at + len + 0.05);
-      const voice = { osc, gain };
-      voices.push(voice);
-      osc.onended = () => {
-        gain.disconnect();
-        voices.splice(voices.indexOf(voice), 1);
-      };
-    });
-    if (kind !== "ringback" && "vibrate" in navigator) navigator.vibrate?.(kind === "alarm" ? [700, 200, 700] : [400, 200, 400]);
-  };
-  return {
-    start() {
-      active = true;
-      beep();
-      timer = setInterval(beep, kind === "alarm" ? 1400 : kind === "ring" ? 2200 : 3000);
-    },
-    stop() {
-      active = false;
-      clearInterval(timer);
-      voices.splice(0).forEach(({ osc, gain }) => {
-        try {
-          osc.stop();
-        } catch {
-          // Already stopped.
-        }
-        gain.disconnect();
-      });
-      if ("vibrate" in navigator) navigator.vibrate?.(0);
-    },
-  };
-}
-
 
 /**
  * Rings loudly (and vibrates) for a new order in NOHIVO RIDE, until stop() or `seconds` have passed.
