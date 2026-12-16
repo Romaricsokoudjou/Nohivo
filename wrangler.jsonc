@@ -33,6 +33,10 @@
     ]
   },
   "keep_vars": true,
+  // Each request opens its own connection to the database (Neon, Frankfurt) and runs several queries one after
+  // the other. Smart Placement runs the Worker close to the database instead of close to the phone, so those
+  // round trips are short (pages of the app wait less on « Chargement… »). Static files stay served at the edge.
+  "placement": { "mode": "smart" },
   "ai": { "binding": "AI" },
   "observability": {
     "enabled": true
