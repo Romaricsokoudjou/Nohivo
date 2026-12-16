@@ -25,6 +25,21 @@ type Row = {
   authorSuspended: boolean;
 };
 type Stats = { today: number; flagged: number; deletedWeek: number; suspended: number };
+type StoryRow = {
+  id: string;
+  imageKey: string;
+  caption: string | null;
+  audience: string;
+  createdAt: string;
+  expiresAt: string;
+  reports: number;
+  reasons: string[];
+  authorId: string;
+  handle: string;
+  authorName: string;
+  memberId: string;
+  authorSuspended: boolean;
+};
 type View = "reported" | "all" | "deleted";
 
 /** ADMIN « Fil d'actualité »: reported posts first; from 2 reports a post is in red. The administrator decides. */
@@ -37,9 +52,11 @@ export function AdminSocial() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const { msg, busy, run } = useAction();
+  const [stories, setStories] = useState<StoryRow[] | null>(null);
 
   const load = useCallback(() => {
     setData(null);
+    api.get<{ stories: StoryRow[] }>("/admin/social/stories").then((r) => setStories(r.stories)).catch(() => setStories([]));
     api.get<{ posts: Row[]; total: number }>(`/admin/social/posts?view=${view}&page=${page}`).then(setData).catch(() => setData({ posts: [], total: 0 }));
     api.get<Stats>("/admin/social/stats").then(setStats).catch(() => setStats(null));
   }, [view, page]);
@@ -56,6 +73,10 @@ export function AdminSocial() {
   const suspend = (id: string) => run(() => api.post(`/admin/social/posts/${id}/suspend-author`, { reason: reasons[id] }).then(load), l("Auteur suspendu 30 jours.", "Author suspended for 30 days."));
   const restore = (id: string) => run(() => api.post(`/admin/social/posts/${id}/restore`, {}).then(load), l("Publication remise en ligne.", "Post restored."));
   const unsuspend = (userId: string) => run(() => api.post(`/admin/social/users/${userId}/unsuspend`, {}).then(load), l("L'auteur peut de nouveau publier.", "The author can post again."));
+
+  const keepStory = (id: string) => run(() => api.post(`/admin/social/stories/${id}/keep`, {}).then(load), l("Story gardée.", "Story kept."));
+  const removeStory = (id: string, suspend: boolean) => run(() => api.post(`/admin/social/stories/${id}/delete`, { reason: reasons[id], suspend }).then(load),
+    suspend ? l("Story supprimée, auteur suspendu 30 jours.", "Story deleted, author suspended for 30 days.") : l("Story supprimée. L'auteur est prévenu.", "Story deleted. The author has been notified."));
 
   const pill = (v: View, label: string) => (
     <button type="button" onClick={() => { setView(v); setPage(1); }} className={`h-10 rounded-full px-4 text-sm ${view === v ? "bg-brand-700 font-bold text-white" : "border border-brand-200 bg-white font-semibold text-brand-700 hover:bg-brand-50"}`}>{label}</button>
@@ -145,6 +166,38 @@ export function AdminSocial() {
             </tbody>
           </table>
         </div>
+      )}
+      {stories && stories.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-extrabold text-ink">{l("Stories signalées", "Reported stories")}</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {stories.map((st) => {
+              const red = st.reports >= 2;
+              const img = fileUrl(st.imageKey);
+              return (
+                <div key={st.id} className={`card flex gap-3 p-3 ${red ? "border-red-300 bg-red-50" : ""}`}>
+                  {img && <a href={img} target="_blank" rel="noreferrer" className="shrink-0"><img src={img} alt="" className="h-28 w-20 rounded-lg object-cover" /></a>}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
+                    <Link to={`/u/${st.handle}`} className="font-semibold text-brand-700 hover:underline">{st.authorName}</Link>
+                    <span className="text-xs text-slate-500">@{st.handle} · {st.memberId} · {date(st.createdAt)}</span>
+                    {st.caption && <p className="text-slate-700">{st.caption}</p>}
+                    <p className="text-xs"><span className={`mr-1 inline-block rounded-full px-2 py-0.5 font-extrabold ${red ? "bg-red-700 text-white" : "bg-slate-100 text-slate-700"}`}>{st.reports}</span>{st.reasons.map(reasonLabel).join(", ")}</p>
+                    <label>
+                      <span className="sr-only">{l("Motif", "Reason")}</span>
+                      <input value={reasons[st.id] ?? ""} onChange={(e) => setReasons({ ...reasons, [st.id]: e.target.value })} placeholder={l("Motif", "Reason")} className="input h-9 text-sm" />
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" disabled={busy} onClick={() => keepStory(st.id)} className="btn h-9 border border-brand-300 px-3 text-brand-700">{l("Garder", "Keep")}</button>
+                      <button type="button" disabled={busy || !need(st.id)} onClick={() => removeStory(st.id, false)} className="btn h-9 bg-brand-700 px-3 text-white disabled:opacity-40">{l("Supprimer", "Delete")}</button>
+                      <button type="button" disabled={busy || !need(st.id)} onClick={() => removeStory(st.id, true)} className="btn h-9 border border-red-600 px-3 text-red-700 disabled:opacity-40">{l("Suspendre l'auteur", "Suspend author")}</button>
+                    </div>
+                    {st.authorSuspended && <button type="button" disabled={busy} onClick={() => unsuspend(st.authorId)} className="self-start text-xs font-semibold text-brand-700 underline">{l("Lever la suspension", "Lift suspension")}</button>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
       {pages > 1 && (
         <div className="flex items-center gap-2">

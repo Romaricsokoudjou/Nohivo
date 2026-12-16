@@ -201,6 +201,8 @@ export const users = pgTable(
     firstName: varchar("first_name", { length: 80 }).notNull(),
     lastName: varchar("last_name", { length: 80 }).notNull(),
     avatarKey: text("avatar_key"),
+    /** Background picture behind the name on the public profile (migration 0058). */
+    coverKey: text("cover_key"),
     /** WhatsApp contact (E.164), asked at sign-up. Not a login identifier, and not unique. */
     whatsapp: varchar("whatsapp", { length: 20 }),
     /** Date of birth, asked to professionals at sign-up (identity check, minimum age). */

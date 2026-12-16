@@ -108,6 +108,26 @@ meRoutes.delete("/avatar", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Background picture of the public profile, behind the name (every account; Romaric, 2026-12-16). */
+meRoutes.post("/cover", async (c) => {
+  const user = requireUser(c);
+  const { file, ext } = await readImage(c, MAX_BANNER_BYTES);
+  const key = `public/covers/${user.id}/${randomToken(12)}.${ext}`;
+  await putObject(c.env, c.var.db, key, file);
+  const [previous] = await c.var.db.select({ coverKey: schema.users.coverKey }).from(schema.users).where(eq(schema.users.id, user.id));
+  await c.var.db.update(schema.users).set({ coverKey: key, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+  if (previous?.coverKey) await deleteObject(c.env, c.var.db, previous.coverKey).catch(() => undefined);
+  return c.json({ coverKey: key }, 201);
+});
+
+meRoutes.delete("/cover", async (c) => {
+  const user = requireUser(c);
+  const [previous] = await c.var.db.select({ coverKey: schema.users.coverKey }).from(schema.users).where(eq(schema.users.id, user.id));
+  await c.var.db.update(schema.users).set({ coverKey: null, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+  if (previous?.coverKey) await deleteObject(c.env, c.var.db, previous.coverKey).catch(() => undefined);
+  return c.json({ ok: true });
+});
+
 /** The banner belongs to the professional profile: simple user accounts have a profile photo only. */
 async function ownProfileForBanner(c: Parameters<typeof requireUser>[0]) {
   const user = requireUser(c);

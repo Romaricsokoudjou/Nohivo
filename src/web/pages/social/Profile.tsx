@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ChevronLeft, Menu, MessageCircle, Pencil, Plus, Share2, Star, UserPlus } from "lucide-react";
+import { Camera, ChevronLeft, Menu, MessageCircle, Pencil, Plus, Share2, Star, UserPlus } from "lucide-react";
 import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { AVATAR_MAX, shrinkImage } from "../../lib/images";
+import { StoryRing, StoryViewer } from "./Stories";
 import { BlueCheck, Spinner } from "../../components/ui";
 import { compact, fullName, socialApi, type SocialAuthor, type SocialPost, type SocialProfile } from "../../lib/social";
 import { ProfileRow, SocialShell } from "./Feed";
 import { SocialAvatar } from "./PostCard";
 
-const iconBtn = "flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/15";
+const iconBtn = "flex h-11 w-11 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm hover:bg-black/45";
+/** Size the background picture is reduced to before it is sent. */
+const COVER_MAX = 1600;
 
 /** Grid of a profile's posts: photos as they are, texts on a green tile. */
 function PostGrid({ path }: { path: string }) {
@@ -48,11 +51,15 @@ function ProfileView({ handle, me = false }: { handle: string; me?: boolean }) {
   const [p, setP] = useState<SocialProfile | null | false>(null);
   const [tab, setTab] = useState<"posts" | "liked">("posts");
   const [busy, setBusy] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const coverInput = useRef<HTMLInputElement>(null);
 
+  const load = useCallback(() => api.get<{ profile: SocialProfile }>(me ? "/social/me" : `/social/profiles/${encodeURIComponent(handle)}`).then((r) => setP(r.profile)).catch(() => setP(false)), [handle, me]);
   useEffect(() => {
     setP(null);
-    api.get<{ profile: SocialProfile }>(me ? "/social/me" : `/social/profiles/${encodeURIComponent(handle)}`).then((r) => setP(r.profile)).catch(() => setP(false));
-  }, [handle, me]);
+    void load();
+  }, [load]);
 
   if (p === null) return <SocialShell><div className="py-20"><Spinner /></div></SocialShell>;
   if (p === false) return <SocialShell><p className="px-4 py-20 text-center text-brand-300">{l("Ce profil n'existe pas.", "This profile does not exist.")}</p></SocialShell>;
@@ -75,6 +82,18 @@ function ProfileView({ handle, me = false }: { handle: string; me?: boolean }) {
       navigate(`/messages/${r.conversation.id}`);
     } catch { navigate("/messages"); }
   };
+  const changeCover = async (f: File | undefined) => {
+    if (!f) return;
+    setCoverBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", await shrinkImage(f, COVER_MAX, COVER_MAX));
+      await api.post("/me/cover", fd);
+      await load();
+    } catch { /* the edit page shows errors; here the picture simply stays as it was */ } finally { setCoverBusy(false); }
+  };
+  const cover = fileUrl(p.coverKey);
+  const avatar = <SocialAvatar a={p} size="h-[92px] w-[92px] text-3xl" />;
   const counter = (n: number, label: string, to?: string) => {
     const inner = <><span className="text-xl font-extrabold">{compact(n, lang)}</span><span className="text-[13px] text-brand-200">{label}</span></>;
     return to ? <Link to={to} className="flex flex-col">{inner}</Link> : <div className="flex flex-col">{inner}</div>;
@@ -84,21 +103,31 @@ function ProfileView({ handle, me = false }: { handle: string; me?: boolean }) {
 
   return (
     <SocialShell>
-      <div className="flex flex-col gap-3.5 bg-brand-900 px-4 pb-4 pt-4">
-        <div className="flex items-center justify-between">
+      <div className="relative isolate flex flex-col gap-3.5 bg-brand-900 px-4 pb-4 pt-4">
+        {cover && (
+          <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-64 overflow-hidden">
+            <img src={cover} alt="" className="h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-b from-brand-900/30 via-brand-900/60 to-brand-900" />
+          </div>
+        )}
+        <div className="relative flex items-center justify-between">
           {p.isMe
             ? <Link to="/profil/modifier" aria-label={l("Modifier le profil", "Edit profile")} className={iconBtn}><Pencil className="h-5 w-5" aria-hidden="true" /></Link>
             : <button type="button" onClick={() => navigate(-1)} aria-label={l("Retour", "Back")} className={iconBtn}><ChevronLeft className="h-5 w-5" aria-hidden="true" /></button>}
           <div className="flex gap-2.5">
             {p.isMe
               ? <>
+                  <button type="button" onClick={() => coverInput.current?.click()} disabled={coverBusy} aria-label={l("Changer l'image de fond", "Change background picture")} className={iconBtn}>
+                    {coverBusy ? <Spinner /> : <Camera className="h-5 w-5" aria-hidden="true" />}
+                  </button>
+                  <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void changeCover(e.target.files?.[0]); e.target.value = ""; }} />
                   <Link to="/fil/chercher" aria-label={l("Trouver des amis", "Find friends")} className={iconBtn}><UserPlus className="h-5 w-5" aria-hidden="true" /></Link>
                   <Link to="/compte" aria-label={l("Mon compte", "My account")} className={iconBtn}><Menu className="h-5 w-5" aria-hidden="true" /></Link>
                 </>
               : <button type="button" onClick={share} aria-label={l("Partager", "Share")} className={iconBtn}><Share2 className="h-5 w-5" aria-hidden="true" /></button>}
           </div>
         </div>
-        <div className="flex items-start justify-between gap-3">
+        <div className={`relative flex items-start justify-between gap-3 ${cover ? "pt-16" : ""}`}>
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="flex items-center gap-1.5 font-display text-white text-[28px] font-extrabold leading-tight">
               <span className="min-w-0 break-words">{fullName(p)}</span>{p.blueBadge && <BlueCheck className="h-5 w-5 shrink-0" />}
@@ -112,15 +141,17 @@ function ProfileView({ handle, me = false }: { handle: string; me?: boolean }) {
             )}
           </div>
           <div className="relative shrink-0">
-            <SocialAvatar a={p} size="h-[92px] w-[92px] text-3xl ring-[3px] ring-gold-400" />
+            {p.stories > 0
+              ? <button type="button" onClick={() => setWatching(true)} aria-label={l("Voir la story", "See the story")}><StoryRing seen={p.storiesSeen && !p.isMe}>{avatar}</StoryRing></button>
+              : <span className="inline-flex rounded-full ring-[3px] ring-gold-400">{avatar}</span>}
             {p.isMe && (
-              <Link to="/fil/publier" aria-label={l("Nouvelle publication", "New post")} className="absolute -bottom-1 -right-1 flex h-[34px] w-[34px] items-center justify-center rounded-full border-[3px] border-brand-900 bg-gold-400 text-brand-950">
+              <Link to="/fil/story" aria-label={l("Ajouter une story", "Add a story")} className="absolute -bottom-1 -right-1 flex h-[34px] w-[34px] items-center justify-center rounded-full border-[3px] border-brand-900 bg-gold-400 text-brand-950">
                 <Plus className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
               </Link>
             )}
           </div>
         </div>
-        <div className="flex gap-7">
+        <div className="relative flex gap-7">
           {counter(p.following, l("Abonnements", "Following"), `/u/${p.handle}/abonnements`)}
           {counter(p.followers, l("Abonnés", "Followers"), `/u/${p.handle}/abonnes`)}
           {p.pro
@@ -151,6 +182,7 @@ function ProfileView({ handle, me = false }: { handle: string; me?: boolean }) {
           : <button type="button" className={tabCls(tab === "liked")} onClick={() => setTab("liked")}>{l("J'aime", "Likes")}</button>}
       </div>
       <PostGrid key={tab} path={`/social/profiles/${encodeURIComponent(p.handle)}/${tab === "posts" ? "posts" : "liked"}`} />
+      {watching && <StoryViewer queue={[p.handle]} onClose={() => { setWatching(false); void load(); }} />}
     </SocialShell>
   );
 }
@@ -207,6 +239,7 @@ export function EditProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => api.get<{ profile: SocialProfile }>("/social/me").then((r) => {
     setP(r.profile);
@@ -225,6 +258,20 @@ export function EditProfilePage() {
       await refresh();
       await load();
     } catch (err) { setError(errorText(err instanceof ApiRequestError ? err.code : "")); } finally { setBusy(false); }
+  };
+  const coverPhoto = async (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", await shrinkImage(f, COVER_MAX, COVER_MAX));
+      await api.post("/me/cover", fd);
+      await load();
+    } catch (err) { setError(errorText(err instanceof ApiRequestError ? err.code : "")); } finally { setBusy(false); }
+  };
+  const removeCover = async () => {
+    setBusy(true);
+    try { await api.del("/me/cover"); await load(); } catch (err) { setError(errorText(err instanceof ApiRequestError ? err.code : "")); } finally { setBusy(false); }
   };
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -256,6 +303,18 @@ export function EditProfilePage() {
           {l("Changer la photo", "Change photo")}
         </button>
         <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => void photo(e.target.files?.[0])} />
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-semibold text-brand-200">{l("Image de fond", "Background picture")}</span>
+          <div className="relative h-28 overflow-hidden rounded-2xl bg-brand-800">
+            {p.coverKey && <img src={fileUrl(p.coverKey) ?? undefined} alt="" className="h-full w-full object-cover" />}
+            {!p.coverKey && <p className="flex h-full items-center justify-center px-4 text-center text-sm text-brand-300">{l("Une photo derrière votre nom, sur votre profil.", "A photo behind your name, on your profile.")}</p>}
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => coverInput.current?.click()} disabled={busy} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-white/10 font-semibold hover:bg-white/15"><Camera className="h-5 w-5" aria-hidden="true" />{l("Changer l'image de fond", "Change background")}</button>
+            {p.ownCover && <button type="button" onClick={() => void removeCover()} disabled={busy} className="h-11 rounded-xl px-4 font-semibold text-red-300 hover:bg-white/10">{l("Retirer", "Remove")}</button>}
+          </div>
+          <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void coverPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+        </div>
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold text-brand-200">{l("Identifiant", "Handle")}</span>
           <span className="relative">

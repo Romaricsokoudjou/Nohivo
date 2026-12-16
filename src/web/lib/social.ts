@@ -30,7 +30,29 @@ export type SocialProfile = {
   iFollow: boolean;
   pro: { slug: string; ratingAvg: number; ratingCount: number; trades: string[] } | null;
   suspendedUntil: string | null;
+  /** Background picture behind the name (the professional banner when the person chose none). */
+  coverKey: string | null;
+  /** True when the person chose their own background picture (it can then be removed). */
+  ownCover: boolean;
+  /** Stories the viewer can watch now, and whether they have seen them all. */
+  stories: number;
+  storiesSeen: boolean;
 };
+export type SocialStory = {
+  id: string;
+  imageKey: string;
+  caption: string | null;
+  audience: "public" | "followers";
+  createdAt: string;
+  expiresAt: string;
+  mine: boolean;
+  seen: boolean;
+  views: number | null;
+  author: SocialAuthor;
+};
+export type StoryTrayItem = { author: SocialAuthor; count: number; latestAt: string; seen: boolean; mine: boolean };
+/** Seconds each story stays on screen. */
+export const STORY_SECONDS = 5;
 
 export const fullName = (a: { firstName: string; lastName: string }) => `${a.firstName} ${a.lastName}`.trim();
 

@@ -83,6 +83,7 @@ const FindPeoplePage = lazy(() => import("./pages/social/Feed").then((m) => ({ d
 const MyProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.MyProfilePage })));
 const UserProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.UserProfilePage })));
 const EditProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.EditProfilePage })));
+const NewStoryPage = lazy(() => import("./pages/social/Stories").then((m) => ({ default: m.NewStoryPage })));
 const FollowsPage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.FollowsPage })));
 const PrivacyPage = lazy(() => import("./pages/info/Privacy").then((m) => ({ default: m.PrivacyPage })));
 const AdsHomePage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdsHomePage })));
@@ -243,6 +244,7 @@ export function App() {
         <Route path="ads/nouvelle" element={<RequireAuth><Lazy><NewAdPage /></Lazy></RequireAuth>} />
         <Route path="ads/:id" element={<RequireAuth><Lazy><AdDetailPage /></Lazy></RequireAuth>} />
         <Route path="fil/publier" element={<RequireAuth><Lazy><NewPostPage /></Lazy></RequireAuth>} />
+        <Route path="fil/story" element={<RequireAuth><Lazy><NewStoryPage /></Lazy></RequireAuth>} />
         <Route path="fil/chercher" element={<Lazy><FindPeoplePage /></Lazy>} />
         <Route path="fil/:id" element={<Lazy><PostPage /></Lazy>} />
         <Route path="profil" element={<RequireAuth><Lazy><MyProfilePage /></Lazy></RequireAuth>} />
