@@ -40,3 +40,15 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => null);
   });
 }
+
+// After a new version goes live, an app left open still asks for the old page files, which no longer exist.
+// Reload once to pick up the new version instead of staying on « Chargement… » (at most once a minute).
+window.addEventListener("vite:preloadError", (event) => {
+  try {
+    const last = Number(sessionStorage.getItem("nohivo-reload-at") ?? 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem("nohivo-reload-at", String(Date.now()));
+  } catch { return; /* storage refused: no reload, to avoid a loop */ }
+  event.preventDefault();
+  window.location.reload();
+});

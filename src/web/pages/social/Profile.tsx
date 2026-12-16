@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Camera, ChevronLeft, Menu, MessageCircle, Pencil, Plus, Share2, Star, UserPlus } from "lucide-react";
+import { Camera, ChevronLeft, MessageCircle, Pencil, Plus, Share2, Star, UserPlus } from "lucide-react";
 import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -122,7 +122,6 @@ function ProfileView({ handle, me = false }: { handle: string; me?: boolean }) {
                   </button>
                   <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void changeCover(e.target.files?.[0]); e.target.value = ""; }} />
                   <Link to="/fil/chercher" aria-label={l("Trouver des amis", "Find friends")} className={iconBtn}><UserPlus className="h-5 w-5" aria-hidden="true" /></Link>
-                  <Link to="/compte" aria-label={l("Mon compte", "My account")} className={iconBtn}><Menu className="h-5 w-5" aria-hidden="true" /></Link>
                 </>
               : <button type="button" onClick={share} aria-label={l("Partager", "Share")} className={iconBtn}><Share2 className="h-5 w-5" aria-hidden="true" /></button>}
           </div>
