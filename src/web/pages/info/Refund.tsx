@@ -5,13 +5,13 @@ import termsText from "../../content/conditions.txt?raw";
 /**
  * Public documents laid out like /confidentialite, their words kept in src/web/content and never changed here:
  * - /remboursement: the refund and cancellation policy, Romaric's own text (16 December 2026).
- * - /conditions: the general terms of use and sale (16 December 2026).
+ * - /conditions: the general terms of use and services (CGU/CGS), Romaric's own text (16 December 2026).
  * This page only lays them out: title, numbered articles, sub-titles, lists, the e-mail address and the site as links.
  */
 
 type Block =
   | { kind: "title" | "date" | "h2" | "h3" | "p" | "lead" | "rule"; text: string }
-  | { kind: "ul"; items: string[] };
+  | { kind: "ul" | "ol"; items: string[] };
 
 function parse(text: string): Block[] {
   const blocks: Block[] = [];
@@ -22,11 +22,13 @@ function parse(text: string): Block[] {
     const single = lines.length === 1;
     if (first === "⸻") blocks.push({ kind: "rule", text: "" });
     else if (lines.every((l) => l.startsWith("* "))) blocks.push({ kind: "ul", items: lines.map((l) => l.slice(2)) });
+    else if (lines.length > 1 && lines.every((l) => /^\d+\.\s/.test(l))) blocks.push({ kind: "ol", items: lines.map((l) => l.replace(/^\d+\.\s/, "")) });
     else if (/^(POLITIQUE|CONDITIONS) /.test(first)) blocks.push({ kind: "title", text: first });
     else if (/^Dernière mise à jour/.test(first)) blocks.push({ kind: "date", text: first });
-    else if (single && /^\d+\.\s+\S/.test(first)) blocks.push({ kind: "h2", text: first });
+    else if (single && (/^\d+\.\s+\S/.test(first) || /^ARTICLE \d+/.test(first) || (/^[^a-zà-ÿ]+$/.test(first) && /[A-Z]{4}/.test(first) && !/\s:\s/.test(first)))) blocks.push({ kind: "h2", text: first });
+    else if (single && /^\d+\.\d+\s/.test(first)) blocks.push({ kind: "h3", text: first });
     else if (single && /\s:$/.test(first)) blocks.push({ kind: "lead", text: first });
-    else if (single && first.length < 60 && !/[.:!?]$/.test(first)) blocks.push({ kind: "h3", text: first });
+    else if (single && first.length < 60 && !/[.:!?]$/.test(first) && !/\s:\s/.test(first)) blocks.push({ kind: "h3", text: first });
     else blocks.push({ kind: "p", text: lines.join("\n") });
   }
   return blocks;
@@ -64,7 +66,7 @@ function PolicyDocument({ blocks }: { blocks: Block[] }) {
             case "date":
               return <p key={i} className="text-sm text-slate-500">{b.text}</p>;
             case "h2":
-              return <h2 key={i} id={`article-${b.text.split(".")[0]}`} className="mt-10 scroll-mt-20 border-t border-slate-200 pt-6 font-display text-xl font-bold">{b.text}</h2>;
+              return <h2 key={i} className="mt-10 scroll-mt-20 border-t border-slate-200 pt-6 font-display text-xl font-bold">{b.text}</h2>;
             case "h3":
               return <h3 key={i} className="mt-6 font-display text-lg font-bold">{b.text}</h3>;
             case "lead":
@@ -73,6 +75,8 @@ function PolicyDocument({ blocks }: { blocks: Block[] }) {
               return <hr key={i} className="my-6 border-slate-200" />;
             case "ul":
               return <ul key={i} className="mt-3 list-disc space-y-1.5 pl-6">{b.items.map((t, j) => <li key={j}>{linked(t)}</li>)}</ul>;
+            case "ol":
+              return <ol key={i} className="mt-3 list-decimal space-y-1.5 pl-6">{b.items.map((t, j) => <li key={j}>{linked(t)}</li>)}</ol>;
             default:
               return <p key={i} className="mt-3 whitespace-pre-line">{linked(b.text)}</p>;
           }
