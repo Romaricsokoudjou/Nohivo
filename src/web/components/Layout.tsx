@@ -15,7 +15,7 @@ import { LanguageMenu } from "./LanguageMenu";
 import { MobileMenu, type MenuItem } from "./MobileMenu";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
-import { api } from "../lib/api";
+import { api, fileUrl } from "../lib/api";
 import { useCalls } from "../lib/calls";
 import { realtime } from "../lib/realtime";
 import { NOTIFICATIONS_READ_EVENT } from "../pages/Notifications";
@@ -229,6 +229,8 @@ export function Layout() {
             )}
           </div>
           <div className="flex items-center gap-1 md:hidden">
+            {/* Romaric, 2026-12-16: the profile photo sits beside the bell once signed in, and does nothing when touched. */}
+            {user && <HeaderAvatar user={user} />}
             {user && (
               <Link to="/notifications" className={`relative rounded-full p-2 ${dark ? "text-white" : "text-ink"}`} aria-label="Notifications">
                 <Bell className="h-6 w-6" aria-hidden="true" />
@@ -276,5 +278,16 @@ export function Layout() {
       {!noBar && (rideChrome ? !!user : !proChrome || isPro) && <MobileTabBar unread={unread} ride={rideChrome} />}
       {!noBar && <InstallHint app={rideChrome ? "ride" : proChrome ? "pro" : "nohivo"} />}
     </div>
+  );
+}
+
+/** Round profile photo of the signed-in account (initials when there is none). Shown only: it does not react to touch. */
+function HeaderAvatar({ user }: { user: { firstName: string; lastName?: string | null; avatarKey?: string | null } }) {
+  const src = fileUrl(user.avatarKey);
+  const initials = `${(user.firstName[0] ?? "").toUpperCase()}${(user.lastName?.[0] ?? "").toUpperCase()}`;
+  return (
+    <span className="pointer-events-none mr-0.5 flex h-9 w-9 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60" aria-hidden="true">
+      {src ? <img src={src} alt="" className="h-full w-full object-cover" draggable={false} /> : initials}
+    </span>
   );
 }
