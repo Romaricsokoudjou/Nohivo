@@ -1,0 +1,602 @@
+NOHIVO
+
+POLITIQUE DE CONFIDENTIALITÉ ET DE PROTECTION DES DONNÉES PERSONNELLES
+
+Version : 1.0
+Date de publication : 16 décembre 2026
+Site officiel : https://www.nohivo.space
+
+Société exploitante : DOLVEBl & HORIZIA SARL
+
+⸻
+
+ARTICLE 1 – PRÉSENTATION ET IDENTIFICATION
+
+NOHIVO est une plateforme numérique multiservices exploitée par la société DOLVEBl & HORIZIA SARL, société de droit camerounais.
+
+La plateforme a pour objectif de faciliter les échanges et les transactions entre les particuliers, les professionnels, les commerçants, les chauffeurs, les livreurs et les établissements de services.
+
+Identification de la société :
+
+* Dénomination sociale : DOLVEBl & HORIZIA SARL
+* Forme juridique : Société à Responsabilité Limitée (SARL)
+* RCCM : CM-DLA-01-2026-B12-00843
+* NIU : M092619006614R
+* Siège social : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
+* Adresse électronique : nohivopro@gmail.com
+* Site internet : www.nohivo.space
+
+Dans le cadre de ses activités, Dolvebi & Horizia SARL détermine les finalités et les moyens des traitements de données personnelles effectués pour l’exploitation de NOHIVO.
+
+La présente politique explique les conditions dans lesquelles les données personnelles sont collectées, utilisées, conservées, protégées et éventuellement communiquées.
+
+Elle s’applique à tous les utilisateurs de la plateforme, quel que soit le service utilisé.
+
+ARTICLE 2 – CHAMP D’APPLICATION
+
+Cette politique concerne l’ensemble des applications, interfaces, services et espaces administratifs de NOHIVO.
+
+Elle couvre notamment les services suivants :
+
+1. NOHIVO GO
+
+* Réservation de courses et de déplacements.
+* Mise en relation entre clients et chauffeurs.
+* Gestion des trajets et de la localisation.
+* Suivi des courses et des paiements.
+
+2. NOHIVO RIDE
+
+* Inscription et gestion des chauffeurs.
+* Vérification des dossiers et documents.
+* Gestion des véhicules.
+* Suivi des activités et des rémunérations.
+
+3. NOHIVO FLASH
+
+* Livraison de colis et de marchandises.
+* Gestion des commandes et des expéditions.
+* Suivi des livreurs et des livraisons.
+
+4. NOHIVO WORKERS
+
+* Mise en relation entre clients et professionnels.
+* Recherche et réservation de prestations.
+* Gestion des interventions.
+
+5. NOHIVO CARE
+
+* Services d’entretien à domicile.
+* Garde d’enfants et services domestiques.
+* Gestion des clients et des intervenants.
+* Vérification des profils et suivi des prestations.
+
+6. NOHIVO PRO
+
+* Gestion des profils professionnels.
+* Gestion des activités et des prestations.
+* Gestion des demandes et des clients.
+
+7. NOHIVO PLACE
+
+* Réservation d’hôtels, appartements, maisons et villas.
+* Gestion des établissements et des propriétaires.
+* Gestion des séjours, des réservations et des paiements.
+
+8. NOHIVO STORE
+
+* Achat et vente de produits.
+* Gestion des commerçants et des commandes.
+* Gestion des livraisons et des garanties.
+* Gestion des paiements échelonnés et des dossiers de financement.
+
+La présente politique couvre également les espaces réservés aux administrateurs et aux équipes chargées de la gestion de NOHIVO.
+
+ARTICLE 3 – NATURE DES DONNÉES COLLECTÉES
+
+Selon le service utilisé et les fonctionnalités activées, NOHIVO peut collecter les catégories de données suivantes.
+
+3.1. Données d’identification
+
+* Nom et prénom.
+* Numéro de téléphone.
+* Adresse électronique.
+* Date de naissance lorsque nécessaire.
+* Photographie de profil.
+* Adresse de résidence.
+* Informations nécessaires à la vérification d’identité.
+
+3.2. Données de localisation
+
+Pour assurer le fonctionnement des services de transport, de livraison et d’intervention, NOHIVO peut collecter :
+
+* Position géographique.
+* Adresse de départ.
+* Adresse de destination.
+* Historique des trajets.
+* Position des chauffeurs et livreurs pendant leurs activités.
+* Adresse de livraison ou d’intervention.
+
+La collecte de la localisation en arrière-plan ne doit intervenir que lorsqu’elle est nécessaire à une fonctionnalité, autorisée par l’utilisateur et conforme aux règles applicables du système d’exploitation.
+
+L’utilisateur peut gérer les autorisations de localisation depuis les paramètres de son appareil.
+
+3.3. Données professionnelles
+
+Pour les chauffeurs, livreurs, professionnels, commerçants et établissements, NOHIVO peut collecter :
+
+* Pièces d’identité.
+* Photographies.
+* Documents administratifs.
+* Permis de conduire.
+* Informations relatives aux véhicules.
+* Justificatifs d’activité.
+* Informations sur les entreprises.
+* Coordonnées de paiement.
+* Informations relatives aux prestations.
+
+3.4. Données financières
+
+Dans le cadre des transactions, NOHIVO peut traiter :
+
+* Historique des paiements.
+* Rechargements de portefeuille.
+* Retraits.
+* Commissions.
+* Rémunérations.
+* Remboursements.
+* Transactions Mobile Money.
+* Informations relatives aux achats.
+* Historique des réservations.
+
+Les informations bancaires sensibles sont traitées selon les modalités des prestataires de paiement intégrés à la plateforme.
+
+3.5. Données relatives aux commandes et réservations
+
+Pour NOHIVO STORE et NOHIVO PLACE, les informations suivantes peuvent être collectées :
+
+* Produits commandés.
+* Prix des commandes.
+* Adresses de livraison.
+* Informations de réservation.
+* Dates d’arrivée et de départ.
+* Informations sur les établissements.
+* Informations relatives aux garanties.
+* Historique des commandes et réservations.
+
+3.6. Données techniques
+
+NOHIVO peut également collecter :
+
+* Adresse IP.
+* Type d’appareil.
+* Système d’exploitation.
+* Version de l’application.
+* Identifiants techniques.
+* Journaux de connexion.
+* Informations relatives aux erreurs techniques.
+* Données nécessaires à la sécurité du compte.
+
+3.7. Données de communication
+
+Les communications effectuées dans le cadre de l’utilisation de NOHIVO peuvent être traitées pour assurer :
+
+* Le service client.
+* Le traitement des réclamations.
+* La gestion des litiges.
+* Le suivi des prestations.
+* La sécurité des utilisateurs.
+
+ARTICLE 4 – FINALITÉS DE LA COLLECTE
+
+Les données personnelles sont collectées pour des finalités déterminées et légitimes.
+
+Elles permettent notamment de :
+
+1. Créer et gérer les comptes utilisateurs.
+2. Authentifier les utilisateurs.
+3. Vérifier les profils professionnels.
+4. Faciliter les réservations et les commandes.
+5. Organiser les courses et les livraisons.
+6. Faciliter les interventions à domicile.
+7. Gérer les réservations d’hébergement.
+8. Assurer les paiements et les remboursements.
+9. Gérer les commissions et les rémunérations.
+10. Prévenir les fraudes et les abus.
+11. Traiter les réclamations.
+12. Améliorer les services proposés.
+13. Assurer la maintenance technique.
+14. Respecter les obligations légales.
+15. Informer les utilisateurs des évolutions importantes de la plateforme.
+
+Les données ne doivent pas être utilisées à des fins incompatibles avec celles pour lesquelles elles ont été collectées.
+
+ARTICLE 5 – BASES LÉGALES DES TRAITEMENTS
+
+Les traitements réalisés par NOHIVO reposent, selon leur nature, sur une ou plusieurs bases légales applicables.
+
+Il peut notamment s’agir :
+
+* Du consentement libre, spécifique, éclairé et non équivoque de l’utilisateur.
+* De l’exécution d’un contrat ou de mesures précontractuelles demandées par l’utilisateur.
+* Du respect d’une obligation légale.
+* De la protection des intérêts vitaux d’une personne lorsque les conditions légales sont réunies.
+* De l’exercice d’une mission d’intérêt public lorsqu’elle est applicable.
+* De l’intérêt légitime de la société, dans les limites autorisées par la réglementation et sous réserve des droits des personnes concernées.
+
+Lorsque le traitement repose sur le consentement, l’utilisateur doit pouvoir le retirer dans les conditions prévues par la loi.
+
+Le retrait du consentement ne remet pas en cause la légalité des traitements effectués avant ce retrait.
+
+ARTICLE 6 – PARTAGE DES DONNÉES
+
+NOHIVO ne vend pas les données personnelles de ses utilisateurs.
+
+Certaines informations peuvent néanmoins être communiquées aux personnes et organismes qui interviennent dans le fonctionnement des services.
+
+Ces destinataires peuvent notamment être :
+
+Les chauffeurs et livreurs :
+
+Ils peuvent recevoir les informations nécessaires à l’exécution d’une course ou d’une livraison.
+
+Les professionnels :
+
+Ils peuvent accéder aux informations nécessaires à la réalisation des prestations demandées.
+
+Les commerçants :
+
+Ils peuvent recevoir les informations nécessaires au traitement des commandes et à la livraison des produits.
+
+Les établissements d’hébergement :
+
+Ils peuvent accéder aux informations nécessaires à la gestion des réservations et des séjours.
+
+Les prestataires de paiement :
+
+Ils interviennent dans le traitement des transactions et des opérations financières.
+
+Les prestataires techniques :
+
+Ils peuvent intervenir dans l’hébergement, la maintenance, la sécurité et le fonctionnement des applications.
+
+Les autorités compétentes :
+
+Certaines informations peuvent être communiquées lorsque la loi, une décision judiciaire ou une demande légalement valable l’exige.
+
+NOHIVO veille à limiter les informations communiquées à ce qui est nécessaire à chaque opération.
+
+ARTICLE 7 – GESTION DES PAIEMENTS
+
+NOHIVO peut proposer plusieurs moyens de paiement selon les pays et les disponibilités techniques :
+
+* MTN Mobile Money.
+* Orange Money.
+* Visa.
+* Mastercard.
+* Autres prestataires de paiement autorisés.
+
+Les transactions peuvent être réalisées par l’intermédiaire de prestataires spécialisés.
+
+Ces prestataires disposent de leurs propres politiques de confidentialité et de sécurité.
+
+NOHIVO peut conserver les références de transactions, les montants, les dates et les informations nécessaires à la gestion des paiements.
+
+Les données complètes de cartes bancaires ne doivent pas être stockées directement par NOHIVO si leur traitement est confié à un prestataire de paiement.
+
+ARTICLE 8 – PORTEFEUILLE ÉLECTRONIQUE ET PARRAINAGE
+
+Certains services de NOHIVO peuvent proposer un portefeuille électronique interne destiné à faciliter les transactions.
+
+Les informations suivantes peuvent être traitées :
+
+* Solde du portefeuille.
+* Historique des rechargements.
+* Historique des retraits.
+* Transactions effectuées.
+* Commissions.
+* Bonus.
+* Récompenses.
+* Identifiants de parrainage.
+* Informations nécessaires à la gestion des bénéficiaires.
+
+Les informations relatives au parrainage sont utilisées pour assurer le suivi des relations entre parrains et filleuls, conformément aux règles du programme concerné.
+
+Les utilisateurs ne peuvent accéder qu’aux informations de parrainage auxquelles leurs droits leur donnent accès.
+
+ARTICLE 9 – GESTION DES DOCUMENTS PROFESSIONNELS
+
+Les chauffeurs, livreurs, professionnels, commerçants et établissements peuvent être amenés à fournir des documents justificatifs.
+
+Ces documents servent notamment à :
+
+* Vérifier l’identité.
+* Confirmer l’existence d’une activité.
+* Vérifier les conditions d’accès à un service.
+* Contrôler les documents d’un véhicule.
+* Assurer la sécurité des prestations.
+* Gérer les contrats et les engagements professionnels.
+
+Les documents doivent être accessibles uniquement aux personnes habilitées.
+
+Les documents devenus inutiles doivent être supprimés ou archivés conformément aux obligations légales applicables.
+
+ARTICLE 10 – PROTECTION DES MINEURS
+
+NOHIVO accorde une attention particulière à la protection des mineurs.
+
+Les comptes et services soumis à une condition d’âge doivent respecter les limites prévues par la réglementation applicable.
+
+Lorsque le traitement de données personnelles d’un mineur nécessite l’intervention ou l’autorisation d’un représentant légal, NOHIVO doit mettre en place les mécanismes appropriés.
+
+Dans le cadre de NOHIVO CARE, les informations concernant les enfants confiés aux intervenants doivent bénéficier d’une protection renforcée.
+
+Ces informations ne doivent être accessibles qu’aux personnes autorisées et dans la limite des besoins du service.
+
+ARTICLE 11 – LOCALISATION ET SUIVI DES PRESTATIONS
+
+Les services NOHIVO GO, NOHIVO RIDE et NOHIVO FLASH peuvent utiliser des technologies de géolocalisation.
+
+Ces fonctionnalités servent notamment à :
+
+* Identifier les points de départ et d’arrivée.
+* Faciliter la recherche de chauffeurs et de livreurs.
+* Calculer des itinéraires.
+* Estimer les distances.
+* Suivre l’avancement d’une prestation.
+* Faciliter la sécurité des utilisateurs.
+
+La position d’un chauffeur ou d’un livreur peut être communiquée au client concerné pendant une prestation active, dans les limites nécessaires à son exécution.
+
+NOHIVO ne doit pas permettre à un utilisateur non autorisé de suivre librement la position d’un autre utilisateur.
+
+Les historiques de localisation sont conservés pendant la durée nécessaire aux finalités prévues et aux obligations applicables.
+
+ARTICLE 12 – COOKIES ET TECHNOLOGIES SIMILAIRES
+
+Le site internet et les applications NOHIVO peuvent utiliser des cookies ou des technologies similaires.
+
+Ces technologies peuvent servir à :
+
+* Maintenir les sessions.
+* Faciliter la navigation.
+* Sécuriser les connexions.
+* Mémoriser certaines préférences.
+* Mesurer les performances.
+* Améliorer l’expérience utilisateur.
+
+Lorsque la réglementation exige un consentement préalable, les utilisateurs doivent pouvoir accepter, refuser ou personnaliser les cookies concernés.
+
+Les cookies strictement nécessaires au fonctionnement du service peuvent être traités selon le régime légal qui leur est applicable.
+
+ARTICLE 13 – SÉCURITÉ DES DONNÉES
+
+Dolvebi & Horizia SARL met en œuvre des mesures techniques et organisationnelles adaptées pour protéger les informations personnelles.
+
+Ces mesures peuvent notamment comprendre :
+
+* Le chiffrement des communications.
+* La protection des bases de données.
+* La gestion des accès administratifs.
+* L’authentification sécurisée.
+* La limitation des permissions.
+* La surveillance des activités inhabituelles.
+* Les sauvegardes régulières.
+* La prévention des accès non autorisés.
+* La sécurisation des interfaces de programmation.
+* La protection des documents confidentiels.
+
+Les collaborateurs et prestataires ayant accès aux données doivent respecter des obligations de confidentialité.
+
+En cas de violation de données personnelles, NOHIVO applique les procédures de gestion, de notification et d’information prévues par la réglementation applicable.
+
+ARTICLE 14 – CONSERVATION DES DONNÉES
+
+NOHIVO conserve les données personnelles pendant une durée proportionnée aux finalités de leur traitement.
+
+Les durées exactes doivent être définies dans un référentiel interne de conservation.
+
+À titre indicatif :
+
+* Données de compte : pendant la durée d’activité du compte et la période nécessaire à la gestion de sa clôture.
+* Données de transactions : pendant les durées imposées par les obligations comptables, fiscales et financières.
+* Documents professionnels : pendant la durée nécessaire aux vérifications et obligations applicables.
+* Données de localisation : pendant la durée nécessaire à la gestion des prestations, de la sécurité et des litiges.
+* Données de réservation : pendant la durée nécessaire à la gestion des séjours et des obligations correspondantes.
+* Données techniques : pendant la durée nécessaire à la sécurité et au fonctionnement des services.
+
+Lorsque les données ne sont plus nécessaires, elles doivent être supprimées ou anonymisées, sauf obligation légale de conservation.
+
+ARTICLE 15 – TRANSFERT INTERNATIONAL DES DONNÉES
+
+NOHIVO a vocation à proposer ses services dans plusieurs pays.
+
+Dans le cadre de son développement international, certaines données peuvent être hébergées, transférées ou traitées dans des pays différents de celui de résidence de l’utilisateur.
+
+Ces transferts peuvent notamment intervenir lorsque les prestataires techniques ou financiers sont établis à l’étranger.
+
+Dolvebi & Horizia SARL veille à ce que ces opérations respectent les exigences légales applicables, notamment celles relatives aux garanties de protection et aux transferts internationaux de données personnelles.
+
+Les utilisateurs peuvent demander des informations supplémentaires concernant les transferts de leurs données en écrivant à NOHIVO.
+
+ARTICLE 16 – DROITS DES UTILISATEURS
+
+Conformément à la réglementation applicable, les utilisateurs disposent de droits concernant leurs données personnelles.
+
+Ils peuvent notamment exercer les droits suivants :
+
+Droit d’accès : obtenir des informations sur les données personnelles détenues par NOHIVO.
+
+Droit de rectification : demander la correction d’informations inexactes ou incomplètes.
+
+Droit à l’effacement : demander la suppression de leurs données lorsque les conditions légales sont réunies.
+
+Droit d’opposition : s’opposer à certains traitements dans les conditions prévues par la loi.
+
+Droit à la limitation : demander la limitation de certains traitements lorsque les conditions légales sont réunies.
+
+Droit à la portabilité : obtenir ou demander le transfert de certaines données dans les conditions prévues par la réglementation.
+
+Droit au retrait du consentement : retirer un consentement précédemment accordé lorsque le traitement repose sur celui-ci.
+
+Droit relatif aux décisions automatisées : bénéficier des protections applicables lorsqu’une décision individuelle est prise exclusivement par un traitement automatisé.
+
+Les utilisateurs peuvent également exercer les autres droits reconnus par la législation applicable.
+
+ARTICLE 17 – EXERCICE DES DROITS ET TRAITEMENT DES DEMANDES
+
+Pour exercer leurs droits, les utilisateurs peuvent contacter le service de protection des données de NOHIVO.
+
+Adresse électronique : nohivopro@gmail.com
+
+Les demandes doivent préciser :
+
+* Le nom de l’utilisateur.
+* Le moyen de le contacter.
+* La nature de la demande.
+* Les informations nécessaires pour identifier le compte concerné.
+
+NOHIVO peut demander des éléments complémentaires raisonnables pour vérifier l’identité du demandeur.
+
+Les demandes sont traitées dans les délais prévus par la réglementation applicable.
+
+Une demande peut être refusée ou limitée lorsque la loi le permet, notamment lorsque les informations doivent être conservées pour satisfaire une obligation légale.
+
+Dans ce cas, les motifs du refus ou de la limitation sont communiqués à l’utilisateur dans les conditions applicables.
+
+ARTICLE 18 – SUPPRESSION DES COMPTES
+
+Chaque utilisateur doit pouvoir demander la suppression de son compte NOHIVO.
+
+La demande peut être effectuée depuis les paramètres du compte lorsque cette fonctionnalité est disponible, ou par courrier électronique à nohivopro@gmail.com.
+
+Après réception de la demande :
+
+1. NOHIVO vérifie l’identité du demandeur.
+2. La demande est examinée.
+3. Le compte est supprimé ou désactivé selon la procédure applicable.
+4. Les données qui ne nécessitent plus de conservation sont supprimées ou anonymisées.
+5. Les informations devant être conservées pour des raisons légales ou pour la gestion d’un litige sont protégées et limitées à ces finalités.
+
+La suppression du compte ne signifie pas nécessairement la suppression immédiate de toutes les informations liées aux transactions antérieures.
+
+La suppression doit également être prise en compte dans les systèmes et prestataires concernés, dans la mesure applicable.
+
+ARTICLE 19 – RESPONSABILITÉ DES UTILISATEURS
+
+Chaque utilisateur est responsable de la confidentialité de ses identifiants et des informations d’accès à son compte.
+
+Il lui appartient notamment :
+
+* De choisir un mot de passe sécurisé.
+* De ne pas communiquer ses codes de validation.
+* De signaler toute activité suspecte.
+* De maintenir ses informations à jour.
+* De ne pas accéder aux informations d’autres utilisateurs sans autorisation.
+* De ne pas utiliser les données obtenues sur NOHIVO à des fins frauduleuses ou abusives.
+
+Toute utilisation frauduleuse des informations personnelles peut entraîner des mesures de restriction ou de suspension du compte, sous réserve des droits de l’utilisateur et des règles applicables.
+
+ARTICLE 20 – PRESTATAIRES ET SOUS-TRAITANTS
+
+NOHIVO peut faire appel à des prestataires externes pour assurer le fonctionnement de ses services.
+
+Ces prestataires peuvent notamment intervenir dans :
+
+* L’hébergement des serveurs.
+* La gestion des bases de données.
+* L’envoi des notifications.
+* L’envoi des SMS et codes de validation.
+* La cartographie et la géolocalisation.
+* Le traitement des paiements.
+* La sécurité informatique.
+* L’analyse technique des performances.
+
+Les prestataires qui traitent des données personnelles pour le compte de NOHIVO doivent être soumis à des obligations contractuelles appropriées concernant la confidentialité, la sécurité et l’utilisation des informations.
+
+Ils ne peuvent utiliser les données que dans le cadre des missions qui leur sont confiées et conformément aux instructions applicables.
+
+ARTICLE 21 – PUBLICITÉ ET COMMUNICATION COMMERCIALE
+
+NOHIVO peut communiquer avec ses utilisateurs afin de leur transmettre :
+
+* Des informations relatives à leurs commandes.
+* Des notifications de réservation.
+* Des informations sur leurs courses.
+* Des alertes de sécurité.
+* Des modifications importantes des services.
+* Des informations commerciales lorsque les conditions légales sont respectées.
+
+Les communications commerciales doivent respecter les règles applicables en matière de prospection.
+
+Lorsque le consentement est requis, l’utilisateur doit pouvoir le retirer ou se désinscrire facilement.
+
+Le refus des communications commerciales ne doit pas empêcher la réception des notifications indispensables au fonctionnement des services.
+
+ARTICLE 22 – TRAITEMENTS AUTOMATISÉS
+
+NOHIVO peut utiliser des systèmes automatisés pour certaines fonctionnalités, notamment :
+
+* La recherche de produits.
+* La recommandation de services.
+* Le calcul des distances.
+* L’estimation des trajets.
+* La détection d’activités inhabituelles.
+* L’organisation des demandes.
+* L’amélioration des résultats de recherche.
+
+Lorsque des décisions individuelles produisent des effets juridiques ou des conséquences significatives sur un utilisateur, NOHIVO applique les garanties prévues par la réglementation applicable.
+
+Les utilisateurs bénéficient des droits d’information et de contestation prévus par la loi.
+
+ARTICLE 23 – MODIFICATION DE LA POLITIQUE
+
+Dolvebi & Horizia SARL se réserve le droit de modifier la présente politique lorsque cela est nécessaire pour tenir compte :
+
+* De l’évolution des services NOHIVO.
+* De nouvelles fonctionnalités.
+* De changements techniques.
+* De nouvelles obligations légales.
+* De l’évolution des exigences de sécurité.
+* Du développement international de la plateforme.
+
+La version actualisée est publiée sur le site officiel www.nohivo.space.
+
+En cas de modification importante, les utilisateurs sont informés par un moyen de communication approprié.
+
+La date de dernière mise à jour figure en haut du document.
+
+ARTICLE 24 – CONTACT ET RÉCLAMATIONS
+
+Pour toute question concernant la confidentialité et la protection des données personnelles, les utilisateurs peuvent contacter :
+
+DOLVEBl & HORIZIA SARL
+Service de protection des données – NOHIVO
+
+Adresse : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
+
+E-mail : nohivopro@gmail.com
+
+Site officiel : https://www.nohivo.space
+
+Les utilisateurs peuvent également exercer les voies de recours et saisir l’autorité compétente en matière de protection des données personnelles, dans les conditions prévues par la législation applicable.
+
+ARTICLE 25 – ENGAGEMENT FINAL
+
+Dolvebi & Horizia SARL considère la protection des données personnelles comme un élément fondamental de la confiance entre NOHIVO et ses utilisateurs.
+
+À ce titre, la société s’engage à :
+
+* Traiter les données avec transparence et responsabilité.
+* Limiter la collecte aux informations nécessaires.
+* Protéger les informations contre les accès non autorisés.
+* Respecter les droits des utilisateurs.
+* Encadrer les accès des collaborateurs et prestataires.
+* Améliorer continuellement ses dispositifs de sécurité.
+* Respecter les dispositions légales applicables dans les pays où NOHIVO exerce ses activités.
+
+La présente politique constitue le document de référence relatif à la confidentialité et à la protection des données personnelles de l’écosystème NOHIVO.
+
+DOLVEBl & HORIZIA SARL
+
+NOHIVO – Le bon service, au bon endroit.

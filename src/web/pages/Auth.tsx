@@ -441,6 +441,9 @@ export function RegisterPage() {
         </Field>
         <button className="btn-primary w-full" disabled={busy || intermediary.state !== "found"}>{t("auth.submitRegister")}</button>
         <p className="text-center text-sm text-slate-600">
+          <Link to="/confidentialite" className="font-semibold text-brand-700 underline">{lang === "en" ? "Privacy policy" : "Politique de confidentialité"}</Link>
+        </p>
+        <p className="text-center text-sm text-slate-600">
           {t("auth.haveAccount")} <Link to="/connexion" className="font-semibold text-brand-700">{t("nav.login")}</Link>
         </p>
       </form>

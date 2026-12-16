@@ -167,7 +167,7 @@ function AdsConsentCard({ pick }: { pick: (fr: string, en: string) => string }) 
       <p className="font-display text-lg font-bold leading-snug text-ink">{pick("Des pubs selon ce qui vous intéresse ?", "Ads based on what interests you?")}</p>
       <p className="mt-1 text-sm text-slate-500">
         {pick("Vos recherches et vos commandes sur NOHIVO, jamais vendues.", "Your searches and orders on NOHIVO, never sold.")}{" "}
-        <Link to="/parametres#publicites" className="font-semibold text-brand-700 underline">{pick("Détails", "Details")}</Link>
+        <Link to="/confidentialite" className="font-semibold text-brand-700 underline">{pick("Confidentialité", "Privacy")}</Link>
       </p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => answer(true)} className="btn-primary h-11 rounded-xl">{pick("Oui", "Yes")}</button>
