@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { ApiError } from "./http";
 import { notify } from "./notify";
+import { getSplit, sponsorOf } from "./settlement";
 
 /**
  * Wallets: one balance per user and currency.
@@ -279,8 +280,33 @@ export async function settleCommissionFromWallet(
     WHERE id = ${cm.id} AND status = 'due' RETURNING id`);
   if (!updated.length) throw new ApiError(409, "commission_not_due");
   const bookingRows = await tx.execute(sql`SELECT booking_id AS "bookingId" FROM commissions WHERE id = ${cm.id}`);
-  await move(tx, wallet, -Number(cm.amountMinor), "commission", {
-    bookingId: (bookingRows[0] as { bookingId: string }).bookingId,
-    actorId,
+  const bookingId = (bookingRows[0] as { bookingId: string }).bookingId;
+  await move(tx, wallet, -Number(cm.amountMinor), "commission", { bookingId, actorId });
+  await payWorkersSponsor(tx, { bookingId, proUserId, commissionMinor: Number(cm.amountMinor), currency: cm.currency, actorId });
+}
+
+/**
+ * NOHIVO WORKERS (Romaric, 2026-12-16): whoever recommended a professional earns 3,5 % (the sponsor rate of the
+ * payment split) of each job the professional is paid for, taken from the NOHIVO commission the professional has
+ * just paid on that job: the professional's own earnings never change, and the share never exceeds that commission.
+ * Same sponsor rules as for rides: one level only, and a user whose partnership has ended earns nothing.
+ */
+async function payWorkersSponsor(tx: Executor, j: { bookingId: string; proUserId: string; commissionMinor: number; currency: string; actorId: string | null }) {
+  const sponsor = await sponsorOf(tx, j.proUserId);
+  if (!sponsor || sponsor.referrerId === j.proUserId) return;
+  const [b] = (await tx.execute(sql`SELECT coalesce(nullif(paid_minor, 0), price_minor)::float8 AS "baseMinor" FROM bookings WHERE id = ${j.bookingId}`)) as unknown as { baseMinor: number | null }[];
+  const base = Number(b?.baseMinor ?? 0);
+  const { referrerBp } = await getSplit(tx);
+  const amount = Math.min(Math.floor((base * referrerBp) / 10000), j.commissionMinor);
+  if (!(amount > 0)) return;
+  const rows = await tx.execute(sql`INSERT INTO referral_rewards (kind, beneficiary_id, referral_id, source_type, source_id, source_user_id,
+      base_minor, rate_bp, amount_minor, currency_code, status, available_at, credited_at)
+    VALUES ('user_referral', ${sponsor.referrerId}, ${sponsor.id}, 'booking', ${j.bookingId}, ${j.proUserId}, ${base}, ${referrerBp},
+      ${amount}, ${j.currency}, 'available', now(), now())
+    ON CONFLICT (kind, source_type, source_id) DO NOTHING RETURNING id`);
+  const rewardId = (rows[0] as { id: string } | undefined)?.id;
+  if (!rewardId) return; // already paid for this job
+  await move(tx, await walletId(tx, sponsor.referrerId, j.currency), amount, "user_referral", {
+    bucket: "commission", bookingId: j.bookingId, rewardId, counterpartyId: j.proUserId, actorId: j.actorId,
   });
 }

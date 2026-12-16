@@ -21,6 +21,8 @@ function MemberIdCard({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const link = `${window.location.origin}/inscription?parrain=${user.memberId}`;
+  const until = user.partnerUntil ? new Date(user.partnerUntil) : null;
+  const untilText = until ? until.toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
 
   const share = async () => {
     const text = l(`Rejoins NOHIVO avec mon identifiant ${user.memberId}`, `Join NOHIVO with my identifier ${user.memberId}`);
@@ -52,8 +54,17 @@ function MemberIdCard({ user }: { user: User }) {
       </div>
       {active && (
         <p className="mt-3 text-sm text-slate-600">
-          {l("Partenaire actif : vous gagnez 3,5 % sur chaque course GO et livraison faite par les chauffeurs et livreurs que vous avez invités.", "Active partner: you earn 3.5% on every GO ride and delivery made by the drivers and couriers you invited.")}
+          {l("Partenaire : vous gagnez 3,5 % sur chaque course GO et livraison des chauffeurs et livreurs que vous avez invités, et sur les paiements des professionnels WORKERS que vous avez recommandés.", "Partner: you earn 3.5% on every GO ride and delivery made by the drivers and couriers you invited, and on the payments of the WORKERS professionals you recommended.")}
         </p>
+      )}
+      {active && !user.partnerExempt && until && (
+        until > new Date()
+          ? <p className="mt-2 rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-900">
+              {l(`Partenariat actif jusqu'au ${untilText}. Chaque course, achat ou commande ajoute 30 jours.`, `Partnership active until ${untilText}. Each ride, purchase or order adds 30 days.`)}
+            </p>
+          : <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+              {l(`Partenariat en pause depuis le ${untilText} : vous gardez votre équipe. Votre prochaine course, achat ou commande le relance.`, `Partnership on hold since ${untilText}: you keep your team. Your next ride, purchase or order brings it back.`)}
+            </p>
       )}
       {!active && open && (
         <div id="partner-steps" className="mt-4 border-t border-slate-100 pt-4">

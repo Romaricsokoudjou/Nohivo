@@ -56,6 +56,8 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     status: SessionUser["status"];
     member_id: string;
     activated_at: Date | null;
+    partner_until: Date | null;
+    partner_exempt: boolean;
     email_verified_at: Date | null;
     avatar_key: string | null;
     whatsapp: string | null;
@@ -66,7 +68,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     permissions: string[] | null;
   }>(sql`
     SELECT u.id, u.email, u.phone, u.first_name, u.last_name, u.country_code, u.city_id, u.language,
-           u.status, u.member_id, u.activated_at, u.email_verified_at, u.avatar_key, u.whatsapp,
+           u.status, u.member_id, u.activated_at, u.partner_until, nohivo_partner_exempt(u.id) AS partner_exempt, u.email_verified_at, u.avatar_key, u.whatsapp,
            u.blue_badge_at IS NOT NULL AS blue_badge,
            (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id) AS banner_key,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
@@ -90,6 +92,8 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     status: r.status,
     memberId: r.member_id,
     activatedAt: r.activated_at,
+    partnerUntil: r.partner_until,
+    partnerExempt: r.partner_exempt,
     emailVerifiedAt: r.email_verified_at,
     avatarKey: r.avatar_key,
     whatsapp: r.whatsapp,

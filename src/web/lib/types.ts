@@ -12,6 +12,10 @@ export interface User {
   memberId: string;
   /** Null while the account waits for activation (first personal order paid). */
   activatedAt: string | null;
+  /** End of the partnership of a user (90 days from the first order, +30 days per paid order); null before it. */
+  partnerUntil: string | null;
+  /** Workers and the NOHIVO team: their partnership never ends. */
+  partnerExempt: boolean;
   emailVerifiedAt: string | null;
   /** Profile photo (every account). */
   avatarKey: string | null;
