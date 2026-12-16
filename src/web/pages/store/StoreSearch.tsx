@@ -230,11 +230,11 @@ export function StoreSearchPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-2xl font-bold text-ink">{title}</h1>
         <div className="flex items-center gap-2">
-          <select className="input py-1.5 text-sm" value={get("sort")} onChange={(e) => set("sort", e.target.value)} aria-label={l("Trier", "Sort")}>
-            <option value="">{l("Nouveautés", "Newest")}</option>
+          <select className="input py-1.5 text-sm" value={get("sort") === "price_asc" ? "" : get("sort")} onChange={(e) => set("sort", e.target.value)} aria-label={l("Trier", "Sort")}>
+            <option value="">{l("Moins chers d'abord", "Cheapest first")}</option>
+            <option value="price_desc">{l("Plus chers d'abord", "Dearest first")}</option>
+            <option value="new">{l("Nouveautés", "Newest")}</option>
             <option value="popular">{l("Populaires", "Popular")}</option>
-            <option value="price_asc">{l("Prix croissant", "Price: low to high")}</option>
-            <option value="price_desc">{l("Prix décroissant", "Price: high to low")}</option>
           </select>
           <button className="btn-outline px-3 py-1.5 lg:hidden" onClick={() => setShowFilters(true)} aria-label={l("Filtres", "Filters")}>
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />{activeCount > 0 && <span className="text-xs font-bold">{activeCount}</span>}
