@@ -260,7 +260,7 @@ export function HomeMagazine() {
       <AdsConsentCard pick={l} />
       <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} ads={homeAds} />
 
-      {/* Partners: 20 banners that change every 3 seconds */}
+      {/* Partners: 20 banners that change every 5 seconds, sliding towards the right */}
       <PartnerBanners signedIn={!!user} pick={l} />
     </div>
   );
