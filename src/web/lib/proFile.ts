@@ -9,6 +9,7 @@ export type ProFileItemKey =
   | "avatar"
   | "identity"
   | "business_registration"
+  | "recommendation"
   | "work_photos"
   | "prices";
 
@@ -50,6 +51,7 @@ export const ITEM_STEP: Record<ProFileItemKey, OnboardingStep> = {
   avatar: "photos",
   identity: "documents",
   business_registration: "documents",
+  recommendation: "documents",
   work_photos: "photos",
   prices: "tarifs",
 };
@@ -61,8 +63,9 @@ const LABELS: Record<ProFileItemKey, [string, string]> = {
   location: ["Lieu d'intervention et quartier", "Where you work and district"],
   hours: ["Horaires de travail", "Working hours"],
   avatar: ["Photo de profil", "Profile photo"],
-  identity: ["Pièce d'identité", "Identity document"],
+  identity: ["CNI recto et verso, et photo avec votre CNI", "ID card front and back, and photo with your ID card"],
   business_registration: ["Registre de commerce ou patente", "Business registration"],
+  recommendation: ["Preuve ou lettre de recommandation, avec un contact", "Proof or letter of recommendation, with a contact"],
   work_photos: ["Photos de vos réalisations", "Photos of your work"],
   prices: ["Tarifs", "Prices"],
 };

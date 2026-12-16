@@ -1,3 +1,4 @@
+import { RefereeForm } from "../../components/RefereeForm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { businessSpace, isBusinessKind } from "../../lib/business";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -26,6 +27,7 @@ interface ProData {
     lat: number | null; lng: number | null; travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean;
     publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; published: boolean;
     neighborhood: string | null; spokenLanguages: string[];
+    refereeName?: string | null; refereePhone?: string | null; refereeEmail?: string | null;
   };
   account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
@@ -659,6 +661,8 @@ function Wizard() {
           {step === "documents" && data && (
             <DocumentsStep
               kind={data.profile?.kind ?? "independent"}
+              referee={data.profile}
+              onRefereeSaved={() => void load()}
               documents={data.documents ?? []}
               busy={busy}
               error={error}
@@ -841,18 +845,24 @@ function PricesStep({ initial, currency, trades, busy, error, onBack, onSkip, on
 /* Step: documents                                                     */
 /* ------------------------------------------------------------------ */
 
-function DocumentsStep({ kind, documents, busy, error, onBack, onUpload, onNext }: {
-  kind: string; documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
+function DocumentsStep({ kind, referee, onRefereeSaved, documents, busy, error, onBack, onUpload, onNext }: {
+  kind: string; referee: ProData["profile"]; onRefereeSaved: () => void; documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
   busy: boolean; error: string; onBack: () => void; onUpload: (kind: string, f: File) => void; onNext: () => void;
 }) {
   const { l } = useL();
   const wanted: { kind: string; title: string; hint: string; required: boolean }[] = [
-    { kind: "identity", required: true, title: l("Pièce d'identité", "Identity document"), hint: l("Carte nationale d'identité, passeport ou titre de séjour, recto et verso lisibles.", "National ID card, passport or residence permit, both sides readable.") },
-    ...(kind === "company" || isBusinessKind(kind) ? [{ kind: "business_registration", required: true, title: l("Registre de commerce ou patente", "Business registration"), hint: l("Document officiel de votre entreprise.", "Official document of your company.") }] : []),
-    { kind: "certificate", required: false, title: l("Diplôme ou certificat (facultatif)", "Diploma or certificate (optional)"), hint: l("Il renforce la confiance des clients.", "It builds clients' trust.") },
+    // Romaric, 2026-12-16: few documents. The ID card is photographed beside a paper with the day's date and NOHIVO in capitals.
+    { kind: "identity", required: true, title: l("CNI recto", "ID card, front"), hint: l("À côté d'un papier où sont écrits la date du jour et NOHIVO.", "Beside a paper showing today's date and NOHIVO.") },
+    { kind: "identity_back", required: true, title: l("CNI verso", "ID card, back"), hint: l("À côté d'un papier où sont écrits la date du jour et NOHIVO.", "Beside a paper showing today's date and NOHIVO.") },
+    { kind: "identity_selfie", required: true, title: l("Photo de vous tenant votre CNI", "Photo of you holding your ID card"), hint: "" },
+    ...(kind === "company" || isBusinessKind(kind)
+      ? [{ kind: "business_registration", required: true, title: l("Registre de commerce ou patente", "Business registration"), hint: l("Document officiel de votre entreprise.", "Official document of your company.") }]
+      : [{ kind: "recommendation", required: true, title: l("Preuve ou lettre de recommandation", "Proof or letter of recommendation"), hint: l("Avec le contact de la personne qui vous recommande.", "With the contact of the person recommending you.") }]),
   ];
+  const needsReferee = !(kind === "company" || isBusinessKind(kind));
+  const refereeOk = !!referee?.refereeName && (!!referee.refereePhone || !!referee.refereeEmail);
   const status: Record<string, [string, string]> = { pending: [l("Envoyé, en attente de contrôle", "Sent, awaiting review"), "bg-amber-50 text-amber-800"], approved: [l("Validé", "Approved"), "bg-emerald-50 text-emerald-700"], rejected: [l("Refusé", "Rejected"), "bg-red-50 text-red-700"] };
-  const missingRequired = wanted.some((w) => w.required && !documents.some((d) => d.kind === w.kind && d.status !== "rejected"));
+  const missingRequired = wanted.some((w) => w.required && !documents.some((d) => d.kind === w.kind && d.status !== "rejected")) || (needsReferee && !refereeOk);
 
   return (
     <StepFrame icon={ShieldCheck} title={l("Vos documents de vérification", "Your verification documents")}
@@ -866,7 +876,7 @@ function DocumentsStep({ kind, documents, busy, error, onBack, onUpload, onNext 
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="flex items-center gap-2 font-semibold text-ink"><FileText className="h-4 w-4 text-gold-600" aria-hidden="true" />{w.title}</p>
-                <p className="mt-1 text-sm text-slate-600">{w.hint}</p>
+                {w.hint && <p className="mt-1 text-sm text-slate-600">{w.hint}</p>}
               </div>
               <FileButton accept="application/pdf,image/jpeg,image/png,image/webp" label={docs.length ? l("Ajouter un fichier", "Add a file") : l("Envoyer", "Upload")} onFile={(f) => onUpload(w.kind, f)} disabled={busy} primary={w.required && !docs.length} />
             </div>
@@ -881,6 +891,7 @@ function DocumentsStep({ kind, documents, busy, error, onBack, onUpload, onNext 
                 ))}
               </ul>
             )}
+            {w.kind === "recommendation" && <RefereeForm initial={referee} onSaved={onRefereeSaved} />}
           </div>
         );
       })}

@@ -272,7 +272,8 @@ adminRoutes.get("/verifications/:proId", async (c) => {
            pp.info_request AS "infoRequest", pp.info_requested_at AS "infoRequestedAt", pp.info_request_documents AS "infoRequestDocuments",
            pp.rejection_reason AS "rejectionReason", ci.name AS city, u.avatar_key AS "avatarKey", u.email, u.phone, u.first_name || ' ' || u.last_name AS "ownerName",
            to_char(u.birth_date, 'YYYY-MM-DD') AS "birthDate", u.phone_verified_at IS NOT NULL AS "phoneVerified",
-           pp.neighborhood, pp.spoken_languages AS "spokenLanguages", pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress"
+           pp.neighborhood, pp.spoken_languages AS "spokenLanguages", pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress",
+           pp.referee_name AS "refereeName", pp.referee_phone AS "refereePhone", pp.referee_email AS "refereeEmail"
     FROM pro_profiles pp JOIN users u ON u.id = pp.user_id JOIN cities ci ON ci.id = pp.city_id WHERE pp.id = ${proId}`);
   if (!pro) throw new ApiError(404, "pro_not_found");
   const documents = await c.var.db.execute(sql`
@@ -300,7 +301,7 @@ adminRoutes.post("/verifications/:proId/start-review", async (c) => {
   return c.json({ ok: true, accountStatus: "in_review" });
 });
 
-const DOCUMENT_KINDS = ["identity", "business_registration", "certificate", "insurance", "other"] as const;
+const DOCUMENT_KINDS = ["identity", "identity_back", "identity_selfie", "recommendation", "business_registration", "certificate", "insurance", "other"] as const;
 
 /**
  * Asks the professional for additional documents or information. The file goes back to the professional,

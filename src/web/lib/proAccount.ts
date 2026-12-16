@@ -38,7 +38,10 @@ export const proAccountTone = (s: ProAccountStatus): string =>
 export const PRO_ACCOUNT_PATH: ProAccountStatus[] = ["incomplete", "documents_submitted", "pending_review", "in_review", "approved"];
 
 export const DOCUMENT_LABELS: Record<string, [string, string]> = {
-  identity: ["Pièce d'identité", "Identity document"],
+  identity: ["CNI recto", "ID card front"],
+  identity_back: ["CNI verso", "ID card back"],
+  identity_selfie: ["Photo en tenant sa CNI", "Photo holding the ID card"],
+  recommendation: ["Preuve ou lettre de recommandation", "Proof or letter of recommendation"],
   business_registration: ["Registre de commerce", "Business registration"],
   certificate: ["Diplôme ou certificat", "Diploma or certificate"],
   insurance: ["Assurance professionnelle", "Professional insurance"],

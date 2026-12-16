@@ -660,10 +660,24 @@ myProRoutes.delete("/photos/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Who recommends the professional: a name and a way to reach them (WhatsApp or call, or e-mail). */
+myProRoutes.put("/referee", async (c) => {
+  const { profile } = await requireOwnProfile(c);
+  const input = await parseBody(c, z.object({
+    name: z.string().trim().min(2).max(120),
+    phone: z.string().trim().max(30).regex(/^[+0-9 ().-]*$/).optional().default(""),
+    email: z.union([z.literal(""), z.string().trim().toLowerCase().email().max(160)]).optional().default(""),
+  }).refine((v) => v.phone.replace(/\D/g, "").length >= 6 || v.email !== "", { message: "contact_required", path: ["phone"] }));
+  await c.var.db.update(schema.proProfiles)
+    .set({ refereeName: input.name, refereePhone: input.phone || null, refereeEmail: input.email || null, updatedAt: new Date() })
+    .where(eq(schema.proProfiles.id, profile.id));
+  return c.json({ ok: true });
+});
+
 myProRoutes.post("/documents", async (c) => {
   const { profile } = await requireOwnProfile(c);
   const { file, ext, form } = await readUpload(c, DOC_TYPES, MAX_DOC);
-  const kind = z.enum(["identity", "business_registration", "certificate", "insurance", "other"]).safeParse(form.get("kind"));
+  const kind = z.enum(["identity", "identity_back", "identity_selfie", "recommendation", "business_registration", "certificate", "insurance", "other"]).safeParse(form.get("kind"));
   if (!kind.success) throw new ApiError(422, "document_kind_invalid");
   const key = `private/documents/${profile.id}/${randomToken(16)}.${ext}`;
   await putObject(c.env, c.var.db, key, file);
