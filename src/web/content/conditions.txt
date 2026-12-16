@@ -1,0 +1,551 @@
+CONDITIONS GÉNÉRALES D’UTILISATION ET DE SERVICES (CGU/CGS) – NOHIVO
+
+Dernière mise à jour : 16 décembre 2026
+
+PRÉAMBULE
+
+Les présentes Conditions Générales d’Utilisation et de Services (CGU/CGS) définissent les règles d’accès, d’utilisation et de fonctionnement de la plateforme NOHIVO.
+
+NOHIVO est une plateforme numérique multiservices destinée à faciliter la mise en relation entre particuliers, professionnels, chauffeurs, livreurs, établissements d’hébergement, fournisseurs et entreprises.
+
+La plateforme est exploitée par :
+
+DOLVEBI & HORIZIA SARL
+Raison sociale : Dolvebi & Horizia SARL
+RCCM : CM-DLA-01-2026-B12-00843
+NIU : M092619006614R
+Siège social : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
+E-mail : nohivopro@gmail.com
+Site internet : www.nohivo.space
+
+En créant un compte, en accédant à la plateforme ou en utilisant l’un de ses services, l’utilisateur reconnaît avoir pris connaissance des présentes conditions et s’engage à les respecter.
+
+ARTICLE 1 – DÉFINITIONS
+
+Dans le présent document, les termes suivants ont les significations ci-dessous :
+
+NOHIVO : désigne la plateforme numérique multiservices exploitée par Dolvebi & Horizia SARL.
+
+La Société : désigne Dolvebi & Horizia SARL, exploitant de NOHIVO.
+
+Utilisateur : toute personne physique ou morale qui accède à NOHIVO ou utilise ses fonctionnalités.
+
+Client : toute personne qui commande un service, une course, une livraison, une réservation ou un produit.
+
+Prestataire : toute personne ou entreprise proposant des services sur NOHIVO.
+
+Chauffeur : personne autorisée à effectuer des déplacements ou des courses via NOHIVO.
+
+Livreur : personne autorisée à effectuer des opérations de livraison via NOHIVO.
+
+Fournisseur : commerçant ou entreprise autorisé à fournir à NOHIVO les produits vendus sur NOHIVO STORE.
+
+Hébergeur : propriétaire, gestionnaire ou exploitant d’un établissement ou logement proposé sur NOHIVO PLACE.
+
+Compte : espace personnel créé sur la plateforme permettant d’accéder aux fonctionnalités disponibles.
+
+NOHIVO Wallet : portefeuille numérique interne permettant de gérer certaines opérations financières autorisées sur la plateforme.
+
+Transaction : toute opération de paiement, de recharge, de commande, de réservation, de commission ou de remboursement effectuée dans l’environnement NOHIVO.
+
+ARTICLE 2 – OBJET DE LA PLATEFORME
+
+NOHIVO a pour objet de proposer un environnement numérique centralisé permettant aux utilisateurs d’accéder à différents services depuis une seule plateforme.
+
+Les services proposés comprennent notamment :
+
+1. NOHIVO GO : commande de courses et déplacements.
+2. NOHIVO RIDE : interface de gestion des chauffeurs et des opérations de transport.
+3. NOHIVO DELIVERY : livraison de colis, marchandises et autres biens autorisés.
+4. NOHIVO WORKERS : mise en relation avec des professionnels pour différents travaux et prestations.
+5. NOHIVO HOME SERVICES : services à domicile, notamment entretien, ménage, assistance et garde d’enfants.
+6. NOHIVO PLACE : recherche et réservation d’hôtels, appartements, maisons, villas et autres hébergements.
+7. NOHIVO STORE : commercialisation de produits, notamment téléphones, ordinateurs, tablettes et accessoires.
+8. NOHIVO ADS : diffusion de publicités dans l’application.
+9. Profils et fil d’actualité : profils publics, abonnements entre profils, publications, stories et commentaires.
+
+La Société peut faire évoluer, ajouter, suspendre ou retirer certaines fonctionnalités selon ses besoins opérationnels, techniques et commerciaux, sous réserve des obligations légales et contractuelles applicables.
+
+ARTICLE 3 – NATURE ET RÔLE DE NOHIVO
+
+NOHIVO agit comme une plateforme numérique facilitant l’accès aux services et la mise en relation entre les différentes catégories d’utilisateurs.
+
+Selon le service concerné, NOHIVO peut intervenir dans :
+
+* La réception et la transmission des commandes.
+* La présentation des offres et des prestataires.
+* La gestion des réservations.
+* Le suivi des courses et des livraisons.
+* L’encaissement et la répartition des paiements via les prestataires autorisés.
+* Le traitement des réclamations.
+* Le contrôle des comptes et des activités.
+* La gestion des commissions et des rémunérations prévues.
+
+Les conditions particulières de chaque service déterminent les responsabilités respectives de NOHIVO et des autres parties.
+
+NOHIVO ne garantit pas qu’un utilisateur trouvera systématiquement un prestataire disponible dans sa zone géographique.
+
+La Société s’engage néanmoins à mettre en œuvre des moyens raisonnables pour assurer le fonctionnement et l’amélioration de la plateforme.
+
+ARTICLE 4 – CONDITIONS D’ACCÈS ET CRÉATION DE COMPTE
+
+L’accès à certaines fonctionnalités nécessite la création d’un compte personnel.
+
+L’utilisateur s’engage à :
+
+* Fournir des informations exactes et à jour.
+* Utiliser une adresse électronique et un numéro de téléphone valides.
+* Protéger ses identifiants de connexion.
+* Ne pas partager son compte avec des personnes non autorisées.
+* Signaler toute utilisation suspecte de son compte.
+* Ne pas créer plusieurs comptes dans le but de contourner les règles de la plateforme.
+
+La Société peut demander des justificatifs d’identité ou des informations complémentaires lorsque cela est nécessaire à la sécurité, à la vérification ou au fonctionnement d’un service.
+
+L’utilisateur est responsable des opérations réalisées depuis son compte, sauf lorsqu’une utilisation frauduleuse ou non autorisée est établie dans les conditions prévues par la loi.
+
+ARTICLE 5 – ACCÈS DES PROFESSIONNELS ET PARTENAIRES
+
+Les personnes souhaitant proposer leurs services sur NOHIVO doivent effectuer les démarches d’inscription et de vérification prévues pour leur catégorie.
+
+Selon leur activité, elles peuvent être tenues de fournir :
+
+* Une pièce d’identité valide.
+* Une photographie récente.
+* Des coordonnées téléphoniques.
+* Une adresse ou une zone d’activité.
+* Des justificatifs professionnels.
+* Des documents relatifs aux véhicules ou aux équipements.
+* Des autorisations administratives lorsque leur activité l’exige.
+* Des informations bancaires ou Mobile Money nécessaires aux paiements.
+
+NOHIVO se réserve le droit d’accepter, de refuser ou de suspendre une inscription lorsque les conditions d’admission ne sont pas remplies.
+
+L’inscription ne garantit pas un volume minimal de commandes, de courses, de réservations ou de revenus.
+
+Les prestataires restent responsables de la légalité de leur activité, de leurs qualifications et du respect des réglementations applicables.
+
+ARTICLE 6 – UTILISATION DE NOHIVO GO ET NOHIVO RIDE
+
+Les services de transport permettent aux utilisateurs de solliciter des courses auprès des chauffeurs disponibles.
+
+Le client doit :
+
+* Indiquer correctement son point de départ et sa destination.
+* Fournir les informations nécessaires à la prise en charge.
+* Respecter le chauffeur et les règles de sécurité.
+* Régler le montant applicable à la course.
+
+Le chauffeur doit :
+
+* Disposer des autorisations nécessaires pour exercer.
+* Utiliser un véhicule conforme aux exigences applicables.
+* Respecter les règles de circulation.
+* Traiter les clients avec respect.
+* Effectuer les courses acceptées conformément aux informations communiquées.
+* Ne pas manipuler artificiellement les tarifs ou les trajets.
+* Ne pas utiliser de faux comptes ou de fausses courses.
+
+Les tarifs, frais éventuels et modalités de paiement sont affichés avant la confirmation de la commande, dans la mesure des informations disponibles.
+
+Toute annulation peut entraîner des frais lorsque les conditions correspondantes ont été préalablement communiquées.
+
+ARTICLE 7 – UTILISATION DE NOHIVO DELIVERY
+
+NOHIVO DELIVERY permet de solliciter des services de livraison de colis, marchandises et autres biens autorisés.
+
+Le client doit fournir des informations exactes concernant :
+
+* Le lieu de récupération.
+* Le lieu de livraison.
+* La nature du colis.
+* Les coordonnées du destinataire.
+* Toute instruction utile à la livraison.
+
+Il est interdit d’utiliser le service pour transporter des produits illicites, dangereux, interdits ou soumis à restriction sans les autorisations requises.
+
+Le livreur doit respecter les instructions de livraison et prendre les précautions raisonnables pour préserver les biens qui lui sont confiés.
+
+Les modalités de prise en charge, de livraison, de réclamation et d’indemnisation dépendent notamment de la nature du colis, du service souscrit et des responsabilités établies.
+
+ARTICLE 8 – UTILISATION DE NOHIVO WORKERS
+
+NOHIVO WORKERS permet aux utilisateurs de rechercher et de solliciter des professionnels dans différents domaines.
+
+Les professionnels peuvent exercer depuis :
+
+* Un bureau.
+* Une boutique.
+* Un atelier.
+* Un établissement professionnel.
+* Le domicile du client.
+* Tout autre lieu autorisé pour leur activité.
+
+Les prestations, prix, délais et conditions d’exécution doivent être communiqués clairement au client avant la confirmation de la commande.
+
+Le professionnel est tenu d’exécuter les prestations conformément aux engagements convenus et aux règles de son métier.
+
+NOHIVO peut intervenir dans le traitement des réclamations, la vérification des profils et la gestion des paiements selon les modalités du service.
+
+ARTICLE 9 – UTILISATION DE NOHIVO HOME SERVICES
+
+NOHIVO HOME SERVICES est destiné à faciliter l’accès aux services à domicile, notamment :
+
+* Le ménage et l’entretien.
+* L’assistance à domicile.
+* La garde d’enfants.
+* Les prestations domestiques autorisées.
+* D’autres services définis par NOHIVO.
+
+Les personnes recrutées ou autorisées à exercer dans le cadre de NOHIVO HOME SERVICES peuvent être soumises à des procédures de vérification, de formation et de contrôle.
+
+La Société peut établir des règles spécifiques de sélection, de sécurité et de suivi des intervenants.
+
+Les clients doivent fournir un environnement de travail raisonnablement sûr et communiquer les informations nécessaires à la bonne exécution de la prestation.
+
+Les intervenants doivent respecter la confidentialité, la dignité, les biens et la sécurité des personnes chez lesquelles ils interviennent.
+
+Toute situation présentant un risque pour un enfant ou une personne vulnérable doit être signalée sans délai.
+
+ARTICLE 10 – UTILISATION DE NOHIVO PLACE
+
+NOHIVO PLACE permet de consulter et de réserver différents types d’hébergement :
+
+* Hôtels.
+* Appartements.
+* Maisons.
+* Villas.
+* Studios.
+* Autres logements autorisés.
+
+Les établissements et propriétaires doivent fournir des informations exactes concernant leurs hébergements, leurs tarifs, leurs équipements, leurs disponibilités et leurs conditions de réservation.
+
+NOHIVO peut accompagner les établissements dans leur intégration à la plateforme, notamment par la création de leur compte et la configuration de leur espace de gestion.
+
+Les conditions de réservation, de séjour, d’annulation et de remboursement doivent être communiquées au client avant la confirmation de son paiement.
+
+Les hébergeurs sont responsables de la conformité de leurs établissements aux exigences légales et de sécurité applicables.
+
+NOHIVO peut suspendre une annonce en cas de fausse information, de plainte sérieuse ou de manquement contractuel.
+
+ARTICLE 11 – UTILISATION DE NOHIVO STORE
+
+NOHIVO STORE permet à la Société de vendre des produits fournis par des fournisseurs autorisés. NOHIVO publie elle-même les produits.
+
+Les produits proposés doivent respecter les catégories et critères de qualité définis par NOHIVO.
+
+Pour les catégories de produits soumises à des exigences particulières, notamment les téléphones, ordinateurs et tablettes, les fournisseurs doivent respecter les conditions de garantie et d’authenticité annoncées.
+
+Les fournisseurs s’engagent à :
+
+* Livrer à NOHIVO des produits authentiques et conformes à leur description, dans les délais convenus.
+* Indiquer les garanties applicables.
+* Fournir les documents commerciaux requis.
+* Respecter les règles de protection des consommateurs.
+
+Les conditions de livraison, de retour, de remplacement et de remboursement sont précisées dans la politique de remboursement et les conditions particulières de vente.
+
+11.1 Paiement échelonné des téléphones
+
+NOHIVO peut proposer des téléphones neufs avec paiement échelonné, selon les offres disponibles.
+
+Les conditions applicables comprennent notamment :
+
+* La durée de paiement autorisée.
+* Le nombre de tranches défini par l’administration.
+* Le montant de chaque échéance.
+* Une première tranche représentant au minimum un quart du prix initial du téléphone.
+* La présentation d’un garant répondant aux critères d’éligibilité.
+* La signature d’un contrat de vente et de paiement échelonné.
+
+Le garant peut notamment être une personne disposant d’une entreprise légalement constituée ou un salarié acceptant les garanties et modalités de retenue sur salaire prévues par un accord valable.
+
+Chaque opération fait l’objet de conditions contractuelles particulières.
+
+ARTICLE 12 – TARIFS, COMMISSIONS ET FRAIS
+
+Les tarifs des services sont déterminés selon les catégories, les distances, les prestations, les fournisseurs, les établissements et les conditions commerciales applicables.
+
+Les frais et commissions applicables sont communiqués aux utilisateurs concernés avant la validation des opérations, ou dans leurs contrats professionnels.
+
+NOHIVO peut percevoir des commissions sur les opérations réalisées par l’intermédiaire de la plateforme.
+
+À titre de règles commerciales actuellement prévues :
+
+* NOHIVO PLACE : commission de 15 % sur les réservations concernées.
+* NOHIVO STORE : commission de 10 % sur les ventes concernées.
+
+Les autres commissions, frais de service, abonnements et rémunérations sont définis dans les conditions propres à chaque module et les contrats correspondants.
+
+La Société peut modifier ses tarifs et commissions pour l’avenir, sous réserve d’en informer les personnes concernées et de respecter les engagements contractuels en cours.
+
+Aucune modification ne doit être appliquée rétroactivement à une transaction déjà confirmée, sauf accord valable ou obligation légale.
+
+ARTICLE 13 – PAIEMENTS ET MOYENS DE TRANSACTION
+
+NOHIVO peut accepter différents moyens de paiement selon les pays et les fonctionnalités disponibles :
+
+* MTN Mobile Money.
+* Orange Money.
+* Cartes bancaires Visa et Mastercard.
+* NOHIVO Wallet.
+* Autres moyens de paiement autorisés et intégrés.
+
+Les paiements électroniques peuvent être traités par des prestataires spécialisés.
+
+Une commande ou une réservation ne devient définitive qu’après confirmation du paiement lorsque celui-ci est exigé.
+
+La Société peut suspendre temporairement une opération en cas d’échec de paiement, de suspicion de fraude ou de vérification nécessaire.
+
+L’utilisateur doit vérifier les informations de paiement avant toute confirmation.
+
+ARTICLE 14 – NOHIVO WALLET
+
+Le NOHIVO Wallet permet aux utilisateurs d’effectuer certaines opérations financières internes à la plateforme.
+
+Ses fonctionnalités peuvent inclure :
+
+* La recharge du portefeuille.
+* Le paiement de services.
+* La réception de sommes autorisées.
+* Le suivi des transactions.
+* Certaines opérations de retrait lorsque cette fonctionnalité est disponible.
+
+Le portefeuille ne constitue pas, à lui seul, un compte bancaire.
+
+Les conditions de recharge, d’utilisation, de retrait et de remboursement sont soumises aux fonctionnalités disponibles et aux réglementations applicables.
+
+Les crédits promotionnels, bonus et avantages accordés par NOHIVO sont soumis à leurs conditions particulières.
+
+Toute opération suspecte peut faire l’objet de vérifications et de mesures de sécurité proportionnées.
+
+ARTICLE 15 – RÉMUNÉRATION DES CHAUFFEURS, LIVREURS ET PROFESSIONNELS
+
+Les modalités de rémunération dépendent du service et des accords applicables à chaque catégorie.
+
+La plateforme peut appliquer une répartition entre :
+
+* La rémunération du prestataire.
+* Les commissions de NOHIVO.
+* Les frais de service.
+* Les avantages ou commissions de parrainage, lorsqu’ils sont prévus.
+
+Les montants, pourcentages et échéances sont communiqués dans les espaces professionnels ou les contrats concernés.
+
+Les retraits sont soumis aux seuils, vérifications et moyens de paiement disponibles.
+
+La Société peut suspendre un retrait lorsqu’une opération fait l’objet d’une vérification légitime.
+
+ARTICLE 16 – ABONNEMENTS ET CONDITIONS D’ACTIVITÉ
+
+Certains profils professionnels peuvent être soumis à un abonnement périodique.
+
+Lorsque cette condition s’applique, le montant, la durée et les modalités de renouvellement sont affichés avant la souscription.
+
+En cas d’expiration ou de non-renouvellement d’un abonnement nécessaire à l’activité, NOHIVO peut limiter temporairement l’accès aux commandes ou rendre le profil indisponible jusqu’à régularisation.
+
+Les chauffeurs et livreurs reçoivent un essai gratuit de 10 jours à la validation de leur dossier, puis passent hors service jusqu’au paiement de leur abonnement mensuel.
+
+Les abonnements et leurs conditions ne doivent pas être confondus avec les commissions prélevées sur les transactions.
+
+ARTICLE 17 – ANNULATIONS ET REMBOURSEMENTS
+
+Les demandes d’annulation et de remboursement sont soumises à la Politique de remboursement et d’annulation de NOHIVO.
+
+Cette politique constitue un document complémentaire aux présentes conditions générales.
+
+Les utilisateurs doivent consulter les conditions particulières applicables à chaque service avant de confirmer une commande ou une réservation.
+
+Les remboursements peuvent être intégraux ou partiels selon les circonstances et les responsabilités établies.
+
+Toute demande doit être examinée et validée selon la procédure prévue.
+
+Les droits légaux des consommateurs demeurent applicables.
+
+ARTICLE 18 – OBLIGATIONS DES UTILISATEURS
+
+Tout utilisateur s’engage à :
+
+* Utiliser NOHIVO de manière légale et loyale.
+* Respecter les autres utilisateurs.
+* Ne pas transmettre de fausses informations.
+* Ne pas utiliser la plateforme à des fins frauduleuses.
+* Ne pas détourner les systèmes de paiement.
+* Ne pas porter atteinte à la sécurité de la plateforme.
+* Ne pas publier de contenus illégaux ou trompeurs.
+* Ne pas utiliser les coordonnées des autres utilisateurs à des fins abusives.
+* Respecter les règles propres aux différents services.
+
+Tout comportement contraire aux présentes conditions peut entraîner des mesures correctives ou disciplinaires.
+
+ARTICLE 19 – SÉCURITÉ ET COMPORTEMENTS INTERDITS
+
+Il est strictement interdit d’utiliser NOHIVO pour :
+
+* Organiser des activités criminelles.
+* Commercialiser des produits interdits.
+* Effectuer des paiements frauduleux.
+* Usurper l’identité d’une autre personne.
+* Harceler, menacer ou intimider d’autres utilisateurs.
+* Organiser des transactions fictives.
+* Manipuler les évaluations et les avis.
+* Contourner les commissions ou les systèmes de contrôle de manière frauduleuse.
+* Accéder sans autorisation aux comptes ou aux données d’autrui.
+
+NOHIVO peut prendre des mesures de protection en présence d’indices sérieux d’un comportement dangereux ou frauduleux.
+
+ARTICLE 20 – AVIS, NOTES ET ÉVALUATIONS
+
+Les utilisateurs peuvent être invités à noter les services et à publier des commentaires après une transaction.
+
+Les évaluations doivent être sincères, pertinentes et fondées sur une expérience réelle.
+
+Il est interdit de publier :
+
+* De faux avis.
+* Des accusations volontairement mensongères.
+* Des menaces.
+* Des informations personnelles non autorisées.
+* Des contenus injurieux ou discriminatoires.
+
+NOHIVO peut retirer les contenus contraires aux règles de la plateforme et suspendre les comptes responsables de manipulations répétées.
+
+ARTICLE 21 – RESPONSABILITÉS DE NOHIVO
+
+La Société met en œuvre des moyens raisonnables pour assurer le fonctionnement, la sécurité et l’amélioration de la plateforme.
+
+Toutefois, elle ne garantit pas :
+
+* Une disponibilité permanente et sans interruption.
+* La présence permanente de prestataires dans toutes les zones.
+* Un volume minimum de commandes ou de réservations.
+* L’absence totale d’incidents techniques.
+* La disponibilité continue des services de paiement externes.
+
+La responsabilité de NOHIVO est appréciée selon son rôle effectif dans chaque opération, ses engagements contractuels et les dispositions légales applicables.
+
+Aucune disposition des présentes conditions ne peut supprimer une responsabilité que la loi impose à la Société.
+
+ARTICLE 22 – RESPONSABILITÉS DES PRESTATAIRES ET FOURNISSEURS
+
+Les chauffeurs, livreurs, professionnels, hébergeurs et fournisseurs restent responsables de leurs activités, de leurs autorisations et de leurs obligations professionnelles.
+
+Ils doivent notamment :
+
+* Respecter les lois applicables.
+* Fournir des informations exactes.
+* Exécuter leurs engagements.
+* Respecter les règles de sécurité.
+* Préserver les biens et les intérêts des clients.
+* Assumer leurs obligations fiscales, sociales et professionnelles selon leur situation.
+
+La Société peut demander des justificatifs afin de vérifier le respect de ces obligations.
+
+ARTICLE 23 – PROTECTION DES DONNÉES PERSONNELLES
+
+La Société collecte et traite certaines données nécessaires au fonctionnement de NOHIVO.
+
+Ces données peuvent comprendre :
+
+* Les informations d’identification.
+* Les coordonnées.
+* Les informations relatives aux commandes.
+* Les données de localisation nécessaires à certains services.
+* Les historiques de transactions.
+* Les informations relatives aux comptes professionnels.
+* Les informations nécessaires à la prévention des fraudes.
+
+Le traitement des données est réalisé conformément à la Politique de confidentialité de NOHIVO.
+
+Cette politique précise les finalités, les modalités de conservation, les destinataires et les droits des utilisateurs.
+
+ARTICLE 24 – PROPRIÉTÉ INTELLECTUELLE
+
+La marque NOHIVO, ses logos, ses interfaces, ses éléments graphiques, ses textes, ses fonctionnalités, ses logiciels et ses contenus protégés appartiennent à la Société ou sont exploités avec les autorisations nécessaires.
+
+Toute reproduction, modification, diffusion ou exploitation non autorisée de ces éléments est interdite.
+
+L’utilisation de la plateforme ne confère aucun droit de propriété sur ses éléments.
+
+ARTICLE 25 – SUSPENSION ET FERMETURE DES COMPTES
+
+La Société peut suspendre temporairement ou clôturer un compte en cas de :
+
+* Violation grave des présentes conditions.
+* Fraude ou tentative de fraude.
+* Usurpation d’identité.
+* Comportement dangereux.
+* Fourniture de faux documents.
+* Utilisation abusive de la plateforme.
+* Non-respect répété des obligations contractuelles.
+* Exigence légale ou décision d’une autorité compétente.
+
+Lorsque cela est possible, l’utilisateur est informé du motif de la mesure et des modalités de contestation.
+
+La clôture d’un compte ne supprime pas les obligations financières ou contractuelles déjà nées.
+
+Les soldes et transactions en cours doivent être traités conformément aux obligations légales et contractuelles applicables.
+
+ARTICLE 26 – FORCE MAJEURE
+
+La Société ne peut être tenue responsable d’un retard ou d’une inexécution résultant d’un événement répondant aux critères de la force majeure selon la loi applicable.
+
+Cela peut notamment concerner certaines catastrophes naturelles, conflits, interruptions majeures de réseaux, décisions administratives ou événements échappant raisonnablement à son contrôle.
+
+La Société prend, dans la mesure du possible, les dispositions nécessaires pour limiter les conséquences de ces événements.
+
+ARTICLE 27 – RÉCLAMATIONS ET RÈGLEMENT DES LITIGES
+
+Toute réclamation relative à l’utilisation de NOHIVO peut être adressée au service client.
+
+La Société privilégie une résolution amiable des différends.
+
+Les utilisateurs sont invités à communiquer les références de leurs transactions et les justificatifs utiles.
+
+En cas de désaccord persistant, le litige peut être soumis aux juridictions compétentes conformément aux règles de droit applicables.
+
+ARTICLE 28 – DROIT APPLICABLE
+
+Les présentes conditions sont soumises au droit applicable au Cameroun pour les relations relevant de la compétence de la Société, sous réserve des dispositions impératives de protection des consommateurs et des règles applicables dans les autres pays où NOHIVO propose ses services.
+
+Les utilisateurs internationaux bénéficient des protections obligatoires qui leur sont reconnues par les lois applicables.
+
+ARTICLE 29 – MODIFICATION DES CONDITIONS GÉNÉRALES
+
+La Société peut modifier les présentes conditions pour tenir compte :
+
+* De l’évolution des services.
+* De nouvelles fonctionnalités.
+* De changements techniques.
+* De nouvelles exigences réglementaires.
+* De l’évolution des conditions commerciales.
+
+Les modifications sont publiées sur le site officiel et/ou dans l’application.
+
+Lorsque les modifications affectent substantiellement les droits ou obligations des utilisateurs, ceux-ci en sont informés dans les conditions prévues par la loi.
+
+ARTICLE 30 – ACCEPTATION DES CONDITIONS
+
+En créant un compte ou en utilisant les services de NOHIVO, l’utilisateur reconnaît avoir pris connaissance des présentes Conditions Générales d’Utilisation et de Services et accepte de s’y conformer.
+
+Pour les services nécessitant des engagements supplémentaires, des contrats ou conditions particulières peuvent être présentés avant la confirmation de l’opération.
+
+Les présentes conditions générales constituent le cadre commun d’utilisation de la plateforme NOHIVO.
+
+⸻
+
+CONTACT OFFICIEL
+
+DOLVEBI & HORIZIA SARL – Exploitant de NOHIVO
+
+Adresse : Douala, Nouvelle Route, BP Cité, en face du Centre Biblique, Cameroun.
+
+RCCM : CM-DLA-01-2026-B12-00843
+
+NIU : M092619006614R
+
+E-mail : nohivopro@gmail.com
+
+Site internet : www.nohivo.space
+
+NOHIVO – Le bon service, au bon endroit, au bon moment.
