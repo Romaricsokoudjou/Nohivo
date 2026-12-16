@@ -59,6 +59,14 @@ export const cardSelect = sql`p.id, p.code, p.name, p.model, p.category_code AS 
 export const visible = sql`p.status = 'approved' AND s.status = 'active'`;
 export const cardFrom = sql`FROM store_products p JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code`;
 
+/** Romaric's rule: in the boutique, the cheapest products come first and the dearest last. */
+const cheapestFirst = <T>(rows: T[]): T[] =>
+  [...rows].sort((a, b) => {
+    const pa = (a as { priceMinor?: number | null }).priceMinor ?? Infinity;
+    const pb = (b as { priceMinor?: number | null }).priceMinor ?? Infinity;
+    return pa - pb;
+  });
+
 storeCatalogRoutes.get("/meta", async (c) => {
   const db = c.var.db;
   const [categories, brands] = await Promise.all([
@@ -101,7 +109,11 @@ storeCatalogRoutes.get("/home", async (c) => {
         ORDER BY p.views DESC, p.published_at DESC LIMIT 12`),
     ]);
   }
-  return c.json({ newest, popular, bestSellers, promotions, shops, recent, suggested });
+  // Each row keeps its own pick (newest, best sellers…) but shows it cheapest first.
+  return c.json({
+    newest: cheapestFirst(newest), popular: cheapestFirst(popular), bestSellers: cheapestFirst(bestSellers),
+    promotions: cheapestFirst(promotions), shops, recent: cheapestFirst(recent), suggested: cheapestFirst(suggested),
+  });
 });
 
 const searchSchema = z.object({
@@ -128,8 +140,11 @@ storeCatalogRoutes.get("/products", async (c) => {
   // A main category also covers its sub-categories.
   const variantFilter = f.storage || f.ram || f.color || f.min !== undefined || f.max !== undefined || f.inStock;
   const page = f.page ?? 1;
-  const order = f.sort === "price_asc" ? sql`"priceMinor" ASC NULLS LAST` : f.sort === "price_desc" ? sql`"priceMinor" DESC NULLS LAST`
-    : f.sort === "popular" ? sql`p.views DESC` : sql`p.published_at DESC NULLS LAST`;
+  // Default: cheapest first. The client can still pick newest, popular or dearest first.
+  const order = f.sort === "price_desc" ? sql`"priceMinor" DESC NULLS LAST, p.published_at DESC NULLS LAST`
+    : f.sort === "popular" ? sql`p.views DESC, "priceMinor" ASC NULLS LAST`
+    : f.sort === "new" ? sql`p.published_at DESC NULLS LAST`
+    : sql`"priceMinor" ASC NULLS LAST, p.published_at DESC NULLS LAST`;
   const rows = await c.var.db.execute(sql`SELECT ${cardSelect} ${cardFrom}
     WHERE ${visible}
       AND (${like}::text IS NULL OR lower(p.name || ' ' || p.model || ' ' || b.name) LIKE ${like} OR p.code ILIKE ${f.q ?? null})
@@ -221,7 +236,8 @@ storeCatalogRoutes.get("/shops/:slug", async (c) => {
     FROM store_shops s LEFT JOIN countries co ON co.code = s.country_code WHERE s.slug = ${c.req.param("slug")} AND s.status = 'active'`);
   const shop = rows[0] as { id: string } | undefined;
   if (!shop) throw new ApiError(404, "store_shop_not_found");
-  const products = await db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND p.shop_id = ${shop.id} ORDER BY p.published_at DESC LIMIT 100`);
+  const products = await db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND p.shop_id = ${shop.id}
+    ORDER BY "priceMinor" ASC NULLS LAST, p.published_at DESC LIMIT 100`);
   return c.json({ shop, products });
 });
 
