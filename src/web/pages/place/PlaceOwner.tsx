@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
-import { BadgeCheck, BedDouble, Bell, CalendarCheck, Home, Hotel, LayoutDashboard, Menu, MessageSquareWarning, Phone, Users, Wallet } from "lucide-react";
+import { BadgeCheck, BedDouble, Bell, CalendarCheck, Hotel, LayoutDashboard, Menu, MessageSquareWarning, Phone, Users, Wallet } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
 import { ScrollToTop } from "../../components/ScrollToTop";
@@ -51,7 +51,6 @@ export function PlaceLayout() {
     ...(own ?? []).map((e) => ({ to: `/place/etablissement/${e.id}`, label: e.name, icon: Hotel })),
     { to: "/place/finances", label: l("Revenus et retraits", "Earnings and withdrawals"), icon: Wallet },
     { to: "/place/reclamations", label: l("Réclamations et avis", "Complaints and reviews"), icon: MessageSquareWarning },
-    { to: "/", label: "NOHIVO", icon: Home, end: true },
   ];
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300");
   const tab = ({ isActive }: { isActive: boolean }) => `flex flex-col items-center gap-0.5 px-3 py-1 text-[0.7rem] font-semibold ${isActive ? "text-gold-300" : "text-white/70"}`;

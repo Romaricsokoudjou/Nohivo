@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { ArrowRight, BadgeCheck, Bell, Building2, CalendarCheck, MessagesSquare, Star, Wallet } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
-import { PRO_SIGNUP_PATH } from "../../lib/platform";
+import { PRO_SIGNUP_PATH, androidApkUrl, isMobileApp, WEBSITE_URL } from "../../lib/platform";
 
 /** Presents NOHIVO to professionals. Sign-up itself happens on the website. */
 export function BecomeProPage() {
@@ -28,7 +28,23 @@ export function BecomeProPage() {
     l("Dossier validé par notre équipe : le badge vert apparaît sur votre profil.", "File approved by our team: the green badge appears on your profile."),
   ];
 
-  const cta = isPro ? (
+  // In the NOHIVO application (clients), no button leads into NOHIVO WORKERS:
+  // a professional installs NOHIVO WORKERS on its own (his rule, 2026-12-16).
+  const clientApp = isMobileApp();
+  const android = /Android/i.test(navigator.userAgent);
+  const cta = clientApp ? (
+    android ? (
+      <a href={androidApkUrl("pro")} rel="noopener" className="btn-gold px-6 py-3 text-base">
+        {l("Installer NOHIVO WORKERS", "Install NOHIVO WORKERS")}
+        <ArrowRight className="h-5 w-5" aria-hidden="true" />
+      </a>
+    ) : (
+      <p className="max-w-xl rounded-xl border border-gold-300/60 bg-gold-50 p-4 text-ink">
+        {l(`Les professionnels utilisent l'application NOHIVO WORKERS. Sur iPhone, ouvrez ${WEBSITE_URL.replace("https://", "")}/pro dans Safari, touchez Partager puis « Sur l'écran d'accueil ».`,
+          `Professionals use the NOHIVO WORKERS application. On iPhone, open ${WEBSITE_URL.replace("https://", "")}/pro in Safari, tap Share, then "Add to Home Screen".`)}
+      </p>
+    )
+  ) : isPro ? (
     <Link to="/pro" className="btn-gold px-6 py-3 text-base">
       {l("Ouvrir mon espace pro", "Open my pro space")}
       <ArrowRight className="h-5 w-5" aria-hidden="true" />
@@ -88,10 +104,18 @@ export function BecomeProPage() {
             { to: "/pro/langues", t: l("Professeur de langue", "Language teacher"), d: l("Cours à l'heure, en ligne ou en personne.", "Hourly lessons, online or in person.") },
           ].map((x) => (
             <li key={x.to}>
-              <Link to={x.to} className="card block h-full p-5 hover:border-gold-400">
-                <p className="font-semibold text-ink">{x.t}</p>
-                <p className="mt-1 text-sm text-slate-600">{x.d}</p>
-              </Link>
+              {clientApp ? (
+                // In the NOHIVO application these spaces open in NOHIVO WORKERS only.
+                <div className="card block h-full p-5">
+                  <p className="font-semibold text-ink">{x.t}</p>
+                  <p className="mt-1 text-sm text-slate-600">{x.d}</p>
+                </div>
+              ) : (
+                <Link to={x.to} className="card block h-full p-5 hover:border-gold-400">
+                  <p className="font-semibold text-ink">{x.t}</p>
+                  <p className="mt-1 text-sm text-slate-600">{x.d}</p>
+                </Link>
+              )}
             </li>
           ))}
         </ul>
