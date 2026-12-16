@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { X } from "lucide-react";
 import { Alert, Spinner } from "./ui";
 import { api } from "../lib/api";
@@ -89,6 +90,7 @@ export function AdsSettings() {
           className="block h-12 w-full text-left text-[15px] font-bold text-red-700">{l("Effacer mon historique publicitaire", "Clear my advertising history")}</button>
       </div>
       {done && <Alert kind="success">{done}</Alert>}
+      <Link to="/confidentialite" className="block text-sm font-semibold text-brand-700 underline">{l("Politique de confidentialité", "Privacy policy")}</Link>
     </div>
   );
 }

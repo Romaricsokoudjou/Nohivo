@@ -84,6 +84,7 @@ const MyProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({
 const UserProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.UserProfilePage })));
 const EditProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.EditProfilePage })));
 const FollowsPage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.FollowsPage })));
+const PrivacyPage = lazy(() => import("./pages/info/Privacy").then((m) => ({ default: m.PrivacyPage })));
 const AdsHomePage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdsHomePage })));
 const NewAdPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.NewAdPage })));
 const AdDetailPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdDetailPage })));
@@ -251,6 +252,7 @@ export function App() {
         <Route path="u/:handle/abonnements" element={<Lazy><FollowsPage list="following" /></Lazy>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="a-propos" element={<AboutPage />} />
+        <Route path="confidentialite" element={<Lazy><PrivacyPage /></Lazy>} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="activite" element={<RequireAuth><ActivityPage /></RequireAuth>} />
         <Route path="chercher" element={<GlobalSearchPage />} />
