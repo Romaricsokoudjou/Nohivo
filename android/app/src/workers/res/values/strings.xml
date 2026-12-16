@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">NOHIVO WORKERS</string>
+    <string name="app_name">Nohivo Workers</string>
     <string name="title_activity_main">NOHIVO WORKERS</string>
     <string name="package_name">com.nohivo.workers</string>
     <string name="custom_url_scheme">com.nohivo.workers</string>
