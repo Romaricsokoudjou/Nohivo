@@ -7,6 +7,7 @@ on:
       - "capacitor.config.json"
       - "package-lock.json"
       - ".github/workflows/android.yml"
+      - "scripts/android-flavors.mjs"
   workflow_dispatch:
 
 permissions:
@@ -31,15 +32,21 @@ jobs:
         run: npm run build
       - name: Synchroniser le projet Android
         run: npx cap sync android
-      - name: Construire l'APK
+      - name: Configurer chaque application (WORKERS, RIDE, STORE, PLACE, ADMIN)
+        run: node scripts/android-flavors.mjs
+      - name: Construire les APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
-      - name: Renommer l'APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk nohivo.apk
+      - name: Renommer les APK
+        run: |
+          cp android/app/build/outputs/apk/client/debug/app-client-debug.apk nohivo.apk
+          for app in workers ride store place admin; do
+            cp "android/app/build/outputs/apk/$app/debug/app-$app-debug.apk" "nohivo-$app.apk"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: nohivo-apk
-          path: nohivo.apk
+          path: nohivo*.apk
       - name: Publier l'APK en telechargement
         if: github.ref == 'refs/heads/main'
         env:
@@ -47,5 +54,5 @@ jobs:
         run: |
           gh release view android >/dev/null 2>&1 || gh release create android --target "$GITHUB_SHA" --prerelease \
             --title "NOHIVO pour Android" \
-            --notes "Telechargez nohivo.apk sur votre telephone Android, ouvrez-le et autorisez l'installation."
-          gh release upload android nohivo.apk --clobber
+            --notes "Telechargez l'APK de votre application sur votre telephone Android, ouvrez-le et autorisez l'installation."
+          gh release upload android nohivo.apk nohivo-workers.apk nohivo-ride.apk nohivo-store.apk nohivo-place.apk nohivo-admin.apk --clobber
