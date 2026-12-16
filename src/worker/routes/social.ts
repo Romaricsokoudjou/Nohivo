@@ -43,6 +43,12 @@ function visibleSql(viewer: string | null): SQL {
     ${viewer ? sql`OR p.author_id = ${viewer} OR EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = ${viewer} AND f.followee_id = p.author_id)` : sql``})`;
 }
 
+/** A story the viewer may see now (alias s, author u.id or s.author_id): not deleted, not expired, audience respected. */
+function storyVisibleSql(viewer: string | null): SQL {
+  return sql`s.deleted_at IS NULL AND s.expires_at > now() AND (s.audience = 'public'
+    ${viewer ? sql`OR s.author_id = ${viewer} OR EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = ${viewer} AND f.followee_id = s.author_id)` : sql``})`;
+}
+
 function postColumns(viewer: string | null): SQL {
   return sql`p.id, p.body, p.image_key AS "imageKey", p.audience, p.like_count AS "likes", p.comment_count AS "comments",
     p.created_at AS "createdAt",
@@ -73,6 +79,11 @@ async function profile(c: Ctx, userId: string) {
   const [p] = (await c.var.db.execute(sql`
     SELECT u.id, ${handleSql} AS handle, u.handle IS NOT NULL AS "handleChosen", u.first_name AS "firstName", u.last_name AS "lastName",
            u.avatar_key AS "avatarKey", u.bio, u.blue_badge_at IS NOT NULL AS "blueBadge",
+           coalesce(u.cover_key, (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id AND ${proPubliclyVisibleSql} LIMIT 1)) AS "coverKey",
+           u.cover_key IS NOT NULL AS "ownCover",
+           (SELECT count(*) FROM social_stories s WHERE s.author_id = u.id AND ${storyVisibleSql(viewer)})::int AS stories,
+           ${viewer ? sql`NOT EXISTS (SELECT 1 FROM social_stories s WHERE s.author_id = u.id AND ${storyVisibleSql(viewer)}
+              AND NOT EXISTS (SELECT 1 FROM social_story_views v WHERE v.story_id = s.id AND v.viewer_id = ${viewer}))` : sql`false`} AS "storiesSeen",
            (SELECT count(*) FROM social_follows f JOIN users x ON x.id = f.follower_id AND x.status = 'active' WHERE f.followee_id = u.id)::int AS followers,
            (SELECT count(*) FROM social_follows f JOIN users x ON x.id = f.followee_id AND x.status = 'active' WHERE f.follower_id = u.id)::int AS following,
            (SELECT coalesce(sum(sp.like_count), 0) FROM social_posts sp WHERE sp.author_id = u.id AND sp.deleted_at IS NULL)::int AS likes,
@@ -339,6 +350,127 @@ socialRoutes.post("/posts/:id/report", async (c) => {
   return c.json({ ok: true });
 });
 
+/* ---------------- Stories (Romaric, 2026-12-16) ----------------
+ * A photo with a short text if wanted, seen for 24 hours by everyone or by the followers only.
+ * The author sees how many people watched it, and who. Reports follow the same rule as posts. */
+
+const STORY_CAPTION_MAX = 100;
+
+const authorJson = sql`json_build_object('id', u.id, 'handle', ${handleSql}, 'firstName', u.first_name, 'lastName', u.last_name,
+  'avatarKey', u.avatar_key, 'blueBadge', u.blue_badge_at IS NOT NULL)`;
+
+/** The row of rounds at the top of the feed: my own stories first, then followed profiles with stories not yet seen first. */
+socialRoutes.get("/stories/tray", async (c) => {
+  const viewer = viewerId(c);
+  if (!viewer) return c.json({ authors: [] });
+  const rows = await c.var.db.execute(sql`
+    SELECT ${authorJson} AS author, count(*)::int AS count, max(s.created_at) AS "latestAt",
+           bool_and(EXISTS (SELECT 1 FROM social_story_views v WHERE v.story_id = s.id AND v.viewer_id = ${viewer}) OR s.author_id = ${viewer}) AS seen,
+           (u.id = ${viewer}) AS mine
+    FROM social_stories s JOIN users u ON u.id = s.author_id AND u.status = 'active'
+    WHERE ${storyVisibleSql(viewer)}
+      AND (s.author_id = ${viewer} OR EXISTS (SELECT 1 FROM social_follows f WHERE f.follower_id = ${viewer} AND f.followee_id = s.author_id))
+    GROUP BY u.id
+    ORDER BY (u.id = ${viewer}) DESC, seen, max(s.created_at) DESC
+    LIMIT 60`);
+  return c.json({ authors: rows });
+});
+
+/** The stories of one profile, oldest first, as they play. */
+socialRoutes.get("/profiles/:handle/stories", async (c) => {
+  const id = await findUserByHandle(c.var.db, c.req.param("handle"));
+  const viewer = viewerId(c);
+  const rows = await c.var.db.execute(sql`
+    SELECT s.id, s.image_key AS "imageKey", s.caption, s.audience, s.created_at AS "createdAt", s.expires_at AS "expiresAt",
+           (s.author_id = ${viewer ?? null}::uuid) AS mine,
+           ${viewer ? sql`EXISTS (SELECT 1 FROM social_story_views v WHERE v.story_id = s.id AND v.viewer_id = ${viewer})` : sql`false`} AS seen,
+           CASE WHEN s.author_id = ${viewer ?? null}::uuid THEN (SELECT count(*) FROM social_story_views v WHERE v.story_id = s.id)::int END AS views,
+           ${authorJson} AS author
+    FROM social_stories s JOIN users u ON u.id = s.author_id AND u.status = 'active'
+    WHERE s.author_id = ${id} AND ${storyVisibleSql(viewer)}
+    ORDER BY s.created_at LIMIT 50`);
+  return c.json({ stories: rows });
+});
+
+socialRoutes.post("/stories", async (c) => {
+  const user = requireUser(c);
+  await assertCanPublish(c, user.id);
+  const form = await c.req.formData().catch(() => null);
+  if (!form) throw new ApiError(422, "invalid_body");
+  const caption = String(form.get("caption") ?? "").trim().slice(0, STORY_CAPTION_MAX) || null;
+  const audience = form.get("audience") === "followers" ? "followers" : "public";
+  const img = await readImage(c, MAX_BANNER_BYTES);
+  const key = `public/stories/${user.id}/${randomToken(12)}.${img.ext}`;
+  await putObject(c.env, c.var.db, key, img.file);
+  const [row] = (await c.var.db.execute(sql`INSERT INTO social_stories (author_id, image_key, caption, audience)
+    VALUES (${user.id}, ${key}, ${caption}, ${audience}) RETURNING id`)) as unknown as { id: string }[];
+  return c.json({ id: row.id }, 201);
+});
+
+async function loadStory(c: Ctx, id: string) {
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "story_not_found");
+  const viewer = viewerId(c);
+  const [row] = (await c.var.db.execute(sql`SELECT s.id, s.author_id AS "authorId" FROM social_stories s JOIN users u ON u.id = s.author_id AND u.status = 'active'
+    WHERE s.id = ${id} AND ${storyVisibleSql(viewer)}`)) as unknown as { id: string; authorId: string }[];
+  if (!row) throw new ApiError(404, "story_not_found");
+  return row;
+}
+
+socialRoutes.post("/stories/:id/view", async (c) => {
+  const user = requireUser(c);
+  const story = await loadStory(c, c.req.param("id"));
+  if (story.authorId !== user.id) {
+    await c.var.db.execute(sql`INSERT INTO social_story_views (story_id, viewer_id) VALUES (${story.id}, ${user.id}) ON CONFLICT DO NOTHING`);
+  }
+  return c.json({ ok: true });
+});
+
+/** Who watched my story. */
+socialRoutes.get("/stories/:id/viewers", async (c) => {
+  const user = requireUser(c);
+  const story = await loadStory(c, c.req.param("id"));
+  if (story.authorId !== user.id) throw new ApiError(404, "story_not_found");
+  const rows = await c.var.db.execute(sql`
+    SELECT u.id, ${handleSql} AS handle, u.first_name AS "firstName", u.last_name AS "lastName", u.avatar_key AS "avatarKey",
+           u.blue_badge_at IS NOT NULL AS "blueBadge", ${proSlugSql} AS "proSlug"
+    FROM social_story_views v JOIN users u ON u.id = v.viewer_id AND u.status = 'active'
+    WHERE v.story_id = ${story.id} ORDER BY v.viewed_at DESC LIMIT 500`);
+  return c.json({ profiles: rows });
+});
+
+socialRoutes.delete("/stories/:id", async (c) => {
+  const user = requireUser(c);
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "story_not_found");
+  const rows = (await c.var.db.execute(sql`UPDATE social_stories SET deleted_at = now(), deleted_by = ${user.id}, deleted_reason = 'author'
+    WHERE id = ${id} AND author_id = ${user.id} AND deleted_at IS NULL RETURNING id`)) as unknown[];
+  if (!rows.length) throw new ApiError(404, "story_not_found");
+  return c.json({ ok: true });
+});
+
+const openStoryReportsSql = sql`(SELECT count(*) FROM social_story_reports r WHERE r.story_id = s.id AND r.created_at > coalesce(s.reviewed_at, '-infinity'::timestamptz))::int`;
+
+socialRoutes.post("/stories/:id/report", async (c) => {
+  const user = requireUser(c);
+  const story = await loadStory(c, c.req.param("id"));
+  if (story.authorId === user.id) throw new ApiError(422, "cannot_report_own_post");
+  const { reason } = await parseBody(c, z.object({ reason: z.enum(REPORT_REASONS) }));
+  const added = (await c.var.db.execute(sql`INSERT INTO social_story_reports (story_id, reporter_id, reason) VALUES (${story.id}, ${user.id}, ${reason})
+    ON CONFLICT (story_id, reporter_id) DO NOTHING RETURNING 1`)) as unknown[];
+  if (added.length) {
+    const [row] = (await c.var.db.execute(sql`SELECT ${openStoryReportsSql} AS n FROM social_stories s WHERE s.id = ${story.id}`)) as unknown as { n: number }[];
+    if (row?.n === REPORTS_BEFORE_ALERT) {
+      const admins = (await c.var.db.execute(sql`SELECT DISTINCT u.id FROM users u JOIN admin_role_permissions ap ON ap.role_id = u.admin_role_id
+        WHERE ap.permission = 'moderation.manage' AND u.status = 'active'`)) as unknown as { id: string }[];
+      for (const a of admins) {
+        await notify(c.var.db, a.id, "social.flagged", { fr: `Story signalée ${row.n} fois`, en: `Story reported ${row.n} times` },
+          { fr: "Story en rouge, à examiner.", en: "Story flagged, to review." }, "/admin/fil");
+      }
+    }
+  }
+  return c.json({ ok: true });
+});
+
 /* ---------------- Administration ---------------- */
 
 adminSocialRoutes.get("/stats", async (c) => {
@@ -436,5 +568,61 @@ adminSocialRoutes.post("/users/:id/unsuspend", async (c) => {
   await c.var.db.execute(sql`UPDATE users SET social_suspended_until = NULL WHERE id = ${id}`);
   await notify(c.var.db, id, "social.unsuspended", { fr: "Vous pouvez de nouveau publier dans le fil", en: "You can post in the feed again" }, null, "/fil");
   await audit(c, "social.author_unsuspended", "user", id);
+  return c.json({ ok: true });
+});
+
+/* ---------------- Administration: stories ---------------- */
+
+adminSocialRoutes.get("/stories", async (c) => {
+  requirePermission(c, "moderation.manage");
+  const rows = await c.var.db.execute(sql`
+    SELECT s.id, s.image_key AS "imageKey", s.caption, s.audience, s.created_at AS "createdAt", s.expires_at AS "expiresAt",
+           ${openStoryReportsSql} AS reports,
+           (SELECT coalesce(json_agg(DISTINCT r.reason), '[]'::json) FROM social_story_reports r WHERE r.story_id = s.id AND r.created_at > coalesce(s.reviewed_at, '-infinity'::timestamptz)) AS reasons,
+           u.id AS "authorId", ${handleSql} AS handle, u.first_name || ' ' || u.last_name AS "authorName", u.member_id AS "memberId",
+           u.social_suspended_until > now() AS "authorSuspended"
+    FROM social_stories s JOIN users u ON u.id = s.author_id
+    WHERE s.deleted_at IS NULL AND ${openStoryReportsSql} > 0
+    ORDER BY ${openStoryReportsSql} DESC, s.created_at DESC LIMIT 100`);
+  return c.json({ stories: rows });
+});
+
+async function adminStory(c: Ctx, id: string) {
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "story_not_found");
+  const [row] = (await c.var.db.execute(sql`SELECT id, author_id AS "authorId", caption, deleted_at AS "deletedAt" FROM social_stories WHERE id = ${id}`)) as unknown as
+    { id: string; authorId: string; caption: string | null; deletedAt: string | null }[];
+  if (!row) throw new ApiError(404, "story_not_found");
+  return row;
+}
+
+adminSocialRoutes.post("/stories/:id/keep", async (c) => {
+  const actor = requirePermission(c, "moderation.manage");
+  const story = await adminStory(c, c.req.param("id"));
+  await c.var.db.execute(sql`UPDATE social_stories SET reviewed_at = now(), reviewed_by = ${actor.id} WHERE id = ${story.id}`);
+  await audit(c, "social.story_kept", "social_story", story.id);
+  return c.json({ ok: true });
+});
+
+adminSocialRoutes.post("/stories/:id/delete", async (c) => {
+  const actor = requirePermission(c, "moderation.manage");
+  const { reason, suspend } = await parseBody(c, z.object({ reason: z.string().trim().min(3).max(300), suspend: z.boolean().default(false) }));
+  const story = await adminStory(c, c.req.param("id"));
+  if (!story.deletedAt) {
+    await c.var.db.execute(sql`UPDATE social_stories SET deleted_at = now(), deleted_by = ${actor.id}, deleted_reason = ${reason},
+      reviewed_at = now(), reviewed_by = ${actor.id} WHERE id = ${story.id}`);
+  }
+  if (suspend) {
+    await c.var.db.execute(sql`UPDATE users SET social_suspended_until = now() + make_interval(days => ${SUSPENSION_DAYS}) WHERE id = ${story.authorId}`);
+    await notify(c.var.db, story.authorId, "social.suspended",
+      { fr: `Publication suspendue ${SUSPENSION_DAYS} jours`, en: `Posting suspended for ${SUSPENSION_DAYS} days` },
+      { fr: `Vous ne pouvez plus publier, commenter ni ajouter de story pendant ${SUSPENSION_DAYS} jours. Motif : ${reason}`,
+        en: `You cannot post, comment or add stories for ${SUSPENSION_DAYS} days. Reason: ${reason}` }, "/profil");
+    await audit(c, "social.author_suspended", "user", story.authorId, { reason, storyId: story.id });
+  } else {
+    await notify(c.var.db, story.authorId, "social.post_deleted",
+      { fr: "Votre story a été retirée", en: "Your story was removed" },
+      { fr: `Motif : ${reason}`, en: `Reason: ${reason}` }, "/profil");
+  }
+  await audit(c, "social.story_deleted", "social_story", story.id, { reason, suspend });
   return c.json({ ok: true });
 });

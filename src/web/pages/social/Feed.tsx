@@ -10,6 +10,7 @@ import { ago, fullName, type SocialAuthor, type SocialComment, type SocialPost }
 import { PostCard, SocialAvatar, WorkersBadge } from "./PostCard";
 import { SponsoredPost } from "./SponsoredPost";
 import { useAds } from "../../lib/ads";
+import { StoryTray } from "./Stories";
 
 const FEED_AD_EVERY = 6;
 
@@ -72,6 +73,7 @@ export function FeedPage() {
         <h1 className="font-display text-[26px] text-white font-extrabold">{l("Fil", "Feed")}</h1>
         <Link to="/fil/chercher" aria-label={l("Rechercher des profils", "Find profiles")} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 hover:bg-white/15"><Search className="h-5 w-5" aria-hidden="true" /></Link>
       </div>
+      <StoryTray />
       <div className="flex gap-6 border-b border-white/10 px-4 pt-1">
         <button type="button" className={tabCls(tab === "all")} onClick={() => setParams({}, { replace: true })}>{l("Pour toi", "For you")}</button>
         <button type="button" className={tabCls(tab === "following")} onClick={() => setParams(user ? { onglet: "abonnements" } : {}, { replace: true })}>{l("Abonnements", "Following")}</button>
