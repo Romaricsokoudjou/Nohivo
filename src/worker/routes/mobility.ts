@@ -10,7 +10,8 @@ import { getObject, putObject } from "../lib/storage";
 import { randomToken } from "../lib/crypto";
 import { audit } from "../lib/audit";
 import { requireLaunchedCity } from "../lib/launch";
-import { addSubscription, canWork, coveredSql, planPrice, PLANS, subscriptionState } from "../lib/subscriptions";
+import { addSubscription, canWork, coveredSql, planPrice, PLANS, subscriptionState, startTrial } from "../lib/subscriptions";
+import { imeiSchema, serialSchema } from "../lib/device";
 import { cancelRewardsFor, ensureReferralCode, linkReferral, unverifiedWorkerSql } from "../lib/referrals";
 import { settleRide } from "../lib/settlement";
 import { sendPushToUser } from "../lib/webpush";
@@ -722,6 +723,7 @@ mobilityRoutes.get("/courier", async (c) => {
   const [[details], documents, [stats], [active], vehicles] = await Promise.all([
     db.execute(sql`SELECT co.rejection_reason AS "rejectionReason", co.rating_avg::float8 AS "ratingAvg", co.rating_count AS "ratingCount",
                           ci.name AS "cityName", ci.country_code AS "countryCode", co.residence_area AS "residenceArea",
+                          co.device_imei AS "deviceImei", co.device_serial AS "deviceSerial",
                           co.status_reason AS "statusReason", co.submitted_at AS "submittedAt", co.verified_at AS "verifiedAt",
                           co.info_request AS "infoRequest", co.info_requested_at AS "infoRequestedAt",
                           coalesce(co.info_request_documents, '{}') AS "infoRequestDocuments",
@@ -795,6 +797,9 @@ const courierSchema = z
      * When that member is a driver, they also become the driver's sponsor.
      */
     referralCode: z.string().trim().max(20).optional(),
+    /** IMEI and serial number of the phone that carries NOHIVO RIDE (Romaric, 2026-12-16): required at registration. */
+    deviceImei: imeiSchema.optional(),
+    deviceSerial: serialSchema.optional(),
   })
   .refine((v) => v.offersFlash || v.offersGo, { message: "choose_a_service", path: ["offersFlash"] })
   .refine((v) => !v.offersGo || !v.vehicleType || canCarryPassengers(v.vehicleType), { message: "go_needs_moto_or_car", path: ["offersGo"] });
@@ -814,15 +819,17 @@ mobilityRoutes.put("/courier", async (c) => {
     if (!input.vehicleType || !input.vehicleLabel || !input.plate) throw new ApiError(422, "vehicle_required");
     if (!input.residenceArea) throw new ApiError(422, "residence_area_required");
     if (!input.referralCode) throw new ApiError(422, "referral_code_required");
+    if (!input.deviceImei || !input.deviceSerial) throw new ApiError(422, "device_required");
     const sponsor = await memberByCode(db, input.referralCode);
     if (!sponsor) throw new ApiError(422, "referral_code_invalid");
     if (sponsor.id === user.id) throw new ApiError(422, "referral_self");
     // A driver who has just signed up cannot recommend anyone before NOHIVO has verified them.
     if (sponsor.unverified) throw new ApiError(422, "referral_code_not_verified");
     await db.transaction(async (tx) => {
-      const [created] = (await tx.execute(sql`INSERT INTO couriers (user_id, city_id, vehicle_type, vehicle_label, plate, offers_flash, offers_go, residence_area, recommended_by)
+      const [created] = (await tx.execute(sql`INSERT INTO couriers (user_id, city_id, vehicle_type, vehicle_label, plate, offers_flash, offers_go, residence_area, recommended_by,
+          device_imei, device_serial)
         VALUES (${user.id}, ${input.cityId}, ${input.vehicleType!}, ${input.vehicleLabel!}, ${input.plate!}, ${input.offersFlash}, ${input.offersGo},
-                ${input.residenceArea!}, ${sponsor.id}) RETURNING id`)) as unknown as { id: string }[];
+                ${input.residenceArea!}, ${sponsor.id}, ${input.deviceImei!}, ${input.deviceSerial!}) RETURNING id`)) as unknown as { id: string }[];
       // The first vehicle is checked with the file: approving the account validates it too.
       const [vehicle] = (await tx.execute(sql`INSERT INTO courier_vehicles (courier_id, category, label, plate)
         VALUES (${created.id}, ${input.vehicleType!}, ${input.vehicleLabel!}, ${input.plate!}) RETURNING id`)) as unknown as { id: string }[];
@@ -840,7 +847,8 @@ mobilityRoutes.put("/courier", async (c) => {
     // GO needs a vehicle that carries passengers: the vehicle in use decides.
     if (input.offersGo && !canCarryPassengers(existing.vehicleType)) throw new ApiError(422, "go_needs_moto_or_car");
     await db.execute(sql`UPDATE couriers SET city_id = ${input.cityId}, offers_flash = ${input.offersFlash}, offers_go = ${input.offersGo},
-        residence_area = coalesce(${input.residenceArea ?? null}, residence_area), updated_at = now()
+        residence_area = coalesce(${input.residenceArea ?? null}, residence_area),
+        device_imei = coalesce(${input.deviceImei ?? null}, device_imei), device_serial = coalesce(${input.deviceSerial ?? null}, device_serial), updated_at = now()
       WHERE id = ${existing.id}`);
   }
   return c.json({ ok: true });
@@ -1389,6 +1397,7 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
            co.rejection_reason AS "rejectionReason", co.ride_status AS "rideStatus", co.status_reason AS "statusReason",
            co.status_changed_at AS "statusChangedAt", co.submitted_at AS "submittedAt", co.verified_at AS "verifiedAt",
            co.info_request AS "infoRequest", co.info_requested_at AS "infoRequestedAt", co.residence_area AS "residenceArea",
+           co.device_imei AS "deviceImei", co.device_serial AS "deviceSerial",
            co.suspended_until AS "suspendedUntil", co.explanation_request AS "explanationRequest", co.explanation_requested_at AS "explanationRequestedAt",
            co.explanation_reply AS "explanationReply", co.explanation_replied_at AS "explanationRepliedAt",
            ${reportsInAlertSql} AS "reportsInAlert", ${REPORTS_BEFORE_ALERT}::int AS "alertThreshold",
@@ -1460,13 +1469,13 @@ mobilityAdminRoutes.get("/subscriptions", async (c) => {
       FROM partner_plan_prices WHERE country_code = ${country}`),
     db.execute(sql`SELECT s.id, s.plan, s.price_minor::float8 AS "priceMinor", s.currency_code AS "currencyCode", s.starts_at AS "startsAt",
         s.ends_at AS "endsAt", s.method, s.created_at AS "createdAt", u.first_name || ' ' || u.last_name AS name, co.plate, ci.name AS city,
-        (SELECT count(*) FROM courier_subscriptions p WHERE p.courier_id = s.courier_id AND p.created_at < s.created_at) > 0 AS renewal
+        (SELECT count(*) FROM courier_subscriptions p WHERE p.courier_id = s.courier_id AND p.created_at < s.created_at AND p.method <> 'trial') > 0 AS renewal
       FROM courier_subscriptions s JOIN couriers co ON co.id = s.courier_id JOIN users u ON u.id = co.user_id JOIN cities ci ON ci.id = co.city_id
       WHERE ci.country_code = ${country} ORDER BY s.created_at DESC LIMIT 100`),
     db.execute(sql`SELECT s.currency_code AS "currencyCode",
         coalesce(sum(s.price_minor) FILTER (WHERE s.created_at > now() - interval '30 days'), 0)::float8 AS "last30Minor",
         coalesce(sum(s.price_minor), 0)::float8 AS "totalMinor",
-        count(DISTINCT s.courier_id) FILTER (WHERE s.starts_at <= now() AND s.ends_at > now())::int AS "activePartners"
+        count(DISTINCT s.courier_id) FILTER (WHERE s.starts_at <= now() AND s.ends_at > now() AND s.method <> 'trial')::int AS "activePartners"
       FROM courier_subscriptions s JOIN couriers co ON co.id = s.courier_id JOIN cities ci ON ci.id = co.city_id
       WHERE ci.country_code = ${country} GROUP BY s.currency_code`),
     // Verified partners by plan: active, ending within 3 days, expired, never paid.
@@ -1639,6 +1648,8 @@ mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
   const rows = await db.execute(update);
   const row = rows[0] as { userId: string } | undefined;
   if (!row) throw new ApiError(409, decision === "approved" ? "not_pending" : "courier_status_unchanged");
+  // First approval: the free trial (10 days by default, set in ADMIN), then the monthly subscription (Romaric, 2026-12-16).
+  const trialEnds = decision === "approved" ? await startTrial(db, id) : null;
   // The vehicle given with the file is checked with it.
   if (decision === "approved") {
     await db.execute(sql`UPDATE courier_vehicles v SET status = 'approved', reviewed_at = now(), reviewed_by = ${actor.id}, review_note = NULL, updated_at = now()
@@ -1646,7 +1657,9 @@ mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
   }
   await audit(c, `courier.${decision}`, "courier", id, { reason, documents });
   const body = decision === "approved"
-    ? { fr: "Passez en ligne pour recevoir des missions.", en: "Go online to receive missions." }
+    ? (trialEnds
+      ? { fr: `Essai gratuit jusqu'au ${trialEnds.fr}. Passez en ligne pour recevoir des missions.`, en: `Free trial until ${trialEnds.en}. Go online to receive missions.` }
+      : { fr: "Passez en ligne pour recevoir des missions.", en: "Go online to receive missions." })
     : decision === "reactivate"
     ? { fr: "Vous pouvez de nouveau recevoir des missions.", en: "You can receive missions again." }
     : { fr: reason!, en: reason! };

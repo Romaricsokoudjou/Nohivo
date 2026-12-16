@@ -1,3 +1,4 @@
+import { DeviceFields, deviceComplete } from "../../components/DeviceFields";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { BadgeCheck, Ban, Camera, Check, FileUp, ShieldAlert } from "lucide-react";
@@ -31,6 +32,7 @@ export interface RideCourier extends Courier {
   avatarKey: string | null;
   accountStatus: RideAccountStatus;
   residenceArea: string | null;
+  deviceImei?: string | null; deviceSerial?: string | null;
   statusReason: string | null;
   submittedAt: string | null;
   verifiedAt: string | null;
@@ -341,6 +343,7 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
   const photo = useAction();
   const [form, setForm] = useState({
     cityId: user?.cityId ?? "", residenceArea: "", vehicleType: "moto" as Vehicle, vehicleLabel: "", plate: "", offersFlash: true, offersGo: true,
+    deviceImei: "", deviceSerial: "",
   });
   const [code, setCode] = useState(() => (storedReferral() || suggested || "").toUpperCase());
   const sponsor = useIntermediary(code);
@@ -427,6 +430,8 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
           </label>
         </fieldset>
 
+        <DeviceFields imei={form.deviceImei} serial={form.deviceSerial} onChange={(v) => setForm({ ...form, deviceImei: v.imei, deviceSerial: v.serial })} />
+
         <Field label={l("Code de parrainage (identifiant de la personne qui vous a recommandé)", "Referral code (identifier of the person who recommended you)")}
           hint={l("Si cette personne est chauffeur NOHIVO, elle devient votre parrain.", "If this person is a NOHIVO driver, they become your sponsor.")}>
           <div className="flex items-center gap-3">
@@ -442,7 +447,7 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
         </Field>
 
         {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-        <button className="btn-primary w-full" disabled={action.busy || sponsor.state !== "found" || !user?.avatarKey || (!form.offersFlash && !(goAllowed && form.offersGo))}>
+        <button className="btn-primary w-full" disabled={action.busy || sponsor.state !== "found" || !user?.avatarKey || !deviceComplete(form.deviceImei, form.deviceSerial) || (!form.offersFlash && !(goAllowed && form.offersGo))}>
           {l("Continuer vers mes documents", "Continue to my documents")}
         </button>
         {!user?.avatarKey && <p className="text-center text-xs text-slate-500">{l("Ajoutez votre photo de profil pour continuer.", "Add your profile photo to continue.")}</p>}
@@ -457,12 +462,15 @@ function ProfileForm({ courier, onSaved, onCancel }: { courier: RideCourier; onS
   const l = L(lang);
   const cities = useCities(courier.countryCode);
   const action = useAction();
-  const [form, setForm] = useState({ cityId: courier.cityId, residenceArea: courier.residenceArea ?? "", offersFlash: courier.offersFlash, offersGo: courier.offersGo });
+  const [form, setForm] = useState({ cityId: courier.cityId, residenceArea: courier.residenceArea ?? "", offersFlash: courier.offersFlash, offersGo: courier.offersGo,
+    deviceImei: courier.deviceImei ?? "", deviceSerial: courier.deviceSerial ?? "" });
   // GO needs a vehicle that carries passengers: the vehicle in use decides.
   const goAllowed = canCarryPassengers(courier.vehicleType);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = await action.run(() => api.put("/mobility/courier", { ...form, residenceArea: form.residenceArea.trim() || undefined, offersGo: goAllowed && form.offersGo }));
+    const device = deviceComplete(form.deviceImei, form.deviceSerial);
+    const ok = await action.run(() => api.put("/mobility/courier", { ...form, residenceArea: form.residenceArea.trim() || undefined, offersGo: goAllowed && form.offersGo,
+      deviceImei: device ? form.deviceImei : undefined, deviceSerial: device ? form.deviceSerial : undefined }));
     if (ok) onSaved();
   };
   return (
@@ -487,6 +495,7 @@ function ProfileForm({ courier, onSaved, onCancel }: { courier: RideCourier; onS
           <input type="checkbox" checked={form.offersFlash} onChange={(e) => setForm({ ...form, offersFlash: e.target.checked })} /> NOHIVO DELIVERY
         </label>
       </fieldset>
+      <DeviceFields imei={form.deviceImei} serial={form.deviceSerial} onChange={(v) => setForm({ ...form, deviceImei: v.imei, deviceSerial: v.serial })} />
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
       <div className="flex gap-2">
         <button className="btn-primary" disabled={action.busy}>{l("Enregistrer", "Save")}</button>

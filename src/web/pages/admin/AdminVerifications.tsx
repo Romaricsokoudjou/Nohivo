@@ -78,6 +78,7 @@ interface Detail {
     infoRequest: string | null; infoRequestedAt: string | null; infoRequestDocuments: string[] | null;
     birthDate: string | null; phoneVerified: boolean; neighborhood: string | null; spokenLanguages: string[]; yearsExperience: number | null; workshopAddress: string | null;
     refereeName: string | null; refereePhone: string | null; refereeEmail: string | null;
+    deviceImei: string | null; deviceSerial: string | null;
     slug: string; displayName: string; kind: string; status: string; headline: string | null; bio: string | null; city: string; email: string | null; phone: string | null; ownerName: string; rejectionReason: string | null; avatarKey: string | null };
   file?: ProFileChecklist;
   reputation?: Reputation;
@@ -135,6 +136,7 @@ export function AdminVerificationDetail() {
           {pro.workshopAddress && <p><span className="text-slate-500">Adresse professionnelle : </span>{pro.workshopAddress}</p>}
           <p><span className="text-slate-500">Langues parlées : </span>{pro.spokenLanguages?.length ? pro.spokenLanguages.map((c) => spokenLanguageName(c, "fr")).join(", ") : "-"}</p>
           <p><span className="text-slate-500">Expérience : </span>{pro.yearsExperience != null ? `${pro.yearsExperience} an(s)` : "-"}</p>
+          <p><span className="text-slate-500">Téléphone WORKERS : </span>{pro.deviceImei ? `IMEI ${pro.deviceImei} · série ${pro.deviceSerial ?? "-"}` : "-"}</p>
           <p><span className="text-slate-500">Recommandé par : </span>{pro.refereeName ? [pro.refereeName, pro.refereePhone, pro.refereeEmail].filter(Boolean).join(" · ") : "-"}</p>
           <p><span className="text-slate-500">Accroche : </span>{pro.headline ?? "-"}</p>
           <p className="whitespace-pre-line"><span className="text-slate-500">Présentation : </span>{pro.bio ?? "-"}</p>

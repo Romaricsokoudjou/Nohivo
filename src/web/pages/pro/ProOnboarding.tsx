@@ -1,3 +1,4 @@
+import { DeviceFields, deviceComplete } from "../../components/DeviceFields";
 import { RefereeForm } from "../../components/RefereeForm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { businessSpace, isBusinessKind } from "../../lib/business";
@@ -28,6 +29,7 @@ interface ProData {
     publicPhone: string | null; verificationStatus: "draft" | "pending" | "in_review" | "approved" | "rejected"; published: boolean;
     neighborhood: string | null; spokenLanguages: string[];
     refereeName?: string | null; refereePhone?: string | null; refereeEmail?: string | null;
+    deviceImei?: string | null; deviceSerial?: string | null;
   };
   account?: { birthDate: string | null; phone: string | null; phoneVerifiedAt: string | null };
   trades?: { tradeId: string; isPrimary: boolean }[];
@@ -41,7 +43,7 @@ type ProfileForm = {
   displayName: string; kind: string; headline: string; bio: string; yearsExperience: string;
   countryCode: string; cityId: string; workshopAddress: string; lat: number | null; lng: number | null;
   travelRadiusKm: number; offersHomeService: boolean; offersWorkshopService: boolean; publicPhone: string;
-  neighborhood: string; spokenLanguages: string[]; birthDate: string;
+  neighborhood: string; spokenLanguages: string[]; birthDate: string; deviceImei: string; deviceSerial: string;
 };
 
 function useL() {
@@ -330,6 +332,8 @@ function Wizard() {
         neighborhood: p?.neighborhood ?? "",
         spokenLanguages: p?.spokenLanguages?.length ? p.spokenLanguages : [user.language === "en" ? "en" : "fr"],
         birthDate: d.account?.birthDate ?? "",
+        deviceImei: p?.deviceImei ?? "",
+        deviceSerial: p?.deviceSerial ?? "",
       });
     });
   }, [user, load]);
@@ -382,6 +386,7 @@ function Wizard() {
         neighborhood: f.neighborhood.trim() || null,
         spokenLanguages: f.spokenLanguages,
         ...(f.birthDate && { birthDate: f.birthDate }),
+        ...(deviceComplete(f.deviceImei, f.deviceSerial) && { deviceImei: f.deviceImei, deviceSerial: f.deviceSerial }),
       });
       await refresh();
     }, next);
@@ -519,6 +524,7 @@ function Wizard() {
                 if (form.bio.trim().length < 30) return setError(l("Décrivez vos compétences en quelques phrases (30 caractères minimum).", "Describe your skills in a few sentences (30 characters minimum)."));
                 if (!form.birthDate) return setError(l("Indiquez votre date de naissance.", "Enter your date of birth."));
                 if (!form.spokenLanguages.length) return setError(l("Choisissez au moins une langue parlée.", "Choose at least one language."));
+                if (!deviceComplete(form.deviceImei, form.deviceSerial)) return setError(l("Indiquez l'IMEI et le numéro de série du téléphone qui porte NOHIVO WORKERS.", "Enter the IMEI and serial number of the phone that carries NOHIVO WORKERS."));
                 saveProfile("lieu");
               }}
             >
@@ -534,6 +540,7 @@ function Wizard() {
               <Field label={l("Langues parlées avec vos clients", "Languages you speak with clients")}>
                 <SpokenLanguagesPicker value={form.spokenLanguages} onChange={(v) => set("spokenLanguages", v)} />
               </Field>
+              <DeviceFields imei={form.deviceImei} serial={form.deviceSerial} onChange={(v) => setForm((f) => f && { ...f, deviceImei: v.imei, deviceSerial: v.serial })} />
             </StepFrame>
           )}
 

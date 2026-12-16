@@ -320,6 +320,11 @@ export const SETTINGS = {
     schema: z.array(z.number().int().min(1).max(24 * 14)).max(5),
     fallback: [48, 24] as unknown,
   },
+  /** Free trial of a new driver or delivery partner, in days (0 = none), given once at approval. */
+  courier_trial_days: {
+    schema: z.number().int().min(0).max(90),
+    fallback: 10 as unknown,
+  },
 } as const;
 
 financeAdminRoutes.get("/settings", async (c) => {

@@ -58,7 +58,7 @@ export const ITEM_STEP: Record<ProFileItemKey, OnboardingStep> = {
 
 const LABELS: Record<ProFileItemKey, [string, string]> = {
   profile: ["Présentation : accroche, expérience et description", "Introduction: headline, experience and description"],
-  personal: ["Date de naissance et langues parlées", "Date of birth and languages spoken"],
+  personal: ["Date de naissance, langues parlées, IMEI et numéro de série du téléphone", "Date of birth, languages spoken, phone IMEI and serial number"],
   trades: ["Vos métiers", "Your trades"],
   location: ["Lieu d'intervention et quartier", "Where you work and district"],
   hours: ["Horaires de travail", "Working hours"],
