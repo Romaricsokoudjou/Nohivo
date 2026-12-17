@@ -88,6 +88,10 @@ const FollowsPage = lazy(() => import("./pages/social/Profile").then((m) => ({ d
 const PrivacyPage = lazy(() => import("./pages/info/Privacy").then((m) => ({ default: m.PrivacyPage })));
 const RefundPage = lazy(() => import("./pages/info/Refund").then((m) => ({ default: m.RefundPage })));
 const TermsPage = lazy(() => import("./pages/info/Refund").then((m) => ({ default: m.TermsPage })));
+const MyRefundsPage = lazy(() => import("./pages/Refunds").then((m) => ({ default: m.MyRefundsPage })));
+const NewRefundPage = lazy(() => import("./pages/Refunds").then((m) => ({ default: m.NewRefundPage })));
+const RefundDetailPage = lazy(() => import("./pages/Refunds").then((m) => ({ default: m.RefundDetailPage })));
+const AdminRefunds = lazy(() => import("./pages/admin/AdminRefunds").then((m) => ({ default: m.AdminRefunds })));
 const AdsHomePage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdsHomePage })));
 const NewAdPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.NewAdPage })));
 const AdDetailPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdDetailPage })));
@@ -261,6 +265,9 @@ export function App() {
         <Route path="conditions" element={<Lazy><TermsPage /></Lazy>} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="activite" element={<RequireAuth><ActivityPage /></RequireAuth>} />
+        <Route path="mes-remboursements" element={<RequireAuth><Lazy><MyRefundsPage /></Lazy></RequireAuth>} />
+        <Route path="mes-remboursements/nouvelle" element={<RequireAuth><Lazy><NewRefundPage /></Lazy></RequireAuth>} />
+        <Route path="mes-remboursements/:id" element={<RequireAuth><Lazy><RefundDetailPage /></Lazy></RequireAuth>} />
         <Route path="chercher" element={<GlobalSearchPage />} />
         {/* NOHIVO PRO: home screen (welcome screen for visitors) and profile management. */}
         <Route path="pro" element={<ProHomePage />} />
@@ -381,6 +388,7 @@ export function App() {
         <Route path="taches" element={<AdminTasks />} />
         <Route path="taches/:id" element={<AdminTaskDetail />} />
         <Route path="portefeuilles" element={<AdminWallet />} />
+        <Route path="remboursements" element={<Lazy><AdminRefunds /></Lazy>} />
         <Route path="formation" element={<AdminTraining />} />
         <Route path="comptes-signales" element={<AdminCases />} />
         <Route path="parametres" element={<SettingsPage />} />

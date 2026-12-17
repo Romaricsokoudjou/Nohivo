@@ -49,6 +49,7 @@ import { adminPlaceSupportRoutes, myPlaceSupportRoutes, ownerPlaceSupportRoutes,
 import { runPlaceJobs } from "./lib/place";
 import { searchRoutes } from "./routes/search";
 import { adminSocialRoutes, socialRoutes } from "./routes/social";
+import { adminRefundRoutes, refundRoutes } from "./routes/refunds";
 import { indexShop } from "./lib/smartSearch";
 import { adminAdsRoutes, adsRoutes, myAdsRoutes } from "./routes/ads";
 import { runAdJobs } from "./lib/ads";
@@ -89,6 +90,8 @@ api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
 api.route("/social", socialRoutes);
 api.route("/admin/social", adminSocialRoutes);
+api.route("/refunds", refundRoutes);
+api.route("/admin/refunds", adminRefundRoutes);
 api.route("/ads", adsRoutes);
 api.route("/me/ads", myAdsRoutes);
 api.route("/admin/ads", adminAdsRoutes);

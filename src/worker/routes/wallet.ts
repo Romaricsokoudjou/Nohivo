@@ -158,7 +158,7 @@ const CATEGORY_KINDS: Record<string, string[]> = {
   user_referral: ["user_referral"],
   withdrawal_request: ["withdrawal"],
   withdrawal_paid: ["withdrawal"],
-  refund: ["booking_refund", "ride_refund", "withdrawal_reversal", "store_refund", "place_refund", "ad_refund"],
+  refund: ["booking_refund", "ride_refund", "withdrawal_reversal", "store_refund", "place_refund", "ad_refund", "claim_refund"],
   adjustment: ["adjustment", "reward_reversal"],
   job_payment: ["booking_payment"],
   earning: ["booking_earning", "ride_earning", "store_earning", "place_earning"],
@@ -171,7 +171,7 @@ const CATEGORY_KINDS: Record<string, string[]> = {
 
 const kindToCategory = sql`CASE t.kind::text
     WHEN 'withdrawal' THEN CASE WHEN wd.status = 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_request' END
-    WHEN 'booking_refund' THEN 'refund' WHEN 'ride_refund' THEN 'refund' WHEN 'withdrawal_reversal' THEN 'refund' WHEN 'store_refund' THEN 'refund' WHEN 'place_refund' THEN 'refund' WHEN 'ad_refund' THEN 'refund'
+    WHEN 'booking_refund' THEN 'refund' WHEN 'ride_refund' THEN 'refund' WHEN 'withdrawal_reversal' THEN 'refund' WHEN 'store_refund' THEN 'refund' WHEN 'place_refund' THEN 'refund' WHEN 'ad_refund' THEN 'refund' WHEN 'claim_refund' THEN 'refund'
     WHEN 'reward_reversal' THEN 'adjustment'
     WHEN 'booking_payment' THEN 'job_payment'
     WHEN 'booking_earning' THEN 'earning' WHEN 'ride_earning' THEN 'earning' WHEN 'store_earning' THEN 'earning' WHEN 'place_earning' THEN 'earning'
