@@ -26,8 +26,9 @@ export const adminSupplierRoutes = new Hono<AppEnv>();
 const nifSchema = z.string().trim().toUpperCase().min(6).max(40).regex(/^[A-Z0-9 ./-]+$/);
 
 async function supplierOf(db: AppEnv["Variables"]["db"], userId: string) {
-  const [row] = (await db.execute(sql`SELECT user_id AS "userId", nif, status, created_at AS "createdAt" FROM store_suppliers WHERE user_id = ${userId}`)) as unknown as
-    { userId: string; nif: string; status: "active" | "suspended"; createdAt: string }[];
+  const [row] = (await db.execute(sql`SELECT user_id AS "userId", nif, status, created_at AS "createdAt", lat, lng, city,
+      located_at AS "locatedAt" FROM store_suppliers WHERE user_id = ${userId}`)) as unknown as
+    { userId: string; nif: string; status: "active" | "suspended"; createdAt: string; lat: number | null; lng: number | null; city: string | null; locatedAt: string | null }[];
   return row ?? null;
 }
 
@@ -55,6 +56,9 @@ mySupplierRoutes.get("/", async (c) => {
       FROM store_orders o JOIN store_shops s ON s.id = o.shop_id
       WHERE s.is_house AND o.status = 'paid' AND o.supplier_id IS NULL AND o.client_id <> ${user.id}
         AND EXISTS (SELECT 1 FROM store_supplier_offers so WHERE so.product_id = o.product_id AND so.supplier_id = ${user.id})
+        -- Only the suppliers called for the client's zone (orders from before the zones: every supplier of the product).
+        AND (EXISTS (SELECT 1 FROM store_order_calls oc WHERE oc.order_id = o.id AND oc.supplier_id = ${user.id})
+          OR NOT EXISTS (SELECT 1 FROM store_order_calls oc WHERE oc.order_id = o.id))
       ORDER BY o.created_at`),
     db.execute(sql`SELECT o.id, o.number, o.status, o.product_name AS "productName", o.variant_label AS "variantLabel", o.quantity,
         o.seller_minor::float8 AS "supplierMinor", o.currency_code AS currency, o.supplier_accepted_at AS "acceptedAt", o.closed_at AS "paidAt"
@@ -70,6 +74,21 @@ mySupplierRoutes.post("/", async (c) => {
   const db = c.var.db;
   await db.execute(sql`INSERT INTO store_suppliers (user_id, nif) VALUES (${user.id}, ${nif})
     ON CONFLICT (user_id) DO UPDATE SET nif = EXCLUDED.nif, updated_at = now()`);
+  return c.json({ ok: true });
+});
+
+/** Where the supplier's shop is (Romaric, 2026-12-20): clients who choose 10, 25 or 50 km around them see the products of
+ * the suppliers inside that circle, and only those suppliers are called. The country is the one on the account. */
+mySupplierRoutes.put("/location", async (c) => {
+  const user = requireUser(c);
+  const input = await parseBody(c, z.object({
+    lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180),
+    city: z.string().trim().max(120).optional().transform((v) => v || null),
+  }));
+  const db = c.var.db;
+  const rows = await db.execute(sql`UPDATE store_suppliers SET lat = ${input.lat}, lng = ${input.lng}, city = ${input.city},
+    country_code = ${user.countryCode ?? null}, located_at = now(), updated_at = now() WHERE user_id = ${user.id} RETURNING user_id`);
+  if (!rows.length) throw new ApiError(404, "store_supplier_not_found");
   return c.json({ ok: true });
 });
 
@@ -101,8 +120,10 @@ mySupplierRoutes.post("/requests/:id/accept", async (c) => {
   const o = await db.transaction(async (tx) => {
     const o = await loadCore(tx, c.req.param("id"), true);
     if (!o.isHouse || o.clientId === user.id) throw new ApiError(404, "order_not_found");
-    const offered = await tx.execute(sql`SELECT 1 FROM store_supplier_offers so JOIN store_orders ord ON ord.product_id = so.product_id
-      WHERE ord.id = ${o.id} AND so.supplier_id = ${user.id}`);
+    const offered = await tx.execute(sql`SELECT 1 FROM store_supplier_offers so JOIN store_orders o ON o.product_id = so.product_id
+      WHERE o.id = ${o.id} AND so.supplier_id = ${user.id}
+        AND (EXISTS (SELECT 1 FROM store_order_calls oc WHERE oc.order_id = o.id AND oc.supplier_id = ${user.id})
+          OR NOT EXISTS (SELECT 1 FROM store_order_calls oc WHERE oc.order_id = o.id))`);
     if (!offered.length) throw new ApiError(404, "order_not_found");
     if (o.supplierId) throw new ApiError(409, "store_request_taken");
     const ok = await setStatus(tx, o, ["paid"], "confirmed", user.id, "Produit mis à disposition par le fournisseur",

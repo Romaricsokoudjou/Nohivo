@@ -166,8 +166,8 @@ export async function encryptPayload(payload: Uint8Array, p256dh: string, auth: 
 
 export interface PushMessage {
   /** "call" rings, "call.missed" replaces it, "call.close" removes it, "test" checks the setup, "notice" is an ordinary alert,
-   * "ride" rings for a new order sent to the nearest riders and drivers. */
-  kind: "call" | "call.missed" | "call.close" | "test" | "notice" | "ride";
+   * "ride" rings for a new order sent to the nearest riders and drivers, "store" for a request sent to the NOHIVO STORE suppliers. */
+  kind: "call" | "call.missed" | "call.close" | "test" | "notice" | "ride" | "store";
   title: string;
   body: string;
   /** Notifications sharing a tag replace each other (one per call). */

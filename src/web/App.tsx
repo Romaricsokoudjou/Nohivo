@@ -53,7 +53,7 @@ import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
 import { StoreSupplierPage, StoreSupplierProductsPage } from "./pages/store/StoreSupplier";
 import { StoreSearchPage } from "./pages/store/StoreSearch";
-import { StoreProductPage, StoreShopPage, StoreWishlistPage } from "./pages/store/StoreProduct";
+import { StoreProductPage, StoreWishlistPage } from "./pages/store/StoreProduct";
 import { StoreSellerProductPage, StoreSellerProductsPage } from "./pages/store/StoreSellerCatalog";
 import { AdminStoreBrands, AdminStoreProductDetail, AdminStoreProducts } from "./pages/admin/AdminStoreProducts";
 import { AdminStore, AdminStoreDetail, AdminStoreSettings } from "./pages/admin/AdminStore";
@@ -208,7 +208,8 @@ export function App() {
         <Route path="boutique" element={<StoreHomePage />} />
         <Route path="boutique/recherche" element={<StoreSearchPage />} />
         <Route path="boutique/produit/:id" element={<StoreProductPage />} />
-        <Route path="boutique/magasin/:slug" element={<StoreShopPage />} />
+        {/* Romaric, 2026-12-20: shop names are not shown to clients, so no shop page. */}
+        <Route path="boutique/magasin/:slug" element={<Navigate to="/boutique" replace />} />
         <Route path="boutique/favoris" element={<StoreWishlistPage />} />
         <Route path="boutique/commande" element={<RequireAuth><StoreCheckoutPage /></RequireAuth>} />
         <Route path="boutique/commandes" element={<RequireAuth><StoreMyOrdersPage /></RequireAuth>} />

@@ -12,6 +12,9 @@ import { sendMail } from "../lib/mailer";
 import { audit } from "../lib/audit";
 import { getSetting, setSetting } from "../lib/money";
 import { move, platformWalletId, walletId, type Executor } from "../lib/wallet";
+import { sponsorOf } from "../lib/settlement";
+import { sendPushToUser } from "../lib/webpush";
+import { fromCountrySql, supplierInZone } from "./storeCatalog";
 
 /**
  * NOHIVO STORE, lot 3: orders.
@@ -173,6 +176,13 @@ const orderInput = z.object({
   deliveryNote: z.string().trim().max(500).optional().transform((v) => v || null),
   deliveryLat: z.number().min(-90).max(90).nullable().optional(),
   deliveryLng: z.number().min(-180).max(180).nullable().optional(),
+  /** The zone the client chose in the Boutique: only the suppliers there are called. */
+  zone: z.object({
+    country: z.string().length(2).toUpperCase().nullable().optional(),
+    km: z.number().int().refine((v) => [10, 25, 50].includes(v)).nullable().optional(),
+    lat: z.number().min(-90).max(90).nullable().optional(),
+    lng: z.number().min(-180).max(180).nullable().optional(),
+  }).nullable().optional(),
 });
 
 interface VariantForSale {
@@ -204,8 +214,13 @@ storeOrderRoutes.get("/quote", async (c) => {
   const fee = 0;
   const [w] = (await db.execute(sql`SELECT balance_minor::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${v.currency}`)) as unknown as { balance: number }[];
   const items = v.priceMinor * q.quantity;
+  // Free delivery when the product leaves from the delivery country (Romaric, 2026-12-20). From another country NOHIVO
+  // still pays it for now (no fee chosen for that case yet); `sameCountry` tells the client which one applies.
+  const [same] = (await db.execute(sql`SELECT ${fromCountrySql(q.country.toUpperCase())} AS ok FROM store_product_variants v
+    JOIN store_products p ON p.id = v.product_id JOIN store_shops s ON s.id = p.shop_id WHERE v.id = ${q.variantId}`)) as unknown as { ok: boolean }[];
   return c.json({
     currency: v.currency, unitPriceMinor: v.priceMinor, itemsMinor: items, deliveryMinor: fee, totalMinor: items + fee, deliveryFree: true,
+    sameCountry: !!same?.ok,
     available: v.available, walletMinor: Number(w?.balance ?? 0), variantLabel: variantText(v), productName: v.productName,
   });
 });
@@ -254,7 +269,13 @@ export async function createStoreOrderTx(tx: Executor, userId: string, input: St
     await tx.execute(sql`UPDATE store_orders SET payment_ref = ${installment ? `installment:${o.number}` : `wallet:${o.number}`},
       installment_plan_id = ${installment?.planId ?? null} WHERE id = ${o.id}`);
     // NOHIVO's catalogue: the suppliers who ticked the product have 2 hours to make it available.
-    if (v.isHouse) await tx.execute(sql`UPDATE store_orders SET supplier_deadline_at = now() + interval '2 hours' WHERE id = ${o.id}`);
+    if (v.isHouse) {
+      const z = input.zone ?? null;
+      const near = z?.km && z.lat != null && z.lng != null;
+      await tx.execute(sql`UPDATE store_orders SET supplier_deadline_at = now() + interval '2 hours',
+        zone_country = ${z?.country ?? null}, zone_km = ${near ? z!.km! : null}, zone_lat = ${near ? z!.lat! : null}, zone_lng = ${near ? z!.lng! : null}
+        WHERE id = ${o.id}`);
+    }
     await tx.execute(sql`INSERT INTO store_stock_movements (variant_id, kind, quantity, on_hand_after, reserved_after, reason, order_id, actor_id)
       VALUES (${v.variantId}, 'reserve', ${input.quantity}, ${after.onHand}, ${after.reserved}, ${`Commande ${o.number}`}, ${o.id}, ${userId})`);
     await recordEvent(tx, o.id, null, "paid", userId, installment ? installment.label : null);
@@ -271,7 +292,7 @@ export async function createStoreOrderTx(tx: Executor, userId: string, input: St
 export async function afterStoreOrderCreated(env: Env, db: Database, orderId: string, ctx?: { waitUntil(p: Promise<unknown>): void }) {
   const core = await loadCore(db, orderId);
   await tell(env, db, core, "paid", { seller: true, ctx });
-  if (core.isHouse) await askSuppliers(db, core);
+  if (core.isHouse) await askSuppliers(db, core, env);
 }
 
 storeOrderRoutes.post("/", async (c) => {
@@ -748,6 +769,29 @@ adminStoreOrderRoutes.post("/orders/:id/cancel", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Share of an order of NOHIVO's catalogue for the supplier's intermediary, in basis points of the price (3 %). */
+export const STORE_SPONSOR_BP_DEFAULT = 300;
+
+async function payStoreSponsor(tx: Executor, o: OrderCore, actorId: string | null) {
+  if (!o.supplierId) return 0;
+  const sponsor = await sponsorOf(tx, o.supplierId);
+  if (!sponsor || sponsor.referrerId === o.supplierId) return 0;
+  const bp = await getSetting<number>(tx, "store_sponsor_bp", STORE_SPONSOR_BP_DEFAULT);
+  const amount = Math.min(Math.floor((o.itemsMinor * bp) / 10000), o.commissionMinor);
+  if (!(amount > 0)) return 0;
+  const rows = await tx.execute(sql`INSERT INTO referral_rewards (kind, beneficiary_id, referral_id, source_type, source_id, source_user_id,
+      base_minor, rate_bp, amount_minor, currency_code, status, available_at, credited_at)
+    VALUES ('user_referral', ${sponsor.referrerId}, ${sponsor.id}, 'store_order', ${o.id}, ${o.supplierId}, ${o.itemsMinor}, ${bp},
+      ${amount}, ${o.currency}, 'available', now(), now())
+    ON CONFLICT (kind, source_type, source_id) DO NOTHING RETURNING id`);
+  const rewardId = (rows[0] as { id: string } | undefined)?.id;
+  if (!rewardId) return 0;
+  await move(tx, await walletId(tx, sponsor.referrerId, o.currency), amount, "user_referral", {
+    bucket: "commission", rewardId, counterpartyId: o.supplierId, actorId, note: `NOHIVO STORE ${o.number}`,
+  });
+  return amount;
+}
+
 /**
  * Closes a received order whose return period is over: the seller's share goes to the seller's wallet, the commission and
  * the delivery fee to the NOHIVO wallet. Returns false when the order is not due (nothing paid).
@@ -767,7 +811,10 @@ export async function closeStoreOrder(db: Database, orderId: string, actorId: st
       const payee = o.isHouse && o.supplierId ? o.supplierId : o.ownerId;
       await move(tx, await walletId(tx, payee, o.currency), o.sellerMinor, "store_earning", { actorId, counterpartyId: o.clientId, note: `NOHIVO STORE ${o.number}` });
     }
-    const platform = o.commissionMinor + o.deliveryMinor;
+    // NOHIVO's catalogue (Romaric, 2026-12-20): of the 10 % kept, 3 % go to the supplier's intermediary (whoever brought
+    // them to NOHIVO, same sponsor rules as WORKERS) and 7 % stay with NOHIVO. Without an intermediary NOHIVO keeps the 10 %.
+    const sponsorPaid = o.isHouse && o.supplierId ? await payStoreSponsor(tx, o, actorId) : 0;
+    const platform = o.commissionMinor + o.deliveryMinor - sponsorPaid;
     if (platform > 0) {
       await move(tx, await platformWalletId(tx, o.currency), platform, "store_commission", { actorId, counterpartyId: o.clientId, note: `NOHIVO STORE ${o.number}` });
     }
@@ -869,13 +916,36 @@ adminStoreOrderRoutes.put("/billing", async (c) => {
 /* NOHIVO's catalogue: suppliers                                       */
 /* ------------------------------------------------------------------ */
 
-/** Every active supplier who ticked the product is told; the first one who confirms takes the order. */
-export async function askSuppliers(db: Database, o: OrderCore) {
-  const rows = (await db.execute(sql`SELECT so.supplier_id AS id FROM store_supplier_offers so JOIN store_suppliers sp ON sp.user_id = so.supplier_id
-    JOIN store_orders ord ON ord.product_id = so.product_id WHERE ord.id = ${o.id} AND sp.status = 'active' AND so.supplier_id <> ${o.clientId}`)) as unknown as { id: string }[];
+/**
+ * Every active supplier who ticked the product (and so validated NOHIVO's price) inside the zone the client chose is called:
+ * a notification and a push that rings like a call (Romaric, 2026-12-20); the first one who confirms takes the order and
+ * has 2 hours. When nobody is inside the zone (a location given later, a supplier gone), every supplier of the product is
+ * called rather than leaving the client's paid order without anyone.
+ */
+export async function askSuppliers(db: Database, o: OrderCore, env?: Env) {
+  const [zone] = (await db.execute(sql`SELECT zone_country AS country, zone_km AS km, coalesce(delivery_lat, zone_lat) AS lat,
+      coalesce(delivery_lng, zone_lng) AS lng FROM store_orders WHERE id = ${o.id}`)) as unknown as { country: string | null; km: number | null; lat: number | null; lng: number | null }[];
+  const z = zone?.km && zone.lat != null && zone.lng != null
+    ? { zone: "near" as const, km: zone.km, lat: zone.lat, lng: zone.lng }
+    : zone?.country ? { zone: "country" as const, zoneCountry: zone.country } : { zone: "all" as const };
+  const eligible = (inZone: ReturnType<typeof sql>) => db.execute(sql`SELECT so.supplier_id AS id FROM store_supplier_offers so
+    JOIN store_suppliers sp ON sp.user_id = so.supplier_id JOIN users su ON su.id = sp.user_id
+    JOIN store_orders ord ON ord.product_id = so.product_id
+    WHERE ord.id = ${o.id} AND sp.status = 'active' AND so.supplier_id <> ${o.clientId} AND ${inZone}`) as unknown as Promise<{ id: string }[]>;
+  let rows = await eligible(supplierInZone(z));
+  if (!rows.length && z.zone !== "all") rows = await eligible(sql`true`);
+  const title = { fr: "NOHIVO STORE : nouvelle demande", en: "NOHIVO STORE: new request" };
+  const body = { fr: `${o.productName} · à mettre à disposition sous 2 heures`, en: `${o.productName} · make it available within 2 hours` };
+  if (rows.length) {
+    await db.execute(sql`INSERT INTO store_order_calls (order_id, supplier_id)
+      SELECT ${o.id}, x FROM unnest(${`{${rows.map((r) => r.id).join(",")}}`}::uuid[]) AS x ON CONFLICT DO NOTHING`);
+  }
   for (const r of rows) {
-    await notify(db, r.id, "store.supplier.request", { fr: "NOHIVO STORE : nouvelle demande", en: "NOHIVO STORE: new request" },
-      { fr: `${o.productName} · à confirmer sous 2 heures`, en: `${o.productName} · confirm within 2 hours` }, "/store");
+    await notify(db, r.id, "store.supplier.request", title, body, "/store");
+    if (env) {
+      await sendPushToUser(env, db, r.id, { kind: "store", title: title.fr, body: body.fr, tag: `store-request-${o.id}`, url: "/store" },
+        { ttl: 600, urgency: "high" }).catch(() => 0);
+    }
   }
   return rows.length;
 }

@@ -8,6 +8,9 @@ import { catName, storageText, useStoreMeta, type ProductCard } from "../../lib/
 import { clickRecorder, pendingPhotoUri, rememberSearch, type AlternativeCard, type PhotoSearchAnswer, type ShopCriteria, type ShopSearchAnswer } from "../../lib/smartSearch";
 import type { ApiRequestError } from "../../lib/api";
 import { ProductGrid, ProductTile, StoreSearchBar } from "./StoreParts";
+import { useAuth } from "../../lib/auth";
+import { useStoreZone, zoneParams } from "../../lib/storeZone";
+import { StoreZonePicker } from "../../components/StoreZonePicker";
 
 const FILTER_KEYS = ["q", "category", "brand", "storage", "ram", "color", "size", "min", "max", "inStock", "warranty", "sort", "shop", "ignore"] as const;
 /** Criteria understood from the phrase and the filter that replaces each of them. */
@@ -29,6 +32,9 @@ export function StoreSearchPage() {
   const [showFilters, setShowFilters] = useState(false);
   const get = (k: string) => params.get(k) ?? "";
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const zone = zoneParams(useStoreZone(), user?.countryCode);
+  const zoneKey = qs(zone);
   // Search by photo: the photo waits in memory (never stored) and is read once on this page.
   const photoMode = get("photo") === "1" && !get("q");
   const [photo, setPhoto] = useState<{ preview: string | null; read: string | null; product: boolean; error: string | null } | null>(null);
@@ -36,7 +42,7 @@ export function StoreSearchPage() {
 
   // A phrase goes to NOHIVO SMART SEARCH (prices typed in FCFA); browsing a category stays on the catalogue.
   const smartQuery = (pageNo: number) => {
-    const query: Record<string, string | undefined> = { lang, page: pageNo > 1 ? String(pageNo) : undefined };
+    const query: Record<string, string | undefined> = { ...zone, lang, page: pageNo > 1 ? String(pageNo) : undefined };
     for (const k of FILTER_KEYS) query[k] = params.get(k) || undefined;
     return api.get<ShopSearchAnswer>(`/search/shop${qs(query)}`);
   };
@@ -55,7 +61,7 @@ export function StoreSearchPage() {
         return;
       }
       let live = true;
-      api.post<PhotoSearchAnswer>("/search/shop/photo", { image, lang })
+      api.post<PhotoSearchAnswer>(`/search/shop/photo${zoneKey}`, { image, lang })
         .then((r) => { if (!live) return; setSmart(r); setProducts(r.products); setPhoto({ preview: image, read: r.photo.read, product: r.photo.product, error: null }); })
         .catch((e: ApiRequestError) => {
           if (!live) return;
@@ -76,7 +82,7 @@ export function StoreSearchPage() {
       return;
     }
     setSmart(null);
-    const query: Record<string, string | undefined> = {};
+    const query: Record<string, string | undefined> = { ...zone };
     for (const k of FILTER_KEYS) query[k] = params.get(k) || undefined;
     // Prices are typed in FCFA by the client; the API compares minor units.
     if (query.min) query.min = String(toMinor(Number(query.min), "XAF"));
@@ -84,7 +90,7 @@ export function StoreSearchPage() {
     api.get<{ products: ProductCard[]; more: boolean }>(`/store/catalog/products${qs(query)}`)
       .then((r) => { setProducts(r.products); setMore(r.more); }).catch(() => setProducts([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, lang]);
+  }, [key, lang, zoneKey]);
 
   const loadMore = () => {
     const next = page + 1;
@@ -92,7 +98,7 @@ export function StoreSearchPage() {
       smartQuery(next).then((r) => { setProducts((p) => [...(p ?? []), ...r.products]); setMore(r.more); setPage(next); });
       return;
     }
-    const query: Record<string, string | undefined> = { page: String(next) };
+    const query: Record<string, string | undefined> = { ...zone, page: String(next) };
     for (const k of FILTER_KEYS) query[k] = params.get(k) || undefined;
     if (query.min) query.min = String(toMinor(Number(query.min), "XAF"));
     if (query.max) query.max = String(toMinor(Number(query.max), "XAF"));
@@ -227,6 +233,7 @@ export function StoreSearchPage() {
   return (
     <div className="space-y-4">
       <StoreSearchBar initial={get("q")} />
+      <StoreZonePicker />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-2xl font-bold text-ink">{title}</h1>
         <div className="flex items-center gap-2">
