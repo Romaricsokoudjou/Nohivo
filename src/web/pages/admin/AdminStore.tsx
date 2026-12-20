@@ -136,6 +136,7 @@ export function AdminStoreDetail() {
   const info: [string, ReactNode][] = [
     ["Type", s.sellerType ? SELLER_TYPE_LABELS[s.sellerType].fr : "—"],
     ["Catégories", (s.sectors ?? []).length ? s.sectors.map((c) => sectorNames[c] ?? c).join(", ") : "—"],
+    ...((s.brands ?? []).length ? [["Marques", s.brands.map((b) => b.name).join(", ")] as [string, ReactNode]] : []),
     ...(s.restaurantName ? [["Restaurant", `${s.restaurantName}${s.restaurantProId ? " (déjà sur NOHIVO)" : " (ajouté par le fournisseur)"}`] as [string, ReactNode]] : []),
     ["Entreprise", s.companyName ?? "—"],
     ["RCCM", s.rccm ?? "—"],

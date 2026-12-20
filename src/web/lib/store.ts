@@ -81,6 +81,7 @@ export const FIELD_LABELS: Record<string, T> = {
   payoutDetails: { fr: "Coordonnées de paiement", en: "Payout details" },
   sectors: { fr: "Catégories de produits", en: "Product categories" },
   restaurantName: { fr: "Nom du restaurant", en: "Restaurant name" },
+  brands: { fr: "Vos marques (motos électriques)", en: "Your brands (electric motorbikes)" },
 };
 
 export function missingLabel(key: string, lang: string) {
@@ -132,6 +133,8 @@ export interface StoreShop {
   sectors: string[];
   restaurantName: string | null;
   restaurantProId: string | null;
+  brands: { id: string; sector: string; name: string }[];
+  brandsNeeded: string[];
   createdAt: string;
 }
 
@@ -216,6 +219,9 @@ const ERRORS: Record<string, T> = {
   store_category_invalid: { fr: "Catégorie invalide.", en: "Invalid category." },
   store_sector_invalid: { fr: "Catégorie invalide.", en: "Invalid category." },
   store_restaurant_invalid: { fr: "Ce restaurant n'est plus disponible. Choisissez-en un autre ou ajoutez son nom.", en: "This restaurant is no longer available. Pick another one or add its name." },
+  store_brands_required: { fr: "Ajoutez au moins une marque pour les motos électriques.", en: "Add at least one brand for electric motorbikes." },
+  store_too_many_brands: { fr: "Nombre maximal de marques atteint.", en: "Maximum number of brands reached." },
+  store_brand_not_found: { fr: "Marque introuvable.", en: "Brand not found." },
   store_restaurant_name_required: { fr: "Choisissez votre restaurant ou ajoutez son nom.", en: "Pick your restaurant or add its name." },
   store_brand_invalid: { fr: "Marque invalide.", en: "Invalid brand." },
   store_brand_exists: { fr: "Cette marque existe déjà.", en: "This brand already exists." },
@@ -257,7 +263,7 @@ export function useStoreAction() {
   return { msg, setMsg, busy, run };
 }
 
-export interface StoreSector { code: string; nameFr: string; nameEn: string; adult: boolean; restaurant: boolean }
+export interface StoreSector { code: string; nameFr: string; nameEn: string; adult: boolean; restaurant: boolean; needsBrands: boolean }
 
 let sectorsCache: Promise<StoreSector[]> | null = null;
 /** The categories a STORE supplier can work in (the adult one is not offered to minors). */

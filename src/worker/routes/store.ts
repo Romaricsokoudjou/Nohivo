@@ -95,6 +95,8 @@ interface ShopRow {
   sectors: string[];
   restaurantName: string | null;
   restaurantProId: string | null;
+  brands: { id: string; sector: string; name: string }[];
+  brandsNeeded: string[];
   createdAt: string;
 }
 
@@ -105,7 +107,11 @@ const shopSelect = sql`s.id, s.code, s.owner_id AS "ownerId", s.status, s.seller
   s.review_note AS "reviewNote", s.requested_documents AS "requestedDocuments", s.submitted_at AS "submittedAt",
   s.reviewed_at AS "reviewedAt", s.activated_at AS "activatedAt", s.suspended_at AS "suspendedAt",
   s.suspension_reason AS "suspensionReason", s.sectors, s.restaurant_name AS "restaurantName",
-  s.restaurant_pro_id AS "restaurantProId", s.created_at AS "createdAt"`;
+  s.restaurant_pro_id AS "restaurantProId",
+  (SELECT coalesce(json_agg(json_build_object('id', b.id, 'sector', b.sector_code, 'name', b.name) ORDER BY b.created_at), '[]'::json)
+    FROM store_shop_brands b WHERE b.shop_id = s.id) AS brands,
+  (SELECT coalesce(array_agg(x.code ORDER BY x.sort_order), '{}') FROM store_sectors x WHERE x.needs_brands AND x.code = ANY(s.sectors)) AS "brandsNeeded",
+  s.created_at AS "createdAt"`;
 
 async function loadShop(db: Database, id: string) {
   const rows = await db.execute(sql`SELECT ${shopSelect} FROM store_shops s LEFT JOIN countries co ON co.code = s.country_code WHERE s.id = ${id}`);
@@ -174,6 +180,7 @@ function missingForSubmit(shop: ShopRow, docKinds: string[]) {
   if (shop.payoutMethod === "bank" && (!p.bank || !p.account || !p.holder)) missing.push("payoutDetails");
   if (!shop.sectors?.length) missing.push("sectors");
   else if (shop.sectors.includes("restaurant") && !shop.restaurantName) missing.push("restaurantName");
+  if ((shop.brandsNeeded ?? []).some((code) => !(shop.brands ?? []).some((b) => b.sector === code))) missing.push("brands");
   for (const d of REQUIRED_DOCS) if (!docKinds.includes(d)) missing.push(`doc:${d}`);
   return missing;
 }
@@ -218,13 +225,14 @@ async function knownMinor(db: Database, userId: string) {
   return rows.length > 0;
 }
 
-interface SectorRow { code: string; nameFr: string; nameEn: string; adult: boolean; restaurant: boolean }
+interface SectorRow { code: string; nameFr: string; nameEn: string; adult: boolean; restaurant: boolean; needsBrands: boolean }
 
 async function sectorsFor(db: Database, userId: string) {
   // The adult category is never offered to an account known to be under 18.
   const minor = await knownMinor(db, userId);
-  return (await db.execute(sql`SELECT code, name_fr AS "nameFr", name_en AS "nameEn", adult, restaurant FROM store_sectors
-    WHERE active ${minor ? sql`AND NOT adult` : sql``} ORDER BY sort_order, name_fr`)) as unknown as SectorRow[];
+  // Restaurant comes last: it is the one category that is not a kind of product.
+  return (await db.execute(sql`SELECT code, name_fr AS "nameFr", name_en AS "nameEn", adult, restaurant, needs_brands AS "needsBrands"
+    FROM store_sectors WHERE active ${minor ? sql`AND NOT adult` : sql``} ORDER BY restaurant, sort_order, name_fr`)) as unknown as SectorRow[];
 }
 
 /** The categories a supplier can choose (one or more). */
@@ -252,6 +260,39 @@ const sectorsSchema = z.object({
   restaurantProId: z.string().uuid().nullable().optional(),
 });
 
+const MAX_BRANDS = 50;
+
+/** Adds one brand the supplier sells in a category that needs brands (one brand per addition). */
+myStoreRoutes.post("/brands", async (c) => {
+  const { user, shop } = await requireOwnShop(c);
+  const input = await parseBody(c, z.object({ sector: z.string().trim().min(1).max(40), name: z.string().trim().min(2).max(80) }));
+  const db = c.var.db;
+  const sector = (await sectorsFor(db, user.id)).find((s) => s.code === input.sector && s.needsBrands);
+  if (!sector) throw new ApiError(422, "store_sector_invalid");
+  const name = input.name.replace(/\s+/g, " ");
+  if ((shop.brands ?? []).length >= MAX_BRANDS) throw new ApiError(422, "store_too_many_brands");
+  if ((shop.brands ?? []).some((b) => b.sector === sector.code && b.name.toLowerCase() === name.toLowerCase())) {
+    throw new ApiError(409, "store_brand_exists");
+  }
+  const [row] = (await db.execute(sql`INSERT INTO store_shop_brands (shop_id, sector_code, name) VALUES (${shop.id}, ${sector.code}, ${name})
+    ON CONFLICT DO NOTHING RETURNING id`)) as unknown as { id: string }[];
+  if (!row) throw new ApiError(409, "store_brand_exists");
+  await db.execute(sql`INSERT INTO store_shop_events (shop_id, from_status, to_status, actor_id, note)
+    VALUES (${shop.id}, ${shop.status}, ${shop.status}, ${user.id}, ${`Marque ajoutée (${sector.nameFr}) : ${name}`})`);
+  return c.json({ id: row.id }, 201);
+});
+
+myStoreRoutes.delete("/brands/:id", async (c) => {
+  const { user, shop } = await requireOwnShop(c);
+  if (!z.string().uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "store_brand_not_found");
+  const rows = await c.var.db.execute<{ name: string }>(sql`DELETE FROM store_shop_brands WHERE id = ${c.req.param("id")} AND shop_id = ${shop.id}
+    RETURNING name`);
+  if (!rows[0]) throw new ApiError(404, "store_brand_not_found");
+  await c.var.db.execute(sql`INSERT INTO store_shop_events (shop_id, from_status, to_status, actor_id, note)
+    VALUES (${shop.id}, ${shop.status}, ${shop.status}, ${user.id}, ${`Marque retirée : ${rows[0].name}`})`);
+  return c.json({ ok: true });
+});
+
 /** Saves the supplier's categories. They can be changed at any time; each change is logged on the file. */
 myStoreRoutes.put("/sectors", async (c) => {
   const { user, shop } = await requireOwnShop(c);
@@ -261,6 +302,9 @@ myStoreRoutes.put("/sectors", async (c) => {
   const codes = [...new Set(input.sectors)];
   const chosen = codes.map((code) => allowed.find((s) => s.code === code));
   if (chosen.some((s) => !s)) throw new ApiError(422, "store_sector_invalid");
+  // Categories that need brands (electric motorbikes): at least one brand added before saving.
+  const withoutBrands = chosen.filter((s) => s!.needsBrands && !(shop.brands ?? []).some((b) => b.sector === s!.code));
+  if (withoutBrands.length) throw new ApiError(422, "store_brands_required");
   let restaurantName: string | null = null;
   let restaurantProId: string | null = null;
   if (chosen.some((s) => s!.restaurant)) {
