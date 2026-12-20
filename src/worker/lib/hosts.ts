@@ -1,7 +1,7 @@
 /**
  * NOHIVO ADMIN has its own address, apart from the public site: admin.nohivo.space.
- * The public site no longer opens the ADMIN pages (they move to the admin address) nor answers the ADMIN API.
- * Other hosts (local, previews) keep everything on one address.
+ * Romaric, 2026-12-20: nohivo.space/admin "n'est pas sécurisé". The public site answers its ADMIN pages and API as if they
+ * did not exist (page not found), without pointing to the admin address. Other hosts (local, previews) keep one address.
  */
 export const ADMIN_HOST = "admin.nohivo.space";
 export const PUBLIC_HOSTS = ["nohivo.space", "www.nohivo.space"];
@@ -10,9 +10,9 @@ export const isAdminPath = (path: string) => path === "/admin" || path.startsWit
 export const isAdminApiPath = (path: string) => path === "/api/v1/admin" || path.startsWith("/api/v1/admin/");
 
 /** What to do with a request, from its address: go on, move to another address, or refuse. */
-export function hostDecision(url: URL): { kind: "next" } | { kind: "redirect"; to: string; status: 301 | 302 } | { kind: "not_found" } {
+export function hostDecision(url: URL): { kind: "next" } | { kind: "redirect"; to: string; status: 301 | 302 } | { kind: "not_found" } | { kind: "not_found_page" } {
   if (PUBLIC_HOSTS.includes(url.hostname)) {
-    if (isAdminPath(url.pathname)) return { kind: "redirect", to: `https://${ADMIN_HOST}${url.pathname}${url.search}`, status: 301 };
+    if (isAdminPath(url.pathname)) return { kind: "not_found_page" };
     if (isAdminApiPath(url.pathname)) return { kind: "not_found" };
   }
   if (url.hostname === ADMIN_HOST && url.pathname === "/") return { kind: "redirect", to: `/admin${url.search}`, status: 302 };

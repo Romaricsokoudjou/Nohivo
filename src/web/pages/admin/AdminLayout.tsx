@@ -147,13 +147,12 @@ function Sidebar({ permissions, onNavigate }: { permissions: string[]; onNavigat
 /** The NOHIVO ADMIN application: its own sign-in, frame, menu and install icon, outside the NOHIVO, PRO and RIDE frames. */
 const PUBLIC_HOSTS = ["nohivo.space", "www.nohivo.space"];
 
-/** NOHIVO ADMIN opens only on admin.nohivo.space: from the public site, the same page opens there. */
+/** NOHIVO ADMIN opens only on its own address: on the public site, its pages do not exist. */
 export function AdminHostGate() {
+  const { t } = useI18n();
   const onPublic = typeof window !== "undefined" && PUBLIC_HOSTS.includes(window.location.hostname);
-  useEffect(() => {
-    if (onPublic) window.location.replace(`https://admin.nohivo.space${window.location.pathname}${window.location.search}${window.location.hash}`);
-  }, [onPublic]);
-  return onPublic ? null : <AdminLayout />;
+  if (onPublic) return <div className="py-24 text-center text-lg text-slate-600">{t("notFound")}</div>;
+  return <AdminLayout />;
 }
 
 export function AdminLayout() {

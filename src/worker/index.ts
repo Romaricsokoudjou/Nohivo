@@ -185,6 +185,11 @@ app.use(async (c, next) => {
   const decision = hostDecision(new URL(c.req.url));
   if (decision.kind === "redirect") return c.redirect(decision.to, decision.status);
   if (decision.kind === "not_found") return c.json({ error: "not_found" }, 404);
+  if (decision.kind === "not_found_page") {
+    // The site's own "page not found", with a 404 status, as for any address that does not exist.
+    const page = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
+    return new Response(page.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
   await next();
 });
 
