@@ -30,7 +30,9 @@
       "/store",
       "/store/*",
       "/place",
-      "/place/*"
+      "/place/*",
+      "/lingo",
+      "/lingo/*"
     ]
   },
   "keep_vars": true,
