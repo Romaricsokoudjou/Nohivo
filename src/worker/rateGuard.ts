@@ -25,12 +25,15 @@ export type HitResult = {
 };
 
 /**
+ * Request counters, inherited by SignalHub so that no new Durable Object class (and no class migration) is needed:
+ * the shards are SignalHub objects named "rate-shard-0" … "rate-shard-7", apart from the users' own hubs.
  * One shard of the request counters. Every request of the same account (or IP address) goes to the same shard, so all
  * Worker instances share one count. Counters live in memory (they only matter for the current minute); temporary
  * blocks are also written to storage so they survive a restart. Each shard also keeps the last hour of traffic for
  * ADMIN › Sécurité.
  */
 export class RateGuard extends DurableObject<Env> {
+  private blocksLoaded = false;
   private windows = new Map<string, Window>();
   private strikes = new Map<string, number[]>();
   private blocks = new Map<string, number>();
@@ -39,13 +42,13 @@ export class RateGuard extends DurableObject<Env> {
   private topKeys = new Map<string, number>();
   private topStart = 0;
 
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => {
-      const stored = await ctx.storage.get<Record<string, number>>("blocks");
-      const now = Date.now();
-      for (const [k, until] of Object.entries(stored ?? {})) if (until > now) this.blocks.set(k, until);
-    });
+  /** Temporary blocks survive a restart: read once from storage, on the first count. */
+  private async loadBlocks() {
+    if (this.blocksLoaded) return;
+    this.blocksLoaded = true;
+    const stored = await this.ctx.storage.get<Record<string, number>>("blocks");
+    const now = Date.now();
+    for (const [k, until] of Object.entries(stored ?? {})) if (until > now) this.blocks.set(k, until);
   }
 
   private minute(now: number): Minute {
@@ -66,6 +69,7 @@ export class RateGuard extends DurableObject<Env> {
   }
 
   async hit(req: { principal: string; tier: string; bucket: string | null; checks: { key: string; limit: number }[]; autoBlock?: boolean }): Promise<HitResult> {
+    await this.loadBlocks();
     const now = Date.now();
     const m = this.minute(now);
     m.total++;
@@ -125,11 +129,13 @@ export class RateGuard extends DurableObject<Env> {
   }
 
   async block(principal: string, until: number) {
+    await this.loadBlocks();
     this.blocks.set(principal, until);
     await this.saveBlocks();
   }
 
   async unblock(principal: string) {
+    await this.loadBlocks();
     this.blocks.delete(principal);
     for (const k of this.strikes.keys()) if (k.endsWith(principal)) this.strikes.delete(k);
     await this.saveBlocks();
@@ -137,6 +143,7 @@ export class RateGuard extends DurableObject<Env> {
 
   /** Last hour of traffic of this shard, the busiest accounts or addresses of the current minute and the blocks. */
   async stats() {
+    await this.loadBlocks();
     const now = Date.now();
     this.minute(now);
     let active = 0;

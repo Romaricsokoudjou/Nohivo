@@ -14,10 +14,8 @@ export interface Env {
   NOTCHPAY_PUBLIC_KEY?: string;
   /** Currencies accepted by Notch Pay, comma separated (default XAF). */
   NOTCHPAY_CURRENCIES?: string;
-  /** Realtime hub (Durable Object): instant messages, incoming calls and call signalling. */
+  /** Realtime hub (Durable Object): instant messages, incoming calls and call signalling; its "rate-shard-N" objects count requests. */
   SIGNALS?: DurableObjectNamespace<import("./realtime").SignalHub>;
-  /** Request limits and temporary blocks (Durable Object, a few shards): counters shared by every Worker instance. */
-  RATE_GUARD?: DurableObjectNamespace<import("./rateGuard").RateGuard>;
   /** Optional: Cloudflare Turnstile (anti-robot box at sign-up and sign-in). Both typed by Romaric in the Cloudflare dashboard. */
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;

@@ -240,14 +240,15 @@ function shardOf(principal: string): number {
   return (h >>> 0) % RATE_SHARDS;
 }
 
+/** Counters live in SignalHub objects named "rate-shard-N" (user hubs are named by user id, so they never collide). */
 export function rateGuard(env: Env, principal: string) {
-  if (!env.RATE_GUARD) return null;
-  return env.RATE_GUARD.get(env.RATE_GUARD.idFromName(`shard-${shardOf(principal)}`));
+  if (!env.SIGNALS) return null;
+  return env.SIGNALS.get(env.SIGNALS.idFromName(`rate-shard-${shardOf(principal)}`));
 }
 
 export function rateGuardShards(env: Env) {
-  if (!env.RATE_GUARD) return [];
-  return Array.from({ length: RATE_SHARDS }, (_, i) => env.RATE_GUARD!.get(env.RATE_GUARD!.idFromName(`shard-${i}`)));
+  if (!env.SIGNALS) return [];
+  return Array.from({ length: RATE_SHARDS }, (_, i) => env.SIGNALS!.get(env.SIGNALS!.idFromName(`rate-shard-${i}`)));
 }
 
 type Bucket = "search" | "login" | "otp" | "payment" | "gps";

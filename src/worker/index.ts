@@ -32,7 +32,6 @@ import { placesAdminRoutes, placesRoutes } from "./routes/places";
 import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/wallet";
 
 export { SignalHub } from "./realtime";
-export { RateGuard } from "./rateGuard";
 import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lessons";
 import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
 import { adminStoreRoutes, myStoreRoutes, storeRoutes } from "./routes/store";
