@@ -103,3 +103,22 @@ export const serviceSlides: PhotoSlide[] = [
   { id: "lawn", photo: "photo-1734303023491-db8037a21f09", tag: ["À DOMICILE", "AT HOME"], title: ["Tailleurs de gazon", "Lawn mowing"], to: job("jardinier", "Jardinier") },
   { id: "painters", photo: "photo-1693985120993-e9b203ce7631", tag: ["À DOMICILE", "AT HOME"], title: ["Peintres", "Painters"], to: job("peintre-batiment", "Peintre en bâtiment") },
 ];
+
+/**
+ * Home banner « Bébé et maison » (Romaric, 2026-12-20 : « Ajoute aussi la layette, literie, Peluche dans les bannières »).
+ * Each slide opens its Boutique aisle.
+ */
+export const BABY_HOME_BANNER_MS = 4_000;
+
+const layette = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["LAYETTE", "BABY CLOTHES"], title: ["Layette", "Baby clothes"], to: shop("layette") });
+const bedding = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["LITERIE", "BEDDING"], title: ["Literie", "Bedding"], to: shop("bedding") });
+const plush = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["PELUCHES", "PLUSH TOYS"], title: ["Peluches", "Plush toys"], to: shop("plush") });
+
+export const babyHomeSlides: PhotoSlide[] = [
+  layette("ly1", "photo-1560506840-ec148e82a604"),
+  bedding("bd1", "photo-1560185128-e173042f79dd"),
+  plush("pl1", "photo-1556012018-50c5c0da73bf"),
+  layette("ly2", "photo-1766918780914-5df4a5a98c44"),
+  bedding("bd2", "photo-1552858725-2758b5fb1286"),
+  plush("pl2", "photo-1530325553241-4f6e7690cf36"),
+];
