@@ -34,25 +34,50 @@ jobs:
         run: npx cap sync android
       - name: Configurer chaque application (WORKERS, RIDE, STORE, PLACE, ADMIN)
         run: node scripts/android-flavors.mjs
+      - name: Cle de signature
+        id: key
+        env:
+          NOHIVO_SIGNING_PASSWORD: ${{ secrets.NOHIVO_SIGNING_PASSWORD }}
+        run: |
+          # Without the fixed key (android/signing/, created once by "Cle de signature Android"), the APKs
+          # are only built to check them and nothing is published.
+          if [ -f android/signing/nohivo-release.p12.enc ] && [ -n "$NOHIVO_SIGNING_PASSWORD" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:NOHIVO_SIGNING_PASSWORD \
+              -in android/signing/nohivo-release.p12.enc -out "$RUNNER_TEMP/nohivo.p12"
+            echo "NOHIVO_KEYSTORE=$RUNNER_TEMP/nohivo.p12" >> "$GITHUB_ENV"
+            echo "variant=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "Pas de cle de signature : APK construits pour verification, non publies."
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+          fi
       - name: Construire les APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
-      - name: Renommer les APK
+        env:
+          NOHIVO_SIGNING_PASSWORD: ${{ secrets.NOHIVO_SIGNING_PASSWORD }}
+          VARIANT: ${{ steps.key.outputs.variant }}
         run: |
-          cp android/app/build/outputs/apk/client/debug/app-client-debug.apk nohivo.apk
+          if [ "$VARIANT" = release ]; then ./gradlew assembleRelease --no-daemon; else ./gradlew assembleDebug --no-daemon; fi
+      - name: Renommer les APK
+        env:
+          VARIANT: ${{ steps.key.outputs.variant }}
+        run: |
+          rm -f "$RUNNER_TEMP/nohivo.p12"
+          cp "android/app/build/outputs/apk/client/$VARIANT/app-client-$VARIANT.apk" nohivo.apk
           for app in workers ride store place admin; do
-            cp "android/app/build/outputs/apk/$app/debug/app-$app-debug.apk" "nohivo-$app.apk"
+            cp "android/app/build/outputs/apk/$app/$VARIANT/app-$app-$VARIANT.apk" "nohivo-$app.apk"
           done
       - name: Verifier chaque APK (nom, identifiant, espace ouvert)
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          BUILD=$(node -p "require('./android/apk-version.json').build")
           check() {
             file=$1; pkg=$2; label=$3; ua=$4
             "$AAPT" dump badging "$file" > badging.txt
             grep -q "^package: name='$pkg'" badging.txt || { echo "$file : identifiant different de $pkg"; exit 1; }
             grep -q "^application-label:'$label'" badging.txt || { echo "$file : nom different de $label"; exit 1; }
-            unzip -p "$file" assets/capacitor.config.json | grep -q "\"appendUserAgent\": \"$ua\"" || { echo "$file : agent different de $ua"; exit 1; }
-            echo "$file : $label ($pkg, $ua)"
+            unzip -p "$file" assets/capacitor.config.json | grep -q "\"appendUserAgent\": \"$ua NohivoBuild/$BUILD\"" || { echo "$file : agent different de $ua"; exit 1; }
+            grep -q "versionCode='$BUILD'" badging.txt || { echo "$file : versionCode different de $BUILD"; exit 1; }
+            echo "$file : $label ($pkg, $ua, build $BUILD)"
           }
           check nohivo.apk com.nohivo.app "NOHIVO" NohivoApp
           check nohivo-workers.apk com.nohivo.workers "Nohivo Workers" NohivoProApp
@@ -65,7 +90,7 @@ jobs:
           name: nohivo-apk
           path: nohivo*.apk
       - name: Publier l'APK en telechargement
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.key.outputs.variant == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -73,3 +98,6 @@ jobs:
             --title "NOHIVO pour Android" \
             --notes "Telechargez l'APK de votre application sur votre telephone Android, ouvrez-le et autorisez l'installation."
           gh release upload android nohivo.apk nohivo-workers.apk nohivo-ride.apk nohivo-store.apk nohivo-place.apk nohivo-admin.apk --clobber
+          # Last, once the six APKs are there: the applications read this number to update themselves.
+          node -e "require('fs').writeFileSync('version.json', JSON.stringify({ build: require('./android/apk-version.json').build }))"
+          gh release upload android version.json --clobber

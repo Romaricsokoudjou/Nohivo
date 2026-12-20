@@ -1,0 +1,53 @@
+name: Cle de signature Android
+
+# A lancer une seule fois, apres avoir cree le secret NOHIVO_SIGNING_PASSWORD (16 caracteres ou plus).
+# Cree la cle fixe qui signe les APK NOHIVO, la chiffre avec ce mot de passe, l'ajoute au depot
+# (android/signing/nohivo-release.p12.enc) puis relance la construction des APK.
+# Sans le mot de passe, le fichier ne sert a rien ; personne d'autre ne le connait.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Creer la cle
+        env:
+          NOHIVO_SIGNING_PASSWORD: ${{ secrets.NOHIVO_SIGNING_PASSWORD }}
+        run: |
+          if [ -f android/signing/nohivo-release.p12.enc ]; then
+            echo "La cle existe deja : elle ne doit jamais changer, sinon les applications installees ne se mettent plus a jour."
+            exit 1
+          fi
+          if [ "${#NOHIVO_SIGNING_PASSWORD}" -lt 16 ]; then
+            echo "Le secret NOHIVO_SIGNING_PASSWORD manque ou a moins de 16 caracteres."
+            exit 1
+          fi
+          mkdir -p android/signing
+          keytool -genkeypair -keystore "$RUNNER_TEMP/nohivo.p12" -storetype PKCS12 -alias nohivo \
+            -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=NOHIVO, C=CM" \
+            -storepass:env NOHIVO_SIGNING_PASSWORD -keypass:env NOHIVO_SIGNING_PASSWORD
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:NOHIVO_SIGNING_PASSWORD \
+            -in "$RUNNER_TEMP/nohivo.p12" -out android/signing/nohivo-release.p12.enc
+          rm -f "$RUNNER_TEMP/nohivo.p12"
+      - name: Ajouter la cle chiffree au depot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/signing/nohivo-release.p12.enc
+          git commit -m "Cle de signature Android (chiffree)"
+          git push origin HEAD:main
+      - name: Construire les APK signes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run android.yml --ref main

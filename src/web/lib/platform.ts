@@ -1,3 +1,4 @@
+
 /** Where the interface is running: the website in a browser, or one of the mobile apps. */
 
 type CapacitorGlobal = { isNativePlatform?: () => boolean };
@@ -72,4 +73,28 @@ export async function openOnWebsite(path: string): Promise<boolean> {
     // Older Android builds have no browser plugin: fall back to a new window.
     return !!window.open(url, "_blank", "noopener");
   }
+}
+
+/** Newest build of the NOHIVO Android applications (android/apk-version.json), shipped with the site. */
+
+/**
+ * Build of the NOHIVO Android application this page runs in ("NohivoBuild/N" in its user agent), 1 for the
+ * applications installed before the number existed, null on the website and in the iPhone icon (always up to date).
+ */
+export function installedApkBuild(): number | null {
+  if (typeof navigator === "undefined" || !/Nohivo\w*App/.test(navigator.userAgent)) return null;
+  const m = navigator.userAgent.match(/NohivoBuild\/(\d+)/);
+  return m ? Number(m[1]) : 1;
+}
+
+/** Which NOHIVO Android application this is, from its user agent. */
+export function installedApp(): InstallableApp | null {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  if (/NohivoProApp/.test(ua)) return "pro";
+  if (/NohivoRideApp/.test(ua)) return "ride";
+  if (/NohivoStoreApp/.test(ua)) return "store";
+  if (/NohivoPlaceApp/.test(ua)) return "place";
+  if (/NohivoAdminApp/.test(ua)) return "admin";
+  if (/NohivoApp/.test(ua)) return "nohivo";
+  return null;
 }
