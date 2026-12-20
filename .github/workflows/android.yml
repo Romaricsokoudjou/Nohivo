@@ -85,6 +85,7 @@ jobs:
           check nohivo-store.apk com.nohivo.store "NOHIVO STORE" NohivoStoreApp
           check nohivo-place.apk com.nohivo.place "NOHIVO PLACE" NohivoPlaceApp
           check nohivo-admin.apk com.nohivo.admin "NOHIVO ADMIN" NohivoAdminApp
+          unzip -p nohivo-admin.apk assets/capacitor.config.json | grep -q '"url": "https://admin.nohivo.space"' || { echo "NOHIVO ADMIN : adresse differente de admin.nohivo.space"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: nohivo-apk

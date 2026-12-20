@@ -22,6 +22,7 @@ import { myProRoutes, proRoutes } from "./routes/pros";
 import { adminRoutes } from "./routes/admin";
 import { adminSearchRoutes } from "./routes/searchAdmin";
 import { meRoutes } from "./routes/me";
+import { hostDecision } from "./lib/hosts";
 import { appUpdateRoutes, appVersionRoutes } from "./routes/appUpdate";
 import { myPasskeyRoutes, passkeyAuthRoutes } from "./routes/passkeys";
 import { jobsRoutes } from "./routes/jobs";
@@ -175,6 +176,19 @@ api.onError((err, c) => {
 api.notFound((c) => c.json({ error: "not_found" }, 404));
 
 const app = new Hono<AppEnv>();
+
+// NOHIVO ADMIN lives on admin.nohivo.space, apart from the public site (see lib/hosts.ts).
+app.use(async (c, next) => {
+  const decision = hostDecision(new URL(c.req.url));
+  if (decision.kind === "redirect") return c.redirect(decision.to, decision.status);
+  if (decision.kind === "not_found") return c.json({ error: "not_found" }, 404);
+  if (decision.kind === "not_found_page") {
+    // The site's own "page not found", with a 404 status, as for any address that does not exist.
+    const page = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
+    return new Response(page.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  await next();
+});
 
 // Realtime WebSocket (one hub per user). Kept outside the API stack so the 101 response is passed through untouched.
 const realtime = new Hono<AppEnv>();

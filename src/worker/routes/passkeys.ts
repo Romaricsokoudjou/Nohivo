@@ -7,6 +7,7 @@ import { schema } from "../db/client";
 import { ApiError, parseBody } from "../lib/http";
 import { requireUser, signInResponse } from "../lib/session";
 import { audit } from "../lib/audit";
+import { passkeyOrigins } from "../lib/hosts";
 
 /**
  * Sign-in with the fingerprint or face of a device (passkeys, WebAuthn). The device keeps the private key and
@@ -22,7 +23,7 @@ const MAX_PASSKEYS = 10;
 
 function relyingParty(c: Context<AppEnv>) {
   const url = new URL(c.env.APP_URL);
-  return { rpID: url.hostname, origin: url.origin };
+  return { rpID: url.hostname, origin: passkeyOrigins(c.env.APP_URL) };
 }
 
 async function saveChallenge(c: Context<AppEnv>, purpose: "register" | "login", challenge: string, userId: string | null) {
