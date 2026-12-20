@@ -3,7 +3,7 @@
  * The order of the list is the order of the seller's form and of the product sheet.
  */
 
-export type ProductKind = "phone" | "tablet" | "computer" | "accessory";
+export type ProductKind = "phone" | "tablet" | "computer" | "accessory" | "fashion";
 
 export interface SpecField {
   key: string;
@@ -33,6 +33,7 @@ export const SPEC_FIELDS: SpecField[] = [
   { key: "compatibility", type: "text", fr: "Appareils compatibles", en: "Compatible devices", in: { accessory: "required" }, max: 200 },
   { key: "power", type: "number", fr: "Puissance", en: "Power", unit: "W", in: { accessory: "optional" }, min: 1, max: 1000 },
   { key: "weight", type: "number", fr: "Poids", en: "Weight", unit: "g", in: { phone: "optional", tablet: "optional", computer: "optional", accessory: "optional" }, min: 1, max: 50000 },
+  { key: "material", type: "text", fr: "Matière", en: "Material", in: { fashion: "optional" }, max: 80 },
   { key: "year", type: "number", fr: "Année de sortie du modèle", en: "Model release year", in: { phone: "optional", tablet: "optional", computer: "optional", accessory: "optional" }, min: 2010, max: 2100 },
 ];
 

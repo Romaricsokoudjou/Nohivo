@@ -3,7 +3,7 @@ import { api } from "./api";
 
 /** NOHIVO STORE catalogue: shared types, metadata and labels. */
 
-export type ProductKind = "phone" | "tablet" | "computer" | "accessory";
+export type ProductKind = "phone" | "tablet" | "computer" | "accessory" | "fashion";
 export type ProductStatus = "draft" | "pending" | "approved" | "rejected" | "hidden" | "suspended" | "archived";
 
 export interface StoreCategory { code: string; parent: string | null; kind: ProductKind; nameFr: string; nameEn: string; photo: string | null; sortOrder: number }

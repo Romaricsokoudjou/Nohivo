@@ -7,7 +7,7 @@ import { useCatalog } from "../lib/ref";
 import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
 import { homeBanners } from "../lib/banners";
 import { PartnerBanners } from "./PartnerBanners";
-import { NewsBanners, SplitBanners } from "./HomeExtraBanners";
+import { FashionBanner, NewsBanners, ServicesBanner, SplitBanners } from "./HomeExtraBanners";
 import { api, fileUrl } from "../lib/api";
 import { openAd, useAds, type Ad } from "../lib/ads";
 
@@ -265,6 +265,10 @@ export function HomeMagazine() {
       {/* What went online lately, then one row in two halves: Boutique (6) and professionals (8) */}
       <NewsBanners pick={l} />
       <SplitBanners pick={l} />
+
+      {/* Bags and shoes (15 photos), then services at home (carpets, cars, lawns, painting) */}
+      <FashionBanner pick={l} />
+      <ServicesBanner pick={l} />
     </div>
   );
 }
