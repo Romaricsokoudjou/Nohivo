@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Copy, KeyRound, LogOut, ShieldCheck, Smartphone } from "lucide-react";
+import { Check, Copy, KeyRound, LogOut, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Alert } from "./ui";
@@ -11,6 +11,32 @@ function useText() {
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const err = (e: unknown) => (e instanceof ApiRequestError ? (e.issues?.length ? e.issues.map((i) => i.message).join(" ") : errorText(e.code)) : errorText("unknown"));
   return { l, err };
+}
+
+/** Copies text, also inside the Android app's web view where the clipboard API can be missing. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall back below */
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Six digits typed in one box; a recovery code (XXXX-XXXX) is also accepted. */
@@ -133,9 +159,15 @@ export function TwoFactorSetup({ onDone }: { onDone: () => void | Promise<void> 
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // A new key can be asked for as long as the first code has not been confirmed (the server keeps a confirmed key).
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     let live = true;
+    setSetup(null);
+    setCopied(false);
+    setCode("");
     api
       .post<{ secret: string; uri: string }>("/auth/2fa/setup")
       .then(async (s) => {
@@ -147,7 +179,13 @@ export function TwoFactorSetup({ onDone }: { onDone: () => void | Promise<void> 
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [round]);
+
+  const copyKey = async () => {
+    if (!setup) return;
+    // The key alone, without the spaces shown for reading: the apps take it as it is.
+    if (await copyText(setup.secret)) setCopied(true);
+  };
 
   const enable = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,16 +209,33 @@ export function TwoFactorSetup({ onDone }: { onDone: () => void | Promise<void> 
       {error && <Alert>{error}</Alert>}
       <ol className="space-y-1 text-sm text-slate-700">
         <li>1. {l("Installez Google Authenticator ou Microsoft Authenticator.", "Install Google Authenticator or Microsoft Authenticator.")}</li>
-        <li>2. {l("Ajoutez NOHIVO : scannez le code ou touchez « Ouvrir l'application ».", "Add NOHIVO: scan the code or tap “Open the app”.")}</li>
+        <li>2. {l("Ajoutez NOHIVO : touchez « Ajouter à mon appli d'authentification », ou copiez la clé, ou scannez le code.", "Add NOHIVO: tap “Add to my authentication app”, or copy the key, or scan the code.")}</li>
         <li>3. {l("Tapez le code à 6 chiffres affiché.", "Type the 6-digit code shown.")}</li>
       </ol>
       {setup ? (
         <div className="flex flex-col items-center gap-3">
           <img src={setup.qr} alt={l("Code QR à scanner", "QR code to scan")} className="h-44 w-44 rounded-lg border border-slate-200" />
           <a href={setup.uri} className="btn-outline w-full">
-            <Smartphone className="h-4 w-4" aria-hidden="true" />{l("Ouvrir l'application", "Open the app")}
+            <Smartphone className="h-4 w-4" aria-hidden="true" />{l("Ajouter à mon appli d'authentification", "Add to my authentication app")}
           </a>
-          <p className="break-all text-center font-mono text-xs text-slate-500">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
+          <div className="flex w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2">
+            <p className="min-w-0 flex-1 break-all text-center font-mono text-sm tracking-wide text-ink" aria-label={l("Clé", "Key")}>
+              {setup.secret.replace(/(.{4})/g, "$1 ").trim()}
+            </p>
+            <button
+              type="button"
+              onClick={() => void copyKey()}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white text-brand-700 shadow-sm ring-1 ring-slate-200"
+              aria-label={copied ? l("Clé copiée", "Key copied") : l("Copier la clé", "Copy the key")}
+              title={copied ? l("Clé copiée", "Key copied") : l("Copier la clé", "Copy the key")}
+            >
+              {copied ? <Check className="h-5 w-5 text-emerald-600" aria-hidden="true" /> : <Copy className="h-5 w-5" aria-hidden="true" />}
+            </button>
+          </div>
+          {copied && <p className="text-sm font-semibold text-emerald-700" role="status">{l("Clé copiée", "Key copied")}</p>}
+          <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700" onClick={() => { setError(""); setRound((r) => r + 1); }}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />{l("Nouvelle clé", "New key")}
+          </button>
         </div>
       ) : (
         !error && <p className="text-center text-sm text-slate-500">…</p>
