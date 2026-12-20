@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { isPayoutPending, PayoutCodeBox, type PayoutPending } from "../../components/PayoutCode";
 import { Link } from "react-router";
-import { Check, CheckCircle2, FileSignature, FileText, Package, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Check, CheckCircle2, FileSignature, FileText, Package, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
 import { PhoneInput } from "../../components/PhoneInput";
 import { api } from "../../lib/api";
@@ -197,6 +197,7 @@ function SectorsSection({ shop, onSaved }: { shop: StoreShop; onSaved: () => voi
   const shown = sectors.filter((s) => !q || fold(name(s)).includes(fold(q)));
   const toggle = (code: string) => setChosen((c) => (c.includes(code) ? c.filter((x) => x !== code) : [...c, code]));
   const needsRestaurant = sectors.some((s) => s.restaurant && chosen.includes(s.code));
+  const missingBrands = sectors.some((s) => s.needsBrands && chosen.includes(s.code) && !(shop.brands ?? []).some((b) => b.sector === s.code));
   const save = () => action.run(async () => {
     await api.put("/me/store/sectors", {
       sectors: chosen,
@@ -222,12 +223,56 @@ function SectorsSection({ shop, onSaved }: { shop: StoreShop; onSaved: () => voi
           );
         })}
       </div>
+      {sectors.filter((s) => s.needsBrands && chosen.includes(s.code)).map((s) => (
+        <BrandsBox key={s.code} sector={s} brands={(shop.brands ?? []).filter((b) => b.sector === s.code)} onChange={onSaved} />
+      ))}
       {needsRestaurant && <RestaurantPicker value={restaurant} onChange={setRestaurant} />}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <button type="button" className="btn-outline w-full" disabled={action.busy || chosen.length === 0 || (needsRestaurant && !restaurant)} onClick={() => void save()}>
+      <button type="button" className="btn-outline w-full" disabled={action.busy || chosen.length === 0 || (needsRestaurant && !restaurant) || missingBrands} onClick={() => void save()}>
         {l("Enregistrer", "Save")}
       </button>
     </Section>
+  );
+}
+
+/** The brands a supplier sells in a category that needs them (electric motorbikes): one brand per addition. */
+function BrandsBox({ sector, brands, onChange }: { sector: StoreSector; brands: { id: string; name: string }[]; onChange: () => void }) {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const action = useStoreAction();
+  const [name, setName] = useState("");
+  const add = () => action.run(async () => {
+    await api.post("/me/store/brands", { sector: sector.code, name: name.trim() });
+    setName("");
+    onChange();
+  });
+  const remove = (id: string) => action.run(async () => {
+    await api.del(`/me/store/brands/${id}`);
+    onChange();
+  });
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+      <p className="text-sm font-semibold text-ink">{l("Ajouter vos marques", "Add your brands")} · {lang === "en" ? sector.nameEn : sector.nameFr}</p>
+      {brands.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {brands.map((b) => (
+            <li key={b.id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pl-3 pr-1 text-sm font-semibold text-ink">
+              {b.name}
+              <button type="button" className="rounded-full p-1 text-slate-500 hover:bg-slate-200" aria-label={l(`Retirer ${b.name}`, `Remove ${b.name}`)} disabled={action.busy} onClick={() => void remove(b.id)}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim().length >= 2) void add(); }}>
+        <input className="input min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={l("Nom de la marque", "Brand name")} aria-label={l("Nom de la marque", "Brand name")} />
+        <button type="submit" className="btn-outline shrink-0" disabled={action.busy || name.trim().length < 2}>
+          <Plus className="h-4 w-4" aria-hidden="true" />{l("Ajouter", "Add")}
+        </button>
+      </form>
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+    </div>
   );
 }
 
