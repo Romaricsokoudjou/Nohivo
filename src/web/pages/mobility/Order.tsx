@@ -4,6 +4,7 @@ import { Bike, Bus, Car, CarFront, Clock, LocateFixed, MapPin, Navigation, Packa
 import { Alert, Field } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { AddressField } from "../../components/AddressField";
+import { QuickTopup } from "../Wallet";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -39,7 +40,9 @@ export function OrderRidePage({ service }: { service: Service }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [pay, setPay] = useState<"wallet" | "cash">("cash");
+  // NOHIVO RIDE (Romaric, 2026-12-20): every ride and delivery is paid with the wallet; what is missing is topped up here.
+  const pay = "wallet" as const;
+  const [walletKey, setWalletKey] = useState(0);
   const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number } | null>(null);
   const [bonusBp, setBonusBp] = useState(350);
 
@@ -48,10 +51,9 @@ export function OrderRidePage({ service }: { service: Service }) {
     if (!user) return;
     api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number }[]; referral: { bonusRateBp: number } }>("/me/wallet")
       .then((r) => { setWallet(r.wallets[0] ?? null); setBonusBp(r.referral.bonusRateBp); }).catch(() => setWallet(null));
-  }, [user]);
+  }, [user, walletKey]);
   const spendable = wallet && estimate && wallet.currency === estimate.currencyCode ? wallet.balanceMinor + wallet.bonusMinor : null;
   const walletEnough = spendable != null && estimate != null && spendable >= estimate.priceMinor;
-  useEffect(() => { setPay(walletEnough ? "wallet" : "cash"); }, [walletEnough]);
 
   useEffect(() => {
     api.get<{ tariffs: Tariff[] }>(`/mobility/tariffs?country=${country}`).then((r) => setTariffs(r.tariffs.filter((t) => t.service === service))).catch(() => setTariffs([]));
@@ -287,7 +289,8 @@ export function OrderRidePage({ service }: { service: Service }) {
                       <p className="font-display text-3xl font-bold text-brand-800">{formatMoney(estimate.priceMinor, estimate.currencyCode, lang)}</p>
                     </div>
                     <p className="max-w-[12rem] text-right text-xs text-slate-500">
-                      {pay === "wallet" ? l("Payé avec votre portefeuille", "Paid from your wallet") : flash ? l("À payer au livreur", "Paid to the rider") : l("À payer au chauffeur", "Paid to the driver")}
+                      {l("Payé avec votre portefeuille", "Paid from your wallet")}
+                      {walletEnough && <span className="block text-brand-700">+{formatMoney(Math.floor((estimate.priceMinor * bonusBp) / 10000), estimate.currencyCode, lang)} {l("de bonus", "bonus")}</span>}
                     </p>
                   </div>
                 ) : estimateError ? (
@@ -297,26 +300,14 @@ export function OrderRidePage({ service }: { service: Service }) {
                 )}
               </div>
 
-              {user && estimate && (
-                <fieldset>
-                  <legend className="mb-2 text-sm font-medium text-ink">{l("Paiement", "Payment")}</legend>
-                  <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
-                    <button type="button" role="radio" aria-checked={pay === "wallet"} disabled={!walletEnough} onClick={() => setPay("wallet")}
-                      className={`rounded-xl border p-3 text-left text-sm disabled:opacity-50 ${pay === "wallet" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
-                      <span className="block font-semibold text-ink">{l("Portefeuille", "Wallet")}</span>
-                      <span className="block text-xs text-brand-700">{`${(bonusBp / 100).toLocaleString(lang)} % ${l("de bonus", "bonus")}`}{estimate && ` · +${formatMoney(Math.floor((estimate.priceMinor * bonusBp) / 10000), estimate.currencyCode, lang)}`}</span>
-                      <span className="block text-xs text-slate-500">{spendable != null ? l("Disponible : ", "Available: ") + formatMoney(spendable, estimate.currencyCode, lang) : l("Rechargez pour l'utiliser", "Top up to use it")}</span>
-                    </button>
-                    <button type="button" role="radio" aria-checked={pay === "cash"} onClick={() => setPay("cash")}
-                      className={`rounded-xl border p-3 text-left text-sm ${pay === "cash" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
-                      <span className="block font-semibold text-ink">{l("Espèces", "Cash")}</span>
-                      <span className="block text-xs text-slate-500">{flash ? l("Au livreur, sans bonus", "To the rider, no bonus") : l("Au chauffeur, sans bonus", "To the driver, no bonus")}</span>
-                    </button>
-                  </div>
-                </fieldset>
+              {user && estimate && !walletEnough && (
+                <div className="space-y-2">
+                  <Alert kind="info">{l(`Il manque ${formatMoney(estimate.priceMinor - (spendable ?? 0), estimate.currencyCode, lang)} pour commander.`, `${formatMoney(estimate.priceMinor - (spendable ?? 0), estimate.currencyCode, lang)} is missing to order.`)}</Alert>
+                  <QuickTopup missingMinor={estimate.priceMinor - (spendable ?? 0)} onDone={() => setWalletKey((k) => k + 1)} />
+                </div>
               )}
               {error && <Alert>{error}</Alert>}
-              <button className="btn-primary w-full py-3 text-base" disabled={busy || (!!user && !estimate)}>
+              <button className="btn-primary w-full py-3 text-base" disabled={busy || (!!user && (!estimate || !walletEnough))}>
                 {!user ? l("Se connecter pour commander", "Log in to order") : busy ? l("Envoi…", "Sending…") : flash ? l("Commander la livraison", "Order delivery") : l("Commander la course", "Order ride")}
               </button>
             </div>

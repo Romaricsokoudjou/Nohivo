@@ -43,6 +43,7 @@ import { ServicesPage } from "./pages/Services";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminFinances } from "./pages/admin/AdminFinances";
 import { AdminTeam } from "./pages/admin/AdminTeam";
+import { AdminRideCancellations } from "./pages/admin/AdminRideCancellations";
 import { AdminStoreDeliveries } from "./pages/admin/AdminStoreDeliveries";
 import { AdminTraining } from "./pages/admin/AdminTraining";
 import { AdminCases } from "./pages/admin/AdminCases";
@@ -410,6 +411,7 @@ export function App() {
         <Route path="portefeuilles" element={<AdminWallet />} />
         <Route path="finances" element={<AdminFinances />} />
         <Route path="equipe" element={<AdminTeam />} />
+        <Route path="annulations-courses" element={<AdminRideCancellations />} />
         <Route path="store/livraisons" element={<AdminStoreDeliveries />} />
         <Route path="remboursements" element={<Lazy><AdminRefunds /></Lazy>} />
         <Route path="securite" element={<Lazy><AdminSecurity /></Lazy>} />

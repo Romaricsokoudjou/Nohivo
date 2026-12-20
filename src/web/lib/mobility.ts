@@ -46,6 +46,11 @@ export interface RideDetail extends Ride {
   pauses?: { id: string; minutes: number; rateMinor: number; amountMinor: number; startsAt: string; endsAt: string }[];
   /** Price of one minute of pause while the ride is under way; null when pauses are not offered. */
   pauseRateMinor?: number | null;
+  /** Client, while the partner comes: what cancelling costs now and whether the partner is excessively late. */
+  cancelInfo?: { feeMinor: number; freeUntil: string | null; approachM: number; perKmMinor: number; capMinor: number; late: boolean; lateAt: string | null } | null;
+  /** Partner, while going to the client: what handing the ride back would cost them. */
+  handBack?: { rank: number; sanction: "midnight" | "days" | "disabled"; days: number; windowDays: number } | null;
+  cancelFeeMinor?: number | null;
 }
 
 export const serviceName = (s: Service) => (s === "flash" ? "NOHIVO DELIVERY" : "NOHIVO GO");

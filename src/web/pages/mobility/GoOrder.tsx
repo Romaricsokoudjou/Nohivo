@@ -6,6 +6,7 @@ import { Avatar } from "../../components/ProCard";
 import { PhoneInput } from "../../components/PhoneInput";
 import { RideMap, type MapHandle } from "../../components/RideMap";
 import { PlaceSearch, placeWithRelation, type FoundPlace } from "../../components/PlaceSearch";
+import { QuickTopup } from "../Wallet";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -65,7 +66,9 @@ export function GoOrderPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [pay, setPay] = useState<"wallet" | "cash">("cash");
+  // NOHIVO RIDE (Romaric, 2026-12-20): every ride and delivery is paid with the wallet; what is missing is topped up here.
+  const pay = "wallet" as const;
+  const [walletKey, setWalletKey] = useState(0);
   const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number } | null>(null);
   const [bonusBp, setBonusBp] = useState(350);
 
@@ -92,6 +95,9 @@ export function GoOrderPage() {
     if (!user) return;
     api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number }[]; referral: { bonusRateBp: number } }>("/me/wallet")
       .then((r) => { setWallet(r.wallets[0] ?? null); setBonusBp(r.referral.bonusRateBp); }).catch(() => setWallet(null));
+  }, [user, walletKey]);
+  useEffect(() => {
+    if (!user) return;
     // Recent destinations, newest first, each place once.
     api.get<{ rides: Ride[] }>("/mobility/rides").then((r) => {
       const seen = new Set<string>();
@@ -171,7 +177,6 @@ export function GoOrderPage() {
   const price = quote && "priceMinor" in quote ? quote : null;
   const spendable = wallet && price && wallet.currency === price.currencyCode ? wallet.balanceMinor + wallet.bonusMinor : null;
   const walletEnough = spendable != null && price != null && spendable >= price.priceMinor;
-  useEffect(() => { setPay(walletEnough ? "wallet" : "cash"); }, [walletEnough]);
 
   /** Shows these points on the map (which stops above the sheet, or beside the side panel). */
   const focus = useCallback((points: Point[]) => {
@@ -580,19 +585,17 @@ export function GoOrderPage() {
                       )}
 
                       {user && price && (
-                        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={l("Paiement", "Payment")}>
-                          <button type="button" role="radio" aria-checked={pay === "wallet"} disabled={!walletEnough} onClick={() => setPay("wallet")}
-                            className={`rounded-xl border p-3 text-left text-sm disabled:opacity-50 ${pay === "wallet" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
-                            <span className="block font-semibold text-ink">{l("Portefeuille", "Wallet")}</span>
+                        walletEnough ? (
+                          <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-900">
+                            {l("Payé avec votre portefeuille", "Paid from your wallet")} · {formatMoney(spendable ?? 0, price.currencyCode, lang)} {l("disponibles", "available")}
                             <span className="block text-xs text-brand-700">+{formatMoney(Math.floor((price.priceMinor * bonusBp) / 10000), price.currencyCode, lang)} {l("de bonus", "bonus")}</span>
-                            <span className="block text-xs text-slate-500">{spendable != null ? formatMoney(spendable, price.currencyCode, lang) : l("Rechargez pour l'utiliser", "Top up to use it")}</span>
-                          </button>
-                          <button type="button" role="radio" aria-checked={pay === "cash"} onClick={() => setPay("cash")}
-                            className={`rounded-xl border p-3 text-left text-sm ${pay === "cash" ? "border-brand-700 ring-2 ring-brand-700/20" : "border-slate-200"}`}>
-                            <span className="block font-semibold text-ink">{l("Espèces", "Cash")}</span>
-                            <span className="block text-xs text-slate-500">{l("Au chauffeur", "To the driver")}</span>
-                          </button>
-                        </div>
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            <Alert kind="info">{l(`Il manque ${formatMoney(price.priceMinor - (spendable ?? 0), price.currencyCode, lang)} pour commander.`, `${formatMoney(price.priceMinor - (spendable ?? 0), price.currencyCode, lang)} is missing to order.`)}</Alert>
+                            <QuickTopup missingMinor={price.priceMinor - (spendable ?? 0)} onDone={() => setWalletKey((k) => k + 1)} />
+                          </div>
+                        )
                       )}
                     </>
                   )}
@@ -603,7 +606,7 @@ export function GoOrderPage() {
 
             {!unavailable && !collapsed && ready && (
               <div className="border-t border-slate-100 px-5 pt-3" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)" }}>
-                <button className="btn-gold w-full py-3.5 text-base" disabled={busy || (!!user && !price) || city?.launched === false}>
+                <button className="btn-gold w-full py-3.5 text-base" disabled={busy || (!!user && (!price || !walletEnough)) || city?.launched === false}>
                   {!user ? l("Se connecter pour commander", "Log in to order")
                     : busy ? l("Envoi…", "Sending…")
                     : `${l("Commander", "Order")}${price ? ` · ${formatMoney(price.priceMinor, price.currencyCode, lang)}` : ""}`}

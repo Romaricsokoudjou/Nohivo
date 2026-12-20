@@ -79,6 +79,7 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/courses", label: "Courses DELIVERY et GO", icon: RouteIcon, perm: "bookings.read" },
       { to: "/admin/tarifs-courses", label: "Tarifs DELIVERY et GO", icon: Tags, perm: "finance.read" },
       { to: "/admin/lieux", label: "Lieux NOHIVO GO", icon: MapPinned, perm: "geo.manage" },
+      { to: "/admin/annulations-courses", label: "Portefeuilles et annulations", icon: Undo2, perm: ["ride.manage", "rates.manage", "finance.read"] },
       { to: "/admin/litiges-courses", label: "Litiges de paiement", icon: Scale, perm: ["finance.read", "ride.manage"] },
       { to: "/admin/primes", label: "Primes du mois", icon: Gift, perm: "finance.read" },
     ],
