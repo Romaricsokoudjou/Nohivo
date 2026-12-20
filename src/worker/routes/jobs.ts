@@ -147,11 +147,11 @@ jobsRoutes.post("/requests", async (c) => {
   return c.json({ request: { id } }, 201);
 });
 
-const listSchema = z.object({ as: z.enum(["client", "pro"]).default("client") });
+const listSchema = z.object({ as: z.enum(["client", "pro"]).default("client"), trade: z.string().max(80).optional() });
 
 jobsRoutes.get("/requests", async (c) => {
   const user = requireUser(c);
-  const { as } = parseQuery(c, listSchema);
+  const { as, trade } = parseQuery(c, listSchema);
   const lang = user.language === "en" ? "en" : "fr";
   const who = as === "client"
     ? sql`r.client_id = ${user.id}`
@@ -172,7 +172,7 @@ jobsRoutes.get("/requests", async (c) => {
     JOIN cities ci ON ci.id = r.city_id
     JOIN trade_translations tt ON tt.trade_id = r.trade_id AND tt.language = ${lang}
     LEFT JOIN bookings b ON b.request_id = r.id
-    WHERE ${who}
+    WHERE ${who} ${trade ? sql`AND r.trade_id = (SELECT id FROM trades WHERE slug = ${trade})` : sql``}
     ORDER BY coalesce(b.updated_at, r.updated_at) DESC
     LIMIT 100`);
   return c.json({ requests: rows });

@@ -27,10 +27,13 @@ export const myLessonRoutes = new Hono<AppEnv>();
 export const adminLessonRoutes = new Hono<AppEnv>();
 
 type Ctx = Context<AppEnv>;
-const LESSON_TRADE = "cours-de-langue";
+import { LESSON_TRADE } from "../lib/lingoSplit";
+export { LESSON_TRADE };
 const FORMATS = ["online", "at_student", "at_teacher"] as const;
 const LEARNER_LEVELS = ["beginner", "elementary", "intermediate", "upper_intermediate", "advanced"] as const;
 const LEVELS = ["native", "C2", "C1", "B2"] as const;
+/** What a teacher works on (NOHIVO LINGO filters). */
+const SPECIALTIES = ["conversation", "grammar", "pronunciation", "exams", "business", "travel", "children"] as const;
 const DOC_KINDS = ["identity", "cv", "language_certificate", "diploma", "teaching_certificate", "native_proof", "other"] as const;
 /** Why the learner wants to learn, asked before showing the teachers. */
 export const MOTIVATIONS = ["studies_abroad", "new_school", "travel", "work", "exam", "immigration", "child", "family", "culture"] as const;
@@ -61,6 +64,11 @@ const teacherSearch = z.object({
   language: z.string().max(12).optional(),
   pro: z.string().max(180).optional(),
   native: z.enum(["1", "0"]).optional(),
+  specialty: z.enum(SPECIALTIES).optional(),
+  explains: z.string().max(12).optional(),
+  certified: z.enum(["1"]).optional(),
+  level: z.enum(LEARNER_LEVELS).optional(),
+  maxRate: z.coerce.number().positive().optional(),
   format: z.enum(["online", "in_person"]).optional(),
   city: z.string().uuid().optional(),
   radiusKm: z.coerce.number().min(1).max(200).default(25),
@@ -70,7 +78,7 @@ const teacherSearch = z.object({
 });
 
 /** Converts an amount between currencies with the stored EUR-based rates (null when a rate is missing). */
-function converted(amount: ReturnType<typeof sql>, from: ReturnType<typeof sql>, to: string | undefined) {
+export function converted(amount: ReturnType<typeof sql>, from: ReturnType<typeof sql>, to: string | undefined) {
   if (!to) return sql`NULL::float8`;
   return sql`(SELECT round(${amount} / power(10, cf.minor_units) / coalesce(rf.rate, CASE WHEN ${from} = 'EUR' THEN 1 END)
                 * coalesce(rt.rate, CASE WHEN ${to} = 'EUR' THEN 1 END) * power(10, ct.minor_units))::float8
@@ -101,6 +109,26 @@ function offerSelect(lang: "fr" | "en", currency?: string) {
        WHERE r.pro_id = pp.id AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 3) rv) AS "recentReviews",
     (SELECT coalesce(sum(lr.hours), 0)::int FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
       WHERE lr.offer_id = o.id AND b.status = 'confirmed') AS "hoursGiven",
+    (SELECT coalesce(sum(lr.hours), 0)::int FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
+      WHERE lr.offer_id = o.id AND b.payment_state IN ('held', 'released')) AS "hoursSold",
+    (SELECT count(DISTINCT sr.client_id)::int FROM lesson_requests lr JOIN service_requests sr ON sr.id = lr.request_id
+      JOIN bookings b ON b.request_id = lr.request_id WHERE lr.offer_id = o.id AND b.status = 'confirmed') AS "studentsTrained",
+    (SELECT count(DISTINCT sr.client_id)::int FROM lesson_requests lr JOIN service_requests sr ON sr.id = lr.request_id
+      JOIN bookings b ON b.request_id = lr.request_id WHERE lr.offer_id = o.id
+        AND b.status IN ('accepted', 'on_the_way', 'arrived', 'in_progress', 'completed') AND b.updated_at > now() - interval '60 days') AS "activeStudents",
+    (SELECT CASE WHEN count(*) >= 5 THEN round(100.0 * count(*) FILTER (WHERE b.status = 'cancelled') / count(*))::int END
+      FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id WHERE lr.offer_id = o.id) AS "cancellationRate",
+    pp.created_at AS "memberSince", o.specialties,
+    lt.mother_tongue AS "motherTongue", coalesce(lt.explains_in, '[]'::jsonb) AS "explainsIn", coalesce(lt.spoken, '[]'::jsonb) AS spoken,
+    (o.video_status = 'approved' AND o.video_key IS NOT NULL) AS "hasVideo",
+    json_build_object(
+      'identity', EXISTS (SELECT 1 FROM pro_documents d WHERE d.pro_id = pp.id AND d.kind = 'identity' AND d.status = 'approved')
+        OR EXISTS (SELECT 1 FROM teacher_offer_documents d WHERE d.offer_id = o.id AND d.kind = 'identity'),
+      'language', true,
+      'diploma', EXISTS (SELECT 1 FROM teacher_offer_documents d WHERE d.offer_id = o.id AND d.kind IN ('diploma', 'language_certificate', 'teaching_certificate')),
+      'video', o.video_status = 'approved',
+      'experienced', (SELECT coalesce(sum(lr.hours), 0) FROM lesson_requests lr JOIN bookings b ON b.request_id = lr.request_id
+        WHERE lr.offer_id = o.id AND b.status = 'confirmed') >= 100) AS badges,
     (SELECT coalesce(json_agg(json_build_object(
         'question', CASE WHEN ${lang} = 'en' THEN q.prompt_en ELSE q.prompt_fr END, 'kind', q.kind, 'options', q.options,
         'answer', o.answers -> q.id::text) ORDER BY q.sort_order), '[]'::json)
@@ -113,7 +141,8 @@ const offerFrom = sql`
   JOIN pro_profiles pp ON pp.id = o.pro_id
   JOIN users u ON u.id = pp.user_id
   JOIN cities ci ON ci.id = pp.city_id
-  JOIN countries co ON co.code = pp.country_code`;
+  JOIN countries co ON co.code = pp.country_code
+  LEFT JOIN lingo_teachers lt ON lt.pro_id = pp.id`;
 
 lessonRoutes.get("/teachers", async (c) => {
   const p = parseQuery(c, teacherSearch);
@@ -124,6 +153,12 @@ lessonRoutes.get("/teachers", async (c) => {
   if (p.language) filters.push(sql`o.language_code = ${p.language}`);
   if (p.pro) filters.push(sql`pp.slug = ${p.pro}`);
   if (p.native === "1") filters.push(sql`o.is_native`);
+  if (p.native === "0") filters.push(sql`NOT o.is_native`);
+  if (p.specialty) filters.push(sql`o.specialties ? ${p.specialty}`);
+  if (p.explains) filters.push(sql`lt.explains_in ? ${p.explains}`);
+  if (p.level) filters.push(sql`o.levels_taught ? ${p.level}`);
+  if (p.certified) filters.push(sql`EXISTS (SELECT 1 FROM teacher_offer_documents d WHERE d.offer_id = o.id AND d.kind IN ('diploma', 'language_certificate', 'teaching_certificate'))`);
+  if (p.maxRate && p.currency) filters.push(sql`${converted(sql`o.hourly_rate_minor`, sql`o.currency_code`, p.currency.toUpperCase())} <= ${p.maxRate}`);
   if (p.format === "online") filters.push(sql`o.teaches_online`);
   if (p.format === "in_person") {
     filters.push(sql`(o.teaches_at_student OR o.teaches_at_teacher)`);
@@ -238,7 +273,7 @@ lessonRoutes.post("/requests", async (c) => {
   });
   await notify(db, offer.proUserId, "lesson.new",
     { fr: `Nouvelle demande de cours de ${offer.nameFr.toLowerCase()}`, en: `New ${offer.nameEn} lesson request` },
-    { fr: `${input.hours} h demandée(s)`, en: `${input.hours} h requested` }, `/demandes/${created}`);
+    { fr: `${input.hours} h demandée(s)`, en: `${input.hours} h requested` }, `/lingo/cours/${created}`);
   return c.json({ request: { id: created, totalMinor: total, currency: offer.currency } }, 201);
 });
 
@@ -362,7 +397,8 @@ myLessonRoutes.get("/offers", async (c) => {
            o.is_native AS "isNative", o.level, o.hourly_rate_minor::float8 AS "hourlyRateMinor", o.currency_code AS currency,
            o.teaches_online AS "online", o.teaches_at_student AS "atStudent", o.teaches_at_teacher AS "atTeacher",
            o.levels_taught AS "levelsTaught", o.description, o.answers, o.status, o.submitted_at AS "submittedAt",
-           o.review_note AS "reviewNote", o.reviewed_at AS "reviewedAt",
+           o.review_note AS "reviewNote", o.reviewed_at AS "reviewedAt", o.specialties,
+           o.video_status AS "videoStatus", o.video_note AS "videoNote", o.video_seconds AS "videoSeconds",
            coalesce((SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind, 'fileName', d.file_name, 'createdAt', d.created_at)
              ORDER BY d.created_at) FROM teacher_offer_documents d WHERE d.offer_id = o.id), '[]'::json) AS documents
     FROM teacher_offers o JOIN teaching_languages tl ON tl.code = o.language_code
@@ -376,7 +412,8 @@ myLessonRoutes.get("/offers", async (c) => {
     slug: published[0]?.slug ?? null,
     currency: published[0]?.currency ?? null,
     profileIdentity: identity.length > 0,
-    offers,
+    // NOHIVO LINGO: the presentation video can be sent once the file storage (R2) is on.
+    offers: offers.map((o) => ({ ...o, videoStorage: !!c.env.FILES })),
   });
 });
 
@@ -387,6 +424,7 @@ const offerDetailsSchema = z.object({
   atTeacher: z.boolean(),
   levelsTaught: z.array(z.enum(LEARNER_LEVELS)).min(1).max(5),
   description: z.string().trim().max(2000).nullish(),
+  specialties: z.array(z.enum(SPECIALTIES)).max(SPECIALTIES.length).optional(),
 });
 
 const newOfferSchema = offerDetailsSchema.extend({
@@ -414,9 +452,10 @@ myLessonRoutes.post("/offers", async (c) => {
   const country = await db.execute<{ currency: string }>(sql`SELECT currency_code AS currency FROM countries WHERE code = ${pro.countryCode}`);
   const rows = await db.execute<{ id: string }>(sql`
     INSERT INTO teacher_offers (pro_id, language_code, is_native, level, hourly_rate_minor, currency_code,
-                                teaches_online, teaches_at_student, teaches_at_teacher, levels_taught, description)
+                                teaches_online, teaches_at_student, teaches_at_teacher, levels_taught, description, specialties)
     VALUES (${pro.id}, ${input.languageCode}, ${input.isNative}, ${input.level}, ${input.hourlyRateMinor}, ${country[0].currency},
-            ${input.online}, ${input.atStudent}, ${input.atTeacher}, ${JSON.stringify(input.levelsTaught)}::jsonb, ${input.description ?? null})
+            ${input.online}, ${input.atStudent}, ${input.atTeacher}, ${JSON.stringify(input.levelsTaught)}::jsonb, ${input.description ?? null},
+            ${JSON.stringify([...new Set(input.specialties ?? [])])}::jsonb)
     ON CONFLICT (pro_id, language_code) DO NOTHING
     RETURNING id`);
   if (!rows[0]) throw new ApiError(409, "language_already_offered");
@@ -441,6 +480,7 @@ myLessonRoutes.put("/offers/:id", async (c) => {
   await c.var.db.execute(sql`UPDATE teacher_offers SET hourly_rate_minor = ${input.hourlyRateMinor},
       teaches_online = ${input.online}, teaches_at_student = ${input.atStudent}, teaches_at_teacher = ${input.atTeacher},
       levels_taught = ${JSON.stringify(input.levelsTaught)}::jsonb, description = ${input.description ?? null}, updated_at = now() ${nativeSql}
+      ${input.specialties ? sql`, specialties = ${JSON.stringify([...new Set(input.specialties)])}::jsonb` : sql``}
     WHERE id = ${offer.id}`);
   return c.json({ ok: true });
 });
@@ -495,8 +535,15 @@ myLessonRoutes.delete("/offers/:id/documents/:docId", async (c) => {
 });
 
 /** What is still missing before the file can be sent for review. */
-async function missingItems(db: Database, proId: string, offer: OfferRow) {
+async function missingItems(db: Database, proId: string, offer: OfferRow, videoRequired: boolean) {
   const missing: string[] = [];
+  // NOHIVO LINGO: the teacher's languages, and the 5-minute presentation video once the video storage is on.
+  const lingo = await db.execute(sql`SELECT 1 FROM lingo_teachers WHERE pro_id = ${proId} AND mother_tongue IS NOT NULL AND jsonb_array_length(explains_in) > 0`);
+  if (!lingo.length) missing.push("languages");
+  if (videoRequired) {
+    const video = await db.execute(sql`SELECT 1 FROM teacher_offers WHERE id = ${offer.id} AND video_status IN ('pending', 'approved')`);
+    if (!video.length) missing.push("video");
+  }
   const questions = (await activeQuestions(db)).filter((q) => forAudience(q, offer.isNative));
   if (questions.some((q) => q.required && (offer.answers[q.id] === undefined || offer.answers[q.id] === null))) missing.push("answers");
   const docs = (await db.execute<{ kind: string }>(sql`SELECT kind FROM teacher_offer_documents WHERE offer_id = ${offer.id}`)).map((d) => d.kind);
@@ -510,7 +557,7 @@ async function missingItems(db: Database, proId: string, offer: OfferRow) {
 myLessonRoutes.post("/offers/:id/submit", async (c) => {
   const { pro, offer } = await ownOffer(c);
   if (!editable(offer)) throw new ApiError(409, "already_" + offer.status);
-  const missing = await missingItems(c.var.db, pro.id, offer);
+  const missing = await missingItems(c.var.db, pro.id, offer, !!c.env.FILES);
   if (missing.length) return c.json({ error: "lesson_file_incomplete", missing }, 422);
   await c.var.db.execute(sql`UPDATE teacher_offers SET status = 'pending', submitted_at = now(), review_note = NULL, updated_at = now()
     WHERE id = ${offer.id}`);
@@ -571,10 +618,14 @@ adminLessonRoutes.get("/offers/:id", async (c) => {
            o.teaches_at_student AS "atStudent", o.teaches_at_teacher AS "atTeacher", o.levels_taught AS "levelsTaught",
            o.description, o.answers, o.status, o.submitted_at AS "submittedAt", o.review_note AS "reviewNote",
            pp.id AS "proId", pp.display_name AS "displayName", pp.slug, pp.verification_status AS "proVerification",
-           ci.name AS city, co.name_fr AS country, u.first_name || ' ' || u.last_name AS "ownerName", u.email, u.phone
+           ci.name AS city, co.name_fr AS country, u.first_name || ' ' || u.last_name AS "ownerName", u.email, u.phone,
+           o.specialties, o.video_status AS "videoStatus", o.video_note AS "videoNote", o.video_seconds AS "videoSeconds",
+           o.video_uploaded_at AS "videoUploadedAt",
+           lt.mother_tongue AS "motherTongue", coalesce(lt.spoken, '[]'::jsonb) AS spoken, coalesce(lt.explains_in, '[]'::jsonb) AS "explainsIn"
     FROM teacher_offers o JOIN teaching_languages tl ON tl.code = o.language_code
     JOIN pro_profiles pp ON pp.id = o.pro_id JOIN users u ON u.id = pp.user_id
     JOIN cities ci ON ci.id = pp.city_id JOIN countries co ON co.code = pp.country_code
+    LEFT JOIN lingo_teachers lt ON lt.pro_id = pp.id
     WHERE o.id = ${id}`);
   const offer = rows[0] as (Record<string, unknown> & { proId: string; isNative: boolean; answers: Record<string, unknown> }) | undefined;
   if (!offer) throw new ApiError(404, "offer_not_found");
@@ -622,11 +673,10 @@ adminLessonRoutes.post("/offers/:id/decision", async (c) => {
   const offer = rows[0];
   if (!offer) throw new ApiError(409, "not_pending");
   if (decision === "approved") {
-    // The teacher now appears in the "Language lessons" trade of the general search too.
-    await db.execute(sql`INSERT INTO pro_trades (pro_id, trade_id, is_primary)
-      SELECT ${offer.proId}, t.id, NOT EXISTS (SELECT 1 FROM pro_trades x WHERE x.pro_id = ${offer.proId})
-      FROM trades t WHERE t.slug = ${LESSON_TRADE}
-      ON CONFLICT DO NOTHING`);
+    // Language lessons live in NOHIVO LINGO, apart from NOHIVO WORKERS. A profile created in LINGO only for teaching
+    // becomes visible once a first language is approved.
+    await db.execute(sql`UPDATE pro_profiles SET published = true, updated_at = now()
+      WHERE id = ${offer.proId} AND NOT published AND EXISTS (SELECT 1 FROM lingo_teachers lt WHERE lt.pro_id = ${offer.proId} AND lt.pro_created)`);
   }
   await notify(db, offer.userId, "lesson.offer_" + decision,
     decision === "approved"
@@ -635,7 +685,7 @@ adminLessonRoutes.post("/offers/:id/decision", async (c) => {
     decision === "approved"
       ? { fr: "Les clients peuvent maintenant vous choisir pour cette langue.", en: "Clients can now choose you for this language." }
       : { fr: note!, en: note! },
-    "/pro/langues");
+    "/lingo/enseigner");
   await audit(c, "lesson_offer." + decision, "teacher_offer", id, { note });
   return c.json({ ok: true });
 });

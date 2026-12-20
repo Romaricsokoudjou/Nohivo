@@ -43,9 +43,8 @@ export function HomePage() {
       key: c.trades[0].id, group: c.name, name: c.trades[0].name, img: categoryPhoto(c.slug, 600, 640),
       to: `/recherche?trade=${c.trades[0].slug}&label=${encodeURIComponent(c.trades[0].name)}`,
     }));
-  // Language lessons are among the most requested services.
-  const lessonTile: Tile = { key: "langues", to: "/langues", name: l("Cours de langue", "Language lessons"), group: l("Formation et langues", "Training and languages"), img: categoryPhoto("formation-langues", 600, 640) };
-  const popular = tradeTiles.length ? [tradeTiles[0], lessonTile, ...tradeTiles.slice(1)].slice(0, 8) : [];
+  // Language lessons have their own application, NOHIVO LINGO.
+  const popular = tradeTiles.slice(0, 8);
   const chips = popular.slice(0, 3);
 
   const steps = [

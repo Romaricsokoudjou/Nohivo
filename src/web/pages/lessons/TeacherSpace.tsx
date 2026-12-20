@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, CheckCircle2, Circle, FileText, Languages, Plus, Send, Trash2, Upload } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
@@ -24,7 +24,24 @@ interface MyOffer {
   status: "draft" | "pending" | "approved" | "rejected";
   reviewNote: string | null;
   documents: { id: string; kind: string; fileName: string }[];
+  specialties?: string[];
+  videoStatus?: "none" | "uploading" | "pending" | "approved" | "rejected";
+  videoNote?: string | null;
+  videoSeconds?: number | null;
+  videoStorage?: boolean;
 }
+
+export type { MyOffer };
+
+/** What a teacher works on (NOHIVO LINGO filters). */
+export const SPECIALTIES = ["conversation", "grammar", "pronunciation", "exams", "business", "travel", "children"] as const;
+const SPECIALTY_LABELS: Record<string, { fr: string; en: string }> = {
+  conversation: { fr: "Conversation", en: "Conversation" }, grammar: { fr: "Grammaire", en: "Grammar" },
+  pronunciation: { fr: "Prononciation", en: "Pronunciation" }, exams: { fr: "Préparation aux examens", en: "Exam preparation" },
+  business: { fr: "Langue professionnelle", en: "Business language" }, travel: { fr: "Voyages", en: "Travel" },
+  children: { fr: "Enfants", en: "Children" },
+};
+export const specialtyLabel = (k: string, lang: string) => (lang === "en" ? SPECIALTY_LABELS[k]?.en : SPECIALTY_LABELS[k]?.fr) ?? k;
 
 interface Data {
   profile: boolean;
@@ -56,6 +73,7 @@ interface DetailsValue {
   atTeacher: boolean;
   levelsTaught: LearnerLevel[];
   description: string;
+  specialties: string[];
 }
 
 function DetailsFields({ value, set, currency, lockNative, newOffer, taken }: {
@@ -119,6 +137,20 @@ function DetailsFields({ value, set, currency, lockNative, newOffer, taken }: {
           </label>
         ))}
       </fieldset>
+      <fieldset className="sm:col-span-2">
+        <legend className="label">{l("Ce que vous travaillez avec vos élèves", "What you work on with your learners")}</legend>
+        <div className="flex flex-wrap gap-2 pt-1">
+          {SPECIALTIES.map((k) => {
+            const on = value.specialties.includes(k);
+            return (
+              <button type="button" key={k} aria-pressed={on} onClick={() => set({ ...value, specialties: on ? value.specialties.filter((x) => x !== k) : [...value.specialties, k] })}
+                className={`rounded-full px-3 py-1.5 text-sm font-semibold ${on ? "bg-brand-700 text-white" : "bg-white text-slate-700 ring-1 ring-slate-300"}`}>
+                {specialtyLabel(k, lang)}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
       <div className="sm:col-span-2">
         <Field label={l("Présentation de vos cours (visible des clients)", "About your lessons (shown to clients)")}>
           <textarea className="input min-h-24" maxLength={2000} value={value.description} onChange={(e) => set({ ...value, description: e.target.value })} />
@@ -135,6 +167,7 @@ const detailsPayload = (v: DetailsValue, currency: string) => ({
   atTeacher: v.atTeacher,
   levelsTaught: v.levelsTaught,
   description: v.description.trim() || null,
+  specialties: v.specialties,
   isNative: v.isNative,
   level: v.isNative ? "native" : v.level,
 });
@@ -145,7 +178,7 @@ function NewOffer({ currency, taken, onCreated }: { currency: string; taken: str
   const { msg, busy, run } = useAction();
   const [value, setValue] = useState<DetailsValue>({
     languageCode: "", isNative: true, level: "native", rate: "", online: true, atStudent: false, atTeacher: false,
-    levelsTaught: ["beginner", "elementary", "intermediate"], description: "",
+    levelsTaught: ["beginner", "elementary", "intermediate"], description: "", specialties: ["conversation"],
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -217,8 +250,9 @@ function QuestionInput({ q, value, onChange, disabled }: { q: Question; value: u
 
 /* ---------------- One offer: details, questionnaire, documents, submission ---------------- */
 
-function OfferCard({ offer, questions, profileIdentity, open, onToggle, reload }: {
+function OfferCard({ offer, questions, profileIdentity, open, onToggle, reload, extras }: {
   offer: MyOffer; questions: Question[]; profileIdentity: boolean; open: boolean; onToggle: () => void; reload: () => void;
+  extras?: (offer: MyOffer, reload: () => void) => ReactNode;
 }) {
   const { lang } = useI18n();
   const l = L(lang);
@@ -231,6 +265,7 @@ function OfferCard({ offer, questions, profileIdentity, open, onToggle, reload }
     languageCode: offer.languageCode, isNative: offer.isNative, level: offer.level,
     rate: String(offer.hourlyRateMinor / 10 ** minorUnits(offer.currency)), online: offer.online, atStudent: offer.atStudent,
     atTeacher: offer.atTeacher, levelsTaught: offer.levelsTaught, description: offer.description ?? "",
+    specialties: offer.specialties ?? [],
   }));
   const [answers, setAnswers] = useState<Record<string, unknown>>(offer.answers);
   const [docKind, setDocKind] = useState<string>("cv");
@@ -291,6 +326,7 @@ function OfferCard({ offer, questions, profileIdentity, open, onToggle, reload }
           {offer.status === "rejected" && offer.reviewNote && <Alert>{l("Motif du refus : ", "Reason: ")}{offer.reviewNote}</Alert>}
           {offer.status === "pending" && <Alert kind="info">{l("Dossier en cours de vérification. Vous serez notifié de la décision.", "File under review. You will be notified of the decision.")}</Alert>}
 
+          {extras?.(offer, reload)}
           <section className="space-y-3">
             <h3 className="font-semibold text-ink">1. {l("Langue, niveau et tarif", "Language, level and rate")}</h3>
             {details.msg && <Alert kind={details.msg.kind}>{details.msg.text}</Alert>}
@@ -367,7 +403,9 @@ function OfferCard({ offer, questions, profileIdentity, open, onToggle, reload }
             {missing.length > 0 && (
               <div className="w-full text-sm text-red-700">
                 {l("À compléter : ", "Still missing: ")}
-                {missing.map((m) => (m === "answers" ? l(`questions obligatoires (${requiredLeft})`, `required questions (${requiredLeft})`) : m === "language_certificate" ? l("certificat ou diplôme de langue", "language certificate or diploma") : lessonLabel(m, lang))).join(", ")}
+                {missing.map((m) => (m === "answers" ? l(`questions obligatoires (${requiredLeft})`, `required questions (${requiredLeft})`) : m === "language_certificate" ? l("certificat ou diplôme de langue", "language certificate or diploma")
+                  : m === "languages" ? l("vos langues (maternelle et d'explication)", "your languages (mother tongue and explanation)")
+                  : m === "video" ? l("vidéo de présentation de 5 minutes", "5-minute presentation video") : lessonLabel(m, lang))).join(", ")}
               </div>
             )}
             {editable && (
@@ -395,7 +433,11 @@ function OfferCard({ offer, questions, profileIdentity, open, onToggle, reload }
   );
 }
 
-export function TeacherSpacePage() {
+/**
+ * The teacher's space. In NOHIVO LINGO it opens with the teacher's languages (before any offer) and shows, for each
+ * language, the presentation video and the suggested rate; it no longer leads to NOHIVO WORKERS.
+ */
+export function TeacherSpacePage({ lingo }: { lingo?: { header: ReactNode; extras: (offer: MyOffer, reload: () => void) => ReactNode; ready: boolean } } = {}) {
   const { lang, errorText } = useI18n();
   const l = L(lang);
   const [data, setData] = useState<Data | null>(null);
@@ -421,20 +463,21 @@ export function TeacherSpacePage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
-      <Link to="/pro" className="inline-flex items-center gap-1 text-sm text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace pro", "Pro space")}</Link>
-      <PageTitle sub={l(
+      {!lingo && <Link to="/pro" className="inline-flex items-center gap-1 text-sm text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace pro", "Pro space")}</Link>}
+      {lingo?.header}
+      {(!lingo || lingo.ready) && <PageTitle sub={l(
         "Proposez une ou plusieurs langues, quel que soit votre pays. Chaque langue est vérifiée par l'équipe NOHIVO avant d'être visible des clients. Vous fixez votre tarif à l'heure.",
         "Offer one or more languages, whatever your country. Each language is reviewed by the NOHIVO team before clients can see it. You set your hourly rate.",
-      )}>{l("Mes cours de langue", "My language lessons")}</PageTitle>
+      )}>{l("Mes cours de langue", "My language lessons")}</PageTitle>}
 
-      {!data.profile ? (
+      {lingo && !lingo.ready ? null : !data.profile ? (
         <Alert kind="info">
           {l("Créez d'abord votre profil professionnel (nom affiché, ville), puis revenez ici pour ajouter les langues que vous enseignez. ", "First create your professional profile (public name, city), then come back to add the languages you teach. ")}
           <Link to="/pro" className="font-semibold underline">{l("Créer mon profil", "Create my profile")}</Link>
         </Alert>
       ) : (
         <>
-          {!data.published && (
+          {!data.published && !lingo && (
             <Alert kind="info">
               {l("Votre profil n'est pas encore publié : les clients ne vous verront qu'une fois le profil publié depuis l'espace pro. ", "Your profile is not published yet: clients will only see you once it is published from the pro space. ")}
               <Link to="/pro/profil" className="font-semibold underline">{l("Publier mon profil", "Publish my profile")}</Link>
@@ -452,7 +495,7 @@ export function TeacherSpacePage() {
           </ol>
           {data.offers.map((o) => (
             <OfferCard key={o.id} offer={o} questions={questions} profileIdentity={!!data.profileIdentity} open={open === o.id}
-              onToggle={() => setOpen(open === o.id ? null : o.id)} reload={load} />
+              onToggle={() => setOpen(open === o.id ? null : o.id)} reload={load} extras={lingo?.extras} />
           ))}
           {data.currency && <NewOffer currency={data.currency} taken={taken} onCreated={(id) => { setOpen(id); load(); }} />}
         </>

@@ -198,11 +198,12 @@ export function HomeMagazine() {
     { to: "/location", tag: "CAR RENTAL", img: magazinePhotos.rental, title: l("Une voiture quand il faut", "A car when you need one"), sub: l("À l'heure ou à la journée", "By the hour or by the day") },
     { to: "/immobilier", tag: "REAL ESTATE", img: magazinePhotos.realEstate, title: l("Trouvez votre chez-vous", "Find your place"), sub: l("Location et vente", "Rent and sale") },
     ...categories
-      .filter((c) => c.trades.length && c.slug !== "autres-services")
+      // Language lessons have their own application, NOHIVO LINGO: no card for them here.
+      .filter((c) => c.trades.length && c.slug !== "autres-services" && c.slug !== "formation-langues")
       .map((c) => {
         const copy = TRADE_STORIES[c.slug];
         return {
-          to: c.slug === "formation-langues" ? "/langues" : `/recherche?category=${c.slug}&label=${encodeURIComponent(c.name)}`,
+          to: `/recherche?category=${c.slug}&label=${encodeURIComponent(c.name)}`,
           tag: copy ? l(copy.tag[0], copy.tag[1]) : c.name.toUpperCase(),
           img: copy?.img ?? categoryPhoto(c.slug, 640, 380),
           title: copy ? l(copy.title[0], copy.title[1]) : c.name,

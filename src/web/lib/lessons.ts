@@ -51,6 +51,18 @@ export interface TeacherOffer {
   recentReviews: { rating: number; comment: string | null; createdAt: string; author: string }[];
   highlights: Highlight[];
   cityId?: string;
+  /* NOHIVO LINGO */
+  hoursSold?: number;
+  studentsTrained?: number;
+  activeStudents?: number;
+  cancellationRate?: number | null;
+  memberSince?: string;
+  specialties?: string[];
+  motherTongue?: string | null;
+  explainsIn?: string[];
+  spoken?: { code: string; level: string }[];
+  hasVideo?: boolean;
+  badges?: { identity: boolean; language: boolean; diploma: boolean; video: boolean; experienced: boolean };
 }
 
 export interface Question {

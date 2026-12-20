@@ -1,0 +1,48 @@
+{
+  "id": "/lingo",
+  "name": "NOHIVO LINGO - Les langues nous rapprochent.",
+  "short_name": "NOHIVO LINGO",
+  "description": "Apprenez une langue avec de vrais professeurs, partout dans le monde : profils vérifiés, vidéo de présentation, cours en ligne ou en personne. Les professeurs enseignent dans la même application.",
+  "lang": "fr",
+  "start_url": "/lingo?source=lingo-app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a281f",
+  "theme_color": "#0a281f",
+  "categories": [
+    "education"
+  ],
+  "icons": [
+    {
+      "src": "/icons/lingo-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/lingo-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/lingo-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mes cours",
+      "short_name": "Mes cours",
+      "url": "/lingo/cours?source=lingo-app"
+    },
+    {
+      "name": "Enseigner",
+      "short_name": "Enseigner",
+      "url": "/lingo/enseigner?source=lingo-app"
+    }
+  ]
+}

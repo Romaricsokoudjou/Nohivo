@@ -25,7 +25,8 @@ function proTab(r: Row): ProTab {
   return "closed";
 }
 
-export function MyRequestsPage() {
+/** In NOHIVO LINGO the same list shows the language lessons only, with their own addresses. */
+export function MyRequestsPage({ trade, base = "/demandes", title }: { trade?: string; base?: string; title?: { fr: string; en: string } } = {}) {
   const { lang, errorText } = useI18n();
   const l = L(lang);
   const { user } = useAuth();
@@ -38,13 +39,13 @@ export function MyRequestsPage() {
 
   useEffect(() => {
     setRows(null);
-    api.get<{ requests: Row[] }>(`/requests?as=${as}`).then((r) => setRows(r.requests)).catch((e) => setError(errorText(e.code)));
-  }, [as]); // eslint-disable-line react-hooks/exhaustive-deps
+    api.get<{ requests: Row[] }>(`/requests?as=${as}${trade ? `&trade=${encodeURIComponent(trade)}` : ""}`).then((r) => setRows(r.requests)).catch((e) => setError(errorText(e.code)));
+  }, [as, trade]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">
       <PageTitle sub={as === "pro" ? l("Les demandes que vos clients vous ont envoyées.", "Requests sent to you by clients.") : l("Suivez vos demandes, devis et rendez-vous.", "Track your requests, quotes and appointments.")}>
-        {as === "pro" ? l("Demandes reçues", "Incoming requests") : l("Mes demandes", "My requests")}
+        {title ? l(title.fr, title.en) : as === "pro" ? l("Demandes reçues", "Incoming requests") : l("Mes demandes", "My requests")}
       </PageTitle>
       {isPro && (
         <div className="mb-6 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
@@ -79,7 +80,7 @@ export function MyRequestsPage() {
           const status = r.bookingStatus ?? r.status;
           return (
             <li key={r.id}>
-              <Link to={`/demandes/${r.id}`} className="card flex items-center gap-4 p-4 hover:border-brand-300">
+              <Link to={`${base}/${r.id}`} className="card flex items-center gap-4 p-4 hover:border-brand-300">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-brand-800">{r.title}</span>

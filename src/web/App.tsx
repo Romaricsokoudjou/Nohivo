@@ -1,7 +1,7 @@
 import { AppUpdateNotice } from "./components/AppUpdateNotice";
 import { SelectSearch } from "./components/SelectSearch";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
 import { useAuth } from "./lib/auth";
@@ -47,7 +47,7 @@ import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
 import { isProApp } from "./lib/platform";
-import { isAdminApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
+import { isAdminApp, isLingoApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
 import { StoreLayout } from "./pages/store/StoreLayout";
 import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
@@ -114,9 +114,8 @@ import { AdminCouriers, AdminMobilityTariffs, AdminPartnerSubscriptions, AdminRi
 import { AdminPlaces } from "./pages/admin/AdminPlaces";
 import { AdminBonuses, AdminProComplaints, AdminRepartition, AdminRideDisputes } from "./pages/admin/AdminRidePayments";
 import { AdminModelDashboard, AdminPerformance } from "./pages/admin/AdminPerformance";
-import { LanguagesPage } from "./pages/lessons/Languages";
 import { BookLessonPage } from "./pages/lessons/BookLesson";
-import { TeacherSpacePage } from "./pages/lessons/TeacherSpace";
+import { LingoHome, LingoLayout, LingoTeach, LingoTeacherPage } from "./pages/lingo/Lingo";
 import { AdminLessonDetail, AdminLessons, AdminLessonSettings } from "./pages/admin/AdminLessons";
 import { AdminListings } from "./pages/admin/AdminListings";
 import { AdminServices } from "./pages/admin/AdminServices";
@@ -149,6 +148,8 @@ function HomeOrProSpace() {
   if (isStoreApp()) return <Navigate to="/store" replace />;
   // NOHIVO PLACE (owners) installed on the home screen opens on the owners' space.
   if (isPlaceApp()) return <Navigate to="/place" replace />;
+  // NOHIVO LINGO installed on the phone opens on the language lessons.
+  if (isLingoApp()) return <Navigate to="/lingo" replace />;
   // The NOHIVO PRO app opens on the professionals' space. Anywhere else, the home page is the clients' one,
   // even for a professional: NOHIVO PRO has its own icon and address (/pro).
   if (isProApp()) return <Navigate to="/pro" replace />;
@@ -169,6 +170,12 @@ function StoreClientToNohivo() {
   const rest = pathname.replace(/^\/store/, "").replace(/^\/boutique\//, "/magasin/");
   const client = /^\/(produit|recherche|magasin|favoris|commandes?|garanties|sav)(\/|$)/.test(rest);
   return <Navigate to={client ? `/boutique${rest}${search}` : "/store"} replace />;
+}
+
+/** A former booking address of the language lessons opens the same teacher in NOHIVO LINGO. */
+function LessonToLingo() {
+  const { offerId } = useParams();
+  return <Navigate to={`/lingo/reserver/${offerId ?? ""}`} replace />;
 }
 
 function NotFound() {
@@ -193,9 +200,10 @@ export function App() {
         <Route path="devenir-pro/inscription" element={<ProOnboardingPage />} />
         <Route path="application" element={<AppDownloadPage />} />
         <Route path="p/:slug" element={<ProProfilePage />} />
-        <Route path="langues" element={<LanguagesPage />} />
-        <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
-        <Route path="pro/langues" element={<RequireAuth><TeacherSpacePage /></RequireAuth>} />
+        {/* Language lessons moved to NOHIVO LINGO (/lingo): the former addresses open LINGO. */}
+        <Route path="langues" element={<Navigate to="/lingo" replace />} />
+        <Route path="langues/reserver/:offerId" element={<LessonToLingo />} />
+        <Route path="pro/langues" element={<Navigate to="/lingo/enseigner" replace />} />
         {/* STORE for clients: buying new devices happens in the NOHIVO application. Sellers run their shop in NOHIVO STORE (/store). */}
         <Route path="boutique" element={<StoreHomePage />} />
         <Route path="boutique/recherche" element={<StoreSearchPage />} />
@@ -315,6 +323,22 @@ export function App() {
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/place" replace />} />
+      </Route>
+      {/* NOHIVO LINGO: language lessons with real teachers, with its own frame and icon; the account, wallet and messages are the NOHIVO ones. */}
+      <Route path="lingo" element={<LingoLayout />}>
+        <Route index element={<LingoHome />} />
+        <Route path="prof/:offerId" element={<LingoTeacherPage />} />
+        <Route path="reserver/:offerId" element={<BookLessonPage base="/lingo" />} />
+        <Route path="cours" element={<RequireAuth><MyRequestsPage trade="cours-de-langue" base="/lingo/cours" title={{ fr: "Mes cours", en: "My lessons" }} /></RequireAuth>} />
+        <Route path="cours/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
+        <Route path="enseigner" element={<LingoTeach />} />
+        <Route path="messages" element={<RequireAuth><ConversationsPage /></RequireAuth>} />
+        <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
+        <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
+        <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
+        <Route path="*" element={<Navigate to="/lingo" replace />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
       <Route path="admin" element={<AdminHostGate />}>

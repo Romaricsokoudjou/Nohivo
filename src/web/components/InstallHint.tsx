@@ -22,6 +22,7 @@ const NAMES: Record<InstallableApp, string> = {
   ride: "NOHIVO RIDE",
   store: "NOHIVO STORE",
   place: "NOHIVO PLACE",
+  lingo: "NOHIVO LINGO",
   admin: "NOHIVO ADMIN",
 };
 
