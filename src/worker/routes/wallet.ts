@@ -64,6 +64,7 @@ walletRoutes.get("/", async (c) => {
     db.execute(sql`SELECT id, currency_code AS currency, ${TOTAL_SQL}::float8 AS "totalMinor", balance_minor::float8 AS "balanceMinor", bonus_minor::float8 AS "bonusMinor",
         commission_minor::float8 AS "commissionMinor",
         (SELECT coalesce(sum(w.amount_minor), 0)::float8 FROM withdrawals w WHERE w.wallet_id = wallets.id AND w.status = 'pending') AS "pendingWithdrawalMinor",
+        (SELECT coalesce(sum(w.amount_minor), 0)::float8 FROM withdrawals w WHERE w.wallet_id = wallets.id AND w.status = 'paid' AND w.source <> 'platform') AS "withdrawnMinor",
         (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind = 'topup') AS "toppedUpMinor",
         (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('ride_bonus', 'delivery_bonus')) AS "bonusEarnedMinor",
         (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind IN ('driver_referral', 'user_referral')) AS "commissionEarnedMinor",
