@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { photo } from "../lib/photos";
 import { isClientApp } from "../lib/space";
 import { installedApp } from "../lib/platform";
-import { FASHION_BANNER_MS, HALF_LEFT_MS, HALF_RIGHT_MS, NEWS_BANNER_MS, SERVICES_BANNER_MS, fashionSlides, newsBanners, prosHalf, serviceSlides, shopHalf, type HalfCard, type NewsWhere, type PhotoSlide } from "../lib/newsBanners";
+import { BABY_HOME_BANNER_MS, FASHION_BANNER_MS, HALF_LEFT_MS, HALF_RIGHT_MS, NEWS_BANNER_MS, SERVICES_BANNER_MS, babyHomeSlides, fashionSlides, newsBanners, prosHalf, serviceSlides, shopHalf, type HalfCard, type NewsWhere, type PhotoSlide } from "../lib/newsBanners";
 
 type Pick = (fr: string, en: string) => string;
 
@@ -157,4 +157,9 @@ export function FashionBanner({ pick }: { pick: Pick }) {
 /** Laveurs de tapis et de voitures, tailleurs de gazon, peintres : une nouvelle photo toutes les 4,5 s. */
 export function ServicesBanner({ pick }: { pick: Pick }) {
   return <PhotoRow title={pick("Services à domicile", "Services at home")} slides={serviceSlides} ms={SERVICES_BANNER_MS} cta={["Trouver", "Find"]} pick={pick} />;
+}
+
+/** Layette, literie et peluches : une nouvelle photo toutes les 4 s. */
+export function BabyHomeBanner({ pick }: { pick: Pick }) {
+  return <PhotoRow title={pick("Bébé et maison", "Baby and home")} slides={babyHomeSlides} ms={BABY_HOME_BANNER_MS} cta={["Voir", "See"]} pick={pick} />;
 }
