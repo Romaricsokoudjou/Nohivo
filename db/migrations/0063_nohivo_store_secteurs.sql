@@ -26,7 +26,12 @@ INSERT INTO "store_sectors" ("code", "name_fr", "name_en", "adult", "restaurant"
 ('appliances', 'Électroménager', 'Home appliances', false, false, 13),
 ('supplements', 'Compléments alimentaires', 'Food supplements', false, false, 14),
 ('cosmetics', 'Cosmétique', 'Cosmetics', false, false, 15),
-('restaurant', 'Restaurant', 'Restaurant', false, true, 16)
+('bakery', 'Boulangerie', 'Bakery', false, false, 16),
+('pastry', 'Pâtisserie et équipements', 'Pastry and equipment', false, false, 17),
+('kitchen', 'Équipements de cuisine et art de la table', 'Kitchen equipment and tableware', false, false, 18),
+('networking', 'Réseaux et connectivité', 'Networking and connectivity', false, false, 19),
+('hardware', 'Quincaillerie et bricolage', 'Hardware and DIY', false, false, 20),
+('restaurant', 'Restaurant', 'Restaurant', false, true, 21)
 ON CONFLICT ("code") DO NOTHING;
 --> statement-breakpoint
 ALTER TABLE "store_shops" ADD COLUMN IF NOT EXISTS "sectors" text[] DEFAULT '{}' NOT NULL;
