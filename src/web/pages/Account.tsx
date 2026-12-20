@@ -1,13 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { BadgeCheck, ChevronRight, HandCoins, Megaphone, Settings, Share2, Wallet } from "lucide-react";
-import { BlueCheck, PageTitle, VerifiedBadge } from "../components/ui";
+import {
+  ArrowLeft, BadgeCheck, BarChart3, BedDouble, Box, Car, CheckCircle2, ChevronRight, Clock, CreditCard, GraduationCap, HandCoins, Landmark,
+  Megaphone, MessageSquareWarning, Settings, Share2, ShieldCheck, Star, Store, Truck, Undo2, UserRound, Users, Wallet,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { BlueCheck, VerifiedBadge } from "../components/ui";
+import { MyReferrals } from "../components/MyReferrals";
+import { useProChrome } from "../lib/proApp";
+import { useRideChrome } from "../lib/rideApp";
 import { PRO_SIGNUP_PATH } from "../lib/platform";
 import { ITEM_STEP, type ProFileChecklist } from "../lib/proFile";
 import { api, fileUrl, formatMoney } from "../lib/api";
 import { useNameRules } from "../lib/names";
 import { Avatar } from "../components/ProCard";
-import { ProfileBanner } from "../components/ProfileBanner";
 import { useAuth } from "../lib/auth";
 import { appBase } from "../lib/appBase";
 import { useI18n } from "../lib/i18n";
@@ -110,79 +116,199 @@ function ProVerificationStatus() {
   );
 }
 
-/** Header of the profile: banner (professionals and companies), photo and name. */
-function ProfileHeader({ user, isPro }: { user: User; isPro: boolean }) {
-  const name = `${user.firstName} ${user.lastName}`;
-  return (
-    <section className="card overflow-hidden">
-      {isPro && <ProfileBanner src={fileUrl(user.bannerKey)} className="h-32 sm:h-48" />}
-      <div className={`flex flex-wrap items-end gap-4 px-6 pb-5 ${isPro ? "-mt-10" : "pt-6"}`}>
-        <Avatar name={name} src={fileUrl(user.avatarKey)} size="h-20 w-20 text-xl" />
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1 font-display text-lg font-bold text-ink">{name}{user.blueBadge && <BlueCheck />}</p>
-        </div>
-      </div>
-    </section>
-  );
-}
 
-/** Everything about money is in the wallet (Romaric, 2026-12-15): Mon compte shows its balance and leads there. */
-function WalletCard() {
-  const { lang } = useI18n();
-  const [w, setW] = useState<{ currency: string; balanceMinor: number } | null>(null);
-  useEffect(() => {
-    api.get<{ wallets: { currency: string; balanceMinor: number }[] }>("/me/wallet").then((r) => setW(r.wallets[0] ?? null)).catch(() => setW(null));
-  }, []);
+type AppKind = "nohivo" | "pro" | "ride" | "store" | "place" | "lingo";
+type Tile = { to: string; label: string; icon: LucideIcon; badge?: number };
+
+/** One round icon with its name under it (Mon compte, Romaric 2026-12-20, in NOHIVO's green and gold). */
+function TileLink({ tile, plain = false }: { tile: Tile; plain?: boolean }) {
+  const Icon = tile.icon;
   return (
-    <Link to="/portefeuille" className="card flex items-center gap-3 p-4 hover:border-brand-300">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300"><Wallet className="h-5 w-5" aria-hidden="true" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-ink">{lang === "en" ? "Wallet" : "Portefeuille"}</span>
-        <span className="block text-sm text-slate-600">{w ? formatMoney(w.balanceMinor, w.currency, lang) : "…"}</span>
+    <Link to={tile.to} className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 text-center text-xs leading-tight text-ink hover:bg-brand-50">
+      <span className={`relative flex h-12 w-12 items-center justify-center rounded-full ${plain ? "" : "bg-brand-50"} text-brand-700`}>
+        <Icon className={plain ? "h-7 w-7" : "h-6 w-6"} aria-hidden="true" />
+        {!!tile.badge && (
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-gold-400 px-1 text-[11px] font-bold text-brand-900">{tile.badge}</span>
+        )}
       </span>
-      <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
+      <span>{tile.label}</span>
     </Link>
   );
 }
 
+function Block({ title, link, children, cols = 3 }: { title: string; link?: { to: string; label: string }; children: ReactNode; cols?: 3 | 4 }) {
+  return (
+    <section className="card p-3">
+      <div className="mb-2 flex items-center justify-between border-b border-slate-100 px-1 pb-2">
+        <h2 className="font-display text-base font-bold text-brand-900">{title}</h2>
+        {link && <Link to={link.to} className="text-xs text-slate-500">{link.label} ›</Link>}
+      </div>
+      <div className={`grid gap-1 ${cols === 4 ? "grid-cols-4" : "grid-cols-3"}`}>{children}</div>
+    </section>
+  );
+}
+
+/** Counts of the client's NOHIVO STORE orders by step, and delivery prices waiting for payment. */
+function useOrderSteps(enabled: boolean) {
+  const [steps, setSteps] = useState({ toPay: 0, preparing: 0, shipping: 0, received: 0 });
+  useEffect(() => {
+    if (!enabled) return;
+    Promise.all([
+      api.get<{ orders: { status: string }[] }>("/store/orders").catch(() => ({ orders: [] })),
+      api.get<{ quotes: { state: string }[] }>("/store/orders/delivery-quotes").catch(() => ({ quotes: [] })),
+    ]).then(([o, q]) => {
+      const n = (list: string[]) => o.orders.filter((x) => list.includes(x.status)).length;
+      setSteps({
+        toPay: q.quotes.filter((x) => x.state === "quoted").length,
+        preparing: n(["paid", "confirmed", "prepared", "invoiced"]),
+        shipping: n(["shipping"]),
+        received: n(["delivered", "received"]),
+      });
+    });
+  }, [enabled]);
+  return steps;
+}
+
 /**
- * Mon compte: who the person is (photo, name), their NOHIVO identifier and shortcuts. Every setting (e-mail, WhatsApp,
- * country, password, language, theme...) is in Paramètres only (Romaric, 2026-12-15).
+ * Mon compte (Romaric, 2026-12-20): what the person has (wallet, member card, orders, referees, earnings) as round icons,
+ * in NOHIVO's green and gold. Who they are (name, photo) and every setting stay in Paramètres.
  */
 export function AccountPage() {
-  const { t, lang } = useI18n();
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const { user } = useAuth();
   const { rules } = useNameRules();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const base = appBase(pathname);
+  const ride = useRideChrome();
+  const pro = useProChrome() && !ride;
+  const app: AppKind = base === "/store" ? "store" : base === "/place" ? "place" : pathname.startsWith("/lingo") ? "lingo" : ride ? "ride" : pro ? "pro" : "nohivo";
+  const root = app === "lingo" ? "/lingo" : base;
+  const u = user!;
   const isPro = rules?.rule === "pro";
+  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number } | null>(null);
+  const [referees, setReferees] = useState<number | null>(null);
+  useEffect(() => {
+    api.get<{ wallets: { currency: string; balanceMinor: number }[] }>("/me/wallet").then((r) => setWallet(r.wallets[0] ?? null)).catch(() => setWallet(null));
+    api.get<{ referees: unknown[] }>("/me/referrals").then((r) => setReferees(r.referees.length)).catch(() => setReferees(null));
+  }, []);
+  const steps = useOrderSteps(app === "nohivo");
+  const screen = hash.slice(1);
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
+  const name = `${u.firstName} ${u.lastName}`;
+  const walletPath = `${root}/portefeuille`;
+
+  // Screens opened from a tile: referees and member card.
+  if (screen === "filleuls" || screen === "carte") {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-6">
+        <div className="mb-5 flex items-center gap-2">
+          <Link to={`${root}/compte`} aria-label={l("Retour", "Back")} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-slate-100">
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          <h1 className="font-display text-2xl font-bold text-ink">{screen === "filleuls" ? l("Mes filleuls", "My referees") : l("Carte de membre", "Member card")}</h1>
+        </div>
+        {screen === "filleuls" ? <div className="card p-5"><MyReferrals /></div> : <MemberIdCard user={u} />}
+      </div>
+    );
+  }
+
+  const until = u.partnerUntil ? new Date(u.partnerUntil) : null;
+  const orders: Tile[] = [
+    { to: "/boutique/commandes", label: l("À payer", "To pay"), icon: Clock, badge: steps.toPay },
+    { to: "/boutique/commandes", label: l("En préparation", "Preparing"), icon: Box, badge: steps.preparing },
+    { to: "/boutique/commandes", label: l("En livraison", "On the way"), icon: Truck, badge: steps.shipping },
+    { to: "/boutique/commandes", label: l("Reçues", "Received"), icon: CheckCircle2, badge: steps.received },
+  ];
+  const appTiles: Record<AppKind, { title: string; tiles: Tile[] } | null> = {
+    nohivo: null,
+    pro: { title: l("Mon activité", "My work"), tiles: [
+      { to: "/demandes?vue=pro", label: l("Mes interventions", "My jobs"), icon: Box },
+      { to: "/pro/revenus", label: l("Revenus", "Earnings"), icon: BarChart3 },
+      { to: "/pro/reputation", label: l("Réputation", "Reputation"), icon: Star },
+      { to: "/pro/profil", label: l("Profil pro", "Pro profile"), icon: UserRound },
+    ] },
+    ride: { title: l("Mon activité", "My work"), tiles: [
+      { to: "/ride", label: l("Courses, abonnement et documents", "Rides, subscription and documents"), icon: Car },
+    ] },
+    store: { title: l("Mon activité", "My work"), tiles: [
+      { to: "/store", label: l("Commandes à fournir", "Orders to supply"), icon: Store },
+      { to: "/store/produits", label: l("Mes produits", "My products"), icon: Box },
+    ] },
+    place: { title: l("Mon activité", "My work"), tiles: [
+      { to: "/place/reservations", label: l("Réservations", "Bookings"), icon: BedDouble },
+      { to: "/place/finances", label: l("Finances", "Finances"), icon: BarChart3 },
+    ] },
+    lingo: { title: l("Mes cours", "My lessons"), tiles: [
+      { to: "/lingo/cours", label: l("Mes cours", "My lessons"), icon: GraduationCap },
+      { to: "/lingo/enseigner", label: l("Enseigner", "Teach"), icon: Users },
+    ] },
+  };
+  const network: Tile[] = [
+    { to: walletPath, label: l("Mes gains", "My earnings"), icon: BarChart3 },
+    { to: `${root}/compte#filleuls`, label: l("Mes filleuls", "My referees"), icon: Users, badge: referees ?? undefined },
+    { to: `${root}/compte#carte`, label: l("Partager mon code", "Share my code"), icon: Share2 },
+    { to: `${root}/compte#carte`, label: l("Partenariat", "Partnership"), icon: HandCoins },
+  ];
+  const account: Tile[] = [
+    { to: walletPath, label: l("Portefeuille", "Wallet"), icon: Wallet },
+    { to: `${root}/compte#carte`, label: l("Carte de membre", "Member card"), icon: CreditCard },
+    { to: `${root}/parametres#double-verification`, label: l("Sécurité du compte", "Account security"), icon: ShieldCheck },
+    { to: walletPath, label: l("Comptes de retrait", "Payout accounts"), icon: Landmark },
+    ...(app === "nohivo" ? [
+      { to: "/mes-remboursements", label: l("Remboursements", "Refunds"), icon: Undo2 },
+      { to: "/courses", label: l("Courses et livraisons", "Rides and deliveries"), icon: Car },
+      { to: "/mes-plaintes", label: l("Avis et réclamations", "Reviews and complaints"), icon: MessageSquareWarning },
+      { to: "/ads", label: "NOHIVO ADS", icon: Megaphone },
+    ] : []),
+  ];
+  const extra = appTiles[app];
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <PageTitle>{t("nav.account")}</PageTitle>
-      <div className="space-y-6">
-        <ProfileHeader user={user!} isPro={isPro} />
-        <WalletCard />
-        <MemberIdCard user={user!} />
-        {user!.roles.includes("pro") && <ProVerificationStatus />}
-        {!base && (
-          <Link to="/courses" className="card block p-4 font-semibold text-brand-800 hover:border-brand-300">
-            {lang === "en" ? "My deliveries and rides" : "Mes livraisons et trajets"}
-            <span className="block text-sm font-normal text-slate-600">NOHIVO DELIVERY · NOHIVO GO</span>
+    <div className="mx-auto max-w-xl pb-8">
+      <div className="bg-brand-800 px-4 pb-12 pt-6 text-white">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="rounded-full ring-2 ring-gold-400"><Avatar name={name} src={fileUrl(u.avatarKey)} size="h-14 w-14 text-lg" /></span>
+            <div className="min-w-0">
+              <p className="flex items-center gap-1 truncate font-display text-lg font-bold">{name}{u.blueBadge && <BlueCheck />}</p>
+              <p className="font-mono text-xs tracking-widest text-gold-300">{u.memberId}</p>
+            </div>
+          </div>
+          <Link to={`${root}/parametres`} aria-label={l("Paramètres", "Settings")} className="flex h-11 w-11 items-center justify-center rounded-full text-gold-300 hover:bg-white/10">
+            <Settings className="h-6 w-6" aria-hidden="true" />
           </Link>
+        </div>
+      </div>
+      <div className="-mt-9 space-y-3 px-3">
+        <Link to={walletPath} className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-gold-300 via-gold-400 to-gold-600 p-4 text-brand-900 shadow-md">
+          <span className="min-w-0">
+            <span className="block text-[11px] font-semibold uppercase tracking-widest opacity-80">{l("Carte de membre NOHIVO", "NOHIVO member card")}</span>
+            <span className="block font-mono text-lg font-bold tracking-wider">{u.memberId}</span>
+            {until && !u.partnerExempt && (
+              <span className="block text-xs">{until > new Date()
+                ? l(`Partenaire actif jusqu'au ${until.toLocaleDateString("fr-FR")}`, `Partner until ${until.toLocaleDateString("en-GB")}`)
+                : l("Partenariat en pause", "Partnership on hold")}</span>
+            )}
+          </span>
+          <span className="shrink-0 text-right">
+            <span className="block text-[11px] font-semibold uppercase tracking-widest opacity-80">{l("Portefeuille", "Wallet")}</span>
+            <span className="block text-lg font-bold">{wallet ? formatMoney(wallet.balanceMinor, wallet.currency, lang) : "…"}</span>
+          </span>
+        </Link>
+        {u.roles.includes("pro") && isPro && <ProVerificationStatus />}
+        {app === "nohivo" && (
+          <Block title={l("Mes commandes", "My orders")} link={{ to: "/boutique/commandes", label: l("Toutes les commandes", "All orders") }} cols={4}>
+            {orders.map((t) => <TileLink key={t.label} tile={t} plain />)}
+          </Block>
         )}
-        {!base && (
-          <Link to="/ads" className="card flex items-center gap-3 p-4 hover:border-brand-300">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-anthracite text-gold-400"><Megaphone className="h-5 w-5" aria-hidden="true" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-ink">NOHIVO ADS</span>
-              <span className="block text-sm text-slate-600">{lang === "en" ? "Advertise on NOHIVO" : "Faire de la publicité sur NOHIVO"}</span>
-            </span>
-            <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
-          </Link>
-        )}
-        <Link to={`${base}/parametres`} className="btn-primary w-full py-3 text-base">
-          <Settings className="h-5 w-5" aria-hidden="true" />{lang === "en" ? "Settings" : "Paramètres"}
+        {extra && <Block title={extra.title}>{extra.tiles.map((t) => <TileLink key={t.label} tile={t} />)}</Block>}
+        <Block title={l("Mon réseau et mes gains", "My network and earnings")}>{network.map((t) => <TileLink key={t.label} tile={t} />)}</Block>
+        <Block title={l("Mon compte", "My account")}>{account.map((t) => <TileLink key={t.label} tile={t} />)}</Block>
+        <Link to={`${root}/parametres`} className="card flex items-center gap-3 p-4 hover:border-brand-300">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300"><Settings className="h-5 w-5" aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1 font-semibold text-ink">{l("Paramètres", "Settings")}<span className="block text-sm font-normal text-slate-600">{l("Nom, photo, sécurité, langue", "Name, photo, security, language")}</span></span>
+          <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
         </Link>
       </div>
     </div>

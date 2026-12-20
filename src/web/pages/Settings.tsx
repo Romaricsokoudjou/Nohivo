@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import {
   ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, FileText, Fingerprint, Globe, ImagePlus, KeyRound, LogOut, Mail,
-  MapPin, Megaphone, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX, Users,
+  MapPin, Megaphone, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Alert, Field, PageTitle, PasswordInput } from "../components/ui";
@@ -24,7 +24,6 @@ import { useCities, useCountries, flag } from "../lib/ref";
 import { addPasskey, passkeyCancelled, passkeysAvailable } from "../lib/passkeys";
 import type { User } from "../lib/types";
 import { appBase } from "../lib/appBase";
-import { MyReferrals } from "../components/MyReferrals";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
 type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "publicites" | "filleuls" | "supprimer";
@@ -135,7 +134,35 @@ function ProfileSettings({ user }: { user: User }) {
         </div>
         {!lockedHint && <button className="btn-primary" disabled={names.busy || unchanged}>{t("common.save")}</button>}
       </form>
+      {user.roles.includes("pro") && <ProNameSettings />}
     </>
+  );
+}
+
+/** Public name shown in NOHIVO WORKERS and NOHIVO LINGO (Romaric, 2026-12-20: names and photos only in Paramètres). */
+function ProNameSettings() {
+  const { t, lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const { rules, reload } = useNameRules();
+  const save = useSave();
+  const [current, setCurrent] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  useEffect(() => {
+    api.get<{ profile: { displayName: string } | null }>("/me/pro").then((r) => { setCurrent(r.profile?.displayName ?? null); setName(r.profile?.displayName ?? ""); }).catch(() => setCurrent(null));
+  }, []);
+  if (current === null) return null;
+  const hint = nameHint(rules?.pro, lang);
+  return (
+    <form className="space-y-3 border-t border-slate-100 pt-4" onSubmit={(e) => {
+      e.preventDefault();
+      void save.run(async () => { await api.put("/me/pro/display-name", { displayName: name.trim() }); setCurrent(name.trim()); reload(); }, t("common.saved"));
+    }}>
+      {save.msg && <Alert kind={save.msg.kind}>{save.msg.text}</Alert>}
+      <Field label={l("Nom affiché (WORKERS et LINGO)", "Public name (WORKERS and LINGO)")} hint={hint}>
+        <input className="input" required minLength={2} maxLength={160} disabled={!!hint} value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <button className="btn-primary" disabled={save.busy || !!hint || name.trim() === current}>{t("common.save")}</button>
+    </form>
   );
 }
 
@@ -574,6 +601,8 @@ export function SettingsPage() {
     supprimer: l("Supprimer le compte", "Delete the account"),
   };
 
+  // Mes filleuls moved to Mon compte (Romaric, 2026-12-20): old links still land there.
+  if (screen === "filleuls") return <Navigate to={`${pathname.startsWith("/lingo") ? "/lingo" : base}/compte#filleuls`} replace />;
   if (screen) {
     return (
       <div className="mx-auto max-w-xl px-4 py-6">
@@ -596,7 +625,6 @@ export function SettingsPage() {
           {screen === "notifications" && <CallRingingCard />}
           {screen === "sonnerie" && <SoundSettings />}
           {screen === "publicites" && <AdsSettings />}
-          {screen === "filleuls" && base !== "/admin" && <MyReferrals />}
           {screen === "supprimer" && base !== "/admin" && <DeleteSettings user={u} />}
         </div>
       </div>
@@ -611,7 +639,6 @@ export function SettingsPage() {
         <Row to="#email" icon={Mail} label="E-mail" value={emailValue} />
         <Row to="#whatsapp" icon={MessageCircle} label="WhatsApp" value={u.whatsapp ?? missing} />
         <Row to="#pays" icon={MapPin} label={titles.pays} value={countries.find((c) => c.code === u.countryCode)?.name ?? u.countryCode} />
-        {base !== "/admin" && <Row to="#filleuls" icon={Users} label={titles.filleuls} />}
       </Group>
       <Group title={l("Sécurité", "Security")}>
         <Row to="#mot-de-passe" icon={KeyRound} label={titles["mot-de-passe"]} />

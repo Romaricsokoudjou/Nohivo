@@ -10,7 +10,7 @@ import { BadgeCheck, Eye, FileText, Trash2, Upload } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner, VerifiedBadge } from "../../components/ui";
 import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
-import { nameHint, useNameRules } from "../../lib/names";
+import { useNameRules } from "../../lib/names";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { SpokenLanguagesPicker } from "../../components/ProFields";
 import { ServiceRows, useServiceRows, type ServicePrice } from "../../components/ProServices";
@@ -97,7 +97,7 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
     deviceSerial: p?.deviceSerial ?? "",
   });
   const { msg, run } = useMsg();
-  const { rules: nameRules, reload: reloadNameRules } = useNameRules();
+  const { reload: reloadNameRules } = useNameRules();
 
   useEffect(() => {
     if (cities.length && !cities.some((c) => c.id === form.cityId)) {
@@ -133,8 +133,12 @@ function ProfileForm({ data, onSaved }: { data: ProfileData; onSaved: () => void
   return (
     <Section title={lang === "en" ? "My professional profile" : "Mon profil professionnel"} msg={msg}>
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-        <Field label={lang === "en" ? "Public name" : "Nom affiché"} hint={nameHint(nameRules?.pro, lang)}>
-          <input className="input" required minLength={2} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
+        {/* Name and photo are changed in Paramètres › Profil only (Romaric, 2026-12-20). */}
+        <Field label={lang === "en" ? "Public name" : "Nom affiché"}>
+          <div className="flex items-center gap-2">
+            <input className="input" readOnly value={form.displayName} />
+            <Link to="/parametres#profil" className="shrink-0 text-sm font-semibold text-brand-700 underline">{lang === "en" ? "Change" : "Changer"}</Link>
+          </div>
         </Field>
         <Field label={lang === "en" ? "Type" : "Type de professionnel"}>
           <select className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>

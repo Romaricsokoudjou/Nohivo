@@ -313,6 +313,19 @@ function checkBirthDate(value: string) {
   if (d < oldest) throw new ApiError(422, "birth_date_invalid");
 }
 
+/** Public name of WORKERS and LINGO, changed from Paramètres › Profil (Romaric, 2026-12-20), with the same name rules. */
+myProRoutes.put("/display-name", async (c) => {
+  const { user, profile } = await requireOwnProfile(c);
+  const { displayName } = await parseBody(c, z.object({ displayName: z.string().trim().min(2).max(160) }));
+  if (displayName === profile.displayName) return c.json({ ok: true });
+  await c.var.db.transaction(async (tx) => {
+    await lockNameChanges(tx, user.id);
+    await applyNameChange(tx, { userId: user.id, roles: user.roles, subject: "pro", subjectId: profile.id, oldName: profile.displayName, newName: displayName });
+    await tx.update(schema.proProfiles).set({ displayName, updatedAt: new Date() }).where(eq(schema.proProfiles.id, profile.id));
+  });
+  return c.json({ ok: true });
+});
+
 myProRoutes.put("/", async (c) => {
   const { user, profile } = await getOwnProfile(c);
   const input = await parseBody(c, profileSchema);

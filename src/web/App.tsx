@@ -310,6 +310,7 @@ export function App() {
         <Route path="vendeur/avis" element={<RequireAuth><StoreSellerReviewsPage /></RequireAuth>} />
         <Route path="vendeur/promotions" element={<RequireAuth><StoreSellerPromotionsPage /></RequireAuth>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         {/* Former client addresses of NOHIVO STORE (links in older notifications): buying is now in NOHIVO. */}
         <Route path="*" element={<StoreClientToNohivo />} />
@@ -325,6 +326,7 @@ export function App() {
         <Route path="reclamations" element={<RequireAuth><Lazy><OwnerReportsPage /></Lazy></RequireAuth>} />
         <Route path="reclamations/:id" element={<RequireAuth><Lazy><OwnerReportPage /></Lazy></RequireAuth>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/place" replace />} />
       </Route>
