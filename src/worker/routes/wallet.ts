@@ -10,7 +10,7 @@ import { notify } from "../lib/notify";
 import { amountText, creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
 import { ensureReferralCode, RATES_BP, releaseDueRewards, unverifiedWorkerSql, withdrawalFee, withdrawalMinimumMinor } from "../lib/referrals";
 import { getSplit } from "../lib/settlement";
-import { fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
+import { chargeNotchpayMobile, DIRECT_CHANNELS, fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
 
 /**
  * Wallet of the signed-in user: balance, top-ups, payments of jobs, earnings and withdrawals.
@@ -116,6 +116,8 @@ walletRoutes.get("/", async (c) => {
     canWithdraw: user.roles.includes("pro") || isPartner || !!user.adminRole,
     isPartner,
     online: notchpayCurrencies(c.env).includes(country.currency),
+    // Mobile Money paid without leaving NOHIVO (Cameroon: MTN and Orange).
+    directChannels: notchpayCurrencies(c.env).includes(country.currency) ? DIRECT_CHANNELS[user.countryCode] ?? [] : [],
     collectionAccounts: country.collectionAccounts,
     withdrawMethods: methods,
     withdrawalFee: { bp: fee.feeBp, fixedMinor: fee.feeFixedMinor },
@@ -250,6 +252,8 @@ walletRoutes.post("/topups", async (c) => {
     method: z.enum(["online", ...MANUAL_METHODS]),
     payerPhone: z.string().trim().max(32).optional(),
     reference: z.string().trim().min(4).max(120).optional(),
+    /** MTN or Orange charged directly: the customer confirms on the phone, without leaving NOHIVO. */
+    channel: z.enum(["cm.mtn", "cm.orange"]).optional(),
   }));
   const country = await countryOf(db, user.countryCode);
   const currency = country.currency;
@@ -260,15 +264,27 @@ walletRoutes.post("/topups", async (c) => {
 
   if (input.method === "online") {
     if (!notchpayCurrencies(c.env).includes(currency)) throw new ApiError(422, "topup_unavailable");
+    let directPhone: string | null = null;
+    if (input.channel) {
+      if (!(DIRECT_CHANNELS[user.countryCode] ?? []).includes(input.channel)) throw new ApiError(422, "topup_unavailable");
+      // Cameroon numbers: 9 digits starting with 6, with or without +237.
+      const digits = (input.payerPhone ?? "").replace(/\D/g, "").replace(/^00/, "");
+      const local = digits.startsWith("237") ? digits.slice(3) : digits;
+      if (!/^6\d{8}$/.test(local)) throw new ApiError(422, "mobile_money_number_invalid");
+      directPhone = `+237${local}`;
+      const [recent] = (await db.execute(sql`SELECT count(*)::int AS n FROM wallet_topups
+        WHERE user_id = ${user.id} AND provider = 'notchpay' AND status = 'pending' AND created_at > now() - interval '10 minutes'`)) as unknown as { n: number }[];
+      if ((recent?.n ?? 0) >= 3) throw new ApiError(429, "too_many_pending_topups");
+    }
     const rows = await db.execute(sql`INSERT INTO wallet_topups (user_id, wallet_id, amount_minor, currency_code, provider, method, payer_phone)
-      VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${currency}, 'notchpay', 'online', ${input.payerPhone || null}) RETURNING id`);
+      VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${currency}, 'notchpay', 'online', ${directPhone ?? (input.payerPhone || null)}) RETURNING id`);
     const topupId = (rows[0] as { id: string }).id;
     const started = await startNotchpayPayment(c.env, {
       reference: topupId,
       amountMajor: input.amountMinor / 10 ** units,
       currency,
       email: user.email,
-      phone: input.payerPhone || user.phone,
+      phone: directPhone ?? (input.payerPhone || user.phone),
       name: `${user.firstName} ${user.lastName}`,
       callback: `${c.env.APP_URL}/portefeuille?recharge=${topupId}`,
     });
@@ -276,7 +292,12 @@ walletRoutes.post("/topups", async (c) => {
       await db.execute(sql`UPDATE wallet_topups SET status = 'failed', updated_at = now() WHERE id = ${topupId}`);
       throw new ApiError(500, "payment_provider_error");
     }
-    return c.json({ topupId, redirectUrl: started.url }, 201);
+    if (directPhone && input.channel && started.notchReference) {
+      const charged = await chargeNotchpayMobile(c.env, started.notchReference, input.channel, directPhone, c.req.header("cf-connecting-ip") ?? null);
+      if (charged.ok) return c.json({ topupId, direct: true }, 201);
+    }
+    // Without direct charge (not enabled on the Notch Pay account, or refused): the secure Notch Pay page, as before.
+    return c.json({ topupId, redirectUrl: started.url, direct: false }, 201);
   }
 
   // Transfer to a NOHIVO account, checked by the finance team.
