@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Activity, Car, Gauge, ChartLine, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Car, Gauge, ChartLine, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -127,9 +127,10 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
     );
   }
 
+  // Romaric, 2026-12-20: Boutique takes the place of Messages; the conversations are in the header, beside the bell.
   const left: Tab[] = [
     { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
-    { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
+    { to: "/boutique", label: l("Boutique", "Shop"), icon: ShoppingBag },
   ];
   const right: Tab[] = [activityTab, account];
 
