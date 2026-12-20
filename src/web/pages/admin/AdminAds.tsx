@@ -142,7 +142,6 @@ export function AdminAds() {
             <h2 className="font-display text-lg font-bold">{l("Règles", "Rules")}</h2>
             <div className="flex justify-between"><span>{l("Audience minimum (intérêts)", "Minimum audience (interests)")}</span><span className="font-bold">{o.rules.minAudience}</span></div>
             <div className="flex justify-between"><span>{l("Historique lu", "History read")}</span><span className="font-bold">{o.rules.historyDays} {l("jours", "days")}</span></div>
-            <div className="flex justify-between"><span>{l("Pubs dans le fil", "Ads in the feed")}</span><span className="font-bold">1 / {o.rules.feedEvery}</span></div>
             <p className="pt-1 text-slate-600">{l("Jamais ciblés : santé, religion, politique, origine, vie sexuelle, mineurs.", "Never targeted: health, religion, politics, origin, sex life, minors.")}</p>
           </section>
         )}

@@ -78,15 +78,6 @@ const PlaceSearchPage = lazy(() => import("./pages/place/Place").then((m) => ({ 
 const PlaceEstablishmentPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceEstablishmentPage })));
 const PlaceCheckoutPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceCheckoutPage })));
 const MyStaysPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.MyStaysPage })));
-const FeedPage = lazy(() => import("./pages/social/Feed").then((m) => ({ default: m.FeedPage })));
-const NewPostPage = lazy(() => import("./pages/social/Feed").then((m) => ({ default: m.NewPostPage })));
-const PostPage = lazy(() => import("./pages/social/Feed").then((m) => ({ default: m.PostPage })));
-const FindPeoplePage = lazy(() => import("./pages/social/Feed").then((m) => ({ default: m.FindPeoplePage })));
-const MyProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.MyProfilePage })));
-const UserProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.UserProfilePage })));
-const EditProfilePage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.EditProfilePage })));
-const NewStoryPage = lazy(() => import("./pages/social/Stories").then((m) => ({ default: m.NewStoryPage })));
-const FollowsPage = lazy(() => import("./pages/social/Profile").then((m) => ({ default: m.FollowsPage })));
 const PrivacyPage = lazy(() => import("./pages/info/Privacy").then((m) => ({ default: m.PrivacyPage })));
 const RefundPage = lazy(() => import("./pages/info/Refund").then((m) => ({ default: m.RefundPage })));
 const TermsPage = lazy(() => import("./pages/info/Refund").then((m) => ({ default: m.TermsPage })));
@@ -99,7 +90,6 @@ const AdsHomePage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default:
 const NewAdPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.NewAdPage })));
 const AdDetailPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdDetailPage })));
 const AdminAds = lazy(() => import("./pages/admin/AdminAds").then((m) => ({ default: m.AdminAds })));
-const AdminSocial = lazy(() => import("./pages/admin/AdminSocial").then((m) => ({ default: m.AdminSocial })));
 const AdminSearch = lazy(() => import("./pages/admin/AdminSearch").then((m) => ({ default: m.AdminSearch })));
 const AdminPlace = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlace })));
 const AdminPlaceDetail = lazy(() => import("./pages/admin/AdminPlace").then((m) => ({ default: m.AdminPlaceDetail })));
@@ -251,19 +241,13 @@ export function App() {
         <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="inscription" element={<RegisterPage />} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
-        <Route path="fil" element={<Lazy><FeedPage /></Lazy>} />
+        {/* The news feed, posts, stories and public profiles were removed: their old addresses open the home page or the profile settings. */}
+        <Route path="fil/*" element={<Navigate to="/" replace />} />
+        <Route path="u/*" element={<Navigate to="/" replace />} />
+        <Route path="profil/*" element={<Navigate to="/parametres#profil" replace />} />
         <Route path="ads" element={<RequireAuth><Lazy><AdsHomePage /></Lazy></RequireAuth>} />
         <Route path="ads/nouvelle" element={<RequireAuth><Lazy><NewAdPage /></Lazy></RequireAuth>} />
         <Route path="ads/:id" element={<RequireAuth><Lazy><AdDetailPage /></Lazy></RequireAuth>} />
-        <Route path="fil/publier" element={<RequireAuth><Lazy><NewPostPage /></Lazy></RequireAuth>} />
-        <Route path="fil/story" element={<RequireAuth><Lazy><NewStoryPage /></Lazy></RequireAuth>} />
-        <Route path="fil/chercher" element={<Lazy><FindPeoplePage /></Lazy>} />
-        <Route path="fil/:id" element={<Lazy><PostPage /></Lazy>} />
-        <Route path="profil" element={<RequireAuth><Lazy><MyProfilePage /></Lazy></RequireAuth>} />
-        <Route path="profil/modifier" element={<RequireAuth><Lazy><EditProfilePage /></Lazy></RequireAuth>} />
-        <Route path="u/:handle" element={<Lazy><UserProfilePage /></Lazy>} />
-        <Route path="u/:handle/abonnes" element={<Lazy><FollowsPage list="followers" /></Lazy>} />
-        <Route path="u/:handle/abonnements" element={<Lazy><FollowsPage list="following" /></Lazy>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="a-propos" element={<AboutPage />} />
         <Route path="confidentialite" element={<Lazy><PrivacyPage /></Lazy>} />
@@ -338,7 +322,6 @@ export function App() {
         <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
         <Route path="catalogue" element={<AdminCatalog />} />
         <Route path="recherche" element={<Lazy><AdminSearch /></Lazy>} />
-        <Route path="fil" element={<Lazy><AdminSocial /></Lazy>} />
         <Route path="publicites" element={<Lazy><AdminAds /></Lazy>} />
         <Route path="langues" element={<AdminLessons />} />
         <Route path="langues/parametres" element={<AdminLessonSettings />} />

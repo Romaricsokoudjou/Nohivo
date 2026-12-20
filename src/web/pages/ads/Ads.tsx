@@ -200,7 +200,6 @@ export function NewAdPage() {
   const chip = (on: boolean) => `min-h-10 rounded-full px-3.5 text-sm ${on ? "bg-brand-700 font-bold text-white" : "border border-slate-300 bg-white font-semibold text-ink"}`;
   const places: { id: Placement; label: string; sub: string }[] = [
     { id: "home", label: l("Accueil", "Home"), sub: l("au jour", "per day") },
-    { id: "feed", label: l("Fil", "Feed"), sub: l("1 000 vues", "1,000 views") },
     { id: "search", label: l("Recherche", "Search"), sub: l("au clic", "per click") },
   ];
 

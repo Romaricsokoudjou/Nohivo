@@ -107,10 +107,7 @@ export async function computeInterests(db: Database, onlyUser?: string) {
         UNION ALL
         SELECT lb.client_id, 'hebergement', 3 FROM lodging_bookings lb JOIN u ON u.id = lb.client_id AND ${sourceOn("services")}
           WHERE ${recent(sql`lb.created_at`)}
-        UNION ALL
-        SELECT f.follower_id, cat.slug, 1 FROM social_follows f JOIN u ON u.id = f.follower_id AND ${sourceOn("follows")}
-          JOIN pro_profiles pp ON pp.user_id = f.followee_id JOIN pro_trades pt ON pt.pro_id = pp.id
-          JOIN trades tr ON tr.id = pt.trade_id JOIN categories cat ON cat.id = tr.category_id
+        -- The news feed was removed on 2026-12-20: accounts followed there no longer count.
       ),
       scored AS (
         SELECT user_id, interest, sum(w)::real AS score,

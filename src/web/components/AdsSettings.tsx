@@ -39,7 +39,6 @@ export function AdsSettings() {
     { key: "search", label: l("Mes recherches", "My searches"), sub: l("90 derniers jours", "Last 90 days") },
     { key: "shop", label: l("Produits vus et achats", "Products seen and bought"), sub: l("Boutique", "Shop") },
     { key: "services", label: l("Services utilisés", "Services used"), sub: l("GO, livraison, pros, hébergement", "GO, delivery, pros, lodging") },
-    { key: "follows", label: l("Comptes que je suis", "Accounts I follow"), sub: l("Fil", "Feed") },
   ];
   const kept = s.interests.filter((i) => !i.blocked);
   const removed = s.interests.filter((i) => i.blocked);

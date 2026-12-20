@@ -104,7 +104,7 @@ describe.skipIf(!url)("NOHIVO ADS", () => {
   });
 
   it("refuses an ad aimed at interests that too few people share", async () => {
-    const r = await create(user("advertiser"), { placement: "feed", title: `Fil ${tag}`, country: "CM", interests: ["plomberie-sanitaires"], dailyBudget: 1000, days: 1 });
+    const r = await create(user("advertiser"), { placement: "search", title: `Audience ${tag}`, country: "CM", interests: ["plomberie-sanitaires"], dailyBudget: 1000, days: 1 });
     expect(r.status).toBe(422);
     expect(r.body.error).toBe("audience_too_small");
     expect(await balance("advertiser")).toBe(96000);
@@ -155,7 +155,7 @@ describe.skipIf(!url)("NOHIVO ADS", () => {
     const stop = await call(user("advertiser"), `/me/ads/campaigns/${ids.search}/stop`, { method: "POST" });
     expect(stop.body.refunded).toBe(3950);
     expect(await balance("advertiser")).toBe(81000 + 3950);
-    const r = await create(user("advertiser"), { placement: "feed", title: `Refus ${tag}`, country: "CM", dailyBudget: 1000, days: 2 });
+    const r = await create(user("advertiser"), { placement: "search", title: `Refus ${tag}`, country: "CM", dailyBudget: 1000, days: 2 });
     const reject = await call(user("admin", { permissions: ["ads.manage"] }), `/admin/ads/campaigns/${r.body.id}/reject`, json("POST", { reason: "Image floue" }));
     expect(reject.body.refunded).toBe(2000);
     expect((await campaign(r.body.id)).status).toBe("rejected");

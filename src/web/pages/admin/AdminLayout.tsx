@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { BedDouble,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldCheck, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
-  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Newspaper, Megaphone, Undo2, type LucideIcon,
+  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Megaphone, Undo2, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -69,7 +69,6 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/plaintes-professionnels", label: "Signalements des chauffeurs et livreurs", icon: ShieldAlert, perm: "disputes.manage" },
       { to: "/admin/comptes-signales", label: "Pros et HOME SERVICES signalés", icon: ShieldAlert, perm: "disputes.manage" },
       { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
-      { to: "/admin/fil", label: "Fil d'actualité", icon: Newspaper, perm: "moderation.manage" },
     ],
   },
   {

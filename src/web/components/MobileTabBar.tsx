@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Activity, Car, Gauge, ChartLine, ClipboardList, HandHeart, House, MessageCircle, Newspaper, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Car, Gauge, ChartLine, ClipboardList, HandHeart, House, MessageCircle, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -88,7 +88,7 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
 
   // Profil (Romaric, 2026-12-15): the public profile; Mon compte and the wallet are reached from its menu.
   const account: Tab = user
-    ? { to: "/profil", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/compte", "/profil/modifier", "/parametres"] }
+    ? { to: "/parametres#profil", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/compte", "/parametres"] }
     : { to: "/connexion", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] };
   const activityTab: Tab = { to: "/activite", label: l("Activité", "Activity"), icon: Activity, badge: activeCount };
 
@@ -129,7 +129,7 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
 
   const left: Tab[] = [
     { to: "/", label: l("Accueil", "Home"), icon: House, end: true },
-    { to: "/fil", label: l("Fil", "Feed"), icon: Newspaper },
+    { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
   ];
   const right: Tab[] = [activityTab, account];
 
