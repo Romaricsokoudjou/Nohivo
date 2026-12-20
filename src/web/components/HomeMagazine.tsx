@@ -7,6 +7,7 @@ import { useCatalog } from "../lib/ref";
 import { categoryPhoto, magazinePhotos, photo } from "../lib/photos";
 import { homeBanners } from "../lib/banners";
 import { PartnerBanners } from "./PartnerBanners";
+import { NewsBanners, SplitBanners } from "./HomeExtraBanners";
 import { api, fileUrl } from "../lib/api";
 import { openAd, useAds, type Ad } from "../lib/ads";
 
@@ -260,6 +261,10 @@ export function HomeMagazine() {
 
       {/* Partners: 20 banners that change every 5 seconds, sliding towards the right */}
       <PartnerBanners signedIn={!!user} pick={l} />
+
+      {/* What went online lately, then one row in two halves: Boutique (6) and professionals (8) */}
+      <NewsBanners pick={l} />
+      <SplitBanners pick={l} />
     </div>
   );
 }
