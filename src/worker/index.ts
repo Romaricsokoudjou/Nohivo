@@ -290,6 +290,10 @@ const storePage = appPage({ manifest: "/store.webmanifest", icon: "/icons/store-
 for (const path of ["/store", "/store/*"]) app.get(path, storePage);
 const placePage = appPage({ manifest: "/place.webmanifest", icon: "/icons/place-apple-touch-icon.png", name: "NOHIVO PLACE", title: "NOHIVO PLACE - Espace propriétaires" });
 for (const path of ["/place", "/place/*"]) app.get(path, placePage);
+// NOHIVO LINGO (Romaric, 2026-12-20 : « Nohivo lingo ouvre Nohivo ») : without this, /lingo was served with the NOHIVO manifest,
+// so the icon added from /lingo opened NOHIVO.
+const lingoPage = appPage({ manifest: "/lingo.webmanifest", icon: "/icons/lingo-apple-touch-icon.png", name: "NOHIVO LINGO", title: "NOHIVO LINGO - Les langues nous rapprochent." });
+for (const path of ["/lingo", "/lingo/*"]) app.get(path, lingoPage);
 
 // Everything else is the web application.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));

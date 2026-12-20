@@ -1,6 +1,6 @@
 /* NOHIVO service worker: app shell cache for installed use on iPhone and Android.
    API calls and private files are never cached. */
-const VERSION = "nohivo-v4";
+const VERSION = "nohivo-v5";
 const SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/favicon.svg", "/icons/apple-touch-icon.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -27,8 +27,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          // The offline copy is the client app's page; NOHIVO PRO, RIDE and ADMIN pages name another app (manifest, icon).
-          if (!/^\/(pro|devenir-pro|ride|admin)(\/|$)/.test(url.pathname)) {
+          // The offline copy is the client app's page; NOHIVO PRO, RIDE, ADMIN, STORE, PLACE and LINGO pages name another app (manifest, icon).
+          if (!/^\/(pro|devenir-pro|ride|admin|store|place|lingo)(\/|$)/.test(url.pathname)) {
             const copy = res.clone();
             caches.open(VERSION).then((c) => c.put("/", copy));
           }
