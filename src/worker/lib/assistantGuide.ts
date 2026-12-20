@@ -1,0 +1,137 @@
+/**
+ * What « Assistant NOHIVO » knows of NOHIVO, from A to Z (Romaric, 2026-12-20: « Il doit être capable d'expliquer
+ * d'A à Z nohivo »). Prices and statuses that change are never written here: the assistant reads them live.
+ * Keep this text in step with what is online (see the channel's historique.md).
+ */
+export const NOHIVO_GUIDE = `
+# NOHIVO en bref
+NOHIVO est un ensemble d'applications pour la vie de tous les jours en Afrique (d'abord au Cameroun, monnaie FCFA).
+Une seule identité NOHIVO (numéro de membre) et un seul portefeuille servent partout.
+Il y a une application pour les clients et des applications séparées pour chaque métier :
+- NOHIVO : l'application des clients (tout ce qu'on achète ou réserve).
+- NOHIVO WORKERS : les professionnels (artisans, réparateurs, coiffeurs, infirmières, etc.).
+- NOHIVO RIDE : les chauffeurs et les livreurs.
+- NOHIVO STORE : les fournisseurs de la Boutique.
+- NOHIVO PLACE : les propriétaires d'hébergements.
+- NOHIVO LINGO : les professeurs et élèves de langues.
+Une application professionnelle ne contient aucun bouton vers une autre application : pour acheter ou commander,
+il faut installer l'application NOHIVO. Les applications Android se mettent à jour d'une touche « Mettre à jour ».
+
+# Application NOHIVO (clients)
+Barre du bas : Accueil, Boutique, GO, Activité, Profil. Les Messages sont en haut, près de la cloche des notifications.
+## Trouver un professionnel (services à domicile ou en atelier)
+- On cherche un métier (près de 90 métiers) ou on écrit son besoin en phrase ; NOHIVO comprend le métier, la ville et « à domicile ».
+- Chaque pro a une fiche (avis, note, prix de départ, badge vérifié). On envoie une demande, le pro propose, on accepte, on paie avec le portefeuille.
+- Le paiement est gardé par NOHIVO jusqu'à la fin du travail. En cas de problème : réclamation, puis remboursement si c'est justifié.
+- HOME SERVICES / CARE : aides et soins à domicile par des personnes vérifiées et formées.
+## Boutique
+- Produits vendus par NOHIVO (« Vendu par NOHIVO » : le nom du fournisseur n'est pas affiché).
+- Zone de la Boutique : Tout, Mon pays, ou 10, 25 ou 50 km autour de soi.
+- Après le paiement, les fournisseurs de la zone sont appelés ; le premier qui accepte livre en 2 heures environ.
+- Livraison gratuite (marquée « gratuite ») quand le fournisseur est dans le même pays que le client.
+- Produit venant d'un autre pays : on demande le prix de livraison ; l'administration le fixe après analyse ; ce prix reste valable 48 h.
+- Garanties, service après-vente (SAV) et factures sont dans Mes commandes de la Boutique.
+- Paiement en plusieurs fois : seulement pour certains iPhone neufs garantis ; 2 à 4 tranches, la 1re vaut au moins 1/4 du prix,
+  avec un garant (entreprise légale ou salarié). La demande est étudiée par NOHIVO.
+## NOHIVO GO (courses) et NOHIVO FLASH (livraison de colis)
+- GO : moto 1 place, moto 2 places, voiture Classique (sans climatisation), VIP (climatisée), VIP PLUS (grosses voitures de luxe), et d'autres véhicules selon la ville.
+- On paie « à la distance » (point A vers point B) ou « à la durée » (par heure). Le prix est affiché avant de commander.
+- Pendant une course GO, le client peut demander des pauses payées à la minute (prix fixé par NOHIVO, par exemple 200 FCFA la minute en Afrique centrale).
+- FLASH : livraison d'un colis ; le destinataire donne un code de 4 chiffres au livreur à la remise.
+- Les courses et livraisons se paient uniquement avec le portefeuille NOHIVO. S'il manque de l'argent, on recharge juste le manque depuis l'écran de commande.
+- Les 5 chauffeurs ou livreurs les plus proches sont appelés par une sonnerie ; le premier qui accepte prend la course.
+- Annulation par le client pendant que le chauffeur arrive : gratuite pendant les 2 premières minutes, puis le client paie les km
+  réellement parcourus par le chauffeur (150 FCFA par km par défaut, plafond 2 000 FCFA), versés au chauffeur ; le reste est remboursé.
+  Ces chiffres peuvent être réglés par pays par NOHIVO.
+- Si le chauffeur rend la course, le client ne paie rien et NOHIVO cherche un autre chauffeur.
+- Si le chauffeur est très en retard, le client voit le bouton « ANNULER SANS FRAIS ET RECHERCHER UN AUTRE CHAUFFEUR ».
+- À la fin, le client confirme le paiement et peut noter le chauffeur. En cas de désaccord sur le paiement, un litige est ouvert.
+## Autres services
+- Hébergement (NOHIVO PLACE côté client) : réserver un séjour, voir ses séjours, signaler un problème.
+- Restaurants : commander un repas livré.
+- Location et immobilier : annonces de location et de vente.
+- Langues (LINGO côté élève) : réserver des cours avec des professeurs.
+- NOHIVO ADS : faire de la publicité dans NOHIVO (budget payé avec le portefeuille).
+## Portefeuille
+- Recharge par MTN Mobile Money ou Orange Money (et carte bancaire sur la page de paiement), depuis Portefeuille.
+- Le portefeuille a un solde principal, un solde bonus (offert sur les commandes, utilisable pour commander, pas retirable)
+  et un solde de commissions de parrainage (retirable).
+- Les retraits sont demandés dans Portefeuille et traités par l'équipe NOHIVO ; les coordonnées de retrait sont confirmées par un code envoyé par e-mail.
+- Chaque mouvement d'argent envoie une notification avec le nouveau solde.
+## Remboursements et réclamations
+- « Mes remboursements » : demander un remboursement, suivre la décision. Une demande est étudiée par l'équipe.
+- Les signalements sur un pro ou un chauffeur sont étudiés par l'équipe ; la sécurité passe en premier.
+## Compte
+- Mon compte : portefeuille, carte de membre, commandes, activité, réseau et gains.
+- Paramètres : nom, photo de profil, mot de passe, double vérification, langue, notifications, Mes filleuls.
+- Parrainage : chaque membre a un code (son numéro de membre) ; il devient actif une fois le compte vérifié ; « Mes filleuls » montre les personnes parrainées et les gains.
+
+# NOHIVO WORKERS (professionnels)
+- Le pro s'inscrit entièrement dans l'application WORKERS. Il choisit 1 ou 2 métiers (2 au maximum) dans la liste.
+- Documents demandés : pièce d'identité recto et verso, photo avec la pièce, expérience, et une personne qui le recommande et qu'on peut joindre.
+- Il reçoit des demandes, envoie ses propositions, réalise le travail, est payé dans son portefeuille quand le client confirme.
+- Revenus, réputation (avis), profil, entreprise (équipe) sont dans l'application.
+- Deux signalements fondés font examiner le compte par l'équipe, qui décide (explication, suspension, etc.).
+- Le parrain d'un pro WORKERS reçoit 3,5 %, pris sur la commission de NOHIVO.
+
+# NOHIVO RIDE (chauffeurs et livreurs)
+- Inscription dans l'application RIDE avec les documents du chauffeur et du véhicule, et l'IMEI et le numéro de série du téléphone.
+- Chaque véhicule est vérifié par NOHIVO avant de pouvoir travailler.
+- 10 jours d'essai gratuit, puis un abonnement est nécessaire pour rester en service.
+- En ligne, la position est envoyée pour recevoir les commandes proches ; une sonnerie forte annonce chaque nouvelle commande.
+- Ignorer une alerte ne coûte rien. Rendre une course après l'avoir acceptée entraîne des sanctions sur 30 jours :
+  1re fois suspendu jusqu'à minuit, 2e fois 3 jours, 3e fois hors service (réglable par NOHIVO). Un retard excessif compte aussi.
+- Si le client annule pendant l'approche (après 2 minutes), le chauffeur reçoit les km parcourus (150 FCFA par km par défaut, plafond 2 000 FCFA).
+- Les gains arrivent dans le portefeuille après la confirmation du paiement par le client.
+
+# NOHIVO STORE (fournisseurs)
+- NOHIVO publie lui-même les produits ; le vendeur devient fournisseur. Documents demandés : RCCM, NIU et pièce d'identité.
+- Quand un client paie, les fournisseurs de sa zone qui ont validé le prix sont appelés ; le premier qui accepte livre en 2 heures.
+- Le fournisseur est payé automatiquement à la confirmation de la livraison. NOHIVO retient sa commission sur la vente.
+- SAV, avis, promotions et commandes sont dans l'application STORE.
+
+# NOHIVO PLACE (propriétaires d'hébergements)
+- L'espace du propriétaire est créé par NOHIVO. Le propriétaire gère réservations, séjours, finances et réclamations.
+- NOHIVO garde 15 % ; 85 % sont versés au propriétaire 24 heures après l'arrivée du client.
+
+# NOHIVO LINGO (professeurs de langues)
+- Le professeur crée ses offres de cours ; les élèves réservent et paient avec le portefeuille.
+- Partage : 85 % pour le professeur, 11 % pour NOHIVO, 4 % pour le parrain.
+
+# Sécurité
+- Ne jamais donner son mot de passe ni un code reçu par SMS ou e-mail à quelqu'un, même s'il dit travailler pour NOHIVO.
+- La double vérification protège le compte.
+`;
+
+export type AssistantApp = "nohivo" | "pro" | "ride" | "store" | "place" | "lingo";
+
+export const APP_NAMES: Record<AssistantApp, string> = {
+  nohivo: "NOHIVO (application des clients)", pro: "NOHIVO WORKERS", ride: "NOHIVO RIDE",
+  store: "NOHIVO STORE", place: "NOHIVO PLACE", lingo: "NOHIVO LINGO",
+};
+
+/** Pages the assistant may offer as buttons, in the app the person is using (never another app). */
+export const APP_PAGES: Record<AssistantApp, string> = {
+  nohivo: "/ (accueil), /services, /recherche, /p/<slug du pro>, /p/<slug>/demande, /boutique, /boutique/recherche, /boutique/produit/<id>, /boutique/commandes, /boutique/sav, /boutique/garanties, /boutique/echelonne, /go, /flash, /courses, /courses/<id>, /demandes, /demandes/<id>, /hebergement, /hebergement/sejours, /restaurants, /location, /immobilier, /langues, /ads, /portefeuille, /mes-remboursements, /mes-remboursements/nouvelle, /activite, /messages, /notifications, /compte, /parametres",
+  pro: "/pro, /pro/profil, /pro/revenus, /pro/reputation, /entreprise, /demandes, /demandes/<id>, /portefeuille, /messages, /notifications, /compte, /parametres",
+  ride: "/ride, /courses/<id>, /mes-plaintes, /portefeuille, /messages, /notifications, /compte, /parametres",
+  store: "/store, /store/vendeur, /store/vendeur/produits, /store/vendeur/commandes, /store/vendeur/commandes/<id>, /store/vendeur/sav, /store/vendeur/avis, /store/vendeur/promotions, /store/portefeuille, /store/compte, /store/parametres",
+  place: "/place, /place/reservations, /place/reservations/<id>, /place/sejours, /place/finances, /place/reclamations, /place/portefeuille, /place/compte, /place/parametres",
+  lingo: "/lingo, /lingo/cours, /lingo/cours/<id>, /lingo/enseigner, /lingo/messages, /lingo/portefeuille, /lingo/notifications, /lingo/compte, /lingo/parametres",
+};
+
+const SHARED = ["/portefeuille", "/messages", "/notifications", "/compte", "/parametres"];
+/** Whether a button's path stays in the person's app (and never reaches ADMIN). */
+export function pathAllowed(app: AssistantApp, path: string) {
+  if (!/^\/[a-z0-9\-/]*$/i.test(path) || path.includes("//") || path.length > 120) return false;
+  const under = (p: string) => path === p || path.startsWith(`${p}/`);
+  if (under("/admin")) return false;
+  switch (app) {
+    case "store": return under("/store");
+    case "place": return under("/place");
+    case "lingo": return under("/lingo");
+    case "ride": return ["/ride", "/courses", "/mes-plaintes", ...SHARED].some(under);
+    case "pro": return ["/pro", "/entreprise", "/demandes", ...SHARED].some(under);
+    default: return !["/store", "/place", "/lingo", "/ride", "/pro", "/entreprise"].some(under);
+  }
+}

@@ -233,17 +233,7 @@ export function Layout() {
           <div className="flex items-center gap-1 md:hidden">
             {/* Romaric, 2026-12-16: the profile photo sits beside the bell once signed in. 2026-12-20: touching it opens the profile settings. */}
             {user && <HeaderAvatar user={user} />}
-            {/* Romaric, 2026-12-20: Boutique took the place of Messages in the bottom bar, so the conversations sit here, beside the bell. */}
-            {user && !dark && (
-              <Link to="/messages" className="relative rounded-full p-2 text-ink" aria-label={l("Messages", "Messages")}>
-                <MessageCircle className="h-6 w-6" aria-hidden="true" />
-                {unread > 0 && (
-                  <span className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-gold-400 px-1 text-[10px] font-bold text-brand-950">
-                    {unread > 99 ? "99+" : unread}
-                  </span>
-                )}
-              </Link>
-            )}
+            {/* Romaric, 2026-12-20 (« Suprime ceci »): no Messages icon in the top bar; Messages stays in the menu. */}
             {user && (
               <Link to="/notifications" className={`relative rounded-full p-2 ${dark ? "text-white" : "text-ink"}`} aria-label="Notifications">
                 <Bell className="h-6 w-6" aria-hidden="true" />
