@@ -7,7 +7,8 @@ const APPS = {
   ride: { appId: "com.nohivo.ride", appName: "NOHIVO RIDE", userAgent: "NohivoRideApp" },
   store: { appId: "com.nohivo.store", appName: "NOHIVO STORE", userAgent: "NohivoStoreApp" },
   place: { appId: "com.nohivo.place", appName: "NOHIVO PLACE", userAgent: "NohivoPlaceApp" },
-  admin: { appId: "com.nohivo.admin", appName: "NOHIVO ADMIN", userAgent: "NohivoAdminApp" },
+  // NOHIVO ADMIN opens its own address, apart from the public site.
+  admin: { appId: "com.nohivo.admin", appName: "NOHIVO ADMIN", userAgent: "NohivoAdminApp", url: "https://admin.nohivo.space" },
 };
 
 // Number of this build of the Android applications (android/apk-version.json), added to each user agent as
@@ -23,7 +24,8 @@ console.log(`client: ${base.appName} (${clientAgent}${MARK})`);
 for (const [flavor, app] of Object.entries(APPS)) {
   const dir = `android/app/src/${flavor}/assets`;
   mkdirSync(dir, { recursive: true });
-  const config = { ...base, appId: app.appId, appName: app.appName, appendUserAgent: app.userAgent + MARK };
+  const server = app.url ? { ...base.server, url: app.url } : base.server;
+  const config = { ...base, appId: app.appId, appName: app.appName, appendUserAgent: app.userAgent + MARK, server };
   writeFileSync(`${dir}/capacitor.config.json`, JSON.stringify(config, null, "\t") + "\n");
   console.log(`${flavor}: ${app.appName} (${app.userAgent}${MARK})`);
 }

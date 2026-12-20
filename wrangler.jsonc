@@ -4,7 +4,8 @@
   "workers_dev": true,
   "preview_urls": false,
   "routes": [
-    { "pattern": "nohivo.space", "custom_domain": true }
+    { "pattern": "nohivo.space", "custom_domain": true },
+    { "pattern": "admin.nohivo.space", "custom_domain": true }
   ],
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",

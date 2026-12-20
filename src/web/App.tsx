@@ -19,7 +19,7 @@ import { NotificationsPage } from "./pages/Notifications";
 import { AboutPage } from "./pages/About";
 import { ProDashboard } from "./pages/pro/ProDashboard";
 import { ProHomePage } from "./pages/pro/ProHome";
-import { AdminLayout } from "./pages/admin/AdminLayout";
+import { AdminHostGate } from "./pages/admin/AdminLayout";
 import { AdminHome } from "./pages/admin/AdminHome";
 import { AdminTasks, AdminTaskDetail } from "./pages/admin/AdminTasks";
 import { AdminVerifications, AdminVerificationDetail } from "./pages/admin/AdminVerifications";
@@ -332,7 +332,7 @@ export function App() {
         <Route path="*" element={<Navigate to="/place" replace />} />
       </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
-      <Route path="admin" element={<AdminLayout />}>
+      <Route path="admin" element={<AdminHostGate />}>
         <Route index element={<AdminHome />} />
         <Route path="verifications" element={<AdminVerifications />} />
         <Route path="verifications/:proId" element={<AdminVerificationDetail />} />

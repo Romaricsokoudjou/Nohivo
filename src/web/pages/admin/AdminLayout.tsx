@@ -145,6 +145,17 @@ function Sidebar({ permissions, onNavigate }: { permissions: string[]; onNavigat
 }
 
 /** The NOHIVO ADMIN application: its own sign-in, frame, menu and install icon, outside the NOHIVO, PRO and RIDE frames. */
+const PUBLIC_HOSTS = ["nohivo.space", "www.nohivo.space"];
+
+/** NOHIVO ADMIN opens only on admin.nohivo.space: from the public site, the same page opens there. */
+export function AdminHostGate() {
+  const onPublic = typeof window !== "undefined" && PUBLIC_HOSTS.includes(window.location.hostname);
+  useEffect(() => {
+    if (onPublic) window.location.replace(`https://admin.nohivo.space${window.location.pathname}${window.location.search}${window.location.hash}`);
+  }, [onPublic]);
+  return onPublic ? null : <AdminLayout />;
+}
+
 export function AdminLayout() {
   const { user, loading, logout } = useAuth();
   const { lang } = useI18n();
