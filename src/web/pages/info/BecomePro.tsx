@@ -2,7 +2,8 @@ import { Link } from "react-router";
 import { ArrowRight, BadgeCheck, Bell, Building2, CalendarCheck, MessagesSquare, Star, Wallet } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
-import { PRO_SIGNUP_PATH, androidApkUrl, isMobileApp, WEBSITE_URL } from "../../lib/platform";
+import { PRO_SIGNUP_PATH, androidApkUrl, WEBSITE_URL } from "../../lib/platform";
+import { isClientApp } from "../../lib/space";
 
 /** Presents NOHIVO to professionals. Sign-up itself happens on the website. */
 export function BecomeProPage() {
@@ -30,7 +31,7 @@ export function BecomeProPage() {
 
   // In the NOHIVO application (clients), no button leads into NOHIVO WORKERS:
   // a professional installs NOHIVO WORKERS on its own (his rule, 2026-12-16).
-  const clientApp = isMobileApp();
+  const clientApp = isClientApp();
   const android = /Android/i.test(navigator.userAgent);
   const cta = clientApp ? (
     android ? (
@@ -50,7 +51,7 @@ export function BecomeProPage() {
       <ArrowRight className="h-5 w-5" aria-hidden="true" />
     </Link>
   ) : (
-    // In the apps this page opens the guided sign-up on the website.
+    // Everywhere but the clients' app, the guided sign-up opens right here.
     <Link to={PRO_SIGNUP_PATH} className="btn-gold px-6 py-3 text-base">
       {l("Devenir professionnel", "Become a professional")}
       <ArrowRight className="h-5 w-5" aria-hidden="true" />

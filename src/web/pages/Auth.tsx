@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Fingerprint } from "lucide-react";
-import { isMobileApp } from "../lib/platform";
+import { isClientApp } from "../lib/space";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { storedReferral } from "../lib/referral";
 import { LogoMark } from "../components/Logo";
@@ -332,8 +332,8 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const countries = useCountries();
-  // In the mobile apps only client accounts (individuals and companies) can be created.
-  const inApp = isMobileApp();
+  // In the clients' NOHIVO app only client accounts (individuals and companies) can be created; NOHIVO WORKERS and the website create professional accounts.
+  const inApp = isClientApp();
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", password: "",
     countryCode: "CM", cityId: "", accountType: params.get("type") === "pro" && !inApp ? "pro" : params.get("type") === "driver" ? "driver" : "client",

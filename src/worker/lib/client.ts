@@ -1,8 +1,10 @@
 import type { Context } from "hono";
 import type { AppEnv } from "../env";
 
-/** True when the request comes from the Android or iPhone app rather than the website. */
-export function isAppRequest(c: Context<AppEnv>): boolean {
-  if (c.req.header("x-nohivo-client") === "app") return true;
+/**
+ * True for the clients' NOHIVO Android app only (user agent NohivoApp). Professional accounts are created
+ * everywhere else: NOHIVO WORKERS (Android app or icon on the iPhone) and the website.
+ */
+export function isClientAppRequest(c: Context<AppEnv>): boolean {
   return /NohivoApp/.test(c.req.header("user-agent") ?? "");
 }
