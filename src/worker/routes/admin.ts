@@ -14,6 +14,7 @@ import { notify } from "../lib/notify";
 import { refreshRating } from "./jobs";
 import { mobilityAdminRoutes } from "./mobility";
 import { adminOverviewRoutes } from "./adminOverview";
+import { adminLedgerRoutes } from "./adminLedger";
 import { missingApprovedDocuments, proFileStatus } from "../lib/proFile";
 import { proReputation } from "../lib/proReputation";
 import { loadProAccountStatus, PRO_ACCOUNT_STATUSES, proAccountStatusSql } from "../lib/proAccount";
@@ -29,6 +30,7 @@ adminRoutes.use(async (c, next) => {
 
 // General dashboard and tasks delegated between administrative accounts.
 adminRoutes.route("/", adminOverviewRoutes);
+adminRoutes.route("/", adminLedgerRoutes);
 
 /* ---------------- Dashboard ---------------- */
 

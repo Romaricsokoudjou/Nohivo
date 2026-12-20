@@ -53,7 +53,33 @@ meRoutes.patch("/", async (c) => {
     }
     await tx.update(schema.users).set({ ...input, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
   });
+  // The journal keeps which fields changed (Romaric, 2026-12-20: every action can be traced).
+  await audit(c, "user.profile_updated", "user", user.id, { fields: Object.keys(input) });
   return c.json({ user: await loadUser(c, user.id) });
+});
+
+/**
+ * « Mes filleuls » (Romaric, 2026-12-20): every account sees the people it brought to NOHIVO, direct referees only, with
+ * the applications they use and what each one earned for this account. Only the first name and the initial of the last
+ * name are shown (the referee's privacy).
+ */
+meRoutes.get("/referrals", async (c) => {
+  const user = requireUser(c);
+  const rows = await c.var.db.execute(sql`
+    SELECT r.id, u.first_name || ' ' || left(coalesce(u.last_name, ''), 1) || '.' AS name, r.program, r.created_at AS "joinedAt",
+           u.status = 'active' AS active, u.email_verified_at IS NOT NULL AS verified,
+           EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'pro') AS pro,
+           EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id) AS driver,
+           EXISTS (SELECT 1 FROM store_suppliers sp WHERE sp.user_id = u.id) AS supplier,
+           coalesce((SELECT sum(rr.amount_minor) FROM referral_rewards rr WHERE rr.referral_id = r.id AND rr.beneficiary_id = ${user.id}
+             AND rr.status = 'available'), 0)::float8 AS "earnedMinor",
+           coalesce((SELECT sum(rr.amount_minor) FROM referral_rewards rr WHERE rr.referral_id = r.id AND rr.beneficiary_id = ${user.id}
+             AND rr.status IN ('pending', 'review')), 0)::float8 AS "pendingMinor",
+           (SELECT rr.currency_code FROM referral_rewards rr WHERE rr.referral_id = r.id LIMIT 1) AS currency
+    FROM referrals r JOIN users u ON u.id = r.referee_id
+    WHERE r.referrer_id = ${user.id} AND r.status = 'active'
+    ORDER BY r.created_at DESC LIMIT 500`);
+  return c.json({ referees: rows });
 });
 
 /** What the account may do with its names right now (shown under the name fields). */
