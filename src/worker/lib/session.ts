@@ -6,19 +6,44 @@ import type { AppEnv, SessionUser } from "../env";
 import { schema } from "../db/client";
 import { randomToken, sha256Hex } from "./crypto";
 import { ApiError } from "./http";
+import { notify } from "./notify";
+import { adminSessionHours, securityEvent } from "./security";
 
 export const SESSION_COOKIE = "nohivo_session";
 const SESSION_DAYS = 30;
 
-export async function createSession(c: Context<AppEnv>, userId: string): Promise<string> {
+export type SignInVia = "password" | "code" | "passkey" | "reset";
+
+/**
+ * Opens a session. With double verification switched on, a sign-in by password or e-mail code opens a session "waiting
+ * for the second factor": it opens nothing until the authentication-app code is typed (POST /auth/2fa/verify).
+ * A passkey (fingerprint or face on the phone) already proves two things and counts as verified.
+ * Every sign-in is written in the security journal; a device never seen before for an administrator, or an account with
+ * double verification, is told to its owner.
+ */
+export async function createSession(
+  c: Context<AppEnv>,
+  userId: string,
+  via: SignInVia = "password",
+): Promise<{ token: string; mfaPending: boolean; mfaVerifiedAt: Date | null }> {
   const token = randomToken(32);
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  const [info] = (await c.var.db.execute(sql`
+    SELECT EXISTS (SELECT 1 FROM user_totp t WHERE t.user_id = u.id AND t.enabled_at IS NOT NULL) AS "twoFactor",
+           u.admin_role_id IS NOT NULL AS admin
+    FROM users u WHERE u.id = ${userId}`)) as unknown as { twoFactor: boolean; admin: boolean }[];
+  const twoFactor = !!info?.twoFactor;
+  const mfaPending = twoFactor && via !== "passkey";
+  const mfaVerifiedAt = twoFactor && via === "passkey" ? new Date() : null;
+  const userAgent = c.req.header("user-agent")?.slice(0, 400) ?? null;
   await c.var.db.insert(schema.sessions).values({
     userId,
     tokenHash: await sha256Hex(token),
-    userAgent: c.req.header("user-agent")?.slice(0, 400) ?? null,
+    userAgent,
     ip: c.req.header("cf-connecting-ip") ?? null,
     expiresAt,
+    mfaPending,
+    mfaVerifiedAt,
   });
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
@@ -27,7 +52,41 @@ export async function createSession(c: Context<AppEnv>, userId: string): Promise
     path: "/",
     expires: expiresAt,
   });
-  return token;
+  try {
+    const device = await sha256Hex(`device:${userAgent ?? ""}`);
+    const [seen] = (await c.var.db.execute(sql`SELECT EXISTS (SELECT 1 FROM security_events
+      WHERE user_id = ${userId} AND kind = 'login' AND details->>'device' = ${device}) AS seen`)) as unknown as { seen: boolean }[];
+    await securityEvent(c, "login", userId, { via, device, pending: mfaPending });
+    if (!seen?.seen && (info?.admin || twoFactor)) {
+      const [first] = (await c.var.db.execute(sql`SELECT count(*)::int AS n FROM security_events WHERE user_id = ${userId} AND kind = 'login'`)) as unknown as { n: number }[];
+      // The very first sign-in recorded is not a "new" device.
+      if ((first?.n ?? 0) > 1) {
+        await securityEvent(c, "new_device", userId, { admin: info?.admin, device });
+        await notify(
+          c.var.db,
+          userId,
+          "security.new_device",
+          { fr: "Connexion depuis un nouvel appareil", en: "Sign-in from a new device" },
+          {
+            fr: `Votre compte NOHIVO vient d'être ouvert sur un appareil inconnu (${describeDevice(userAgent)}). Si ce n'est pas vous, changez votre mot de passe tout de suite.`,
+            en: `Your NOHIVO account was just opened on an unknown device (${describeDevice(userAgent)}). If it was not you, change your password now.`,
+          },
+          "/parametres#double-verification",
+        );
+      }
+    }
+  } catch (err) {
+    console.error("sign-in journal", (err as Error).message);
+  }
+  return { token, mfaPending, mfaVerifiedAt };
+}
+
+/** "Android, Chrome" or "iPhone, Safari": what the owner of the account recognises. */
+export function describeDevice(ua: string | null): string {
+  if (!ua) return "?";
+  const os = /iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "?";
+  const app = /Nohivo\w*App/.test(ua) ? "app NOHIVO" : /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "navigateur";
+  return `${os}, ${app}`;
 }
 
 export async function destroySession(c: Context<AppEnv>) {
@@ -66,6 +125,8 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     roles: string[] | null;
     admin_role: string | null;
     permissions: string[] | null;
+    courier: boolean;
+    two_factor: boolean;
   }>(sql`
     SELECT u.id, u.email, u.phone, u.first_name, u.last_name, u.country_code, u.city_id, u.language,
            u.status, u.member_id, u.activated_at, u.partner_until, nohivo_partner_exempt(u.id) AS partner_exempt, u.email_verified_at, u.avatar_key, u.whatsapp,
@@ -73,7 +134,9 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
            (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id) AS banner_key,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS admin_role,
-           (SELECT array_agg(p.permission) FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id) AS permissions
+           (SELECT array_agg(p.permission) FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id) AS permissions,
+           EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id AND co.verification_status = 'approved') AS courier,
+           EXISTS (SELECT 1 FROM user_totp t WHERE t.user_id = u.id AND t.enabled_at IS NOT NULL) AS two_factor
     FROM users u
     LEFT JOIN admin_roles ar ON ar.id = u.admin_role_id
     WHERE u.id = ${userId}
@@ -102,25 +165,58 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     roles: r.roles ?? [],
     adminRole: r.admin_role,
     permissions: r.permissions ?? [],
+    courier: r.courier,
+    security: { twoFactor: r.two_factor, admin: r.admin_role ? "ok" : null },
   };
+}
+
+/**
+ * Administrators: double verification is compulsory, and confirmed again after a few hours of work (12 by default).
+ * Until then the account keeps no permission at all, whatever its role.
+ */
+async function applyAdminCheck(c: Context<AppEnv>, user: SessionUser, mfaVerifiedAt: Date | null) {
+  if (!user.adminRole) return;
+  const hours = await adminSessionHours(c.var.db);
+  const fresh = !!mfaVerifiedAt && Date.now() - mfaVerifiedAt.getTime() < hours * 3_600_000;
+  const state = !user.security.twoFactor ? "setup" : fresh ? "ok" : "verify";
+  user.security = { ...user.security, admin: state };
+  if (state !== "ok") user.permissions = [];
+}
+
+/**
+ * Answer of every sign-in: the account as the new session sees it, or "mfa_required" (401) when the
+ * authentication-app code must be typed first. The session cookie is set in both cases.
+ */
+export async function signInResponse(c: Context<AppEnv>, userId: string, via: SignInVia, extra?: Record<string, unknown>) {
+  const { mfaPending, mfaVerifiedAt } = await createSession(c, userId, via);
+  if (mfaPending) return c.json({ error: "mfa_required" }, 401);
+  const user = await loadUser(c, userId);
+  if (user) await applyAdminCheck(c, user, mfaVerifiedAt);
+  return c.json({ user, ...extra });
 }
 
 /** Resolves the current user from the session cookie or Bearer token. */
 export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   c.set("user", null);
   c.set("sessionId", null);
+  c.set("mfaPendingUserId", null);
   const token = readToken(c);
   if (token) {
     const [session] = await c.var.db
-      .select({ id: schema.sessions.id, userId: schema.sessions.userId })
+      .select({ id: schema.sessions.id, userId: schema.sessions.userId, mfaPending: schema.sessions.mfaPending, mfaVerifiedAt: schema.sessions.mfaVerifiedAt })
       .from(schema.sessions)
       .where(and(eq(schema.sessions.tokenHash, await sha256Hex(token)), gt(schema.sessions.expiresAt, new Date())))
       .limit(1);
-    if (session) {
+    if (session?.mfaPending) {
+      // Password typed, authentication-app code not yet: nothing opens but the code check.
+      c.set("mfaPendingUserId", session.userId);
+      c.set("sessionId", session.id);
+    } else if (session) {
       const user = await loadUser(c, session.userId);
       // An account whose e-mail address is not confirmed yet stays closed until the code is typed (administrators excepted).
       const unconfirmed = !!user?.email && !user.emailVerifiedAt && !user.adminRole;
       if (user && user.status === "active" && !unconfirmed) {
+        await applyAdminCheck(c, user, session.mfaVerifiedAt);
         c.set("user", user);
         c.set("sessionId", session.id);
       }
@@ -131,6 +227,7 @@ export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
 
 export function requireUser(c: Context<AppEnv>): SessionUser {
   const user = c.var.user;
+  if (!user && c.var.mfaPendingUserId) throw new ApiError(401, "mfa_required");
   if (!user) throw new ApiError(401, "unauthenticated");
   return user;
 }

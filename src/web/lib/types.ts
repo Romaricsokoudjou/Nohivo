@@ -28,6 +28,10 @@ export interface User {
   roles: string[];
   adminRole: string | null;
   permissions: string[];
+  /** Approved rider or driver. */
+  courier?: boolean;
+  /** Double verification; admin: "setup" (no app linked yet), "verify" (code to type again) or "ok". */
+  security?: { twoFactor: boolean; admin: "ok" | "setup" | "verify" | null };
 }
 
 export interface Country {

@@ -6,8 +6,25 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** Answer of the Cloudflare Turnstile box, sent once with the next sign-up or sign-in. */
+let turnstileToken: string | null = null;
+export function setTurnstileToken(token: string | null) {
+  turnstileToken = token;
+}
+
+export const TURNSTILE_USED_EVENT = "nohivo:turnstile-used";
+
+/** Fired when the server asks for the authentication-app code: the whole app then shows the code screen. */
+export const MFA_EVENT = "nohivo:mfa-required";
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, credentials: "same-origin", headers: {} };
+  if (turnstileToken && method === "POST") {
+    (init.headers as Record<string, string>)["X-Turnstile-Token"] = turnstileToken;
+    turnstileToken = null;
+    // A Turnstile answer works once: the box asks for a new one.
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(TURNSTILE_USED_EVENT));
+  }
   if (isMobileApp()) (init.headers as Record<string, string>)["X-Nohivo-Client"] = "app";
   else if (isProApp()) (init.headers as Record<string, string>)["X-Nohivo-Client"] = "pro-app";
   if (body instanceof FormData) init.body = body;
@@ -17,7 +34,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const res = await fetch(`/api/v1${path}`, init);
   const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
-  if (!res.ok) throw new ApiRequestError(res.status, data?.error ?? "request_failed", data?.issues, data ?? undefined);
+  if (!res.ok) {
+    if (data?.error === "mfa_required" && typeof window !== "undefined") window.dispatchEvent(new Event(MFA_EVENT));
+    throw new ApiRequestError(res.status, data?.error ?? "request_failed", data?.issues, data ?? undefined);
+  }
   return data as T;
 }
 

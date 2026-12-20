@@ -92,16 +92,24 @@ export function CourierDashboard({ courier, reload, onEdit, hideDocuments = fals
     return () => { clearInterval(t); silence(); };
   }, [loadOffers, silence]);
   // While online, the position is sent about once a minute so that new orders ring for the nearest partners first.
+  // During a ride or delivery, every 5 seconds while moving; nothing extra while standing still (less than 15 m).
   useEffect(() => {
     if (!approved || !courier.available || !("geolocation" in navigator)) return;
+    const every = courier.activeRideId ? 5_000 : 60_000;
     let last = 0;
+    let lastPoint: { lat: number; lng: number } | null = null;
     const id = navigator.geolocation.watchPosition((p) => {
-      if (Date.now() - last < 60_000) return;
+      const here = { lat: p.coords.latitude, lng: p.coords.longitude };
+      const since = Date.now() - last;
+      if (since < every) return;
+      const moved = lastPoint ? metresBetween(lastPoint, here) : Infinity;
+      if (moved < 15 && since < 60_000) return;
       last = Date.now();
-      void api.post("/mobility/courier/position", { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => null);
-    }, () => null, { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 });
+      lastPoint = here;
+      void api.post("/mobility/courier/position", here).catch(() => null);
+    }, () => null, { enableHighAccuracy: true, maximumAge: courier.activeRideId ? 3_000 : 30_000, timeout: 20_000 });
     return () => navigator.geolocation.clearWatch(id);
-  }, [approved, courier.available]);
+  }, [approved, courier.available, courier.activeRideId]);
   useEffect(() => {
     api.get<{ rides: Ride[] }>("/mobility/courier/rides").then((r) => setRides(r.rides)).catch(() => setRides([]));
   }, [courier]);
@@ -474,4 +482,12 @@ function DriverReferrals() {
       <p className="mt-3 text-xs text-slate-500">{l("Seuls vos filleuls directs apparaissent ici. Les commissions sont versées dans votre portefeuille.", "Only your direct referees appear here. Commissions go to your wallet.")} <Link to="/portefeuille" className="text-brand-700 underline">{l("Voir mon portefeuille", "See my wallet")}</Link></p>
     </section>
   );
+}
+
+/** Distance in metres between two GPS points (accurate enough for a few kilometres). */
+function metresBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const k = Math.PI / 180;
+  const x = (b.lng - a.lng) * k * Math.cos(((a.lat + b.lat) / 2) * k);
+  const y = (b.lat - a.lat) * k;
+  return Math.sqrt(x * x + y * y) * 6_371_000;
 }

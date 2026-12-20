@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { storedReferral } from "../lib/referral";
 import { LogoMark } from "../components/Logo";
 import { Alert, Field, PasswordInput } from "../components/ui";
+import { Turnstile } from "../components/Turnstile";
 import { api, ApiRequestError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
@@ -229,6 +230,7 @@ export function LoginPage() {
         <p className="-mt-2 text-right text-sm">
           <Link to="/mot-de-passe-oublie" className="font-semibold text-brand-700">{lang === "en" ? "Forgot password?" : "Mot de passe oublié ?"}</Link>
         </p>
+        <Turnstile />
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitLogin")}</button>
         {canPasskey && (
           <button type="button" className="btn-outline w-full" disabled={busy} onClick={passkeyLogin}>
@@ -439,6 +441,7 @@ export function RegisterPage() {
         <Field label={t("auth.password")}>
           <PasswordInput minLength={8} required autoComplete="new-password" value={form.password} onChange={set("password")} />
         </Field>
+        <Turnstile />
         <button className="btn-primary w-full" disabled={busy || intermediary.state !== "found"}>{t("auth.submitRegister")}</button>
         <p className="text-center text-sm text-slate-600">
           <Link to="/confidentialite" className="font-semibold text-brand-700 underline">{lang === "en" ? "Privacy policy" : "Politique de confidentialité"}</Link>

@@ -16,6 +16,11 @@ export interface Env {
   NOTCHPAY_CURRENCIES?: string;
   /** Realtime hub (Durable Object): instant messages, incoming calls and call signalling. */
   SIGNALS?: DurableObjectNamespace<import("./realtime").SignalHub>;
+  /** Request limits and temporary blocks (Durable Object, a few shards): counters shared by every Worker instance. */
+  RATE_GUARD?: DurableObjectNamespace<import("./rateGuard").RateGuard>;
+  /** Optional: Cloudflare Turnstile (anti-robot box at sign-up and sign-in). Both typed by Romaric in the Cloudflare dashboard. */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
   /** Optional: Cloudflare Realtime TURN key, so calls also connect behind strict mobile networks. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
@@ -65,6 +70,13 @@ export interface SessionUser {
   roles: string[];
   adminRole: string | null;
   permissions: string[];
+  /** Approved rider or driver (NOHIVO RIDE): higher request limit. */
+  courier: boolean;
+  /**
+   * Double verification. admin: "ok" when the administrator confirmed the second factor recently enough; "setup" when no
+   * authentication app is linked yet; "verify" when the code must be typed again. Until "ok", the administrator's permissions are empty.
+   */
+  security: { twoFactor: boolean; admin: "ok" | "setup" | "verify" | null };
 }
 
 export type AppEnv = {
@@ -73,5 +85,7 @@ export type AppEnv = {
     db: import("./db/client").Database;
     user: SessionUser | null;
     sessionId: string | null;
+    /** Session signed in with the password whose second factor is still to be typed: only /auth/2fa/verify accepts it. */
+    mfaPendingUserId: string | null;
   };
 };

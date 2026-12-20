@@ -5,7 +5,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody } from "../lib/http";
-import { createSession, loadUser, requireUser } from "../lib/session";
+import { requireUser, signInResponse } from "../lib/session";
 import { audit } from "../lib/audit";
 
 /**
@@ -208,6 +208,5 @@ passkeyAuthRoutes.post("/", async (c) => {
     .set({ counter: verification.authenticationInfo.newCounter, lastUsedAt: new Date() })
     .where(eq(schema.passkeys.id, key.id));
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, key.userId));
-  await createSession(c, key.userId);
-  return c.json({ user: await loadUser(c, key.userId) });
+  return signInResponse(c, key.userId, "passkey");
 });

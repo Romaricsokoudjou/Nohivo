@@ -54,17 +54,20 @@
     },
     "durable_objects": {
       "bindings": [
-        { "name": "SIGNALS", "class_name": "SignalHub" }
+        { "name": "SIGNALS", "class_name": "SignalHub" },
+        { "name": "RATE_GUARD", "class_name": "RateGuard" }
       ]
     }
   },
   "durable_objects": {
     "bindings": [
-      { "name": "SIGNALS", "class_name": "SignalHub" }
+      { "name": "SIGNALS", "class_name": "SignalHub" },
+      { "name": "RATE_GUARD", "class_name": "RateGuard" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["SignalHub"] }
+    { "tag": "v1", "new_sqlite_classes": ["SignalHub"] },
+    { "tag": "v2", "new_sqlite_classes": ["RateGuard"] }
   ],
   "triggers": {
     "crons": [

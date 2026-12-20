@@ -91,6 +91,7 @@ const TermsPage = lazy(() => import("./pages/info/Refund").then((m) => ({ defaul
 const MyRefundsPage = lazy(() => import("./pages/Refunds").then((m) => ({ default: m.MyRefundsPage })));
 const NewRefundPage = lazy(() => import("./pages/Refunds").then((m) => ({ default: m.NewRefundPage })));
 const RefundDetailPage = lazy(() => import("./pages/Refunds").then((m) => ({ default: m.RefundDetailPage })));
+const AdminSecurity = lazy(() => import("./pages/admin/AdminSecurity").then((m) => ({ default: m.AdminSecurity })));
 const AdminRefunds = lazy(() => import("./pages/admin/AdminRefunds").then((m) => ({ default: m.AdminRefunds })));
 const AdsHomePage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.AdsHomePage })));
 const NewAdPage = lazy(() => import("./pages/ads/Ads").then((m) => ({ default: m.NewAdPage })));
@@ -389,6 +390,7 @@ export function App() {
         <Route path="taches/:id" element={<AdminTaskDetail />} />
         <Route path="portefeuilles" element={<AdminWallet />} />
         <Route path="remboursements" element={<Lazy><AdminRefunds /></Lazy>} />
+        <Route path="securite" element={<Lazy><AdminSecurity /></Lazy>} />
         <Route path="formation" element={<AdminTraining />} />
         <Route path="comptes-signales" element={<AdminCases />} />
         <Route path="parametres" element={<SettingsPage />} />

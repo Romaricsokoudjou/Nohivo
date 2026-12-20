@@ -6,7 +6,8 @@ import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody } from "../lib/http";
 import { hashPassword, verifyPassword } from "../lib/password";
-import { createSession, destroySession, loadUser, requireUser } from "../lib/session";
+import { destroySession, requireUser, signInResponse } from "../lib/session";
+import { identifierHash, maskIdentifier, rateLimits, requireTurnstile, securityEvent } from "../lib/security";
 import { randomDigits, sha256Hex } from "../lib/crypto";
 import { sendMail } from "../lib/mailer";
 import { linkReferral, normalizeCode, unverifiedWorkerSql } from "../lib/referrals";
@@ -91,6 +92,7 @@ function isPhoneConflict(err: unknown) {
 
 authRoutes.post("/register", async (c) => {
   const input = await parseBody(c, registerSchema);
+  await requireTurnstile(c);
   // Professionals sign up on the website only; the mobile apps create client accounts.
   if (input.accountType === "pro" && isAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
   const db = c.var.db;
@@ -169,10 +171,40 @@ authRoutes.post("/register", async (c) => {
   return c.json({ verificationRequired: true, email: input.email, mailSent: mail.sent, ...(mail.devCode ? { devCode: mail.devCode } : {}) }, 201);
 });
 
+/** Ten wrong passwords on the same account within fifteen minutes: the account is closed to passwords for fifteen minutes. */
+const LOCK_FAILURES = 10;
+const LOCK_MINUTES = 15;
+
 authRoutes.post("/login", async (c) => {
   const { identifier, password } = await parseBody(c, loginSchema);
+  const db = c.var.db;
+  // Per account, wherever the attempts come from: the limit set in ADMIN › Sécurité per minute, and a lock after ten failures.
+  const idh = await identifierHash(identifier);
+  const limits = await rateLimits(db);
+  const [failures] = (await db.execute(sql`
+    SELECT count(*) FILTER (WHERE created_at > now() - interval '1 minute')::int AS "lastMinute",
+           count(*)::int AS "window",
+           extract(epoch FROM min(created_at) + make_interval(mins => ${LOCK_MINUTES}) - now())::int AS "lockLeft"
+    FROM security_events
+    WHERE kind = 'login_failed' AND details->>'idh' = ${idh} AND created_at > now() - make_interval(mins => ${LOCK_MINUTES})`)) as unknown as {
+    lastMinute: number;
+    window: number;
+    lockLeft: number | null;
+  }[];
+  if ((failures?.window ?? 0) >= LOCK_FAILURES) {
+    const wait = Math.max(60, failures?.lockLeft ?? LOCK_MINUTES * 60);
+    c.header("Retry-After", String(wait));
+    await securityEvent(c, "login_locked", null, { idh, who: maskIdentifier(identifier) });
+    return c.json({ error: "account_locked", retryAfter: wait }, 429);
+  }
+  if ((failures?.lastMinute ?? 0) >= limits.login) {
+    c.header("Retry-After", "60");
+    return c.json({ error: "too_many_requests", retryAfter: 60 }, 429);
+  }
+  await requireTurnstile(c);
+
   const isEmail = identifier.includes("@");
-  const rows = await c.var.db.execute<AccountRow & { password_hash: string }>(
+  const rows = await db.execute<AccountRow & { password_hash: string }>(
     isEmail
       ? sql`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM users WHERE lower(email) = ${identifier.toLowerCase()}`
       : sql`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM users WHERE phone = ${identifier.replace(/\s+/g, "")}`,
@@ -180,6 +212,7 @@ authRoutes.post("/login", async (c) => {
   const row = rows[0];
   // Same answer for unknown account and wrong password.
   if (!row || !(await verifyPassword(password, row.password_hash))) {
+    await securityEvent(c, "login_failed", row?.id ?? null, { idh, who: maskIdentifier(identifier), admin: !!row?.admin });
     throw new ApiError(401, "invalid_credentials");
   }
   if (row.status !== "active") throw new ApiError(403, "account_" + row.status);
@@ -190,9 +223,8 @@ authRoutes.post("/login", async (c) => {
     return c.json({ error: "email_not_verified", email: maskEmail(row.email!), mailSent: mail.sent, ...(mail.devCode ? { devCode: mail.devCode } : {}) }, 403);
   }
 
-  await c.var.db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, row.id));
-  await createSession(c, row.id);
-  return c.json({ user: await loadUser(c, row.id) });
+  await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, row.id));
+  return signInResponse(c, row.id, "password");
 });
 
 authRoutes.post("/logout", async (c) => {
@@ -200,7 +232,12 @@ authRoutes.post("/logout", async (c) => {
   return c.json({ ok: true });
 });
 
-authRoutes.get("/me", (c) => c.json({ user: c.var.user }));
+authRoutes.get("/me", (c) => c.json({ user: c.var.user, mfaPending: !c.var.user && !!c.var.mfaPendingUserId }));
+
+/** Public settings of the sign-in screens: the Turnstile site key once Romaric has set both keys in Cloudflare. */
+authRoutes.get("/config", (c) =>
+  c.json({ turnstileSiteKey: c.env.TURNSTILE_SITE_KEY && c.env.TURNSTILE_SECRET_KEY ? c.env.TURNSTILE_SITE_KEY : null }),
+);
 
 /* ---------------- E-mail verification ---------------- */
 
@@ -315,8 +352,7 @@ authRoutes.post("/verify-email/complete", async (c) => {
     .update(schema.users)
     .set({ emailVerifiedAt: sql`coalesce(${schema.users.emailVerifiedAt}, now())`, lastLoginAt: new Date(), updatedAt: new Date() })
     .where(eq(schema.users.id, account.id));
-  await createSession(c, account.id);
-  return c.json({ user: await loadUser(c, account.id) });
+  return signInResponse(c, account.id, "code");
 });
 
 authRoutes.post("/verify-email/request", async (c) => {
@@ -471,8 +507,6 @@ authRoutes.post("/password/reset", async (c) => {
     .where(eq(schema.users.id, user.id));
   // Every other open session is closed, in case someone else was using the old password.
   await db.execute(sql`DELETE FROM sessions WHERE user_id = ${user.id}`);
-  await createSession(c, user.id);
-
   const fr = user.language !== "en";
   await sendMail(c.env, {
     to: email,
@@ -481,5 +515,5 @@ authRoutes.post("/password/reset", async (c) => {
       ? `Bonjour ${user.firstName},\n\nLe mot de passe de votre compte NOHIVO vient d'être changé. Si ce n'est pas vous, contactez-nous.\n\nL'équipe NOHIVO`
       : `Hello ${user.firstName},\n\nThe password of your NOHIVO account has just been changed. If this was not you, contact us.\n\nThe NOHIVO team`,
   }).catch(() => false);
-  return c.json({ user: await loadUser(c, user.id) });
+  return signInResponse(c, user.id, "reset");
 });
