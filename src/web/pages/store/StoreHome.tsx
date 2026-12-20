@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, BadgeCheck, ShieldCheck, Store, Truck } from "lucide-react";
-import { api, fileUrl } from "../../lib/api";
+import { api, qs } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { useStoreZone, zoneParams } from "../../lib/storeZone";
+import { StoreZonePicker } from "../../components/StoreZonePicker";
 import { useI18n } from "../../lib/i18n";
 import { photo } from "../../lib/photos";
 import { catName, useStoreMeta, type ProductCard } from "../../lib/storeCatalog";
@@ -12,18 +15,20 @@ interface Home {
   popular: ProductCard[];
   bestSellers: ProductCard[];
   promotions: ProductCard[];
-  shops: { id: string; name: string; slug: string; city: string | null; countryName: string | null; logoKey: string | null; products: number }[];
   recent: ProductCard[];
   suggested: ProductCard[];
 }
 
-/** NOHIVO STORE home: search, categories, products and approved shops. Only real products and shops are shown. */
+/** NOHIVO STORE home: search, the zone, categories and products. Shop names are not shown to clients (Romaric, 2026-12-20). */
 export function StoreHomePage() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const meta = useStoreMeta();
   const [home, setHome] = useState<Home | null>(null);
-  useEffect(() => { api.get<Home>("/store/catalog/home").then(setHome).catch(() => setHome(null)); }, []);
+  const { user } = useAuth();
+  const zone = useStoreZone();
+  const zoneQs = qs(zoneParams(zone, user?.countryCode));
+  useEffect(() => { api.get<Home>(`/store/catalog/home${zoneQs}`).then(setHome).catch(() => setHome(null)); }, [zoneQs]);
   const mains = (meta?.categories ?? []).filter((c) => !c.parent);
   return (
     <div className="space-y-8">
@@ -36,11 +41,12 @@ export function StoreHomePage() {
             <h1 className="mt-1 max-w-xl font-display text-3xl font-bold text-white sm:text-5xl">{l("La technologie en toute confiance", "Technology you can trust")}</h1>
           </div>
           <div className="max-w-xl text-ink"><StoreSearchBar /></div>
+          <StoreZonePicker dark />
           <div className="flex flex-wrap gap-2 text-xs font-semibold">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><BadgeCheck className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Neuf uniquement", "New only")}</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><ShieldCheck className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Garantie 12 mois minimum", "12-month warranty minimum")}</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><Store className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Vendu par NOHIVO", "Sold by NOHIVO")}</span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><Truck className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Livraison offerte", "Free delivery")}</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5"><Truck className="h-4 w-4 text-gold-300" aria-hidden="true" />{l("Livraison gratuite dans votre pays", "Free delivery in your country")}</span>
           </div>
         </div>
       </section>
@@ -69,24 +75,6 @@ export function StoreHomePage() {
           <ProductRow title={l("Nouveautés", "New arrivals")} products={home.newest} to="/boutique/recherche?sort=new" />
           <ProductRow title={l("Meilleures ventes", "Best sellers")} products={home.bestSellers} />
           <ProductRow title={l("Produits populaires", "Popular products")} products={home.popular} to="/boutique/recherche?sort=popular" />
-          {home.shops.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="font-display text-xl font-bold text-ink">{l("Boutiques recommandées", "Recommended shops")}</h2>
-              <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0">
-                {home.shops.map((s) => (
-                  <Link key={s.id} to={`/boutique/magasin/${s.slug}`} className="card flex w-56 shrink-0 items-center gap-3 p-3 sm:w-auto">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#070a09] text-gold-300">
-                      {s.logoKey ? <img src={fileUrl(s.logoKey)!} alt="" className="h-full w-full object-cover" /> : <Store className="h-6 w-6" aria-hidden="true" />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-semibold text-ink">{s.name}</span>
-                      <span className="block truncate text-xs text-slate-500">{[s.city, s.countryName].filter(Boolean).join(", ")} · {s.products} {l("produits", "products")}</span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
         </>
       )}
 

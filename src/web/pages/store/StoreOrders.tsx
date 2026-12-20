@@ -11,9 +11,10 @@ import { flag, useCountries } from "../../lib/ref";
 import { useStoreAction } from "../../lib/store";
 import { OrderAfterSales } from "./StoreAfterSales";
 import { ORDER_STATUS, orderStatusLabel, type ClientOrder, type StoreOrderStatus } from "../../lib/storeOrders";
+import { readZone, zoneForOrder } from "../../lib/storeZone";
 
 interface Quote {
-  currency: string; unitPriceMinor: number; itemsMinor: number; deliveryMinor: number | null; totalMinor: number | null; available: number;
+  currency: string; unitPriceMinor: number; itemsMinor: number; deliveryMinor: number | null; totalMinor: number | null; available: number; sameCountry?: boolean;
   walletMinor: number; variantLabel: string; productName: string;
 }
 
@@ -54,6 +55,8 @@ export function StoreCheckoutPage() {
     action.run(() => api.post<{ id: string }>("/store/orders", {
       variantId, quantity: qty, deliveryName: f.name, deliveryPhone: f.phone, deliveryCountry: f.country, deliveryCity: f.city,
       deliveryAddress: f.address, deliveryNote: f.note || undefined,
+      // The zone chosen in the Boutique: only the suppliers there are called.
+      zone: zoneForOrder(readZone(), user.countryCode),
     }).then((r) => navigate(`/boutique/commandes/${r.id}`, { replace: true })));
   };
   return (
@@ -91,7 +94,7 @@ export function StoreCheckoutPage() {
         <section className="card space-y-2 p-5 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">{l("Produit", "Product")}</span><span className="font-semibold">{formatMoney(quote.itemsMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between"><span className="text-slate-600">{l("Livraison", "Delivery")}</span>
-            <span className="font-semibold text-emerald-700">{!quote.deliveryMinor ? l("Offerte par NOHIVO", "Free, paid by NOHIVO") : formatMoney(quote.deliveryMinor, quote.currency, lang)}</span></div>
+            <span className="font-semibold text-emerald-700">{!quote.deliveryMinor ? (quote.sameCountry ? l("Gratuite", "Free") : l("Offerte par NOHIVO", "Free, paid by NOHIVO")) : formatMoney(quote.deliveryMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between border-t border-slate-100 pt-2 text-base"><span className="font-semibold">{l("Total", "Total")}</span>
             <span className="font-display font-bold">{quote.totalMinor === null ? "—" : formatMoney(quote.totalMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between text-slate-600"><span className="flex items-center gap-1"><Wallet className="h-4 w-4" aria-hidden="true" />{l("Mon portefeuille", "My wallet")}</span>
@@ -164,7 +167,7 @@ export function StoreOrderPage() {
           <div>
             <p className="text-xs text-slate-500">{o.number} · {formatDateTime(o.createdAt, lang)}</p>
             <h1 className="font-display text-xl font-bold text-ink"><Link to={`/boutique/produit/${o.productId}`}>{o.productName}</Link></h1>
-            <p className="text-sm text-slate-600">{o.variantLabel}{o.quantity > 1 ? ` × ${o.quantity}` : ""} · {o.shopName}</p>
+            <p className="text-sm text-slate-600">{o.variantLabel}{o.quantity > 1 ? ` × ${o.quantity}` : ""} · NOHIVO</p>
           </div>
           <OrderChip status={o.status} />
         </div>

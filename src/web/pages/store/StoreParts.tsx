@@ -23,7 +23,7 @@ export function ProductTile({ p }: { p: ProductCard }) {
         {!!p.reviews && <p className="flex items-center gap-1 text-xs text-slate-600"><Star className="h-3.5 w-3.5 fill-gold-400 text-gold-400" aria-hidden="true" />{p.rating?.toString().replace(".", ",")} ({p.reviews})</p>}
         <p className="mt-auto font-display text-base font-bold text-ink">{p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : ""}
           {!!p.promoBp && p.basePriceMinor != null && <span className="ml-1.5 text-xs font-normal text-slate-400 line-through">{formatMoney(p.basePriceMinor, p.currency, lang)}</span>}</p>
-        <p className="flex items-center gap-1 text-[0.7rem] text-slate-500"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />{p.warrantyMonths} {lang === "en" ? "months" : "mois"} · {p.shopName}</p>
+        <p className="flex items-center gap-1 text-[0.7rem] text-slate-500"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />{p.warrantyMonths} {lang === "en" ? "months" : "mois"} · NOHIVO</p>
       </div>
     </Link>
   );

@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { CheckCircle2, Clock, Package } from "lucide-react";
+import { CheckCircle2, Clock, MapPin, Package } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
 import { api, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime } from "../../lib/jobs";
 import { useStoreAction } from "../../lib/store";
+import { startOfferRing } from "../../lib/calls";
+import { locate } from "../../lib/storeZone";
 
-export interface Supplier { userId: string; nif: string; status: "active" | "suspended"; createdAt: string }
+export interface Supplier {
+  userId: string; nif: string; status: "active" | "suspended"; createdAt: string;
+  lat?: number | null; lng?: number | null; city?: string | null; locatedAt?: string | null;
+}
 interface HouseProduct {
   id: string; name: string; brand: string; categoryCode: string; categoryFr: string; categoryEn: string; priceMinor: number | null;
   currency: string; photoKey: string | null; offered: boolean;
@@ -83,15 +88,51 @@ function BecomeSupplier({ onDone, initial }: { onDone: () => void; initial?: str
 /** Supplier home: requests to confirm and orders taken. */
 export function StoreSupplierPage() {
   const { user, loading } = useAuth();
-  const { lang } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const { data, load } = useSupplier();
-  const action = useStoreAction();
   if (loading) return <Spinner />;
   if (!user) return <SignIn />;
   if (!data) return <Spinner />;
   if (!data.supplier) return <BecomeSupplier onDone={() => window.location.assign("/store/produits")} />;
   const ticked = data.products.filter((p) => p.offered).length;
+  return (
+    <SupplierHome data={data as SupplierData & { supplier: Supplier }} load={load} ticked={ticked} />
+  );
+}
+
+/** Rings loudly (like a call) when a client's order arrives, until the supplier looks at it or for 30 seconds. */
+function useRequestRing(ids: string[], load: () => unknown) {
+  const seen = useRef<Set<string> | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  const key = ids.join(",");
+  useEffect(() => {
+    const fresh = seen.current ? ids.filter((id) => !seen.current!.has(id)) : [];
+    seen.current = new Set(ids);
+    if (fresh.length && !stop.current) {
+      const s = startOfferRing(30);
+      stop.current = s;
+      setTimeout(() => { if (stop.current === s) stop.current = null; }, 30_000);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 8000);
+    const silence = () => { stop.current?.(); stop.current = null; };
+    window.addEventListener("pointerdown", silence);
+    return () => { clearInterval(t); window.removeEventListener("pointerdown", silence); silence(); };
+  }, [load]);
+}
+
+function SupplierHome({ data, load, ticked }: { data: SupplierData & { supplier: Supplier }; load: () => unknown; ticked: number }) {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const action = useStoreAction();
+  useRequestRing(data.requests.map((r) => r.id), load);
+  const located = data.supplier.lat != null && data.supplier.lng != null;
+  const saveLocation = () => action.run(async () => {
+    const p = await locate().catch(() => { throw new Error(l("Autorisez la position du téléphone pour enregistrer l'emplacement.", "Allow the phone's location to save the place.")); });
+    await api.put("/me/store/supplier/location", { lat: p.lat, lng: p.lng });
+    await load();
+  }, l("Emplacement de votre boutique enregistré.", "Your shop's location is saved."));
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {data.supplier.status === "suspended" && <Alert>{l("Votre compte fournisseur est suspendu : vous ne recevez plus de demandes.", "Your supplier account is suspended: you no longer receive requests.")}</Alert>}
@@ -105,11 +146,23 @@ export function StoreSupplierPage() {
         <Package className="h-6 w-6 shrink-0 text-gold-600" aria-hidden="true" />
       </Link>
 
+      <div className="card flex items-center justify-between gap-4 p-5">
+        <span>
+          <span className="block font-display text-lg font-bold text-ink">{l("Emplacement de ma boutique", "My shop's location")}</span>
+          <span className="block text-sm text-slate-600">{located
+            ? l("Enregistré", "Saved")
+            : l("Les clients proches de vous ne voient vos produits qu'une fois l'emplacement enregistré", "Clients near you see your products once the location is saved")}</span>
+        </span>
+        <button type="button" className={located ? "btn-outline shrink-0 px-3" : "btn-primary shrink-0 px-3"} disabled={action.busy} onClick={saveLocation}>
+          <MapPin className="h-4 w-4" aria-hidden="true" />{located ? l("Mettre à jour", "Update") : l("Ici", "Here")}
+        </button>
+      </div>
+
       <section className="space-y-3">
         <h2 className="font-display text-xl font-bold text-ink">{l("Demandes à confirmer", "Requests to confirm")}</h2>
         {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
         {data.requests.length === 0 ? (
-          <p className="text-sm text-slate-600">{l("Aucune demande pour l'instant. Vous recevez une notification à chaque commande d'un produit coché.", "No request right now. You get a notification for each order of a ticked product.")}</p>
+          <p className="text-sm text-slate-600">{l("Aucune demande pour l'instant. Votre téléphone sonne à chaque commande d'un produit coché.", "No request right now. Your phone rings for each order of a ticked product.")}</p>
         ) : data.requests.map((r) => (
           <div key={r.id} className="card space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">

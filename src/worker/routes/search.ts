@@ -5,7 +5,7 @@ import type { AppEnv } from "../env";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
 import { normalize, STORAGE_VALUES, RAM_VALUES, type ShopCriteria } from "../lib/smartQuery";
 import { embed, indexShop, logSearch, searchShop, understandShop, type ShopHit } from "../lib/smartSearch";
-import { cardFrom, cardSelect, visible } from "./storeCatalog";
+import { cardFrom, cardSelect, visible as visibleAll, zoneFilter, zoneSchema } from "./storeCatalog";
 import { embedPhoto, isPhotoDataUri, photoAllowed, readPhoto } from "../lib/smartPhoto";
 
 /**
@@ -49,6 +49,8 @@ searchRoutes.get("/shop", async (c) => {
   const p = parseQuery(c, shopSchema);
   const lang = p.lang ?? (c.var.user?.language === "en" ? "en" : "fr");
   const db = c.var.db;
+  // The client's zone in the Boutique (all, their country, or 10, 25 or 50 km around them).
+  const visible = sql`${visibleAll} AND ${zoneFilter(parseQuery(c, zoneSchema))}`;
 
   // Keeps the index fresh without making the client wait.
   if (Date.now() - lastIndexRun > 10 * 60_000) {
@@ -125,6 +127,7 @@ searchRoutes.post("/shop/photo", async (c) => {
   if (!c.env.AI) throw new ApiError(503, "photo_search_unavailable");
   const lang = b.lang ?? (c.var.user?.language === "en" ? "en" : "fr");
   const db = c.var.db;
+  const visible = sql`${visibleAll} AND ${zoneFilter(parseQuery(c, zoneSchema))}`;
   const allowed = await photoAllowed(db, c.var.user?.id ?? null);
   if (allowed !== "ok") throw new ApiError(429, allowed === "day_limit" ? "photo_search_busy" : "too_many_requests");
 
@@ -188,7 +191,7 @@ searchRoutes.get("/shop/suggest", async (c) => {
   const db = c.var.db;
   const doc = sql`lower(unaccent(p.name || ' ' || p.model || ' ' || b.name))`;
   const [products, brands, categories, searches] = await Promise.all([
-    db.execute(sql`SELECT p.id, p.name, b.name AS brand ${cardFrom} WHERE ${visible}
+    db.execute(sql`SELECT p.id, p.name, b.name AS brand ${cardFrom} WHERE ${visibleAll}
       AND (${doc} LIKE ${like} OR word_similarity(${n}, ${doc}) >= 0.45)
       ORDER BY (${doc} LIKE ${like}) DESC, word_similarity(${n}, ${doc}) DESC, p.views DESC LIMIT 6`),
     db.execute(sql`SELECT code, name FROM store_brands WHERE active AND code <> 'other'

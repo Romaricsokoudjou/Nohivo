@@ -57,6 +57,52 @@ export const cardSelect = sql`p.id, p.code, p.name, p.model, p.category_code AS 
   (SELECT coalesce(sum(v.stock_on_hand - v.stock_reserved), 0)::int FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS available,
   (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = p.id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "photoKey"`;
 export const visible = sql`p.status = 'approved' AND s.status = 'active'`;
+
+/**
+ * The client's zone (Romaric, 2026-12-20): everything, their country, or 10, 25 or 50 km around them. NOHIVO's own products
+ * show in a zone when an active supplier who ticked them is there (their country is the one on their account until they give
+ * their shop's location); another shop's products by the shop's country, and never in a radius (no location).
+ */
+export const zoneSchema = z.object({
+  zone: z.enum(["all", "country", "near"]).optional(),
+  zoneCountry: z.string().length(2).toUpperCase().optional(),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  km: z.coerce.number().int().refine((v) => [10, 25, 50].includes(v)).optional(),
+});
+export type Zone = z.infer<typeof zoneSchema>;
+
+const supplierPoint = sql`ST_SetSRID(ST_MakePoint(sp.lng, sp.lat), 4326)::geography`;
+
+/** Suppliers of a product, alias so, inside the zone. */
+export function supplierInZone(z: Zone) {
+  if (z.zone === "country" && z.zoneCountry) return sql`coalesce(sp.country_code, su.country_code) = ${z.zoneCountry}`;
+  if (z.zone === "near" && z.lat !== undefined && z.lng !== undefined && z.km) {
+    return sql`sp.lat IS NOT NULL AND sp.lng IS NOT NULL
+      AND ST_DWithin(${supplierPoint}, ST_SetSRID(ST_MakePoint(${z.lng}::float8, ${z.lat}::float8), 4326)::geography, ${z.km * 1000})`;
+  }
+  return sql`true`;
+}
+
+/**
+ * Delivery is free when the product can leave from the client's country (Romaric, 2026-12-20): for NOHIVO's own products,
+ * an active supplier who ticked it is there; for another shop, the shop is there. Alias p (product) and s (shop).
+ */
+export function fromCountrySql(country: string) {
+  return sql`(CASE WHEN s.is_house THEN EXISTS (SELECT 1 FROM store_supplier_offers so JOIN store_suppliers sp ON sp.user_id = so.supplier_id
+      JOIN users su ON su.id = sp.user_id WHERE so.product_id = p.id AND sp.status = 'active' AND coalesce(sp.country_code, su.country_code) = ${country})
+    ELSE s.country_code = ${country} END)`;
+}
+
+export function zoneFilter(z: Zone) {
+  if (!z.zone || z.zone === "all") return sql`true`;
+  if (z.zone === "country" && !z.zoneCountry) return sql`true`;
+  if (z.zone === "near" && (z.lat === undefined || z.lng === undefined || !z.km)) return sql`true`;
+  const houseOk = sql`EXISTS (SELECT 1 FROM store_supplier_offers so JOIN store_suppliers sp ON sp.user_id = so.supplier_id JOIN users su ON su.id = sp.user_id
+    WHERE so.product_id = p.id AND sp.status = 'active' AND ${supplierInZone(z)})`;
+  const shopOk = z.zone === "country" ? sql`s.country_code = ${z.zoneCountry}` : sql`false`;
+  return sql`(CASE WHEN s.is_house THEN ${houseOk} ELSE ${shopOk} END)`;
+}
 export const cardFrom = sql`FROM store_products p JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code`;
 
 /** Romaric's rule: in the boutique, the cheapest products come first and the dearest last. */
@@ -80,9 +126,10 @@ storeCatalogRoutes.get("/meta", async (c) => {
 storeCatalogRoutes.get("/home", async (c) => {
   const db = c.var.db;
   const user = c.var.user;
+  const inZone = zoneFilter(parseQuery(c, zoneSchema));
   const [newest, popular, shops, bestSellers, promotions] = await Promise.all([
-    db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} ORDER BY p.published_at DESC NULLS LAST LIMIT 12`),
-    db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND p.views > 0 ORDER BY p.views DESC LIMIT 12`),
+    db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND ${inZone} ORDER BY p.published_at DESC NULLS LAST LIMIT 12`),
+    db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND ${inZone} AND p.views > 0 ORDER BY p.views DESC LIMIT 12`),
     db.execute(sql`SELECT s.id, s.trade_name AS "name", s.slug, s.city, co.name_fr AS "countryName", s.logo_key AS "logoKey",
         (SELECT count(*)::int FROM store_products p WHERE p.shop_id = s.id AND p.status = 'approved') AS products
       FROM store_shops s LEFT JOIN countries co ON co.code = s.country_code
@@ -92,18 +139,18 @@ storeCatalogRoutes.get("/home", async (c) => {
     db.execute(sql`SELECT ${cardSelect} ${cardFrom}
       JOIN (SELECT product_id, sum(quantity)::int AS sold FROM store_orders WHERE status NOT IN ('cancelled', 'returned') AND created_at > now() - interval '90 days'
         GROUP BY product_id) so ON so.product_id = p.id
-      WHERE ${visible} ORDER BY so.sold DESC LIMIT 12`),
+      WHERE ${visible} AND ${inZone} ORDER BY so.sold DESC LIMIT 12`),
     // Promotions: only those approved by NOHIVO and running now.
-    db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND store_promo_bp(p.id) > 0 ORDER BY store_promo_bp(p.id) DESC, p.published_at DESC LIMIT 12`),
+    db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND ${inZone} AND store_promo_bp(p.id) > 0 ORDER BY store_promo_bp(p.id) DESC, p.published_at DESC LIMIT 12`),
   ]);
   let recent: unknown[] = [];
   let suggested: unknown[] = [];
   if (user) {
     [recent, suggested] = await Promise.all([
       db.execute(sql`SELECT ${cardSelect} ${cardFrom} JOIN store_recent_views rv ON rv.product_id = p.id AND rv.user_id = ${user.id}
-        WHERE ${visible} ORDER BY rv.viewed_at DESC LIMIT 12`),
+        WHERE ${visible} AND ${inZone} ORDER BY rv.viewed_at DESC LIMIT 12`),
       // Same categories as the products the client looked at, which they have not opened yet.
-      db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible}
+      db.execute(sql`SELECT ${cardSelect} ${cardFrom} WHERE ${visible} AND ${inZone}
         AND p.category_code IN (SELECT p2.category_code FROM store_recent_views rv JOIN store_products p2 ON p2.id = rv.product_id WHERE rv.user_id = ${user.id})
         AND NOT EXISTS (SELECT 1 FROM store_recent_views rv WHERE rv.user_id = ${user.id} AND rv.product_id = p.id)
         ORDER BY p.views DESC, p.published_at DESC LIMIT 12`),
@@ -132,7 +179,7 @@ const searchSchema = z.object({
   country: z.string().length(2).optional(),
   sort: z.enum(["new", "price_asc", "price_desc", "popular"]).optional(),
   page: z.coerce.number().int().min(1).max(100).optional(),
-});
+}).merge(zoneSchema);
 
 storeCatalogRoutes.get("/products", async (c) => {
   const f = parseQuery(c, searchSchema);
@@ -152,6 +199,7 @@ storeCatalogRoutes.get("/products", async (c) => {
       AND (${f.brand ?? null}::text IS NULL OR p.brand_code = ${f.brand ?? null})
       AND (${f.shop ?? null}::text IS NULL OR s.slug = ${f.shop ?? null})
       AND (${f.country ?? null}::text IS NULL OR s.country_code = ${f.country ?? null})
+      AND ${zoneFilter(f)}
       AND (${f.warranty ?? null}::int IS NULL OR p.warranty_months >= ${f.warranty ?? null})
       AND (${f.size ?? null}::numeric IS NULL OR abs((p.specs->>'screen')::numeric - ${f.size ?? null}) < 0.5)
       AND (${variantFilter ? 1 : null}::int IS NULL OR EXISTS (SELECT 1 FROM store_product_variants v WHERE v.product_id = p.id AND v.active
@@ -185,6 +233,7 @@ storeCatalogRoutes.get("/products/:id", async (c) => {
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "product_not_found");
   const db = c.var.db;
+  const country = parseQuery(c, z.object({ country: z.string().length(2).toUpperCase().optional() })).country ?? c.var.user?.countryCode ?? null;
   const rows = await db.execute(sql`SELECT p.id, p.code, p.name, p.model, p.description, p.specs, p.box_contents AS "boxContents",
       p.category_code AS "category", p.subcategory_code AS "subcategory", p.brand_code AS "brandCode", b.name AS brand,
       p.currency_code AS currency, p.warranty_months AS "warrantyMonths", p.warranty_type AS "warrantyType",
@@ -204,7 +253,8 @@ storeCatalogRoutes.get("/products/:id", async (c) => {
         AND (pr.product_id IS NULL OR pr.product_id = p.id) ORDER BY pr.percent_bp DESC LIMIT 1) AS "promoEndsAt",
       (SELECT round(avg(r.rating), 1)::float8 FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS rating,
       (SELECT count(*)::int FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS "reviewsCount",
-      (SELECT round(avg(r.shop_rating), 1)::float8 FROM store_reviews r WHERE r.shop_id = s.id AND r.status = 'visible') AS "shopRating"
+      (SELECT round(avg(r.shop_rating), 1)::float8 FROM store_reviews r WHERE r.shop_id = s.id AND r.status = 'visible') AS "shopRating",
+      ${country ? fromCountrySql(country) : sql`NULL::boolean`} AS "freeDelivery"
     ${cardFrom} LEFT JOIN countries co ON co.code = s.country_code
     WHERE p.id = ${id} AND ${visible}`);
   const product = rows[0];

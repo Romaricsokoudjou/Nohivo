@@ -14,6 +14,7 @@ export interface PublicProduct {
   category: string; subcategory: string | null; brandCode: string; brand: string; currency: string; warrantyMonths: number;
   warrantyType: "manufacturer" | "commercial"; warrantyProvider: string; warrantyTerms: string; warrantyExclusions: string | null;
   returnDays: number; returnPolicy: string; deliveryDaysMin: number; deliveryDaysMax: number; publishedAt: string | null;
+  freeDelivery?: boolean | null;
   shopId: string; shopName: string; shopSlug: string; shopCity: string | null; shopCountry: string | null; shopLogoKey: string | null;
   photos: { id: string; objectKey: string }[]; variants: Variant[];
   promoBp: number; promoEndsAt: string | null; rating: number | null; reviewsCount: number; shopRating: number | null;
@@ -141,21 +142,17 @@ export function StoreProductPage() {
               <p className="whitespace-pre-wrap">{p.warrantyTerms}</p>
               {p.warrantyExclusions && <p className="whitespace-pre-wrap text-xs">{l("Exclusions", "Exclusions")} : {p.warrantyExclusions}</p>}
             </Block>
-            <Block icon={<Truck className="h-5 w-5" aria-hidden="true" />} title={l("Livraison offerte par NOHIVO", "Free delivery, paid by NOHIVO")}>
+            <Block icon={<Truck className="h-5 w-5" aria-hidden="true" />} title={p.freeDelivery ? l("Livraison gratuite", "Free delivery") : l("Livraison offerte par NOHIVO", "Free delivery, paid by NOHIVO")}>
               <p>{p.deliveryDaysMin === p.deliveryDaysMax ? l(`${p.deliveryDaysMax} jour(s)`, `${p.deliveryDaysMax} day(s)`) : l(`${p.deliveryDaysMin} à ${p.deliveryDaysMax} jours`, `${p.deliveryDaysMin} to ${p.deliveryDaysMax} days`)}</p>
             </Block>
             <Block icon={<RotateCcw className="h-5 w-5" aria-hidden="true" />} title={p.returnDays ? l(`Retour sous ${p.returnDays} jours`, `Return within ${p.returnDays} days`) : l("Retours", "Returns")}>
               <p className="whitespace-pre-wrap">{p.returnPolicy}</p>
             </Block>
-            <Link to={`/boutique/magasin/${p.shopSlug}`} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#070a09] text-gold-300">
-                {p.shopLogoKey ? <img src={fileUrl(p.shopLogoKey)!} alt="" className="h-full w-full object-cover" /> : <Store className="h-5 w-5" aria-hidden="true" />}
-              </span>
-              <span className="min-w-0 text-sm">
-                <span className="block font-semibold text-ink">{p.shopName}</span>
-                <span className="block text-slate-500">{[p.shopCity, p.shopCountry].filter(Boolean).join(", ")}{p.shopRating != null ? ` · ★ ${p.shopRating.toString().replace(".", ",")}` : ""}</span>
-              </span>
-            </Link>
+            {/* Romaric, 2026-12-20: shop names are not shown to clients; every product is sold by NOHIVO. */}
+            <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#070a09] text-gold-300"><Store className="h-5 w-5" aria-hidden="true" /></span>
+              <span className="block text-sm font-semibold text-ink">{l("Vendu par NOHIVO", "Sold by NOHIVO")}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -186,7 +183,7 @@ export function StoreProductPage() {
                 <p className="flex flex-wrap items-center gap-2"><Stars value={r.rating} /><span className="font-semibold text-ink">{r.author}</span>
                   <span className="text-xs text-slate-500">{new Date(r.createdAt).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR")} · {r.variantLabel}</span></p>
                 {r.comment && <p className="whitespace-pre-wrap text-slate-700">{r.comment}</p>}
-                {r.sellerReply && <p className="rounded-xl bg-slate-50 p-2 text-slate-600"><span className="font-semibold">{p.shopName} : </span>{r.sellerReply}</p>}
+                {r.sellerReply && <p className="rounded-xl bg-slate-50 p-2 text-slate-600"><span className="font-semibold">NOHIVO : </span>{r.sellerReply}</p>}
               </li>
             ))}
           </ul>
