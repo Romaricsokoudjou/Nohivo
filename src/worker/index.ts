@@ -59,6 +59,8 @@ import { adminRefundRoutes, refundRoutes } from "./routes/refunds";
 import { indexShop } from "./lib/smartSearch";
 import { adminAdsRoutes, adsRoutes, myAdsRoutes } from "./routes/ads";
 import { runAdJobs } from "./lib/ads";
+import { adminAssistantRoutes, assistantRoutes } from "./routes/assistant";
+import { setInternalHandler } from "./lib/internal";
 
 const api = new Hono<AppEnv>();
 
@@ -180,6 +182,8 @@ api.route("/admin/cases", caseAdminRoutes);
 api.route("/training", trainingRoutes);
 api.route("/cases", caseRoutes);
 api.route("/admin/security", securityAdminRoutes);
+api.route("/admin/assistant", adminAssistantRoutes);
+api.route("/assistant", assistantRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
 api.route("/search", searchRoutes);
@@ -237,6 +241,8 @@ realtime.get("/", async (c): Promise<Response> => {
 });
 app.route("/api/v1/realtime", realtime);
 app.route("/api/v1", api);
+// Assistant NOHIVO reads other API routes as the signed-in person (lib/internal.ts).
+setInternalHandler((req, env, ctx) => app.fetch(req, env as Env, ctx));
 
 // Public files (profile and portfolio photos). Private documents are never served here.
 app.get("/files/public/*", async (c) => {

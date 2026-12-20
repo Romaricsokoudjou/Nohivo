@@ -101,6 +101,7 @@ const groups: { title: string; items: Item[] }[] = [
     title: "Contrôle",
     items: [
       { to: "/admin/securite", label: "Sécurité et performances", icon: ShieldCheck, perm: "security.read" },
+      { to: "/admin/assistant", label: "Assistant NOHIVO", icon: ShieldCheck, perm: ["security.read", "security.manage", "stats.read"] },
       { to: "/admin/journal", label: "Journal de tout le système", icon: ScrollText, perm: "audit.read" },
       { to: "/admin/equipe", label: "Équipe et rôles", icon: UsersRound, perm: "admins.manage" },
       { to: "/admin/parametres", label: "Paramètres", icon: Settings, perm: null },

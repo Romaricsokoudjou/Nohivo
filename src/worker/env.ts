@@ -36,6 +36,8 @@ export interface Env {
   GEOAPIFY_API_KEY?: string;
   /** Workers AI (binding, no key): NOHIVO SMART SEARCH reads search phrases and compares meanings. Optional: without it, rules only. */
   AI?: Ai;
+  /** Optional: OpenAI key behind « Assistant NOHIVO » (typed by Romaric in the Cloudflare dashboard). Without it the assistant stays hidden. */
+  OPENAI_API_KEY?: string;
 }
 
 export interface SessionUser {
