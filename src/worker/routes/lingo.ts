@@ -354,7 +354,7 @@ adminLingoRoutes.use(async (c, next) => {
 });
 
 adminLingoRoutes.get("/offers/:id/video", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "lingo.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "video_not_found");
   const rows = await c.var.db.execute<{ key: string | null }>(sql`SELECT video_key AS key FROM teacher_offers WHERE id = ${id}`);
@@ -363,7 +363,7 @@ adminLingoRoutes.get("/offers/:id/video", async (c) => {
 });
 
 adminLingoRoutes.post("/offers/:id/video-decision", async (c) => {
-  const actor = requirePermission(c, "pros.verify");
+  const actor = requirePermission(c, "pros.verify", "lingo.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "offer_not_found");
   const { decision, note } = await parseBody(c, z.object({ decision: z.enum(["approved", "rejected"]), note: z.string().trim().max(1000).optional() }));

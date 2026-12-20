@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import type { Database } from "../db/client";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { requirePermission, requireUser } from "../lib/session";
+import { adminCountry, requirePermission, requireUser } from "../lib/session";
 import { randomDigits, randomToken } from "../lib/crypto";
 import { getObject, putObject } from "../lib/storage";
 import { notify } from "../lib/notify";
@@ -221,6 +221,8 @@ storeOrderRoutes.get("/quote", async (c) => {
   return c.json({
     currency: v.currency, unitPriceMinor: v.priceMinor, itemsMinor: items, deliveryMinor: fee, totalMinor: items + fee, deliveryFree: true,
     sameCountry: !!same?.ok,
+    // NOHIVO's catalogue leaving from another country: the administration sets the delivery price first (Romaric, 2026-12-20).
+    needsDeliveryQuote: v.isHouse && !same?.ok,
     available: v.available, walletMinor: Number(w?.balance ?? 0), variantLabel: variantText(v), productName: v.productName,
   });
 });
@@ -234,13 +236,14 @@ export const storeOrderInput = orderInput;
  * instalment is debited now (the order still records the full price; later instalments are recorded as they are paid).
  */
 export async function createStoreOrderTx(tx: Executor, userId: string, input: StoreOrderInput,
-  installment?: { planId: string; unitPriceMinor: number; firstMinor: number; label: string }) {
+  installment?: { planId: string; unitPriceMinor: number; firstMinor: number; label: string }, deliveryFeeMinor = 0) {
     const v = await variantForSale(tx, input.variantId);
     if (!v) throw new ApiError(404, "product_not_found");
     if (v.ownerId === userId) throw new ApiError(422, "store_own_product");
     if (installment) v.priceMinor = installment.unitPriceMinor;
     // Free delivery for the client: NOHIVO pays it. Its cost, when NOHIVO set one for this city, is recorded below.
-    const fee = 0;
+    // From another country, the price the administration set after looking at the order (store_delivery_quotes).
+    const fee = deliveryFeeMinor;
     const cost = await deliveryCost(tx, input.deliveryCountry, input.deliveryCity);
     // Reservation: in the same statement as the availability check, so the last unit can only be sold once.
     const reserved = await tx.execute(sql`UPDATE store_product_variants SET stock_reserved = stock_reserved + ${input.quantity}, updated_at = now()
@@ -295,10 +298,18 @@ export async function afterStoreOrderCreated(env: Env, db: Database, orderId: st
   if (core.isHouse) await askSuppliers(db, core, env);
 }
 
+/** True when the product of NOHIVO's catalogue has no supplier in the delivery country: its delivery price is set by the administration. */
+async function needsDeliveryQuote(db: Executor, variantId: string, country: string) {
+  const [r] = (await db.execute(sql`SELECT s.is_house AS house, ${fromCountrySql(country.toUpperCase())} AS same FROM store_product_variants v
+    JOIN store_products p ON p.id = v.product_id JOIN store_shops s ON s.id = p.shop_id WHERE v.id = ${variantId}`)) as unknown as { house: boolean; same: boolean }[];
+  return !!r?.house && !r.same;
+}
+
 storeOrderRoutes.post("/", async (c) => {
   const user = requireUser(c);
   const input = await parseBody(c, orderInput);
   const db = c.var.db;
+  if (await needsDeliveryQuote(db, input.variantId, input.deliveryCountry)) throw new ApiError(409, "delivery_quote_required");
   const order = await db.transaction((tx) => createStoreOrderTx(tx, user.id, input));
   await afterStoreOrderCreated(c.env, db, order.id, c.executionCtx);
   return c.json({ id: order.id, number: order.number }, 201);
@@ -313,6 +324,78 @@ const clientOrderSelect = sql`o.id, o.number, o.status, o.product_id AS "product
   o.created_at AS "createdAt", o.shipped_at AS "shippedAt", o.received_at AS "receivedAt", o.payout_due_at AS "returnUntil",
   s.trade_name AS "shopName", s.slug AS "shopSlug", o.installment_plan_id AS "installmentPlanId",
   (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = o.product_id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "photoKey"`;
+
+/* ---------------- Delivery from another country: price set by the administration ---------------- */
+
+const quoteSelect = sql`q.id, q.status, q.quantity, q.fee_minor::float8 AS "feeMinor", q.currency_code AS currency, q.admin_note AS "adminNote",
+  q.expires_at AS "expiresAt", q.created_at AS "createdAt", q.order_id AS "orderId", q.delivery, p.name AS "productName", p.id AS "productId",
+  store_promo_price(v.price_minor, store_promo_bp(p.id))::float8 AS "unitPriceMinor",
+  (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = p.id ORDER BY ph.sort_order LIMIT 1) AS "photoKey",
+  CASE WHEN q.status = 'quoted' AND q.expires_at < now() THEN 'expired' ELSE q.status END AS state`;
+
+/** The client asks NOHIVO for the delivery price; nothing is paid or reserved yet. */
+storeOrderRoutes.post("/delivery-quotes", async (c) => {
+  const user = requireUser(c);
+  const input = await parseBody(c, orderInput);
+  const db = c.var.db;
+  const v = await variantForSale(db, input.variantId);
+  if (!v) throw new ApiError(404, "product_not_found");
+  if (!(await needsDeliveryQuote(db, input.variantId, input.deliveryCountry))) throw new ApiError(409, "delivery_quote_not_needed");
+  const [open] = await db.execute(sql`SELECT 1 FROM store_delivery_quotes WHERE client_id = ${user.id} AND status IN ('pending', 'quoted')
+    AND (expires_at IS NULL OR expires_at > now()) HAVING count(*) >= 5`);
+  if (open) throw new ApiError(429, "delivery_quote_too_many");
+  const { variantId, quantity, ...delivery } = input;
+  const [q] = (await db.execute(sql`INSERT INTO store_delivery_quotes (client_id, variant_id, quantity, delivery, currency_code)
+    VALUES (${user.id}, ${variantId}, ${quantity}, ${JSON.stringify(delivery)}::jsonb, ${v.currency}) RETURNING id`)) as unknown as { id: string }[];
+  const admins = (await db.execute(sql`SELECT DISTINCT u.id FROM users u JOIN admin_role_permissions p ON p.role_id = u.admin_role_id
+    WHERE p.permission IN ('store.orders', 'rates.manage') AND u.status = 'active'
+      AND (u.admin_country_code IS NULL OR u.admin_country_code = ${input.deliveryCountry.toUpperCase()})`)) as unknown as { id: string }[];
+  for (const a of admins) {
+    await notify(db, a.id, "store.delivery_quote_asked", { fr: "Prix de livraison à fixer", en: "Delivery price to set" },
+      { fr: `${v.productName} vers ${input.deliveryCity}, ${input.deliveryCountry}`, en: `${v.productName} to ${input.deliveryCity}, ${input.deliveryCountry}` },
+      "/admin/store/livraisons");
+  }
+  return c.json({ id: q.id }, 201);
+});
+
+storeOrderRoutes.get("/delivery-quotes", async (c) => {
+  const user = requireUser(c);
+  const rows = await c.var.db.execute(sql`SELECT ${quoteSelect}
+    FROM store_delivery_quotes q JOIN store_product_variants v ON v.id = q.variant_id JOIN store_products p ON p.id = v.product_id
+    WHERE q.client_id = ${user.id} AND q.created_at > now() - interval '30 days' ORDER BY q.created_at DESC LIMIT 20`);
+  return c.json({ quotes: rows });
+});
+
+/** The client accepts the price: the order is created and paid with the wallet, delivery included. */
+storeOrderRoutes.post("/delivery-quotes/:id/accept", async (c) => {
+  const user = requireUser(c);
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "delivery_quote_not_found");
+  const db = c.var.db;
+  const order = await db.transaction(async (tx) => {
+    const [q] = (await tx.execute(sql`SELECT variant_id AS "variantId", quantity, delivery, fee_minor::float8 AS fee, status, expires_at < now() AS expired
+      FROM store_delivery_quotes WHERE id = ${id} AND client_id = ${user.id} FOR UPDATE`)) as unknown as
+      { variantId: string; quantity: number; delivery: Omit<StoreOrderInput, "variantId" | "quantity">; fee: number; status: string; expired: boolean }[];
+    if (!q) throw new ApiError(404, "delivery_quote_not_found");
+    if (q.status !== "quoted") throw new ApiError(409, "delivery_quote_not_ready");
+    if (q.expired) throw new ApiError(409, "delivery_quote_expired");
+    const o = await createStoreOrderTx(tx, user.id, { ...q.delivery, variantId: q.variantId, quantity: q.quantity } as StoreOrderInput, undefined, Number(q.fee));
+    await tx.execute(sql`UPDATE store_delivery_quotes SET status = 'ordered', order_id = ${o.id}, updated_at = now() WHERE id = ${id}`);
+    return o;
+  });
+  await afterStoreOrderCreated(c.env, db, order.id, c.executionCtx);
+  return c.json({ id: order.id, number: order.number }, 201);
+});
+
+storeOrderRoutes.post("/delivery-quotes/:id/cancel", async (c) => {
+  const user = requireUser(c);
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "delivery_quote_not_found");
+  const done = await c.var.db.execute(sql`UPDATE store_delivery_quotes SET status = 'cancelled', updated_at = now()
+    WHERE id = ${id} AND client_id = ${user.id} AND status IN ('pending', 'quoted') RETURNING id`);
+  if (!done.length) throw new ApiError(409, "delivery_quote_not_ready");
+  return c.json({ ok: true });
+});
 
 storeOrderRoutes.get("/", async (c) => {
   const user = requireUser(c);
@@ -958,3 +1041,43 @@ async function paySupplierAtReception(db: Database, o: OrderCore) {
     await notify(db, o.supplierId, "store.seller.paid", { fr: "NOHIVO STORE : paiement reçu", en: "NOHIVO STORE: payment received" }, { fr: o.number, en: o.number }, "/portefeuille");
   }
 }
+
+/* ---------------- Delivery prices to set (another country) ---------------- */
+
+adminStoreOrderRoutes.get("/delivery-quotes", async (c) => {
+  requirePermission(c, "store.orders", "rates.manage");
+  const { status } = parseQuery(c, z.object({ status: z.enum(["pending", "quoted", "ordered", "cancelled", "all"]).default("pending") }));
+  const country = adminCountry(c);
+  const rows = await c.var.db.execute(sql`SELECT ${quoteSelect}, u.member_id AS "memberId", trim(u.first_name || ' ' || u.last_name) AS "clientName",
+      (SELECT string_agg(DISTINCT sp.country_code, ', ') FROM store_supplier_offers so JOIN store_suppliers sp ON sp.user_id = so.supplier_id
+        WHERE so.product_id = p.id AND sp.country_code IS NOT NULL) AS "supplierCountries",
+      qb.first_name || ' ' || qb.last_name AS "quotedBy"
+    FROM store_delivery_quotes q JOIN store_product_variants v ON v.id = q.variant_id JOIN store_products p ON p.id = v.product_id
+    JOIN users u ON u.id = q.client_id LEFT JOIN users qb ON qb.id = q.quoted_by
+    WHERE (${status} = 'all' OR q.status = ${status})
+      AND (${country}::text IS NULL OR q.delivery->>'deliveryCountry' = ${country})
+    ORDER BY q.created_at ${status === "pending" ? sql`ASC` : sql`DESC`} LIMIT 200`);
+  return c.json({ quotes: rows });
+});
+
+/** The administration sets the delivery price after looking at the order; the client has 48 hours to pay or cancel. */
+adminStoreOrderRoutes.post("/delivery-quotes/:id", async (c) => {
+  const actor = requirePermission(c, "store.orders", "rates.manage");
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "delivery_quote_not_found");
+  const input = await parseBody(c, z.object({ feeMinor: z.number().int().min(0).max(1e10), note: z.string().trim().max(500).optional() }));
+  const db = c.var.db;
+  const [q] = (await db.execute(sql`UPDATE store_delivery_quotes SET status = 'quoted', fee_minor = ${input.feeMinor}, admin_note = ${input.note ?? null},
+      quoted_by = ${actor.id}, quoted_at = now(), expires_at = now() + interval '48 hours', updated_at = now()
+    WHERE id = ${id} AND status IN ('pending', 'quoted')
+      AND (${adminCountry(c)}::text IS NULL OR delivery->>'deliveryCountry' = ${adminCountry(c)})
+    RETURNING client_id AS "clientId", currency_code AS currency`)) as unknown as { clientId: string; currency: string }[];
+  if (!q) throw new ApiError(409, "delivery_quote_not_ready");
+  const [cur] = (await db.execute(sql`SELECT minor_units AS units FROM currencies WHERE code = ${q.currency}`)) as unknown as { units: number }[];
+  const amount = `${(input.feeMinor / 10 ** Number(cur?.units ?? 0)).toLocaleString("fr-FR")} ${q.currency}`;
+  await notify(db, q.clientId, "store.delivery_quote_ready", { fr: `Livraison : ${amount}`, en: `Delivery: ${amount}` },
+    { fr: "NOHIVO a fixé le prix de livraison. Vous pouvez payer ou annuler sous 48 h.", en: "NOHIVO set the delivery price. You can pay or cancel within 48 hours." },
+    "/boutique/commandes");
+  await audit(c, "store.delivery_quote_set", "store_delivery_quote", id, { feeMinor: input.feeMinor, note: input.note });
+  return c.json({ ok: true });
+});

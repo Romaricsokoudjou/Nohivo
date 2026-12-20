@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { requirePermission, requireUser } from "../lib/session";
+import { adminCountry, requirePermission, requireUser } from "../lib/session";
+import { secondApprovalChecker } from "../lib/secondApproval";
 import { getObject, putObject } from "../lib/storage";
 import { randomToken } from "../lib/crypto";
 import { notify } from "../lib/notify";
@@ -241,6 +242,7 @@ adminRefundRoutes.get("/", async (c) => {
   const where = [
     q.status === "all" ? sql`true` : q.status === "open" ? sql`rr.status IN ('pending', 'reviewing', 'info_requested', 'approved', 'processing')` : sql`rr.status = ${q.status}`,
     q.service ? sql`rr.service = ${q.service}` : sql`true`,
+    adminCountry(c) ? sql`u.country_code = ${adminCountry(c)}` : sql`true`,
     q.search ? sql`(rr.number ILIKE ${"%" + q.search + "%"} OR rr.source_ref ILIKE ${"%" + q.search + "%"} OR u.member_id ILIKE ${"%" + q.search + "%"}
       OR (u.first_name || ' ' || u.last_name) ILIKE ${"%" + q.search + "%"})` : sql`true`,
   ];
@@ -257,7 +259,7 @@ adminRefundRoutes.get("/rules", async (c) => {
 });
 
 adminRefundRoutes.put("/rules", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "rates.manage", "refunds.manage");
   const input = await parseBody(c, z.object({
     cancelledUnrefunded: z.boolean(), smallAmount: z.boolean(), smallAmountUsdCents: z.number().int().min(0).max(100000),
   }));
@@ -282,13 +284,18 @@ adminRefundRoutes.get("/:id/files/:fileId", async (c) => {
 /** No one decides or pays a refund on their own request, or on an operation they were paid for. */
 async function assertNotConcerned(c: Ctx, r: { userId: string; sourceType: string; sourceId: string }, actorId: string) {
   if (r.userId === actorId) throw new ApiError(403, "refund_own_request");
+  const country = adminCountry(c);
+  if (country) {
+    const [u] = (await c.var.db.execute(sql`SELECT country_code AS country FROM users WHERE id = ${r.userId}`)) as unknown as { country: string }[];
+    if (u?.country !== country) throw new ApiError(403, "admin_other_country");
+  }
   const s = await loadSource(c.var.db, r.sourceType as never, r.sourceId);
   if (s?.providerUserId === actorId) throw new ApiError(403, "refund_own_request");
 }
 
 /** The administrator opens the file: « En vérification ». */
 adminRefundRoutes.post("/:id/review", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "refunds.manage");
   const id = c.req.param("id");
   if (!isUuid(id)) throw new ApiError(404, "refund_not_found");
   const r = await c.var.db.transaction(async (tx) => {
@@ -305,7 +312,7 @@ adminRefundRoutes.post("/:id/review", async (c) => {
 
 /** Decision with a mandatory note: full or partial approval, refusal, or a request for more information. */
 adminRefundRoutes.post("/:id/decide", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "refunds.manage");
   const id = c.req.param("id");
   if (!isUuid(id)) throw new ApiError(404, "refund_not_found");
   const input = await parseBody(c, z.object({
@@ -349,7 +356,7 @@ adminRefundRoutes.post("/:id/decide", async (c) => {
  * A failure keeps the request « Remboursement en cours » with the error, and can be tried again.
  */
 adminRefundRoutes.post("/:id/execute", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "refunds.manage");
   const id = c.req.param("id");
   if (!isUuid(id)) throw new ApiError(404, "refund_not_found");
   const input = await parseBody(c, z.object({
@@ -371,6 +378,8 @@ adminRefundRoutes.post("/:id/execute", async (c) => {
       await assertNotConcerned(c, r, actor.id);
       const amount = (r.approvedMinor ?? 0) - r.refundedMinor;
       if (amount <= 0) throw new ApiError(409, "refund_nothing_left");
+      // Large refunds: the administrator who pays is not the one who decided.
+      if (r.decidedBy === actor.id && (await secondApprovalChecker(tx, "refund"))(amount, r.currency)) throw new ApiError(403, "second_admin_must_differ");
       const s = await loadSource(tx, r.sourceType, r.sourceId);
       if (!s) throw new ApiError(404, "refund_source_not_found");
       if (s.paidMinor <= 0) throw new ApiError(409, "refund_not_paid");
@@ -410,7 +419,7 @@ adminRefundRoutes.post("/:id/execute", async (c) => {
 
 /** Money sent by hand (Mobile Money or another way): the administrator enters its reference, then « Remboursé ». */
 adminRefundRoutes.post("/:id/sent", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "refunds.manage");
   const id = c.req.param("id");
   if (!isUuid(id)) throw new ApiError(404, "refund_not_found");
   const input = await parseBody(c, z.object({ reference: z.string().trim().min(3).max(120), note: z.string().trim().max(500).optional() }));
@@ -421,6 +430,8 @@ adminRefundRoutes.post("/:id/sent", async (c) => {
     await assertNotConcerned(c, r, actor.id);
     const amount = (r.approvedMinor ?? 0) - r.refundedMinor;
     if (amount <= 0) throw new ApiError(409, "refund_nothing_left");
+    // Large refunds: the administrator who pays is not the one who decided.
+    if (r.decidedBy === actor.id && (await secondApprovalChecker(tx, "refund"))(amount, r.currency)) throw new ApiError(403, "second_admin_must_differ");
     const s = await loadSource(tx, r.sourceType, r.sourceId);
     if (!s) throw new ApiError(404, "refund_source_not_found");
     if (amount > (await refundableMinor(tx, s, id))) throw new ApiError(409, "refund_amount_too_high");

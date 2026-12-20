@@ -1,3 +1,4 @@
+import { hasAny } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Alert, Field, PageTitle, Spinner } from "../../components/ui";
@@ -223,7 +224,7 @@ function SettleForm({ row, onDone }: { row: CommissionRow; onDone: () => void })
 
 export function AdminPayments() {
   const { user } = useAuth();
-  const canManage = user?.permissions.includes("finance.manage");
+  const canManage = hasAny(user, "finance.manage", "cash.manage");
   const [status, setStatus] = useState<"due" | "paid" | "waived">("due");
   const [q, setQ] = useState("");
   const [data, setData] = useState<{ commissions: CommissionRow[]; duePerPro: { proName: string; proSlug: string; currency: string; dueMinor: number; count: number }[] } | null>(null);

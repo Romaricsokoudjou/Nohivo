@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { SECOND_APPROVAL_DEFAULT } from "../lib/secondApproval";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -252,7 +253,7 @@ financeAdminRoutes.get("/withdrawal-fees", async (c) => {
 });
 
 financeAdminRoutes.put("/withdrawal-fees/:code", async (c) => {
-  requirePermission(c, "finance.manage");
+  requirePermission(c, "finance.manage", "rates.manage");
   const code = c.req.param("code").toUpperCase();
   const input = await parseBody(c, z.object({ feeBp: z.number().int().min(0).max(2000), feeFixedMinor: z.number().int().min(0).max(1e9) }));
   const rows = await c.var.db.execute(sql`UPDATE countries SET withdrawal_fee_bp = ${input.feeBp}, withdrawal_fee_fixed_minor = ${input.feeFixedMinor}
@@ -279,7 +280,7 @@ financeAdminRoutes.get("/exchange-rates", async (c) => {
  * or gives it back to the daily refresh (rate null).
  */
 financeAdminRoutes.put("/exchange-rates/:code", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "rates.manage");
   const code = c.req.param("code").toUpperCase();
   const { rate } = await parseBody(c, z.object({ rate: z.number().positive().max(1e9).nullable() }));
   const db = c.var.db;
@@ -320,6 +321,14 @@ export const SETTINGS = {
     schema: z.array(z.number().int().min(1).max(24 * 14)).max(5),
     fallback: [48, 24] as unknown,
   },
+  /** Above these amounts a second administrator confirms withdrawals and refunds (0 = never). */
+  second_approval: {
+    schema: z.object({
+      withdrawal: z.object({ amount: z.number().int().min(0).max(1e10), currency: z.string().length(3).toUpperCase() }),
+      refund: z.object({ amount: z.number().int().min(0).max(1e10), currency: z.string().length(3).toUpperCase() }),
+    }),
+    fallback: SECOND_APPROVAL_DEFAULT as unknown,
+  },
   /** Free trial of a new driver or delivery partner, in days (0 = none), given once at approval. */
   courier_trial_days: {
     schema: z.number().int().min(0).max(90),
@@ -341,7 +350,7 @@ financeAdminRoutes.get("/settings", async (c) => {
 });
 
 financeAdminRoutes.put("/settings/:key", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "rates.manage");
   const key = c.req.param("key") as keyof typeof SETTINGS;
   const def = SETTINGS[key];
   if (!def) throw new ApiError(404, "setting_not_found");

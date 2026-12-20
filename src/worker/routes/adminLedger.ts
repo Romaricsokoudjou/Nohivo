@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { parseQuery } from "../lib/http";
-import { requirePermission } from "../lib/session";
+import { adminCountry, requirePermission } from "../lib/session";
 
 /**
  * ADMIN (Romaric, 2026-12-20): one table for all the money (top-ups, withdrawals, payments, commissions…) with filters and
@@ -49,7 +49,8 @@ adminLedgerRoutes.get("/finances", async (c) => {
     AND (${userId ?? null}::uuid IS NULL OR w.user_id = ${userId ?? null}::uuid OR t.counterparty_id = ${userId ?? null}::uuid)
     AND (${f.currency ?? null}::text IS NULL OR w.currency_code = ${f.currency ?? null})
     AND (${f.min ?? null}::numeric IS NULL OR abs(t.amount_minor) >= ${f.min ?? null})
-    AND (${f.max ?? null}::numeric IS NULL OR abs(t.amount_minor) <= ${f.max ?? null})`;
+    AND (${f.max ?? null}::numeric IS NULL OR abs(t.amount_minor) <= ${f.max ?? null})
+    AND (${adminCountry(c)}::text IS NULL OR EXISTS (SELECT 1 FROM users cu WHERE cu.id = w.user_id AND cu.country_code = ${adminCountry(c)}))`;
   const rows = await db.execute(sql`SELECT t.id, t.created_at AS "createdAt", t.kind, t.bucket, t.amount_minor::float8 AS "amountMinor",
       t.balance_after_minor::float8 AS "balanceAfterMinor", w.currency_code AS currency, t.note,
       w.user_id IS NULL AS platform, u.member_id AS "memberId", trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')) AS name,
@@ -117,6 +118,7 @@ adminLedgerRoutes.get("/journal", async (c) => {
     FROM (${sql.join(parts, sql` UNION ALL `)}) AS j(at, source, actor, action, subject, detail, amount, currency, ip)
     LEFT JOIN users u ON u.id = j.actor
     WHERE (${like}::text IS NULL OR lower(j.action || ' ' || coalesce(j.subject, '') || ' ' || coalesce(j.detail, '')) LIKE ${like})
+      AND (${adminCountry(c)}::text IS NULL OR u.country_code = ${adminCountry(c)})
     ORDER BY j.at DESC LIMIT 101 OFFSET ${(f.page - 1) * 100}`);
   return c.json({ entries: rows.slice(0, 100), more: rows.length > 100, sources: SOURCES });
 });

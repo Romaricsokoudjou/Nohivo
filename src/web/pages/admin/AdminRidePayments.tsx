@@ -1,3 +1,4 @@
+import { hasAny } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
@@ -19,7 +20,7 @@ const toBp = (v: string) => Math.round(Number(v.replace(",", ".")) * 100);
 
 export function AdminRepartition() {
   const { user } = useAuth();
-  const canEdit = user?.permissions.includes("finance.manage");
+  const canEdit = hasAny(user, "finance.manage", "rates.manage");
   const [split, setSplit] = useState<Record<keyof Split, string> | null>(null);
   const [mins, setMins] = useState<{ earnings: string; commission: string; currency: string } | null>(null);
   const [platform, setPlatform] = useState<{ wallets: { currency: string; balanceMinor: number }[] } | null>(null);
@@ -194,7 +195,7 @@ function DisputeReview({ id, onDone }: { id: string; onDone: () => void }) {
   const m = (v: number) => formatMoney(v, ride.currencyCode, "fr");
   const decide = (action_: string) => action.run(() => api.post(`/admin/mobility/disputes/${id}`, { action: action_, note: note.trim() }), "Décision enregistrée.").then((ok) => { if (ok) onDone(); });
   const wallet = ride.paymentMethod === "wallet";
-  const canDecide = dispute.status === "open" && user?.permissions.includes("finance.manage");
+  const canDecide = dispute.status === "open" && hasAny(user, "finance.manage", "refunds.manage");
   return (
     <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 text-sm">
       <p className="rounded-lg bg-ivory p-3">{dispute.reason}<span className="block text-xs text-slate-500">{dispute.openedByName}</span></p>

@@ -1,3 +1,4 @@
+import { hasAny } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Alert, Spinner } from "../../components/ui";
@@ -22,7 +23,7 @@ function Badge({ status }: { status: RefundStatus }) {
 export function AdminRefunds() {
   const { lang } = useI18n();
   const { user } = useAuth();
-  const canManage = !!user?.permissions.includes("finance.manage");
+  const canManage = hasAny(user, "finance.manage", "refunds.manage");
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<"requests" | "rules">("requests");
   const [status, setStatus] = useState("open");

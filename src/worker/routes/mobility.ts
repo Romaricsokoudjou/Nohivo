@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import type { Database } from "../db/client";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { requirePermission, requireUser } from "../lib/session";
+import { adminCountry, assertAdminCountry, requirePermission, requireUser } from "../lib/session";
 import { notify } from "../lib/notify";
 import { getObject, putObject } from "../lib/storage";
 import { randomToken } from "../lib/crypto";
@@ -1358,7 +1358,7 @@ mobilityRoutes.get("/complaints", async (c) => {
 
 /** Drivers and riders by account status (one of the six NOHIVO RIDE statuses), or every one; search by name, e-mail, phone or identifier. */
 mobilityAdminRoutes.get("/couriers", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "ride.manage");
   const { status, q } = parseQuery(c, z.object({
     status: z.enum([...RIDE_STATUS_FILTERS, "vehicles", "flagged", "approved", "draft", "all"]).default("pending"),
     q: z.string().trim().max(80).optional(),
@@ -1369,6 +1369,7 @@ mobilityAdminRoutes.get("/couriers", async (c) => {
   if (wanted === "vehicles") filters.push(sql`EXISTS (SELECT 1 FROM courier_vehicles v WHERE v.courier_id = co.id AND ${vehicleToCheck})`);
   else if (wanted === "flagged") filters.push(sql`${reportsInAlertSql} >= ${REPORTS_BEFORE_ALERT}`);
   else if (wanted !== "all") filters.push(sql`${rideAccountStatusSql} = ${wanted}`);
+  if (adminCountry(c)) filters.push(sql`u.country_code = ${adminCountry(c)}`);
   if (q) {
     const term = `%${q}%`;
     filters.push(sql`(u.member_id ILIKE ${term} OR u.email ILIKE ${term} OR u.phone ILIKE ${term} OR co.plate ILIKE ${term}
@@ -1399,7 +1400,7 @@ mobilityAdminRoutes.get("/couriers", async (c) => {
 });
 
 mobilityAdminRoutes.get("/couriers/:id", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
   const [courier] = await c.var.db.execute(sql`
@@ -1443,7 +1444,7 @@ mobilityAdminRoutes.get("/couriers/:id", async (c) => {
 
 /** Records a subscription paid in cash to the NOHIVO team. */
 mobilityAdminRoutes.post("/couriers/:id/subscription", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "cash.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
   const { note } = await parseBody(c, z.object({ note: z.string().trim().max(255).optional() }));
@@ -1509,7 +1510,7 @@ mobilityAdminRoutes.get("/subscriptions", async (c) => {
 
 /** Base price of a plan (reference currency, all countries without their own price) and its duration. */
 mobilityAdminRoutes.put("/subscriptions/base-prices", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "rates.manage");
   const input = await parseBody(c, z.object({
     plan: z.enum(PLANS),
     priceMinor: planMoney,
@@ -1533,7 +1534,7 @@ mobilityAdminRoutes.put("/subscriptions/base-prices", async (c) => {
  * Own price of a plan in a country, in its currency (null: back to the converted base price; 0: free in that country).
  */
 mobilityAdminRoutes.put("/subscriptions/prices", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "rates.manage");
   const input = await parseBody(c, z.object({
     countryCode: z.string().length(2).toUpperCase(),
     plan: z.enum(PLANS),
@@ -1558,7 +1559,7 @@ mobilityAdminRoutes.put("/subscriptions/prices", async (c) => {
 });
 
 mobilityAdminRoutes.get("/documents/:id/file", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "document_not_found");
   const [doc] = (await c.var.db.execute(sql`SELECT id, object_key AS "objectKey", file_name AS "fileName" FROM courier_documents WHERE id = ${id}`)) as unknown as {
@@ -1580,7 +1581,7 @@ mobilityAdminRoutes.get("/documents/:id/file", async (c) => {
 });
 
 mobilityAdminRoutes.post("/documents/:id/review", async (c) => {
-  const actor = requirePermission(c, "pros.verify");
+  const actor = requirePermission(c, "pros.verify", "ride.manage");
   const { status, note } = await parseBody(c, z.object({ status: z.enum(["approved", "rejected"]), note: z.string().trim().max(500).optional() }));
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "document_not_found");
@@ -1613,9 +1614,10 @@ const DECISION_MESSAGES: Record<string, { fr: string; en: string }> = {
  * Anything but an approval takes the partner offline at once.
  */
 mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
-  const actor = requirePermission(c, "pros.verify");
+  const actor = requirePermission(c, "pros.verify", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
+  await assertAdminCountry(c, sql`SELECT user_id FROM couriers WHERE id = ${id}`);
   const { decision, reason, documents } = await parseBody(c, decisionSchema);
   const db = c.var.db;
   if (decision !== "approved" && decision !== "reactivate" && !reason) throw new ApiError(422, "reason_required");
@@ -1685,7 +1687,7 @@ mobilityAdminRoutes.post("/couriers/:id/decision", async (c) => {
  * Refusing the vehicle in use takes the driver offline until another validated vehicle is chosen.
  */
 mobilityAdminRoutes.post("/vehicles/:vehicleId/decision", async (c) => {
-  const actor = requirePermission(c, "pros.verify");
+  const actor = requirePermission(c, "pros.verify", "ride.manage");
   const vehicleId = c.req.param("vehicleId");
   if (!z.string().uuid().safeParse(vehicleId).success) throw new ApiError(404, "vehicle_not_found");
   const { decision, reason } = await parseBody(c, z.object({ decision: z.enum(["approved", "rejected"]), reason: z.string().trim().max(1000).optional() }));
@@ -1735,7 +1737,7 @@ mobilityAdminRoutes.get("/tariffs", async (c) => {
 const money = z.number().int().min(0).max(1_000_000_000);
 
 mobilityAdminRoutes.post("/tariffs", async (c) => {
-  requirePermission(c, "finance.manage");
+  requirePermission(c, "finance.manage", "rates.manage");
   const input = await parseBody(c, z.object({
     countryCode: z.string().length(2).toUpperCase(),
     cityId: z.string().uuid().nullable().optional(),
@@ -1776,7 +1778,7 @@ mobilityAdminRoutes.post("/tariffs", async (c) => {
 });
 
 mobilityAdminRoutes.patch("/tariffs/:id", async (c) => {
-  requirePermission(c, "finance.manage");
+  requirePermission(c, "finance.manage", "rates.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "tariff_not_found");
   // Switch the tariff on or off, set its hourly price (GO only; 0 or null removes it) or its minimum distance.
@@ -1835,7 +1837,7 @@ mobilityAdminRoutes.get("/rides", async (c) => {
 
 /** Refunds a ride paid with the wallet (cancelled after the fact or complaint decided for the client). */
 mobilityAdminRoutes.post("/rides/:id/refund", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "refunds.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "ride_not_found");
   const { reason } = await parseBody(c, z.object({ reason: z.string().trim().min(3).max(255) }));
@@ -1856,7 +1858,7 @@ mobilityAdminRoutes.post("/rides/:id/refund", async (c) => {
 /* ---------------- Payment disputes ---------------- */
 
 mobilityAdminRoutes.get("/disputes", async (c) => {
-  requirePermission(c, "finance.read");
+  requirePermission(c, "finance.read", "ride.manage");
   const { status } = parseQuery(c, z.object({ status: z.enum(["open", "resolved"]).default("open") }));
   const rows = await c.var.db.execute(sql`
     SELECT d.id, d.reference, d.status, d.resolution, d.opener_role AS "openerRole", d.reason, d.created_at AS "createdAt", d.resolved_at AS "resolvedAt",
@@ -1870,7 +1872,7 @@ mobilityAdminRoutes.get("/disputes", async (c) => {
 
 /** Everything needed to decide: both parties, the ride, the payment request history, the split and ledger lines, the evidence. */
 mobilityAdminRoutes.get("/disputes/:id", async (c) => {
-  requirePermission(c, "finance.read");
+  requirePermission(c, "finance.read", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "dispute_not_found");
   const db = c.var.db;
@@ -1895,7 +1897,7 @@ mobilityAdminRoutes.get("/disputes/:id", async (c) => {
 });
 
 mobilityAdminRoutes.get("/dispute-files/:id", async (c) => {
-  requirePermission(c, "finance.read");
+  requirePermission(c, "finance.read", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "file_not_found");
   const [f] = (await c.var.db.execute(sql`SELECT id, object_key AS "objectKey", file_name AS "fileName" FROM ride_dispute_files WHERE id = ${id}`)) as unknown as {
@@ -1915,7 +1917,7 @@ mobilityAdminRoutes.get("/dispute-files/:id", async (c) => {
  * Cash: "cash_paid" or "cash_unpaid" records what was established. "dismissed" closes it with no money moved.
  */
 mobilityAdminRoutes.post("/disputes/:id", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "refunds.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "dispute_not_found");
   const input = await parseBody(c, z.object({
@@ -1951,7 +1953,7 @@ mobilityAdminRoutes.post("/disputes/:id", async (c) => {
 /* ---------------- Complaints against professionals ---------------- */
 
 mobilityAdminRoutes.get("/complaints", async (c) => {
-  requirePermission(c, "disputes.manage");
+  requirePermission(c, "disputes.manage", "ride.manage");
   const { status } = parseQuery(c, z.object({ status: z.enum(["received", "in_review", "resolved", "unfounded", "open"]).default("open") }));
   const rows = await c.var.db.execute(sql`SELECT p.id, p.reference, p.reason, p.status, p.created_at AS "createdAt", p.updated_at AS "updatedAt",
       p.category, p.motif, p.urgency, p.anonymous, p.contact_requested AS "contactRequested",
@@ -1965,7 +1967,7 @@ mobilityAdminRoutes.get("/complaints", async (c) => {
 });
 
 mobilityAdminRoutes.get("/complaints/:id", async (c) => {
-  requirePermission(c, "disputes.manage");
+  requirePermission(c, "disputes.manage", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "complaint_not_found");
   const db = c.var.db;
@@ -1987,7 +1989,7 @@ mobilityAdminRoutes.get("/complaints/:id", async (c) => {
 });
 
 mobilityAdminRoutes.get("/complaint-files/:id", async (c) => {
-  requirePermission(c, "disputes.manage");
+  requirePermission(c, "disputes.manage", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "file_not_found");
   const [f] = (await c.var.db.execute(sql`SELECT id, object_key AS "objectKey", file_name AS "fileName" FROM pro_complaint_files WHERE id = ${id}`)) as unknown as {
@@ -2007,7 +2009,7 @@ mobilityAdminRoutes.get("/complaint-files/:id", async (c) => {
  * Nothing is applied to the professional automatically: a measure is a decision written here by a person, after checking.
  */
 mobilityAdminRoutes.post("/complaints/:id", async (c) => {
-  const actor = requirePermission(c, "disputes.manage");
+  const actor = requirePermission(c, "disputes.manage", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "complaint_not_found");
   const input = await parseBody(c, z.object({
@@ -2079,7 +2081,7 @@ const caseLabels = {
  * "suspend", "disable" and "close" end the alert.
  */
 mobilityAdminRoutes.post("/couriers/:id/case", async (c) => {
-  const actor = requirePermission(c, "disputes.manage");
+  const actor = requirePermission(c, "disputes.manage", "ride.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "courier_not_found");
   const { action, note } = await parseBody(c, z.object({
@@ -2137,7 +2139,7 @@ mobilityAdminRoutes.get("/bonuses", async (c) => {
 });
 
 mobilityAdminRoutes.put("/bonuses/threshold", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "rates.manage");
   const { threshold } = await parseBody(c, z.object({ threshold: z.number().int().min(1).max(100000) }));
   await setSetting(c.var.db, BONUS_THRESHOLD_KEY, threshold, actor.id);
   await audit(c, "courier.bonus_threshold_updated", "setting", BONUS_THRESHOLD_KEY, { threshold });
@@ -2180,7 +2182,7 @@ mobilityAdminRoutes.post("/bonuses", async (c) => {
 
 /** Records that the platform fee of a ride was paid by the partner, or waives it. */
 mobilityAdminRoutes.post("/rides/:id/fee", async (c) => {
-  requirePermission(c, "finance.manage");
+  requirePermission(c, "finance.manage", "cash.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "ride_not_found");
   const { status } = await parseBody(c, z.object({ status: z.enum(["paid", "waived"]) }));

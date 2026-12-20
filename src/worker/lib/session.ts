@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 import type { AppEnv, SessionUser } from "../env";
 import { schema } from "../db/client";
 import { randomToken, sha256Hex } from "./crypto";
@@ -124,6 +124,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     blue_badge: boolean;
     roles: string[] | null;
     admin_role: string | null;
+    admin_country: string | null;
     permissions: string[] | null;
     courier: boolean;
     two_factor: boolean;
@@ -133,7 +134,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
            u.blue_badge_at IS NOT NULL AS blue_badge,
            (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id) AS banner_key,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
-           ar.key AS admin_role,
+           ar.key AS admin_role, CASE WHEN ar.key IS NULL THEN NULL ELSE u.admin_country_code END AS admin_country,
            (SELECT array_agg(p.permission) FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id) AS permissions,
            EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id AND co.verification_status = 'approved') AS courier,
            EXISTS (SELECT 1 FROM user_totp t WHERE t.user_id = u.id AND t.enabled_at IS NOT NULL) AS two_factor
@@ -164,6 +165,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     blueBadge: r.blue_badge,
     roles: r.roles ?? [],
     adminRole: r.admin_role,
+    adminCountry: r.admin_country,
     permissions: r.permissions ?? [],
     courier: r.courier,
     security: { twoFactor: r.two_factor, admin: r.admin_role ? "ok" : null },
@@ -232,8 +234,20 @@ export function requireUser(c: Context<AppEnv>): SessionUser {
   return user;
 }
 
-export function requirePermission(c: Context<AppEnv>, permission: string): SessionUser {
+/** One of the permissions is enough (ADMIN, 2026-12-20: narrower roles such as « Caisse » sit beside the wider ones). */
+export function requirePermission(c: Context<AppEnv>, ...permissions: [string, ...string[]]): SessionUser {
   const user = requireUser(c);
-  if (!user.permissions.includes(permission)) throw new ApiError(403, "forbidden");
+  if (!permissions.some((p) => user.permissions.includes(p))) throw new ApiError(403, "forbidden");
   return user;
+}
+
+/** Country an administrator works for (null = every country). */
+export const adminCountry = (c: Context<AppEnv>) => c.var.user?.adminCountry ?? null;
+
+/** An administrator of one country acts only on accounts of that country. `whose` is SQL returning the account's user id. */
+export async function assertAdminCountry(c: Context<AppEnv>, whose: SQL) {
+  const country = adminCountry(c);
+  if (!country) return;
+  const [u] = (await c.var.db.execute(sql`SELECT country_code AS country FROM users WHERE id = (${whose})`)) as unknown as { country: string }[];
+  if (u && u.country !== country) throw new ApiError(403, "admin_other_country");
 }

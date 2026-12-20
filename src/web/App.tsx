@@ -42,6 +42,8 @@ import { GlobalSearchPage } from "./pages/GlobalSearch";
 import { ServicesPage } from "./pages/Services";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminFinances } from "./pages/admin/AdminFinances";
+import { AdminTeam } from "./pages/admin/AdminTeam";
+import { AdminStoreDeliveries } from "./pages/admin/AdminStoreDeliveries";
 import { AdminTraining } from "./pages/admin/AdminTraining";
 import { AdminCases } from "./pages/admin/AdminCases";
 import { AdminReferrals } from "./pages/admin/AdminReferrals";
@@ -405,6 +407,8 @@ export function App() {
         <Route path="taches/:id" element={<AdminTaskDetail />} />
         <Route path="portefeuilles" element={<AdminWallet />} />
         <Route path="finances" element={<AdminFinances />} />
+        <Route path="equipe" element={<AdminTeam />} />
+        <Route path="store/livraisons" element={<AdminStoreDeliveries />} />
         <Route path="remboursements" element={<Lazy><AdminRefunds /></Lazy>} />
         <Route path="securite" element={<Lazy><AdminSecurity /></Lazy>} />
         <Route path="formation" element={<AdminTraining />} />

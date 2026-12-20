@@ -67,6 +67,8 @@ export interface SessionUser {
   blueBadge: boolean;
   roles: string[];
   adminRole: string | null;
+  /** Country an administrator works for; null = every country. */
+  adminCountry: string | null;
   permissions: string[];
   /** Approved rider or driver (NOHIVO RIDE): higher request limit. */
   courier: boolean;

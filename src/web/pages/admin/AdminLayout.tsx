@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { BarChart3, BedDouble,
+import { BarChart3, BedDouble, UsersRound,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldCheck, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
   PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Megaphone, Undo2, type LucideIcon,
@@ -14,7 +14,7 @@ import { ScrollToTop } from "../../components/ScrollToTop";
 import { Spinner } from "../../components/ui";
 import { AdminAccessDenied, AdminLoginPage, AdminTwoFactorGate } from "./AdminLogin";
 
-type Item = { to: string; label: string; icon: LucideIcon; perm: string | null; end?: boolean };
+type Item = { to: string; label: string; icon: LucideIcon; perm: string | string[] | null; end?: boolean };
 
 /**
  * NOHIVO ADMIN: every control and management screen of the platform, grouped by area.
@@ -37,10 +37,11 @@ const groups: { title: string; items: Item[] }[] = [
     items: [
       { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
       { to: "/admin/prestations", label: "Prestations des professionnels", icon: Tags, perm: "moderation.manage" },
-      { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: "pros.verify" },
+      { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: ["pros.verify", "lingo.manage"] },
       { to: "/admin/store", label: "NOHIVO STORE · Vendeurs", icon: Store, perm: "store.read" },
       { to: "/admin/store/produits", label: "NOHIVO STORE · Produits", icon: Smartphone, perm: "store.read" },
       { to: "/admin/store/commandes", label: "NOHIVO STORE · Commandes", icon: ClipboardList, perm: "store.read" },
+      { to: "/admin/store/livraisons", label: "NOHIVO STORE · Livraisons d'un autre pays", icon: Truck, perm: ["store.orders", "rates.manage"] },
       { to: "/admin/store/fournisseurs", label: "NOHIVO STORE · Fournisseurs", icon: Truck, perm: "store.read" },
       { to: "/admin/store/echelonne", label: "NOHIVO STORE · Paiement échelonné", icon: CalendarClock, perm: "store.read" },
       { to: "/admin/store/sav", label: "NOHIVO STORE · SAV, avis, promotions", icon: HeartHandshake, perm: "store.read" },
@@ -66,7 +67,7 @@ const groups: { title: string; items: Item[] }[] = [
     items: [
       { to: "/admin/interventions", label: "Interventions", icon: CalendarCheck, perm: "bookings.read" },
       { to: "/admin/reclamations", label: "Réclamations", icon: ShieldAlert, perm: "disputes.manage" },
-      { to: "/admin/plaintes-professionnels", label: "Signalements des chauffeurs et livreurs", icon: ShieldAlert, perm: "disputes.manage" },
+      { to: "/admin/plaintes-professionnels", label: "Signalements des chauffeurs et livreurs", icon: ShieldAlert, perm: ["disputes.manage", "ride.manage"] },
       { to: "/admin/comptes-signales", label: "Pros et HOME SERVICES signalés", icon: ShieldAlert, perm: "disputes.manage" },
       { to: "/admin/signalements", label: "Signalements", icon: Flag, perm: "moderation.manage" },
     ],
@@ -74,11 +75,11 @@ const groups: { title: string; items: Item[] }[] = [
   {
     title: "Chauffeurs et livreurs",
     items: [
-      { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: "pros.verify" },
+      { to: "/admin/livreurs", label: "Livreurs et chauffeurs", icon: Bike, perm: ["pros.verify", "ride.manage"] },
       { to: "/admin/courses", label: "Courses DELIVERY et GO", icon: RouteIcon, perm: "bookings.read" },
       { to: "/admin/tarifs-courses", label: "Tarifs DELIVERY et GO", icon: Tags, perm: "finance.read" },
       { to: "/admin/lieux", label: "Lieux NOHIVO GO", icon: MapPinned, perm: "geo.manage" },
-      { to: "/admin/litiges-courses", label: "Litiges de paiement", icon: Scale, perm: "finance.read" },
+      { to: "/admin/litiges-courses", label: "Litiges de paiement", icon: Scale, perm: ["finance.read", "ride.manage"] },
       { to: "/admin/primes", label: "Primes du mois", icon: Gift, perm: "finance.read" },
     ],
   },
@@ -100,6 +101,7 @@ const groups: { title: string; items: Item[] }[] = [
     items: [
       { to: "/admin/securite", label: "Sécurité et performances", icon: ShieldCheck, perm: "security.read" },
       { to: "/admin/journal", label: "Journal de tout le système", icon: ScrollText, perm: "audit.read" },
+      { to: "/admin/equipe", label: "Équipe et rôles", icon: UsersRound, perm: "admins.manage" },
       { to: "/admin/parametres", label: "Paramètres", icon: Settings, perm: null },
     ],
   },
@@ -118,13 +120,22 @@ const ROLE_LABELS: Record<string, string> = {
   store_logistics: "STORE · Responsable logistique",
   store_support: "STORE · Service client",
   store_auditor: "STORE · Auditeur",
+  pros_verifier: "Vérification des pros",
+  ride_manager: "Responsable RIDE",
+  cashier: "Caisse : retraits et recharges",
+  refunds_manager: "Remboursements",
+  rates_manager: "Tarifs et commissions",
+  lingo_manager: "NOHIVO LINGO",
+  ads_manager: "NOHIVO ADS",
+  content_manager: "Contenu de l'accueil",
+  auditor: "Auditeur général",
 };
 
 function Sidebar({ permissions, onNavigate }: { permissions: string[]; onNavigate?: () => void }) {
   return (
     <nav aria-label="Administration" className="flex flex-col gap-5 px-3 pb-6">
       {groups.map((g) => {
-        const visible = g.items.filter((i) => i.perm === null || permissions.includes(i.perm));
+        const visible = g.items.filter((i) => i.perm === null || (Array.isArray(i.perm) ? i.perm : [i.perm]).some((p) => permissions.includes(p)));
         if (!visible.length) return null;
         return (
           <div key={g.title}>
@@ -177,7 +188,7 @@ export function AdminLayout() {
   if (!user.adminRole) return <AdminAccessDenied />;
   if (user.security?.admin === "setup" || user.security?.admin === "verify") return <AdminTwoFactorGate state={user.security.admin} />;
 
-  const role = ROLE_LABELS[user.adminRole] ?? user.adminRole;
+  const role = ROLE_LABELS[user.adminRole] ?? (user.adminRole.startsWith("custom_") ? "Rôle sur mesure" : user.adminRole);
   const signOut = async () => { await logout(); };
 
   return (
