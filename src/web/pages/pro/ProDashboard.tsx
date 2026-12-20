@@ -2,7 +2,8 @@ import { DeviceFields, deviceComplete } from "../../components/DeviceFields";
 import { RefereeForm } from "../../components/RefereeForm";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isBusinessKind } from "../../lib/business";
-import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
+import { PRO_SIGNUP_PATH } from "../../lib/platform";
+import { isClientApp } from "../../lib/space";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { Link, Navigate } from "react-router";
 import { BadgeCheck, Eye, FileText, Trash2, Upload } from "lucide-react";
@@ -449,15 +450,14 @@ export function ProDashboard() {
   useEffect(() => { load(); }, [load]);
 
   if (!data) return <Spinner />;
-  // New professional profiles are created on the website, not in the mobile apps.
-  if (!data.profile && isMobileApp()) {
+  // New professional profiles are not created in the clients' app; NOHIVO WORKERS and the website guide them step by step.
+  if (!data.profile && isClientApp()) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10">
         <ProSignupOnWeb />
       </div>
     );
   }
-  // On the website, new professionals are guided step by step.
   if (!data.profile) return <Navigate to={PRO_SIGNUP_PATH} replace />;
   const currency = countries.find((c) => c.code === data.profile?.countryCode)?.currencyCode ?? "XAF";
 

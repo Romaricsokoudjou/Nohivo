@@ -1,5 +1,5 @@
 import { deleteObject, putObject } from "../lib/storage";
-import { isAppRequest } from "../lib/client";
+import { isClientAppRequest } from "../lib/client";
 import { Hono } from "hono";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -360,8 +360,8 @@ myProRoutes.put("/", async (c) => {
       await tx.update(schema.proProfiles).set(values).where(eq(schema.proProfiles.id, profile.id));
     });
   } else {
-    // New professional profiles are created on the website only.
-    if (isAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
+    // New professional profiles are created in NOHIVO WORKERS or on the website, not in the clients' app.
+    if (isClientAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
     const slug = `${slugify(input.displayName)}-${randomToken(3)}`;
     await db.insert(schema.proProfiles).values({ ...values, userId: user.id, slug });
     await db.insert(schema.userRoles).values({ userId: user.id, role: "pro" }).onConflictDoNothing();

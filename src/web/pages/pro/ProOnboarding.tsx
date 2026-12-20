@@ -2,21 +2,21 @@ import { DeviceFields, deviceComplete } from "../../components/DeviceFields";
 import { RefereeForm } from "../../components/RefereeForm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { businessSpace, isBusinessKind } from "../../lib/business";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import {
-  ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Building2, Camera, Check, Circle, Clock, ExternalLink, FileText, Hammer, MapPin,
+  ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Building2, Camera, Check, Circle, Clock, FileText, Hammer, MapPin,
   Search, ShieldCheck, Trash2, Upload, UserRound, Wrench,
 } from "lucide-react";
 import { Turnstile } from "../../components/Turnstile";
 import { Alert, Field, PasswordInput, Spinner } from "../../components/ui";
-import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
+import { isClientApp } from "../../lib/space";
+import { PRO_SIGNUP_PATH } from "../../lib/platform";
 import { EmailCodeStep, normalizeMemberId, useIntermediary, type PendingCheck } from "../Auth";
 import { storedReferral } from "../../lib/referral";
 import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
-import { isMobileApp, openOnWebsite, PRO_SIGNUP_PATH } from "../../lib/platform";
 import { ITEM_STEP, itemLabel, MAX_TRADES, ONBOARDING_STEPS, type OnboardingStep, type ProFileChecklist } from "../../lib/proFile";
 import { useCatalog, useCities, useCountries, flag } from "../../lib/ref";
 import { SpokenLanguagesPicker } from "../../components/ProFields";
@@ -59,41 +59,6 @@ function useErrors() {
     if (err?.issues?.length) return err.issues.map((i) => i.message).join(" ");
     return errorText(err?.code ?? "unknown");
   }, [errorText]);
-}
-
-/* ------------------------------------------------------------------ */
-/* Inside the mobile apps: the sign-up opens on the website            */
-/* ------------------------------------------------------------------ */
-
-function OpenOnWebsite() {
-  const { l } = useL();
-  const [failed, setFailed] = useState(false);
-  const opened = useRef(false);
-  const open = useCallback(() => openOnWebsite(PRO_SIGNUP_PATH).then((ok) => setFailed(!ok)), []);
-  useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    open();
-  }, [open]);
-  return (
-    <div className="mx-auto max-w-xl space-y-6 px-4 py-12 text-center">
-      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-800 text-gold-300">
-        <ExternalLink className="h-7 w-7" aria-hidden="true" />
-      </span>
-      <h1 className="font-display text-3xl font-bold text-ink">{l("Inscription professionnelle", "Professional sign-up")}</h1>
-      <p className="text-slate-600">
-        {l(
-          "Le site NOHIVO s'ouvre dans votre navigateur pour vous guider question par question. Revenez ensuite dans l'application et connectez-vous avec le même compte.",
-          "The NOHIVO website opens in your browser to guide you question by question. Then come back to the app and log in with the same account.",
-        )}
-      </p>
-      <button type="button" className="btn-gold px-6 py-3 text-base" onClick={open}>
-        {l("Ouvrir le site NOHIVO", "Open the NOHIVO website")}
-        <ExternalLink className="h-5 w-5" aria-hidden="true" />
-      </button>
-      {failed && <ProSignupOnWeb compact />}
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -274,8 +239,13 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
 /* Main page                                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The guided professional sign-up, question by question, completed where it starts: in NOHIVO WORKERS (Android
+ * app or icon on the iPhone) as on the website (Romaric, 2026-12-20: « L'inscription doit se compléter dans
+ * l'application »). Only the clients' NOHIVO app sends a professional to NOHIVO WORKERS instead.
+ */
 export function ProOnboardingPage() {
-  if (isMobileApp()) return <OpenOnWebsite />;
+  if (isClientApp()) return <Navigate to="/devenir-pro" replace />;
   return <Wizard />;
 }
 

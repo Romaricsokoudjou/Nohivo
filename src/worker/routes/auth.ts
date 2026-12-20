@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { isAppRequest } from "../lib/client";
+import { isClientAppRequest } from "../lib/client";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -93,8 +93,8 @@ function isPhoneConflict(err: unknown) {
 authRoutes.post("/register", async (c) => {
   const input = await parseBody(c, registerSchema);
   await requireTurnstile(c);
-  // Professionals sign up on the website only; the mobile apps create client accounts.
-  if (input.accountType === "pro" && isAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
+  // Professionals sign up in NOHIVO WORKERS or on the website; the clients' app creates client accounts.
+  if (input.accountType === "pro" && isClientAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
   const db = c.var.db;
 
   const [country] = await db

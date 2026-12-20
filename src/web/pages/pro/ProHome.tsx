@@ -10,7 +10,8 @@ import { CaseExplanation } from "../../components/CaseExplanation";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
-import { isMobileApp, PRO_SIGNUP_PATH } from "../../lib/platform";
+import { PRO_SIGNUP_PATH } from "../../lib/platform";
+import { isClientApp } from "../../lib/space";
 import { ITEM_STEP, itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { businessSpace, isBusinessKind } from "../../lib/business";
 import { DOCUMENT_LABELS, PRO_ACCOUNT_PATH, proAccountLabel, proAccountTone, type ProAccountStatus } from "../../lib/proAccount";
@@ -193,8 +194,8 @@ export function ProHomePage() {
   if (!user) return <ProWelcome />;
   if (!data) return <Spinner />;
   if (!data.profile) {
-    // The consumer apps never create professional accounts; everywhere else, the guided sign-up opens.
-    if (isMobileApp()) return <div className="mx-auto max-w-2xl px-4 py-10"><ProSignupOnWeb /></div>;
+    // The clients' app never creates professional accounts; everywhere else, NOHIVO WORKERS included, the guided sign-up opens.
+    if (isClientApp()) return <div className="mx-auto max-w-2xl px-4 py-10"><ProSignupOnWeb /></div>;
     return <Navigate to={PRO_SIGNUP_PATH} replace />;
   }
 
