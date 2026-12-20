@@ -4,6 +4,7 @@ import { ArrowLeft, BadgeCheck, ChevronRight, KeyRound, MapPin, Navigation, Phon
 import { Alert, Field, PageTitle, Spinner, Stars } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
+import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { REPORT_CATEGORIES, REPORT_URGENCIES, reportLabel, urgencyLabel, type ReportUrgency } from "../../lib/reportCatalog";
@@ -72,7 +73,7 @@ export function RideDetailPage() {
 
   // Follow the ride while it is under way.
   useEffect(() => {
-    const awaitingPayment = ride?.status === "completed" && ride.paymentMethod === "wallet" && ride.paymentState === "held";
+    const awaitingPayment = ride?.status === "completed" && ride.paymentMethod === "wallet" && (ride.paymentState === "held" || ride.paymentState === "unpaid");
     if (!ride || !(isActive(ride.status) || awaitingPayment)) return;
     const t = setInterval(load, awaitingPayment ? 8000 : 15000);
     return () => clearInterval(t);
@@ -148,6 +149,7 @@ export function RideDetailPage() {
               <p className="mt-1 text-xs text-slate-500">
                 {ride.paymentState === "refunded" ? l("Payé avec le portefeuille, remboursé.", "Paid from the wallet, refunded.")
                   : ride.paymentState === "paid" ? l("Payé avec le portefeuille NOHIVO.", "Paid with the NOHIVO wallet.")
+                  : ride.paymentState !== "held" ? (isClient ? l("À payer à l'arrivée.", "Paid on arrival.") : l("Payé par le client à l'arrivée.", "Paid by the client on arrival."))
                   : isClient ? l("Réservé sur votre portefeuille. Vous confirmerez le paiement à l'arrivée.", "Reserved on your wallet. You confirm the payment on arrival.")
                   : l("Réservé sur le portefeuille du client. Rien à encaisser.", "Reserved on the client's wallet. Nothing to collect.")}
               </p>
@@ -244,10 +246,14 @@ export function RideDetailPage() {
           {isClient && (ride.status === "requested" || ride.status === "accepted") && (() => {
             const fee = ride.status === "accepted" ? ride.cancelInfo?.feeMinor ?? 0 : 0;
             const km = formatKm(ride.cancelInfo?.approachM ?? 0, lang);
+            const held = ride.paymentMethod === "wallet" && ride.paymentState === "held";
             const question = fee > 0
-              ? l(`Annuler cette course ? ${formatMoney(fee, ride.currencyCode, lang)} seront versés au chauffeur pour ${km} parcourus. Le reste vous est remboursé.`,
-                  `Cancel this ride? ${formatMoney(fee, ride.currencyCode, lang)} go to the driver for ${km} driven. The rest is refunded to you.`)
-              : l("Annuler cette course ? Elle vous est remboursée en entier.", "Cancel this ride? It is refunded in full.");
+              ? held
+                ? l(`Annuler cette course ? ${formatMoney(fee, ride.currencyCode, lang)} seront versés au chauffeur pour ${km} parcourus. Le reste vous est remboursé.`,
+                    `Cancel this ride? ${formatMoney(fee, ride.currencyCode, lang)} go to the driver for ${km} driven. The rest is refunded to you.`)
+                : l(`Annuler cette course ? ${formatMoney(fee, ride.currencyCode, lang)} seront à payer au chauffeur pour ${km} parcourus.`,
+                    `Cancel this ride? ${formatMoney(fee, ride.currencyCode, lang)} will be owed to the driver for ${km} driven.`)
+              : held ? l("Annuler cette course ? Elle vous est remboursée en entier.", "Cancel this ride? It is refunded in full.") : l("Annuler cette course ?", "Cancel this ride?");
             return (
               <div className="space-y-1">
                 <button className="btn-outline w-full" disabled={action.busy}
@@ -284,7 +290,10 @@ export function RideDetailPage() {
           )}
           {isClient && <ReviewsAndComplaint ride={ride} busy={action.busy} act={act} />}
           {ride.status === "cancelled" && ride.cancelReason && <Alert kind="info">{ride.cancelReason}</Alert>}
-          {ride.status === "cancelled" && (ride.cancelFeeMinor ?? 0) > 0 && (
+          {isClient && ride.status === "cancelled" && ride.paymentState === "fee_due" && (ride.cancelFeeMinor ?? 0) > 0 && (
+            <PayNowBox ride={ride} kind="fee" amountMinor={ride.cancelFeeMinor!} busy={action.busy} act={act} />
+          )}
+          {ride.status === "cancelled" && (ride.cancelFeeMinor ?? 0) > 0 && !(isClient && ride.paymentState === "fee_due") && (
             <p className="text-sm text-slate-600">{isClient ? l("Frais d'annulation versés au chauffeur", "Cancellation fee paid to the driver") : l("Frais d'annulation reçus", "Cancellation fee received")} : {formatMoney(ride.cancelFeeMinor!, ride.currencyCode, lang)}</p>
           )}
           <DisputeBox ride={ride} busy={action.busy} act={act} />
@@ -375,7 +384,7 @@ function PaymentBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act:
   const l = L(lang);
   const isClient = ride.role === "client";
   const money = (v: number) => formatMoney(v, ride.currencyCode, lang);
-  const awaiting = ride.paymentMethod === "wallet" && ride.paymentState === "held" && ride.status === "completed";
+  const awaiting = ride.paymentMethod === "wallet" && (ride.paymentState === "held" || ride.paymentState === "unpaid") && ride.status === "completed";
   if (ride.settlement) {
     return (
       <section className="card border-emerald-300 bg-emerald-50 p-5 text-sm">
@@ -388,6 +397,7 @@ function PaymentBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act:
     );
   }
   if (!awaiting) return null;
+  if (isClient && ride.paymentState === "unpaid") return <PayNowBox ride={ride} kind="ride" amountMinor={ride.priceMinor} busy={busy} act={act} />;
   if (isClient) {
     return (
       <section className="card space-y-3 border-gold-300 bg-gold-50 p-5">
@@ -409,6 +419,40 @@ function PaymentBox({ ride, busy, act }: { ride: RideDetail; busy: boolean; act:
       <p className="font-semibold text-ink">{ride.paymentDeclinedAt ? l("Le client n'a pas confirmé le paiement.", "The client did not confirm the payment.") : l("En attente de la confirmation du client.", "Waiting for the client's confirmation.")}</p>
       <button className="btn-primary w-full" disabled={busy} onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/request-payment`), l("Paiement redemandé au client.", "Payment requested again."))}>
         {l("Redemander le paiement", "Request the payment again")}
+      </button>
+    </section>
+  );
+}
+
+/**
+ * The client pays on arrival (Romaric, 2026-12-20): Mobile Money or the wallet. Mobile Money tops the wallet up with the
+ * amount, then the ride (or the cancellation fee) is paid from it and the partner is credited at once.
+ */
+function PayNowBox({ ride, kind, amountMinor, busy, act }: {
+  ride: RideDetail; kind: "ride" | "fee"; amountMinor: number; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => void;
+}) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const pay = usePayState("momo");
+  const { info, reload } = useWalletInfo();
+  const momo = useMomoPay();
+  const path = kind === "ride" ? "pay" : "pay-fee";
+  const ready = payReady(pay.method, pay.momo, amountMinor, info);
+  const done = kind === "ride" ? l("Course payée. Merci !", "Ride paid. Thank you!") : l("Frais payés.", "Fee paid.");
+  const submit = () => act(async () => {
+    const payNow = () => api.post(`/mobility/rides/${ride.id}/${path}`);
+    if (pay.method === "momo") await momo.run(amountMinor, pay.momo, async () => { await payNow(); });
+    else await payNow();
+    reload();
+  }, done);
+  return (
+    <section className="card space-y-3 border-gold-300 bg-gold-50 p-5">
+      {momo.element}
+      <p className="text-sm font-semibold text-ink">{kind === "ride" ? l("Payer la course", "Pay for the ride") : l("Frais d'annulation", "Cancellation fee")}</p>
+      <p className="font-display text-3xl font-bold text-brand-800">{formatMoney(amountMinor, ride.currencyCode, lang)}</p>
+      <PayChoice methods={["momo", "wallet"]} method={pay.method} onMethod={pay.setMethod} momo={pay.momo} onMomo={pay.setMomo} amountMinor={amountMinor} wallet={info} />
+      <button className="btn-primary w-full" disabled={busy || momo.waiting || !ready} onClick={submit}>
+        {kind === "ride" ? l("Payer la course", "Pay for the ride") : l("Payer", "Pay")}
       </button>
     </section>
   );

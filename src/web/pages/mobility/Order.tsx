@@ -4,7 +4,7 @@ import { Bike, Bus, Car, CarFront, Clock, LocateFixed, MapPin, Navigation, Packa
 import { Alert, Field } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { AddressField } from "../../components/AddressField";
-import { QuickTopup } from "../Wallet";
+import { PayChoice, payReady, usePayState, useWalletInfo } from "../../components/PayChoice";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -40,20 +40,17 @@ export function OrderRidePage({ service }: { service: Service }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
-  // NOHIVO RIDE (Romaric, 2026-12-20): every ride and delivery is paid with the wallet; what is missing is topped up here.
-  const pay = "wallet" as const;
-  const [walletKey, setWalletKey] = useState(0);
-  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number; totalMinor?: number } | null>(null);
+  // NOHIVO RIDE (Romaric, 2026-12-20, 23:50 UTC): Mobile Money, the wallet (only with enough on it) or cash; paid on arrival.
+  const payState = usePayState("momo");
   const [bonusBp, setBonusBp] = useState(350);
 
-  // Wallet balance (top-ups and bonuses) to offer paying with it, which earns the 5 % bonus.
+  // Bonus rate shown under the price.
   useEffect(() => {
     if (!user) return;
-    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number; totalMinor?: number }[]; referral: { bonusRateBp: number } }>("/me/wallet")
-      .then((r) => { setWallet(r.wallets[0] ?? null); setBonusBp(r.referral.bonusRateBp); }).catch(() => setWallet(null));
-  }, [user, walletKey]);
-  const spendable = wallet && estimate && wallet.currency === estimate.currencyCode ? (wallet.totalMinor ?? wallet.balanceMinor + wallet.bonusMinor) : null;
-  const walletEnough = spendable != null && estimate != null && spendable >= estimate.priceMinor;
+    api.get<{ referral: { bonusRateBp: number } }>("/me/wallet").then((r) => setBonusBp(r.referral.bonusRateBp)).catch(() => undefined);
+  }, [user]);
+  const { info: walletInfo } = useWalletInfo(!!user);
+  const walletEnough = payReady(payState.method, payState.momo, estimate?.priceMinor ?? null, walletInfo);
 
   useEffect(() => {
     api.get<{ tariffs: Tariff[] }>(`/mobility/tariffs?country=${country}`).then((r) => setTariffs(r.tariffs.filter((t) => t.service === service))).catch(() => setTariffs([]));
@@ -129,7 +126,7 @@ export function OrderRidePage({ service }: { service: Service }) {
         pickupAddress: form.pickupAddress, dropoffAddress: form.dropoffAddress,
         scheduledAt: later ? localInputToIso(when) : undefined,
         note: form.note || undefined,
-        paymentMethod: pay,
+        paymentMethod: payState.method,
         ...(flash
           ? { packageDescription: form.packageDescription, recipientName: form.recipientName, recipientPhone: form.recipientPhone }
           : { passengers: Number(form.passengers) }),
@@ -137,6 +134,11 @@ export function OrderRidePage({ service }: { service: Service }) {
       navigate(`/courses/${r.ride.id}`);
     } catch (err) {
       const e2 = err as ApiRequestError;
+      // A ride or a cancellation fee still to pay: straight to it.
+      if (e2.code === "ride_payment_due") {
+        const d = await api.get<{ due: { id: string }[] }>("/mobility/payments-due").catch(() => null);
+        if (d?.due[0]) return navigate(`/courses/${d.due[0].id}`);
+      }
       setError(e2.issues?.length ? errorText("validation_failed") : errorText(e2.code));
     } finally {
       setBusy(false);
@@ -288,9 +290,8 @@ export function OrderRidePage({ service }: { service: Service }) {
                       <p className="text-sm text-slate-600">{l("Prix", "Price")} · {formatKm(estimate.distanceM, lang)}</p>
                       <p className="font-display text-3xl font-bold text-brand-800">{formatMoney(estimate.priceMinor, estimate.currencyCode, lang)}</p>
                     </div>
-                    <p className="max-w-[12rem] text-right text-xs text-slate-500">
-                      {l("Payé avec votre portefeuille", "Paid from your wallet")}
-                      {walletEnough && <span className="block text-brand-700">+{formatMoney(Math.floor((estimate.priceMinor * bonusBp) / 10000), estimate.currencyCode, lang)} {l("de bonus", "bonus")}</span>}
+                    <p className="max-w-[12rem] text-right text-xs text-brand-700">
+                      +{formatMoney(Math.floor((estimate.priceMinor * bonusBp) / 10000), estimate.currencyCode, lang)} {l("de bonus", "bonus")}
                     </p>
                   </div>
                 ) : estimateError ? (
@@ -300,11 +301,9 @@ export function OrderRidePage({ service }: { service: Service }) {
                 )}
               </div>
 
-              {user && estimate && !walletEnough && (
-                <div className="space-y-2">
-                  <Alert kind="info">{l(`Il manque ${formatMoney(estimate.priceMinor - (spendable ?? 0), estimate.currencyCode, lang)} pour commander.`, `${formatMoney(estimate.priceMinor - (spendable ?? 0), estimate.currencyCode, lang)} is missing to order.`)}</Alert>
-                  <QuickTopup missingMinor={estimate.priceMinor - (spendable ?? 0)} onDone={() => setWalletKey((k) => k + 1)} />
-                </div>
+              {user && (
+                <PayChoice methods={["momo", "wallet", "cash"]} method={payState.method} onMethod={payState.setMethod}
+                  momo={payState.momo} onMomo={payState.setMomo} amountMinor={estimate?.priceMinor ?? null} wallet={walletInfo} />
               )}
               {error && <Alert>{error}</Alert>}
               <button className="btn-primary w-full py-3 text-base" disabled={busy || (!!user && (!estimate || !walletEnough))}>
