@@ -1,3 +1,4 @@
+import { hasAny } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Plus, Trash2 } from "lucide-react";
@@ -22,6 +23,7 @@ interface Withdrawal {
   id: string; amountMinor: number; feeMinor: number; netMinor: number | null; source: string; currency: string; method: string; accountNumber: string; accountName: string; status: string;
   reference: string | null; note: string | null; createdAt: string; userName: string; email: string | null; phone: string | null;
   proName: string | null; proSlug: string | null; verification: string | null;
+  needsSecond?: boolean; approvedById?: string | null; approvedByName?: string | null;
 }
 type Account = { method: string; number: string; holder: string };
 
@@ -31,7 +33,7 @@ type Balance = { currency: string; balanceMinor: number };
 
 export function AdminWallet() {
   const { user } = useAuth();
-  const canManage = !!user?.permissions.includes("finance.manage");
+  const canManage = hasAny(user, "finance.manage", "cash.manage");
   const [tab, setTab] = useState<"withdrawals" | "topups" | "accounts" | "nohivo">("withdrawals");
   const [summary, setSummary] = useState<Summary | null>(null);
   const loadSummary = useCallback(() => { api.get<Summary>("/admin/wallet/summary").then(setSummary); }, []);
@@ -111,7 +113,7 @@ function Withdrawals({ canManage, onChange }: { canManage: boolean; onChange: ()
                   </p>
                   <p className="text-xs text-slate-500">Demandé le {formatDateTime(w.createdAt, "fr")}{w.reference ? ` · Référence ${w.reference}` : ""}{w.note ? ` · ${w.note}` : ""}</p>
                 </div>
-                {w.status === "pending" && canManage ? <WithdrawalDecision id={w.id} onDone={() => { load(); onChange(); }} /> : moneyStatus(w.status, "fr")}
+                {w.status === "pending" && canManage ? <WithdrawalDecision w={w} onDone={() => { load(); onChange(); }} /> : moneyStatus(w.status, "fr")}
               </div>
             </li>
           ))}
@@ -121,17 +123,33 @@ function Withdrawals({ canManage, onChange }: { canManage: boolean; onChange: ()
   );
 }
 
-function WithdrawalDecision({ id, onDone }: { id: string; onDone: () => void }) {
+function WithdrawalDecision({ w, onDone }: { w: Withdrawal; onDone: () => void }) {
+  const { user } = useAuth();
+  const id = w.id;
   const { msg, busy, run } = useAction();
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  // Large amount: one administrator confirms, another one sends.
+  const waitFirst = w.needsSecond && !w.approvedById;
+  const mine = w.needsSecond && w.approvedById === user?.id;
   return (
     <div className="w-full max-w-sm space-y-2 text-sm">
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api.post(`/admin/wallet/withdrawals/${id}`, { action: "paid", reference })).then((ok) => ok && onDone()); }}>
-        <input className="input py-1.5" placeholder="Référence du transfert" required value={reference} onChange={(e) => setReference(e.target.value)} />
-        <button className="btn-primary shrink-0 py-1.5" disabled={busy}>Valider l'envoi</button>
-      </form>
+      {waitFirst ? (
+        <button className="btn-primary w-full py-1.5" disabled={busy} onClick={() => run(() => api.post(`/admin/wallet/withdrawals/${id}`, { action: "approve" })).then((ok) => ok && onDone())}>
+          Confirmer (1re validation sur 2)
+        </button>
+      ) : mine ? (
+        <p className="rounded-lg bg-gold-50 p-2 text-xs text-brand-900">Vous avez confirmé. Un autre administrateur envoie l'argent.</p>
+      ) : (
+        <>
+          {w.needsSecond && <p className="text-xs text-slate-500">Confirmé par {w.approvedByName}</p>}
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api.post(`/admin/wallet/withdrawals/${id}`, { action: "paid", reference })).then((ok) => ok && onDone()); }}>
+            <input className="input py-1.5" placeholder="Référence du transfert" required value={reference} onChange={(e) => setReference(e.target.value)} />
+            <button className="btn-primary shrink-0 py-1.5" disabled={busy}>Valider l'envoi</button>
+          </form>
+        </>
+      )}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api.post(`/admin/wallet/withdrawals/${id}`, { action: "rejected", note })).then((ok) => ok && onDone()); }}>
         <input className="input py-1.5" placeholder="Motif du refus" required value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="btn-outline shrink-0 py-1.5" disabled={busy}>Refuser</button>

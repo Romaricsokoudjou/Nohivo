@@ -229,13 +229,13 @@ export async function tellClient(db: Database, userId: string, requestId: string
 export interface RequestRow {
   id: string; number: string; userId: string; sourceType: SourceType; sourceId: string; service: Service; currency: string;
   paidMinor: number; requestedMinor: number; approvedMinor: number | null; refundedMinor: number; status: RefundStatus;
-  method: string | null; executionKey: string | null;
+  method: string | null; executionKey: string | null; decidedBy: string | null;
 }
 
 export async function lockRequest(tx: Executor, id: string): Promise<RequestRow> {
   const [r] = (await tx.execute(sql`SELECT id, number, user_id AS "userId", source_type AS "sourceType", source_id AS "sourceId", service,
       currency_code AS currency, paid_minor::float8 AS "paidMinor", requested_minor::float8 AS "requestedMinor", approved_minor::float8 AS "approvedMinor",
-      refunded_minor::float8 AS "refundedMinor", status, method, execution_key AS "executionKey"
+      refunded_minor::float8 AS "refundedMinor", status, method, execution_key AS "executionKey", decided_by AS "decidedBy"
     FROM refund_requests WHERE id = ${id} FOR UPDATE`)) as unknown as RequestRow[];
   if (!r) throw new ApiError(404, "refund_not_found");
   return { ...r, paidMinor: Number(r.paidMinor), requestedMinor: Number(r.requestedMinor),

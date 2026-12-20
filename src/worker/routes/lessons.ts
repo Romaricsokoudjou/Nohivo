@@ -593,7 +593,7 @@ adminLessonRoutes.use(async (c, next) => {
 });
 
 adminLessonRoutes.get("/offers", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "lingo.manage");
   const { status } = parseQuery(c, z.object({ status: z.enum(["pending", "approved", "rejected", "draft"]).default("pending") }));
   const rows = await c.var.db.execute(sql`
     SELECT o.id, tl.name_fr AS language, o.is_native AS "isNative", o.level, o.status, o.submitted_at AS "submittedAt",
@@ -608,7 +608,7 @@ adminLessonRoutes.get("/offers", async (c) => {
 });
 
 adminLessonRoutes.get("/offers/:id", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "lingo.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "offer_not_found");
   const db = c.var.db;
@@ -638,7 +638,7 @@ adminLessonRoutes.get("/offers/:id", async (c) => {
 });
 
 adminLessonRoutes.get("/documents/:id/file", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "lingo.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "document_not_found");
   const rows = await c.var.db.execute<{ key: string; fileName: string }>(
@@ -658,7 +658,7 @@ adminLessonRoutes.get("/documents/:id/file", async (c) => {
 });
 
 adminLessonRoutes.post("/offers/:id/decision", async (c) => {
-  const actor = requirePermission(c, "pros.verify");
+  const actor = requirePermission(c, "pros.verify", "lingo.manage");
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "offer_not_found");
   const { decision, note } = await parseBody(c, z.object({ decision: z.enum(["approved", "rejected"]), note: z.string().trim().max(1000).optional() }));

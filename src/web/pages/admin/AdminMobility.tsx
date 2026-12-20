@@ -1,3 +1,4 @@
+import { hasAny } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
@@ -378,7 +379,7 @@ function CourierSubscription({ id, sub, history, act, busy }: {
 }) {
   const { user } = useAuth();
   const [note, setNote] = useState("");
-  const canRecord = user?.permissions.includes("finance.manage");
+  const canRecord = hasAny(user, "finance.manage", "cash.manage");
   const price = sub.priceMinor != null && sub.currencyCode ? formatMoney(sub.priceMinor, sub.currencyCode, "fr") : null;
   return (
     <div className="rounded-xl border border-slate-200 p-4 text-sm">
@@ -441,7 +442,7 @@ export function AdminPartnerSubscriptions() {
   const [fixed, setFixed] = useState<Record<string, string>>({});
   const [rateDraft, setRateDraft] = useState("");
   const action = useAction();
-  const canEdit = user?.permissions.includes("finance.manage");
+  const canEdit = hasAny(user, "finance.manage", "rates.manage");
   const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
 
   const load = useCallback(() => {
@@ -729,7 +730,7 @@ export function AdminMobilityTariffs() {
   const [rows, setRows] = useState<TariffRow[] | null>(null);
   const [form, setForm] = useState({ cityId: "", service: "flash" as Service, vehicleType: "moto" as Vehicle, base: "", perKm: "", min: "", perHour: "", pause: "", minKm: "", fee: "0" });
   const action = useAction();
-  const canEdit = user?.permissions.includes("finance.manage");
+  const canEdit = hasAny(user, "finance.manage", "rates.manage");
   const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
   const factor = ["XAF", "XOF", "GNF", "RWF"].includes(currency) ? 1 : 100;
 
@@ -821,7 +822,7 @@ export function AdminRides() {
   const [service, setService] = useState("");
   const [data, setData] = useState<{ rides: AdminRide[]; totals: Totals[] } | null>(null);
   const action = useAction();
-  const canManage = user?.permissions.includes("finance.manage");
+  const canManage = hasAny(user, "finance.manage", "cash.manage", "refunds.manage");
   const load = useCallback(() => {
     setData(null);
     const q = new URLSearchParams();

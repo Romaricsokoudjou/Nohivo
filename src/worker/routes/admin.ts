@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
-import { requirePermission, requireUser } from "../lib/session";
+import { adminCountry, assertAdminCountry, requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
 import { eraseAccount } from "../lib/accountDeletion";
 import { refundBooking, releaseBooking } from "../lib/wallet";
@@ -15,6 +15,7 @@ import { refreshRating } from "./jobs";
 import { mobilityAdminRoutes } from "./mobility";
 import { adminOverviewRoutes } from "./adminOverview";
 import { adminLedgerRoutes } from "./adminLedger";
+import { adminTeamRoutes } from "./adminTeam";
 import { missingApprovedDocuments, proFileStatus } from "../lib/proFile";
 import { proReputation } from "../lib/proReputation";
 import { loadProAccountStatus, PRO_ACCOUNT_STATUSES, proAccountStatusSql } from "../lib/proAccount";
@@ -31,6 +32,7 @@ adminRoutes.use(async (c, next) => {
 // General dashboard and tasks delegated between administrative accounts.
 adminRoutes.route("/", adminOverviewRoutes);
 adminRoutes.route("/", adminLedgerRoutes);
+adminRoutes.route("/", adminTeamRoutes);
 
 /* ---------------- Dashboard ---------------- */
 
@@ -77,6 +79,7 @@ adminRoutes.get("/users", async (c) => {
   }
   if (p.role) filters.push(sql`EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = ${p.role})`);
   if (p.status) filters.push(sql`u.status = ${p.status}`);
+  if (adminCountry(c)) filters.push(sql`u.country_code = ${adminCountry(c)}`);
   const rows = await c.var.db.execute(sql`
     SELECT u.id, u.member_id AS "memberId", u.activated_at IS NOT NULL AS activated,
            u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.whatsapp, u.status,
@@ -250,6 +253,7 @@ adminRoutes.get("/verifications", async (c) => {
     filters.push(sql`pp.verification_status = ${p.status}`);
   }
   if (p.account) filters.push(sql`${proAccountStatusSql} = ${p.account}`);
+  if (adminCountry(c)) filters.push(sql`u.country_code = ${adminCountry(c)}`);
   if (!filters.length) filters.push(sql`true`);
   const rows = await c.var.db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.kind, pp.verification_status AS status,
@@ -372,6 +376,7 @@ adminRoutes.post("/documents/:id/review", async (c) => {
 adminRoutes.post("/verifications/:proId/decision", async (c) => {
   const actor = requirePermission(c, "pros.verify");
   const proId = c.req.param("proId");
+  if (z.string().uuid().safeParse(proId).success) await assertAdminCountry(c, sql`SELECT user_id FROM pro_profiles WHERE id = ${proId}`);
   const { decision, reason } = await parseBody(
     c,
     z.object({ decision: z.enum(["approved", "rejected"]), reason: z.string().trim().max(1000).optional() }),
@@ -702,7 +707,7 @@ const ruleSchema = z.object({
 });
 
 adminRoutes.post("/commission-rules", async (c) => {
-  requirePermission(c, "finance.manage");
+  requirePermission(c, "finance.manage", "rates.manage");
   const input = await parseBody(c, ruleSchema);
   const [country] = await c.var.db.select().from(schema.countries).where(eq(schema.countries.code, input.countryCode));
   if (!country) throw new ApiError(422, "country_invalid");
@@ -715,7 +720,7 @@ adminRoutes.post("/commission-rules", async (c) => {
 });
 
 adminRoutes.patch("/commission-rules/:id", async (c) => {
-  requirePermission(c, "finance.manage");
+  requirePermission(c, "finance.manage", "rates.manage");
   const input = await parseBody(c, ruleSchema.partial().omit({ countryCode: true }));
   const [u] = await c.var.db
     .update(schema.commissionRules)
@@ -904,7 +909,7 @@ adminRoutes.get("/commissions", async (c) => {
 });
 
 adminRoutes.post("/commissions/:id/settle", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "cash.manage");
   const input = await parseBody(c, z.object({
     action: z.enum(["paid", "waived"]),
     method: z.enum(["mtn_momo", "orange_money", "cash", "bank_transfer", "card", "other"]).optional(),

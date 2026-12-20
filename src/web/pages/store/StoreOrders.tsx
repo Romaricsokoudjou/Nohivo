@@ -14,8 +14,13 @@ import { ORDER_STATUS, orderStatusLabel, type ClientOrder, type StoreOrderStatus
 import { readZone, zoneForOrder } from "../../lib/storeZone";
 
 interface Quote {
-  currency: string; unitPriceMinor: number; itemsMinor: number; deliveryMinor: number | null; totalMinor: number | null; available: number; sameCountry?: boolean;
+  currency: string; unitPriceMinor: number; itemsMinor: number; deliveryMinor: number | null; totalMinor: number | null; available: number; sameCountry?: boolean; needsDeliveryQuote?: boolean;
   walletMinor: number; variantLabel: string; productName: string;
+}
+
+interface DeliveryQuote {
+  id: string; state: "pending" | "quoted" | "expired" | "ordered" | "cancelled"; quantity: number; feeMinor: number | null; currency: string;
+  adminNote: string | null; productName: string; unitPriceMinor: number; photoKey: string | null;
 }
 
 export function OrderChip({ status }: { status: StoreOrderStatus }) {
@@ -50,8 +55,17 @@ export function StoreCheckoutPage() {
   if (!user) return <div className="card p-6 text-center"><Link to={`/connexion?next=${encodeURIComponent(`/boutique/commande?variante=${variantId}`)}`} className="btn-primary inline-flex">{l("Se connecter pour commander", "Sign in to order")}</Link></div>;
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const enough = quote && quote.totalMinor !== null && quote.walletMinor >= quote.totalMinor;
+  const askPrice = !!quote?.needsDeliveryQuote;
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // From another country the administration sets the delivery price first; nothing is paid yet.
+    if (askPrice) {
+      action.run(() => api.post("/store/orders/delivery-quotes", {
+        variantId, quantity: qty, deliveryName: f.name, deliveryPhone: f.phone, deliveryCountry: f.country, deliveryCity: f.city,
+        deliveryAddress: f.address, deliveryNote: f.note || undefined, zone: zoneForOrder(readZone(), user.countryCode),
+      }).then(() => navigate("/boutique/commandes", { replace: true })));
+      return;
+    }
     action.run(() => api.post<{ id: string }>("/store/orders", {
       variantId, quantity: qty, deliveryName: f.name, deliveryPhone: f.phone, deliveryCountry: f.country, deliveryCity: f.city,
       deliveryAddress: f.address, deliveryNote: f.note || undefined,
@@ -94,19 +108,21 @@ export function StoreCheckoutPage() {
         <section className="card space-y-2 p-5 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">{l("Produit", "Product")}</span><span className="font-semibold">{formatMoney(quote.itemsMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between"><span className="text-slate-600">{l("Livraison", "Delivery")}</span>
-            <span className="font-semibold text-emerald-700">{!quote.deliveryMinor ? (quote.sameCountry ? l("Gratuite", "Free") : l("Offerte par NOHIVO", "Free, paid by NOHIVO")) : formatMoney(quote.deliveryMinor, quote.currency, lang)}</span></div>
+            {quote.needsDeliveryQuote
+              ? <span className="font-semibold text-gold-700">{l("Prix fixé par NOHIVO", "Price set by NOHIVO")}</span>
+              : <span className="font-semibold text-emerald-700">{!quote.deliveryMinor ? (quote.sameCountry ? l("Gratuite", "Free") : l("Offerte par NOHIVO", "Free, paid by NOHIVO")) : formatMoney(quote.deliveryMinor, quote.currency, lang)}</span>}</div>
           <div className="flex justify-between border-t border-slate-100 pt-2 text-base"><span className="font-semibold">{l("Total", "Total")}</span>
             <span className="font-display font-bold">{quote.totalMinor === null ? "—" : formatMoney(quote.totalMinor, quote.currency, lang)}</span></div>
           <div className="flex justify-between text-slate-600"><span className="flex items-center gap-1"><Wallet className="h-4 w-4" aria-hidden="true" />{l("Mon portefeuille", "My wallet")}</span>
             <span>{formatMoney(quote.walletMinor, quote.currency, lang)}</span></div>
-          {quote.totalMinor !== null && !enough && (
+          {quote.totalMinor !== null && !enough && !quote.needsDeliveryQuote && (
             <Alert kind="info">{l("Le solde du portefeuille ne suffit pas.", "The wallet balance is not enough.")} <Link to="/portefeuille" className="font-semibold underline">{l("Recharger", "Top up")}</Link></Alert>
           )}
         </section>
       )}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <button className="btn-primary w-full py-3 text-base" disabled={action.busy || !enough}>
-        {quote?.totalMinor != null ? l(`Payer ${formatMoney(quote.totalMinor, quote.currency, lang)} avec mon portefeuille`, `Pay ${formatMoney(quote.totalMinor, quote.currency, lang)} with my wallet`) : l("Payer avec mon portefeuille", "Pay with my wallet")}
+      <button className="btn-primary w-full py-3 text-base" disabled={action.busy || (!askPrice && !enough) || !quote}>
+        {askPrice ? l("Demander le prix de livraison", "Ask for the delivery price") : quote?.totalMinor != null ? l(`Payer ${formatMoney(quote.totalMinor, quote.currency, lang)} avec mon portefeuille`, `Pay ${formatMoney(quote.totalMinor, quote.currency, lang)} with my wallet`) : l("Payer avec mon portefeuille", "Pay with my wallet")}
       </button>
     </form>
   );
@@ -116,8 +132,13 @@ export function StoreMyOrdersPage() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [orders, setOrders] = useState<ClientOrder[] | null>(null);
-  useEffect(() => { api.get<{ orders: ClientOrder[] }>("/store/orders").then((r) => setOrders(r.orders)).catch(() => setOrders([])); }, []);
+  const [quotes, setQuotes] = useState<DeliveryQuote[]>([]);
+  const navigate = useNavigate();
+  const action = useStoreAction();
+  const loadQuotes = useCallback(() => { api.get<{ quotes: DeliveryQuote[] }>("/store/orders/delivery-quotes").then((r) => setQuotes(r.quotes)).catch(() => setQuotes([])); }, []);
+  useEffect(() => { api.get<{ orders: ClientOrder[] }>("/store/orders").then((r) => setOrders(r.orders)).catch(() => setOrders([])); loadQuotes(); }, [loadQuotes]);
   if (!orders) return <Spinner />;
+  const open = quotes.filter((q) => q.state === "pending" || q.state === "quoted" || q.state === "expired");
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex items-center justify-between gap-2">
@@ -129,6 +150,36 @@ export function StoreMyOrdersPage() {
           <Link to="/boutique/garanties" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{l("Mes garanties", "My warranties")}</Link>
         </span>
       </div>
+      {open.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold text-ink">{l("Prix de livraison", "Delivery prices")}</h2>
+          {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+          {open.map((q) => (
+            <div key={q.id} className="card flex flex-wrap items-center gap-3 p-3">
+              <span className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-white">{q.photoKey && <img src={fileUrl(q.photoKey)!} alt="" className="h-full w-full object-contain" />}</span>
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block truncate font-semibold text-ink">{q.productName}{q.quantity > 1 ? ` × ${q.quantity}` : ""}</span>
+                {q.state === "pending" && <span className="block text-slate-500">{l("NOHIVO fixe le prix de livraison", "NOHIVO is setting the delivery price")}</span>}
+                {q.state === "expired" && <span className="block text-slate-500">{l("Prix expiré", "Price expired")}</span>}
+                {q.state === "quoted" && q.feeMinor != null && (
+                  <span className="block text-slate-600">{l("Livraison", "Delivery")} {formatMoney(q.feeMinor, q.currency, lang)} · {l("Total", "Total")} <b>{formatMoney(q.unitPriceMinor * q.quantity + q.feeMinor, q.currency, lang)}</b>
+                    {q.adminNote && <span className="block text-xs">{q.adminNote}</span>}</span>
+                )}
+              </span>
+              <span className="flex gap-2">
+                {q.state === "quoted" && (
+                  <button className="btn-primary px-3 py-1.5" disabled={action.busy}
+                    onClick={() => action.run(() => api.post<{ id: string }>(`/store/orders/delivery-quotes/${q.id}/accept`).then((r) => navigate(`/boutique/commandes/${r.id}`)))}>{l("Payer", "Pay")}</button>
+                )}
+                {(q.state === "pending" || q.state === "quoted") && (
+                  <button className="btn-outline px-3 py-1.5" disabled={action.busy}
+                    onClick={() => action.run(() => api.post(`/store/orders/delivery-quotes/${q.id}/cancel`).then(loadQuotes))}>{l("Annuler", "Cancel")}</button>
+                )}
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
       {orders.length === 0 ? <p className="card p-8 text-center text-slate-600">{l("Aucune commande.", "No order yet.")}</p> : (
         <ul className="space-y-2">
           {orders.map((o) => (

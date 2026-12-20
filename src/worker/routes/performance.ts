@@ -272,7 +272,7 @@ performanceAdminRoutes.get("/overview", async (c) => {
 
 /** Daily passenger goal for rewards. */
 performanceAdminRoutes.put("/settings", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "rates.manage");
   const { dailyPassengerGoal } = await parseBody(c, z.object({ dailyPassengerGoal: z.number().int().min(1).max(500) }));
   const before = await getPerformanceSettings(c.var.db);
   await c.var.db.execute(sql`INSERT INTO platform_settings (key, value, updated_by) VALUES ('performance', ${JSON.stringify({ dailyPassengerGoal })}::jsonb, ${actor.id})

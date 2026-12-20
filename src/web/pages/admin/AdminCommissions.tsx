@@ -1,3 +1,4 @@
+import { hasAny } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
@@ -16,7 +17,7 @@ export function AdminCommissions() {
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const [form, setForm] = useState({ categoryId: "", tradeId: "", location: "", flat: "", percent: "" });
-  const canEdit = user?.permissions.includes("finance.manage");
+  const canEdit = hasAny(user, "finance.manage", "rates.manage");
   const currency = countries.find((c) => c.code === country)?.currencyCode ?? "XAF";
 
   const load = useCallback(() => { setRules(null); api.get<{ rules: Rule[] }>(`/admin/commission-rules?country=${country}`).then((r) => setRules(r.rules)); }, [country]);

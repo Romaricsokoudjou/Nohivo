@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { confirmPayoutDetails } from "../lib/payoutCode";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { requirePermission, requireUser } from "../lib/session";
+import { adminCountry, requirePermission, requireUser } from "../lib/session";
+import { secondApprovalChecker } from "../lib/secondApproval";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
 import { amountText, creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
@@ -494,20 +495,21 @@ walletAdminRoutes.get("/topups", async (c) => {
            t.provider_ref AS reference, t.status, t.note, t.created_at AS "createdAt", t.reviewed_at AS "reviewedAt",
            u.first_name || ' ' || u.last_name AS "userName", u.email, u.phone, u.country_code AS country
     FROM wallet_topups t JOIN users u ON u.id = t.user_id
-    WHERE t.status = ${p.status}
+    WHERE t.status = ${p.status} AND (${adminCountry(c)}::text IS NULL OR u.country_code = ${adminCountry(c)})
     ORDER BY t.created_at ${p.status === "pending" ? sql`ASC` : sql`DESC`} LIMIT 200`);
   return c.json({ topups: rows });
 });
 
 walletAdminRoutes.post("/topups/:id", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "cash.manage");
   const input = await parseBody(c, z.object({ action: z.enum(["approve", "reject"]), note: z.string().trim().max(500).optional() }));
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "topup_not_found");
-  const rows = await c.var.db.execute(sql`SELECT user_id AS "userId", amount_minor::float8 AS "amountMinor", currency_code AS currency
-    FROM wallet_topups WHERE id = ${id} AND status = 'pending' AND provider = 'manual'`);
-  const t = rows[0] as { userId: string; amountMinor: number; currency: string } | undefined;
+  const rows = await c.var.db.execute(sql`SELECT t.user_id AS "userId", t.amount_minor::float8 AS "amountMinor", t.currency_code AS currency, u.country_code AS country
+    FROM wallet_topups t JOIN users u ON u.id = t.user_id WHERE t.id = ${id} AND t.status = 'pending' AND t.provider = 'manual'`);
+  const t = rows[0] as { userId: string; amountMinor: number; currency: string; country: string } | undefined;
   if (!t) throw new ApiError(409, "topup_not_pending");
+  if (adminCountry(c) && t.country !== adminCountry(c)) throw new ApiError(403, "admin_other_country");
   if (input.action === "approve") {
     if (input.note) await c.var.db.execute(sql`UPDATE wallet_topups SET note = ${input.note} WHERE id = ${id}`);
     const done = await creditTopup(c.var.db, id, actor.id);
@@ -533,22 +535,42 @@ walletAdminRoutes.get("/withdrawals", async (c) => {
            w.currency_code AS currency, w.method, w.account_number AS "accountNumber",
            w.account_name AS "accountName", w.status, w.reference, w.note, w.created_at AS "createdAt", w.processed_at AS "processedAt",
            u.first_name || ' ' || u.last_name AS "userName", u.email, u.phone,
-           pp.display_name AS "proName", pp.slug AS "proSlug", pp.verification_status AS "verification"
-    FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN pro_profiles pp ON pp.user_id = u.id
-    WHERE w.status = ${p.status}
+           pp.display_name AS "proName", pp.slug AS "proSlug", pp.verification_status AS "verification",
+           w.approved_by AS "approvedById", ap.first_name || ' ' || ap.last_name AS "approvedByName", w.approved_at AS "approvedAt"
+    FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN pro_profiles pp ON pp.user_id = u.id LEFT JOIN users ap ON ap.id = w.approved_by
+    WHERE w.status = ${p.status} AND (${adminCountry(c)}::text IS NULL OR u.country_code = ${adminCountry(c)})
     ORDER BY w.created_at ${p.status === "pending" ? sql`ASC` : sql`DESC`} LIMIT 200`);
-  return c.json({ withdrawals: rows });
+  const big = await secondApprovalChecker(c.var.db, "withdrawal");
+  return c.json({ withdrawals: (rows as unknown as { amountMinor: number; currency: string }[]).map((w) => ({ ...w, needsSecond: big(Number(w.amountMinor), w.currency) })) });
 });
 
 walletAdminRoutes.post("/withdrawals/:id", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requirePermission(c, "finance.manage", "cash.manage");
   const input = await parseBody(c, z.object({
-    action: z.enum(["paid", "rejected"]),
+    action: z.enum(["approve", "paid", "rejected"]),
     reference: z.string().trim().max(120).optional(),
     note: z.string().trim().max(500).optional(),
   }));
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "withdrawal_not_found");
+  // Team by country and two administrators for large amounts: one confirms, another one sends.
+  const [cur] = (await c.var.db.execute(sql`SELECT w.amount_minor::float8 AS "amountMinor", w.currency_code AS currency, w.approved_by AS "approvedBy",
+      w.status, u.country_code AS country FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.id = ${id}`)) as unknown as
+    { amountMinor: number; currency: string; approvedBy: string | null; status: string; country: string }[];
+  if (!cur) throw new ApiError(404, "withdrawal_not_found");
+  if (adminCountry(c) && cur.country !== adminCountry(c)) throw new ApiError(403, "admin_other_country");
+  if (cur.status !== "pending") throw new ApiError(409, "withdrawal_not_pending");
+  if (input.action === "approve") {
+    const done = await c.var.db.execute(sql`UPDATE withdrawals SET approved_by = ${actor.id}, approved_at = now()
+      WHERE id = ${id} AND status = 'pending' AND approved_by IS NULL RETURNING id`);
+    if (!done.length) throw new ApiError(409, "withdrawal_already_approved");
+    await audit(c, "wallet.withdrawal_approved", "withdrawal", id, {});
+    return c.json({ ok: true });
+  }
+  if (input.action === "paid" && (await secondApprovalChecker(c.var.db, "withdrawal"))(Number(cur.amountMinor), cur.currency)) {
+    if (!cur.approvedBy) throw new ApiError(409, "second_admin_required");
+    if (cur.approvedBy === actor.id) throw new ApiError(403, "second_admin_must_differ");
+  }
   if (input.action === "paid" && !input.reference) throw new ApiError(422, "reference_required");
   if (input.action === "rejected" && !input.note) throw new ApiError(422, "note_required");
   const w = await c.var.db.transaction(async (tx) => {
