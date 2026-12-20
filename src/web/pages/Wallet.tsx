@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowDownLeft, ArrowUpRight, Clock, CreditCard, Landmark, Minus, Plus, Smartphone } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner } from "../components/ui";
-import { api, formatMoney, toMinor } from "../lib/api";
+import { api, ApiRequestError, formatMoney, toMinor } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { formatDateTime, L, useAction } from "../lib/jobs";
 import { isPayoutPending, PayoutCodeBox, type PayoutPending } from "../components/PayoutCode";
@@ -22,6 +22,8 @@ interface WalletData {
   canWithdraw: boolean;
   isPartner: boolean;
   online: boolean;
+  /** Mobile Money paid without leaving NOHIVO: "cm.mtn", "cm.orange". */
+  directChannels?: string[];
   collectionAccounts: { method: string; number: string; holder: string }[];
   withdrawMethods: string[];
   withdrawalFee: { bp: number; fixedMinor: number };
@@ -207,18 +209,68 @@ function WalletAction({ kind, panel, onPick }: { kind: "topup" | "withdraw"; pan
 function MethodIcon({ method }: { method: string }) {
   if (method === "bank_transfer") return <Landmark className="h-4 w-4" aria-hidden="true" />;
   if (method === "online") return <CreditCard className="h-4 w-4" aria-hidden="true" />;
+  // cm.mtn, cm.orange and the Mobile Money transfers.
   return <Smartphone className="h-4 w-4" aria-hidden="true" />;
+}
+
+const CHANNEL_LABEL: Record<string, string> = { "cm.mtn": "MTN MoMo", "cm.orange": "Orange Money" };
+
+/** Waiting for the customer to confirm the Mobile Money request on the phone; the server reads the result from Notch Pay. */
+function DirectPaymentWait({ topupId, phone, onEnd }: { topupId: string; phone: string; onEnd: (status: "succeeded" | "failed" | "retry") => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const started = Date.now();
+    const tick = async () => {
+      if (!live) return;
+      try {
+        const r = await api.post<{ status: string }>(`/me/wallet/topups/${topupId}/verify`);
+        if (!live) return;
+        if (r.status === "succeeded") return onEnd("succeeded");
+        if (r.status === "failed" || r.status === "cancelled") return onEnd("failed");
+      } catch {
+        /* network: try again at the next tick */
+      }
+      if (Date.now() - started > 3 * 60_000) setLate(true);
+      if (Date.now() - started < 10 * 60_000) timer = setTimeout(tick, 5000);
+    };
+    let timer = setTimeout(tick, 5000);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topupId]);
+  return (
+    <section className="card space-y-4 p-6 text-center">
+      <Smartphone className="mx-auto h-10 w-10 animate-pulse text-gold-500" aria-hidden="true" />
+      <h2 className="font-display text-lg font-bold text-ink">{l("Validez le paiement sur votre téléphone", "Confirm the payment on your phone")}</h2>
+      <p className="text-sm text-slate-600">{l(`Une demande a été envoyée au ${phone}. Tapez votre code secret Mobile Money pour confirmer.`, `A request was sent to ${phone}. Type your Mobile Money PIN to confirm.`)}</p>
+      {late && (
+        <>
+          <p className="text-sm text-slate-600">{l("Rien reçu ? Vérifiez votre solde Mobile Money et le numéro, puis réessayez.", "Nothing received? Check your Mobile Money balance and the number, then try again.")}</p>
+          <button type="button" className="btn-outline w-full" onClick={() => onEnd("retry")}>{l("Réessayer", "Try again")}</button>
+        </>
+      )}
+    </section>
+  );
 }
 
 function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: Act }) {
   const { lang } = useI18n();
   const l = L(lang);
-  const methods = [...(data.online ? ["online"] : []), ...new Set(data.collectionAccounts.map((a) => a.method))];
+  const direct = data.directChannels ?? [];
+  // Mobile Money in the app first (MTN, Orange), then the secure card page, then transfers checked by the team.
+  const methods = [...direct, ...(data.online ? ["online"] : []), ...new Set(data.collectionAccounts.map((a) => a.method))];
   const [method, setMethod] = useState(methods[0] ?? "");
   const [amount, setAmount] = useState("");
   const [phone, setPhone] = useState("");
   const [reference, setReference] = useState("");
+  const [waiting, setWaiting] = useState<{ topupId: string; phone: string } | null>(null);
   const accounts = data.collectionAccounts.filter((a) => a.method === method);
+  const isDirect = direct.includes(method);
 
   if (!methods.length) {
     return (
@@ -229,9 +281,35 @@ function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: 
     );
   }
 
+  if (waiting) {
+    return (
+      <DirectPaymentWait
+        topupId={waiting.topupId}
+        phone={waiting.phone}
+        onEnd={(status) => {
+          setWaiting(null);
+          if (status === "retry") return;
+          void act(async () => {
+            if (status === "failed") throw new ApiRequestError(400, "topup_failed");
+          }, l("Paiement reçu : votre portefeuille est rechargé.", "Payment received: your wallet is topped up."));
+          if (status === "succeeded") setAmount("");
+        }}
+      />
+    );
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const amountMinor = toMinor(Number(amount), data.currency);
+    if (isDirect) {
+      await act(async () => {
+        const r = await api.post<{ topupId: string; direct: boolean; redirectUrl?: string }>("/me/wallet/topups", { amountMinor, method: "online", channel: method, payerPhone: phone });
+        if (r.direct) setWaiting({ topupId: r.topupId, phone });
+        // Direct payment not available on the account yet: the secure Notch Pay page takes over.
+        else if (r.redirectUrl) window.location.href = r.redirectUrl;
+      }, () => undefined);
+      return;
+    }
     if (method === "online") {
       await act(async () => {
         const r = await api.post<{ redirectUrl: string }>("/me/wallet/topups", { amountMinor, method, payerPhone: phone || undefined });
@@ -251,15 +329,21 @@ function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: 
         {methods.map((m) => (
           <button type="button" key={m} role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
             className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium ${method === m ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 text-slate-700 hover:border-brand-300"}`}>
-            <MethodIcon method={m} />{methodLabel(m, lang)}
+            <MethodIcon method={m} />{CHANNEL_LABEL[m] ?? (m === "online" && direct.length ? l("Carte bancaire", "Bank card") : methodLabel(m, lang))}
           </button>
         ))}
       </div>
       <Field label={`${l("Montant", "Amount")} · ${data.currency === "XAF" ? "FCFA" : data.currency}`}>
         <input className="input" type="number" min={["XAF", "XOF", "GNF", "RWF"].includes(data.currency) ? 100 : 1} step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} />
       </Field>
-      {method === "online" ? (
-        <p className="text-sm text-slate-600">{l("Vous serez redirigé vers la page sécurisée Notch Pay pour payer par Mobile Money ou carte. Le solde est crédité dès la confirmation du paiement.", "You will be redirected to the secure Notch Pay page to pay by Mobile Money or card. The balance is credited as soon as the payment is confirmed.")}</p>
+      {isDirect ? (
+        <Field label={l(`Numéro ${CHANNEL_LABEL[method]}`, `${CHANNEL_LABEL[method]} number`)}>
+          <input className="input" type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="6 90 00 00 00" />
+        </Field>
+      ) : method === "online" ? (
+        <p className="text-sm text-slate-600">{direct.length
+          ? l("Vous serez redirigé vers la page sécurisée Notch Pay pour payer par carte.", "You will be redirected to the secure Notch Pay page to pay by card.")
+          : l("Vous serez redirigé vers la page sécurisée Notch Pay pour payer par Mobile Money ou carte. Le solde est crédité dès la confirmation du paiement.", "You will be redirected to the secure Notch Pay page to pay by Mobile Money or card. The balance is credited as soon as the payment is confirmed.")}</p>
       ) : (
         <>
           <div className="rounded-xl bg-ivory p-4 text-sm">
@@ -279,7 +363,7 @@ function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: 
           </div>
         </>
       )}
-      <button className="btn-gold w-full" disabled={busy}>{method === "online" ? l("Payer et recharger", "Pay and top up") : l("Déclarer ma recharge", "Submit my top-up")}</button>
+      <button className="btn-gold w-full" disabled={busy}>{isDirect ? l("Payer", "Pay") : method === "online" ? l("Payer et recharger", "Pay and top up") : l("Déclarer ma recharge", "Submit my top-up")}</button>
     </form>
   );
 }

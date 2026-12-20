@@ -32,12 +32,39 @@ export async function startNotchpayPayment(
       phone: input.phone ?? undefined,
     }),
   });
-  const data = (await res.json().catch(() => null)) as { authorization_url?: string; transaction?: unknown; message?: string } | null;
+  const data = (await res.json().catch(() => null)) as { authorization_url?: string; transaction?: { reference?: string }; message?: string } | null;
   if (!res.ok || !data?.authorization_url) {
     console.error("notchpay init failed", res.status, data?.message ?? "");
     return null;
   }
-  return { url: data.authorization_url };
+  return { url: data.authorization_url, notchReference: data.transaction?.reference ?? null };
+}
+
+/** Mobile Money channels charged directly from NOHIVO, by country: the customer confirms on the phone. */
+export const DIRECT_CHANNELS: Record<string, string[]> = { CM: ["cm.mtn", "cm.orange"] };
+
+/**
+ * Direct charge: Notch Pay sends the payment request to the customer's phone (MTN MoMo or Orange Money), who confirms it
+ * with the Mobile Money PIN. NOHIVO never leaves the app. Returns false when Notch Pay refuses (direct charge not enabled
+ * on the account, number refused...): the hosted payment page is then offered instead.
+ */
+export async function chargeNotchpayMobile(env: Env, notchReference: string, channel: string, phone: string, clientIp: string | null) {
+  const body = JSON.stringify({ channel, data: { phone, country: "CM" }, ...(clientIp ? { client_ip: clientIp } : {}) });
+  const send = (method: "PUT" | "POST") =>
+    fetch(`${API}/payments/${encodeURIComponent(notchReference)}`, {
+      method,
+      headers: { Authorization: env.NOTCHPAY_PUBLIC_KEY!, "Content-Type": "application/json", Accept: "application/json" },
+      body,
+    });
+  let res = await send("PUT");
+  // The API reference says PUT, the guide says POST: try the other one if the first is not allowed.
+  if (res.status === 405 || res.status === 404) res = await send("POST");
+  const data = (await res.json().catch(() => null)) as { message?: string; status?: string; code?: number } | null;
+  if (!res.ok) {
+    console.error("notchpay direct charge refused", res.status, data?.message ?? "");
+    return { ok: false as const, message: data?.message ?? null };
+  }
+  return { ok: true as const };
 }
 
 export async function fetchNotchpayPayment(env: Env, reference: string) {
