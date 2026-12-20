@@ -425,12 +425,12 @@ export function RegisterPage() {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("auth.country")}>
-            <select className="input" value={form.countryCode} onChange={(e) => setForm({ ...form, countryCode: e.target.value, cityId: "" })}>
+            <select data-search className="input" value={form.countryCode} onChange={(e) => setForm({ ...form, countryCode: e.target.value, cityId: "" })}>
               {countries.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
             </select>
           </Field>
           <Field label={t("auth.city")}>
-            <select className="input" value={form.cityId} onChange={set("cityId")}>
+            <select data-search className="input" value={form.cityId} onChange={set("cityId")}>
               {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>

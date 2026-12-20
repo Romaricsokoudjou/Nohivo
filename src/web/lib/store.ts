@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ApiRequestError } from "./api";
+import { api, ApiRequestError } from "./api";
 import { useI18n } from "./i18n";
 import { planErrors } from "./storeInstallments";
 
@@ -79,6 +79,8 @@ export const FIELD_LABELS: Record<string, T> = {
   shopAddress: { fr: "Adresse de la boutique", en: "Shop address" },
   payoutMethod: { fr: "Mode de paiement du vendeur", en: "Payout method" },
   payoutDetails: { fr: "Coordonnées de paiement", en: "Payout details" },
+  sectors: { fr: "Catégories de produits", en: "Product categories" },
+  restaurantName: { fr: "Nom du restaurant", en: "Restaurant name" },
 };
 
 export function missingLabel(key: string, lang: string) {
@@ -127,6 +129,9 @@ export interface StoreShop {
   activatedAt: string | null;
   suspendedAt: string | null;
   suspensionReason: string | null;
+  sectors: string[];
+  restaurantName: string | null;
+  restaurantProId: string | null;
   createdAt: string;
 }
 
@@ -209,6 +214,9 @@ const ERRORS: Record<string, T> = {
   store_product_locked: { fr: "Ce produit ne peut pas être modifié à cette étape.", en: "This product cannot be changed at this stage." },
   store_product_incomplete: { fr: "La fiche produit n'est pas complète.", en: "The product sheet is not complete." },
   store_category_invalid: { fr: "Catégorie invalide.", en: "Invalid category." },
+  store_sector_invalid: { fr: "Catégorie invalide.", en: "Invalid category." },
+  store_restaurant_invalid: { fr: "Ce restaurant n'est plus disponible. Choisissez-en un autre ou ajoutez son nom.", en: "This restaurant is no longer available. Pick another one or add its name." },
+  store_restaurant_name_required: { fr: "Choisissez votre restaurant ou ajoutez son nom.", en: "Pick your restaurant or add its name." },
   store_brand_invalid: { fr: "Marque invalide.", en: "Invalid brand." },
   store_brand_exists: { fr: "Cette marque existe déjà.", en: "This brand already exists." },
   store_delivery_invalid: { fr: "Le délai de livraison maximum doit être au moins égal au minimum.", en: "The maximum delivery time must be at least the minimum." },
@@ -247,4 +255,16 @@ export function useStoreAction() {
     }
   }, [lang, errorText]);
   return { msg, setMsg, busy, run };
+}
+
+export interface StoreSector { code: string; nameFr: string; nameEn: string; adult: boolean; restaurant: boolean }
+
+let sectorsCache: Promise<StoreSector[]> | null = null;
+/** The categories a STORE supplier can work in (the adult one is not offered to minors). */
+export function loadStoreSectors(): Promise<StoreSector[]> {
+  sectorsCache ??= api.get<{ sectors: StoreSector[] }>("/me/store/sectors").then((r) => r.sectors).catch((e) => {
+    sectorsCache = null;
+    throw e;
+  });
+  return sectorsCache;
 }

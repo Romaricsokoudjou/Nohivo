@@ -6,7 +6,7 @@ import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDate, formatDateTime } from "../../lib/jobs";
 import {
-  DOC_KINDS, DOC_LABELS, SELLER_TYPE_LABELS, STATUS_LABELS, missingLabel, percent, useStoreAction,
+  DOC_KINDS, DOC_LABELS, SELLER_TYPE_LABELS, STATUS_LABELS, loadStoreSectors, missingLabel, percent, useStoreAction,
   type DocKind, type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
 } from "../../lib/store";
 import { StatusChip } from "../store/StoreSeller";
@@ -124,6 +124,10 @@ export function AdminStoreDetail() {
   const [acceptPercent, setAcceptPercent] = useState("");
   const [newPercent, setNewPercent] = useState("");
   const [reason, setReason] = useState("");
+  const [sectorNames, setSectorNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    loadStoreSectors().then((list) => setSectorNames(Object.fromEntries(list.map((x) => [x.code, x.nameFr])))).catch(() => null);
+  }, []);
   if (!d) return <Spinner />;
   const s = d.shop;
   const decide = (act: string, extra: Record<string, unknown> = {}) =>
@@ -131,6 +135,8 @@ export function AdminStoreDetail() {
   const inReview = ["submitted", "pending_review", "under_review"].includes(s.status);
   const info: [string, ReactNode][] = [
     ["Type", s.sellerType ? SELLER_TYPE_LABELS[s.sellerType].fr : "—"],
+    ["Catégories", (s.sectors ?? []).length ? s.sectors.map((c) => sectorNames[c] ?? c).join(", ") : "—"],
+    ...(s.restaurantName ? [["Restaurant", `${s.restaurantName}${s.restaurantProId ? " (déjà sur NOHIVO)" : " (ajouté par le fournisseur)"}`] as [string, ReactNode]] : []),
     ["Entreprise", s.companyName ?? "—"],
     ["RCCM", s.rccm ?? "—"],
     ["Identifiant fiscal", s.taxId ?? "—"],

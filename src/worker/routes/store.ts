@@ -92,6 +92,9 @@ interface ShopRow {
   activatedAt: string | null;
   suspendedAt: string | null;
   suspensionReason: string | null;
+  sectors: string[];
+  restaurantName: string | null;
+  restaurantProId: string | null;
   createdAt: string;
 }
 
@@ -101,7 +104,8 @@ const shopSelect = sql`s.id, s.code, s.owner_id AS "ownerId", s.status, s.seller
   s.description, s.payout_method AS "payoutMethod", s.payout_details AS "payoutDetails", s.commission_bp AS "commissionBp",
   s.review_note AS "reviewNote", s.requested_documents AS "requestedDocuments", s.submitted_at AS "submittedAt",
   s.reviewed_at AS "reviewedAt", s.activated_at AS "activatedAt", s.suspended_at AS "suspendedAt",
-  s.suspension_reason AS "suspensionReason", s.created_at AS "createdAt"`;
+  s.suspension_reason AS "suspensionReason", s.sectors, s.restaurant_name AS "restaurantName",
+  s.restaurant_pro_id AS "restaurantProId", s.created_at AS "createdAt"`;
 
 async function loadShop(db: Database, id: string) {
   const rows = await db.execute(sql`SELECT ${shopSelect} FROM store_shops s LEFT JOIN countries co ON co.code = s.country_code WHERE s.id = ${id}`);
@@ -168,6 +172,8 @@ function missingForSubmit(shop: ShopRow, docKinds: string[]) {
   const p = shop.payoutDetails ?? {};
   if (shop.payoutMethod === "mobile_money" && (!p.operator || !p.number || !p.holder)) missing.push("payoutDetails");
   if (shop.payoutMethod === "bank" && (!p.bank || !p.account || !p.holder)) missing.push("payoutDetails");
+  if (!shop.sectors?.length) missing.push("sectors");
+  else if (shop.sectors.includes("restaurant") && !shop.restaurantName) missing.push("restaurantName");
   for (const d of REQUIRED_DOCS) if (!docKinds.includes(d)) missing.push(`doc:${d}`);
   return missing;
 }
@@ -199,6 +205,86 @@ async function eventsOf(db: Database, shopId: string) {
 storeRoutes.get("/meta", async (c) => {
   return c.json({ sellerTypes: SELLER_TYPES, docKinds: DOC_KINDS, requiredDocs: REQUIRED_DOCS, statuses: SHOP_STATUSES,
     defaultCommissionBp: await defaultCommission(c.var.db) });
+});
+
+/* ------------------------------------------------------------------ */
+/* Supplier categories (sectors)                                       */
+/* ------------------------------------------------------------------ */
+
+/** Under 18 by the date of birth on the account (unknown date: not known as a minor). */
+async function knownMinor(db: Database, userId: string) {
+  const rows = await db.execute(sql`SELECT 1 FROM users WHERE id = ${userId} AND birth_date IS NOT NULL
+    AND birth_date > (current_date - interval '18 years')`);
+  return rows.length > 0;
+}
+
+interface SectorRow { code: string; nameFr: string; nameEn: string; adult: boolean; restaurant: boolean }
+
+async function sectorsFor(db: Database, userId: string) {
+  // The adult category is never offered to an account known to be under 18.
+  const minor = await knownMinor(db, userId);
+  return (await db.execute(sql`SELECT code, name_fr AS "nameFr", name_en AS "nameEn", adult, restaurant FROM store_sectors
+    WHERE active ${minor ? sql`AND NOT adult` : sql``} ORDER BY sort_order, name_fr`)) as unknown as SectorRow[];
+}
+
+/** The categories a supplier can choose (one or more). */
+myStoreRoutes.get("/sectors", async (c) => {
+  const user = requireUser(c);
+  return c.json({ sectors: await sectorsFor(c.var.db, user.id) });
+});
+
+/** Restaurants already on NOHIVO, to pick one instead of typing its name. */
+myStoreRoutes.get("/restaurants", async (c) => {
+  requireUser(c);
+  const { q } = parseQuery(c, z.object({ q: z.string().trim().max(80).optional() }));
+  const like = q ? `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%` : null;
+  const rows = await c.var.db.execute(sql`SELECT pp.id, pp.display_name AS name, ci.name AS city
+    FROM pro_profiles pp JOIN users u ON u.id = pp.user_id LEFT JOIN cities ci ON ci.id = pp.city_id
+    WHERE pp.kind = 'restaurant' AND pp.published AND u.status = 'active'
+      ${like ? sql`AND unaccent(pp.display_name) ILIKE unaccent(${like})` : sql``}
+    ORDER BY pp.display_name LIMIT 30`);
+  return c.json({ restaurants: rows });
+});
+
+const sectorsSchema = z.object({
+  sectors: z.array(z.string().trim().min(1).max(40)).min(1).max(30),
+  restaurantName: z.string().trim().max(160).optional().transform((v) => (v ? v : null)),
+  restaurantProId: z.string().uuid().nullable().optional(),
+});
+
+/** Saves the supplier's categories. They can be changed at any time; each change is logged on the file. */
+myStoreRoutes.put("/sectors", async (c) => {
+  const { user, shop } = await requireOwnShop(c);
+  const input = await parseBody(c, sectorsSchema);
+  const db = c.var.db;
+  const allowed = await sectorsFor(db, user.id);
+  const codes = [...new Set(input.sectors)];
+  const chosen = codes.map((code) => allowed.find((s) => s.code === code));
+  if (chosen.some((s) => !s)) throw new ApiError(422, "store_sector_invalid");
+  let restaurantName: string | null = null;
+  let restaurantProId: string | null = null;
+  if (chosen.some((s) => s!.restaurant)) {
+    if (input.restaurantProId) {
+      const [pro] = (await db.execute(sql`SELECT pp.id, pp.display_name AS name FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
+        WHERE pp.id = ${input.restaurantProId} AND pp.kind = 'restaurant' AND pp.published AND u.status = 'active'`)) as unknown as { id: string; name: string }[];
+      if (!pro) throw new ApiError(422, "store_restaurant_invalid");
+      restaurantName = pro.name;
+      restaurantProId = pro.id;
+    } else {
+      if (!input.restaurantName || input.restaurantName.length < 2) throw new ApiError(422, "store_restaurant_name_required");
+      restaurantName = input.restaurantName;
+    }
+  }
+  await db.execute(sql`UPDATE store_shops SET sectors = ${sql`ARRAY[${sql.join(codes.map((v) => sql`${v}`), sql`, `)}]::text[]`},
+    restaurant_name = ${restaurantName}, restaurant_pro_id = ${restaurantProId}, updated_at = now() WHERE id = ${shop.id}`);
+  const before = [...(shop.sectors ?? [])].sort().join(",");
+  if (before !== [...codes].sort().join(",") || (shop.restaurantName ?? null) !== restaurantName) {
+    const names = chosen.map((s) => s!.nameFr).join(", ");
+    const note = `Catégories : ${names}${restaurantName ? ` (restaurant : ${restaurantName})` : ""}`.slice(0, 1000);
+    await db.execute(sql`INSERT INTO store_shop_events (shop_id, from_status, to_status, actor_id, note)
+      VALUES (${shop.id}, ${shop.status}, ${shop.status}, ${user.id}, ${note})`);
+  }
+  return c.json({ ok: true });
 });
 
 /* ------------------------------------------------------------------ */
