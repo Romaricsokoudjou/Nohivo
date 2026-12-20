@@ -258,14 +258,14 @@ function DirectPaymentWait({ topupId, phone, onEnd }: { topupId: string; phone: 
   );
 }
 
-function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: Act }) {
+function TopupForm({ data, busy, act, initialAmount = "", title }: { data: WalletData; busy: boolean; act: Act; initialAmount?: string; title?: string }) {
   const { lang } = useI18n();
   const l = L(lang);
   const direct = data.directChannels ?? [];
   // Mobile Money in the app first (MTN, Orange), then the secure card page, then transfers checked by the team.
   const methods = [...direct, ...(data.online ? ["online"] : []), ...new Set(data.collectionAccounts.map((a) => a.method))];
   const [method, setMethod] = useState(methods[0] ?? "");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(initialAmount);
   const [phone, setPhone] = useState("");
   const [reference, setReference] = useState("");
   const [waiting, setWaiting] = useState<{ topupId: string; phone: string } | null>(null);
@@ -324,7 +324,7 @@ function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: 
 
   return (
     <form className="card space-y-4 p-6" onSubmit={submit}>
-      <h2 className="font-display text-lg font-bold text-ink">{l("Recharger mon compte", "Top up my account")}</h2>
+      <h2 className="font-display text-lg font-bold text-ink">{title ?? l("Recharger mon compte", "Top up my account")}</h2>
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={l("Moyen de paiement", "Payment method")}>
         {methods.map((m) => (
           <button type="button" key={m} role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
@@ -365,6 +365,28 @@ function TopupForm({ data, busy, act }: { data: WalletData; busy: boolean; act: 
       )}
       <button className="btn-gold w-full" disabled={busy}>{isDirect ? l("Payer", "Pay") : method === "online" ? l("Payer et recharger", "Pay and top up") : l("Déclarer ma recharge", "Submit my top-up")}</button>
     </form>
+  );
+}
+
+/**
+ * Top-up from an order screen (NOHIVO RIDE, Romaric 2026-12-20): the missing amount is filled in, the client pays without
+ * leaving the order, and `onDone` reloads the balance.
+ */
+export function QuickTopup({ missingMinor, onDone }: { missingMinor: number; onDone: () => void }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const [data, setData] = useState<WalletData | null>(null);
+  const action = useAction();
+  useEffect(() => { api.get<WalletData>("/me/wallet").then(setData).catch(() => setData(null)); }, []);
+  if (!data) return null;
+  const units = ["XAF", "XOF", "GNF", "RWF"].includes(data.currency) ? 0 : 2;
+  const major = units === 0 ? Math.ceil(missingMinor / 100) * 100 : Math.ceil(missingMinor / 100);
+  const act: Act = (fn, success) => action.run(fn, success).then((ok) => { onDone(); return ok; });
+  return (
+    <div className="space-y-2">
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      <TopupForm data={data} busy={action.busy} act={act} initialAmount={String(major)} title={l("Recharger ce qui manque", "Top up what is missing")} />
+    </div>
   );
 }
 

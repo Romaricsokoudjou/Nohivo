@@ -20,6 +20,10 @@ import { getSetting, setSetting } from "../lib/money";
 import { proposeFromRide } from "./places";
 import { onDeliveryRide } from "../lib/food";
 import {
+  APPROACH_MAX_KMH, approachEta, MOVED_M, cancelFee, cancellationSettings, LATE_REASON, lateness, metres,
+  nextSanction, refundWithFee, rideRules, rulesFrom, sanctionCourier, sanctionsFrom, type ApproachState, type RideCancellationSettings,
+} from "../lib/rideCancellation";
+import {
   canCarryPassengers, MAX_PASSENGERS, MAX_VEHICLES, missingVehicleDocs, useVehicle, VEHICLE_CATEGORIES, VEHICLE_DOC_KINDS, VEHICLE_REQUIRED_DOCS, vehicleColumns,
   type VehicleRow,
 } from "../lib/rideVehicles";
@@ -190,7 +194,8 @@ const createRideSchema = tripSchema.extend({
   recipientName: z.string().trim().min(2).max(120).optional(),
   recipientPhone: phone.optional(),
   note: z.string().trim().max(500).optional(),
-  paymentMethod: z.enum(["cash", "wallet"]).default("cash"),
+  /** NOHIVO RIDE (Romaric, 2026-12-20): GO and FLASH are paid with the wallet only; "cash" is refused. */
+  paymentMethod: z.enum(["cash", "wallet"]).default("wallet"),
   /** Place chosen in the search ("nohivo:<uuid>" or the provider's id); absent for a point chosen on the map. */
   pickupPlace: z.string().max(200).optional(),
   dropoffPlace: z.string().max(200).optional(),
@@ -355,6 +360,7 @@ mobilityRoutes.post("/rides", async (c) => {
     if (!input.recipientName !== !input.recipientPhone) throw new ApiError(422, "recipient_required");
   }
   if (input.dropoff && !input.dropoffAddress) throw new ApiError(422, "dropoff_required");
+  if (input.paymentMethod !== "wallet") throw new ApiError(422, "wallet_required");
   let scheduledAt: Date | null = null;
   if (input.scheduledAt) {
     scheduledAt = new Date(input.scheduledAt);
@@ -423,7 +429,7 @@ const RIDE_COLUMNS = sql`
   r.billing, r.hours, r.scheduled_at AS "scheduledAt", r.passengers, r.package_description AS "packageDescription",
   r.recipient_name AS "recipientName", r.recipient_phone AS "recipientPhone", r.note,
   r.accepted_at AS "acceptedAt", r.started_at AS "startedAt", r.completed_at AS "completedAt",
-  r.cancelled_at AS "cancelledAt", r.cancel_reason AS "cancelReason", r.rating, r.rating_comment AS "ratingComment",
+  r.cancelled_at AS "cancelledAt", r.cancel_reason AS "cancelReason", r.cancel_fee_minor::float8 AS "cancelFeeMinor", r.rating, r.rating_comment AS "ratingComment",
   r.payment_method AS "paymentMethod", r.payment_state AS "paymentState", r.paid_minor::float8 AS "paidMinor",
   r.bonus_used_minor::float8 AS "bonusUsedMinor", r.created_at AS "createdAt",
   r.payment_requested_at AS "paymentRequestedAt", r.payment_request_count AS "paymentRequestCount",
@@ -494,6 +500,25 @@ async function rideView(db: Database, { ride, role }: RideAccess) {
   out.pauseRateMinor = ride.status === "in_progress"
     ? await pauseRateFor(db, ride as unknown as { cityId: string; service: string; vehicleType: string; currencyCode: string; billing: string })
     : null;
+  // While the partner comes: what cancelling costs now (client), whether they are excessively late, and what handing
+  // the ride back would cost the partner.
+  if (ride.status === "accepted") {
+    const rr = ride as unknown as { cityId: string; service: string; currencyCode: string; paidMinor: number; courierId: string | null };
+    const { rules, sanctions } = await rideRules(db, rr);
+    const [st] = (await db.execute(sql`SELECT ${approachSql} FROM rides r WHERE r.id = ${ride.id}`)) as unknown as ApproachState[];
+    if (st) {
+      const late = lateness(st, rules);
+      if (role === "client") {
+        const wallet = ride.paymentMethod === "wallet" && ride.paymentState === "held";
+        const fee = wallet ? cancelFee(st, rules, Number(rr.paidMinor)) : { feeMinor: 0, freeUntil: null };
+        out.cancelInfo = { feeMinor: fee.feeMinor, freeUntil: fee.freeUntil ? new Date(fee.freeUntil).toISOString() : null,
+          approachM: Number(st.approachM), perKmMinor: rules.perKmMinor, capMinor: rules.capMinor, late: late.late,
+          lateAt: late.lateAt ? new Date(late.lateAt).toISOString() : null };
+      } else if (rr.courierId) {
+        out.handBack = await nextSanction(db, rr.courierId, sanctions);
+      }
+    }
+  }
   return out;
 
 }
@@ -503,47 +528,134 @@ mobilityRoutes.get("/rides/:id", async (c) => {
   return c.json({ ride: await rideView(c.var.db, access) });
 });
 
+/** Where the partner stands on the way to the client, for the cancellation fee and the delay. */
+const approachSql = sql`r.accepted_at AS "acceptedAt", r.approach_m AS "approachM", r.approach_eta_s AS "approachEtaS",
+  r.approach_still_lat AS "stillLat", r.approach_still_lng AS "stillLng", r.approach_still_at AS "stillAt",
+  r.approach_last_lat AS "lastLat", r.approach_last_lng AS "lastLng", r.pickup_lat::float8 AS "pickupLat", r.pickup_lng::float8 AS "pickupLng"`;
+/** Columns reset when the ride goes back to the other partners. */
+const resetApproachSql = sql`approach_m = 0, approach_eta_s = NULL, approach_last_lat = NULL, approach_last_lng = NULL, approach_last_at = NULL,
+  approach_still_lat = NULL, approach_still_lng = NULL, approach_still_at = NULL`;
+
+const SANCTION_TEXT: Record<string, { title: { fr: string; en: string }; body: { fr: string; en: string } }> = {
+  midnight: {
+    title: { fr: "Compte suspendu jusqu'à minuit", en: "Account suspended until midnight" },
+    body: { fr: "Vous pourrez reprendre des courses demain.", en: "You can take rides again tomorrow." },
+  },
+  days: {
+    title: { fr: "Compte suspendu plusieurs jours", en: "Account suspended for several days" },
+    body: { fr: "C'est votre 2e annulation récente. Une 3e vous mettra hors service.", en: "This is your 2nd recent cancellation. A 3rd one puts you out of service." },
+  },
+  disabled: {
+    title: { fr: "Compte mis hors service", en: "Account out of service" },
+    body: { fr: "Trop d'annulations récentes. Contactez NOHIVO pour reprendre.", en: "Too many recent cancellations. Contact NOHIVO to work again." },
+  },
+};
+
+/** Sends the order again to the nearest partners once it is back to « requested ». */
+async function realert(db: Database, env: Env | null, rideId: string) {
+  const [r] = (await db.execute(sql`SELECT id, service, client_id AS "clientId", city_id AS "cityId", vehicle_type AS "vehicleType",
+      pickup_lat::float8 AS "pickupLat", pickup_lng::float8 AS "pickupLng", pickup_address AS "pickupAddress", dropoff_address AS "dropoffAddress",
+      billing, hours, price_minor::float8 AS "priceMinor", currency_code AS currency
+    FROM rides WHERE id = ${rideId} AND status = 'requested'`)) as unknown as {
+    id: string; service: string; clientId: string; cityId: string; vehicleType: string; pickupLat: number; pickupLng: number;
+    pickupAddress: string; dropoffAddress: string; billing: string; hours: number | null; priceMinor: number; currency: string }[];
+  if (!r) return;
+  await alertNearest(db, env, {
+    id: r.id, service: r.service, clientId: r.clientId, cityId: r.cityId, vehicleType: r.vehicleType, pickup: { lat: r.pickupLat, lng: r.pickupLng },
+    route: r.billing === "duration" ? `${r.pickupAddress} · ${r.hours} h` : `${r.pickupAddress} > ${r.dropoffAddress}`,
+    priceMinor: r.priceMinor, currency: r.currency,
+  }).catch((e) => console.error("realert failed", e));
+}
+
 mobilityRoutes.post("/rides/:id/cancel", async (c) => {
   const user = requireUser(c);
   const { ride, role } = await loadRide(c, c.req.param("id"));
   const { reason } = await parseBody(c, z.object({ reason: z.string().trim().max(500).optional() }));
   const db = c.var.db;
+  const r = ride as unknown as { id: string; service: string; cityId: string; currencyCode: string; clientId: string; courierId: string | null;
+    courierUserId: string | null; paymentMethod: string; paymentState: string | null; paidMinor: number };
+  const { country, rules, sanctions } = await rideRules(db, r);
   if (role === "courier") {
-    // A rider or driver who cannot go hands the ride back to the others.
-    const rows = await db.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, updated_at = now()
-      WHERE id = ${ride.id} AND status = 'accepted' RETURNING id`);
-    if (!rows.length) throw new ApiError(409, "ride_status_invalid");
-    // A ride taken then handed back: the partner is suspended until midnight (their city's time), then works again.
-    const [blocked] = (await db.execute(sql`UPDATE couriers co SET ride_status = 'suspended', available = false,
-        suspended_until = (date_trunc('day', now() AT TIME ZONE ci.timezone) + interval '1 day') AT TIME ZONE ci.timezone,
-        status_reason = ${"Course acceptée puis rendue : suspendu jusqu'à minuit."}, status_changed_at = now(), updated_at = now()
-      FROM cities ci WHERE ci.id = co.city_id AND co.id = ${ride.courierId} AND co.ride_status = 'active'
-      RETURNING co.user_id AS "userId"`)) as unknown as { userId: string }[];
-    if (blocked) {
-      await notify(db, blocked.userId, "ride.day_suspension", { fr: "Compte suspendu jusqu'à minuit", en: "Account suspended until midnight" },
-        { fr: "Vous avez rendu une course après l'avoir acceptée. Vous pourrez reprendre des courses demain.",
-          en: "You handed back a ride after accepting it. You can take rides again tomorrow." }, RIDE_HOME);
+    // A rider or driver who cannot go hands the ride back to the others; the client pays nothing (Romaric, 2026-12-20).
+    const out = await db.transaction(async (tx) => {
+      const rows = (await tx.execute(sql`SELECT r.approach_m AS "approachM" FROM rides r WHERE r.id = ${r.id} AND r.status = 'accepted'
+        AND r.courier_id = ${r.courierId} FOR UPDATE`)) as unknown as { approachM: number }[];
+      if (!rows.length) return null;
+      await tx.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, ${resetApproachSql}, updated_at = now()
+        WHERE id = ${r.id}`);
+      return sanctionCourier(tx, { rideId: r.id, kind: "courier", courierId: r.courierId!, clientId: r.clientId, service: r.service, country,
+        approachM: Number(rows[0].approachM), currency: r.currencyCode, sanctions, reason: reason ?? "Course rendue par le partenaire" });
+    });
+    if (!out) throw new ApiError(409, "ride_status_invalid");
+    if (out.userId && out.sanction) {
+      const t = SANCTION_TEXT[out.sanction];
+      const title = out.sanction === "days" ? { fr: `Compte suspendu ${sanctions.secondDays} jours`, en: `Account suspended for ${sanctions.secondDays} days` } : t.title;
+      await notify(db, out.userId, "ride.day_suspension", title, t.body, RIDE_HOME);
     }
-    await onDeliveryRide(db, ride.id, "released");
-    await notify(db, ride.clientId, "ride.released",
-      { fr: `${serviceName(ride.service)} : recherche d'un autre partenaire`, en: `${serviceName(ride.service)}: looking for another partner` },
-      null, rideLink(ride.id));
-    return c.json({ ok: true });
+    await onDeliveryRide(db, r.id, "released");
+    await notify(db, r.clientId, "ride.released",
+      { fr: `${serviceName(r.service)} : recherche d'un autre partenaire`, en: `${serviceName(r.service)}: looking for another partner` },
+      { fr: "Vous ne payez rien pour ce changement.", en: "You pay nothing for this change." }, rideLink(r.id));
+    await realert(db, c.env, r.id);
+    return c.json({ ok: true, sanction: out.sanction, until: out.until });
   }
-  const cancelled = await db.transaction(async (tx) => {
-    const rows = await tx.execute(sql`UPDATE rides SET status = 'cancelled', cancelled_at = now(), cancelled_by = ${user.id},
-        cancel_reason = ${reason ?? null}, updated_at = now()
-      WHERE id = ${ride.id} AND status IN ('requested', 'accepted') RETURNING id`);
-    if (!rows.length) return false;
-    // A cancelled order paid with the wallet is refunded at once and never yields a bonus.
-    await refundRide(tx, ride.id, user.id, "Commande annulée");
-    return true;
+  const done = await db.transaction(async (tx) => {
+    const [st] = (await tx.execute(sql`SELECT r.status, r.paid_minor::float8 AS "paidMinor", r.payment_method AS "paymentMethod",
+        r.payment_state AS "paymentState", ${approachSql}
+      FROM rides r WHERE r.id = ${r.id} FOR UPDATE`)) as unknown as (ApproachState & { status: string; paidMinor: number; paymentMethod: string; paymentState: string | null })[];
+    if (!st || !(st.status === "requested" || st.status === "accepted")) return null;
+    const wallet = st.paymentMethod === "wallet" && st.paymentState === "held";
+    // Cancelled while the partner comes: the km driven since acceptance are paid to them (free at first, and when late).
+    const { feeMinor } = st.status === "accepted" && wallet && r.courierUserId ? cancelFee(st, rules, Number(st.paidMinor)) : { feeMinor: 0 };
+    await tx.execute(sql`UPDATE rides SET status = 'cancelled', cancelled_at = now(), cancelled_by = ${user.id},
+        cancel_reason = ${reason ?? null}, cancel_fee_minor = ${feeMinor > 0 ? feeMinor : null}, updated_at = now()
+      WHERE id = ${r.id}`);
+    const km = (Number(st.approachM) / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+    const paid = await refundWithFee(tx, r.id, feeMinor, st.status === "accepted" ? r.courierUserId : null, user.id, `Frais d'annulation : ${km} km parcourus`);
+    if (st.status === "accepted") {
+      await tx.execute(sql`INSERT INTO ride_cancellations (ride_id, kind, service, country_code, client_id, courier_id, approach_m, fee_minor, currency_code, reason)
+        VALUES (${r.id}, 'client', ${r.service}, ${country}, ${r.clientId}, ${r.courierId}, ${Math.round(Number(st.approachM))}, ${paid}, ${r.currencyCode}, ${reason ?? null})`);
+    }
+    return { feeMinor: paid, km };
   });
-  if (!cancelled) throw new ApiError(409, "ride_status_invalid");
-  await onDeliveryRide(db, ride.id, "cancelled");
-  if (ride.courierUserId) {
-    await notify(db, ride.courierUserId, "ride.cancelled", { fr: "Course annulée par le client", en: "Ride cancelled by the client" }, null, RIDE_HOME);
+  if (!done) throw new ApiError(409, "ride_status_invalid");
+  await onDeliveryRide(db, r.id, "cancelled");
+  if (r.courierUserId) {
+    const money = `${done.feeMinor.toLocaleString("fr-FR")} ${r.currencyCode === "XAF" || r.currencyCode === "XOF" ? "FCFA" : r.currencyCode}`;
+    await notify(db, r.courierUserId, "ride.cancelled", { fr: "Course annulée par le client", en: "Ride cancelled by the client" },
+      done.feeMinor > 0 ? { fr: `${money} vous sont versés pour ${done.km} km parcourus.`, en: `${money} paid to you for ${done.km} km driven.` } : null, RIDE_HOME);
   }
+  return c.json({ ok: true, feeMinor: done.feeMinor });
+});
+
+/**
+ * The partner is excessively late (Romaric, 2026-12-20): the client cancels without fees and NOHIVO looks for another
+ * partner at once. The late partner is released from the order and the delay counts in their sanctions.
+ */
+mobilityRoutes.post("/rides/:id/release-late", async (c) => {
+  const { ride, role } = await loadRide(c, c.req.param("id"));
+  if (role !== "client") throw new ApiError(403, "forbidden");
+  const db = c.var.db;
+  const r = ride as unknown as { id: string; service: string; cityId: string; currencyCode: string; clientId: string; courierId: string | null };
+  const { country, rules, sanctions } = await rideRules(db, r);
+  const out = await db.transaction(async (tx) => {
+    const [st] = (await tx.execute(sql`SELECT r.status, r.courier_id AS "courierId", ${approachSql}
+      FROM rides r WHERE r.id = ${r.id} FOR UPDATE`)) as unknown as (ApproachState & { status: string; courierId: string | null })[];
+    if (!st || st.status !== "accepted" || !st.courierId) throw new ApiError(409, "ride_status_invalid");
+    if (!lateness(st, rules).late) throw new ApiError(409, "not_late_yet");
+    await tx.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, ${resetApproachSql}, updated_at = now()
+      WHERE id = ${r.id}`);
+    return sanctionCourier(tx, { rideId: r.id, kind: "late", courierId: st.courierId, clientId: r.clientId, service: r.service, country,
+      approachM: Number(st.approachM), currency: r.currencyCode, sanctions, reason: LATE_REASON });
+  });
+  const courierUser = (ride as unknown as { courierUserId: string | null }).courierUserId;
+  if (courierUser) {
+    const t = out.sanction ? SANCTION_TEXT[out.sanction] : null;
+    await notify(db, courierUser, "ride.cancelled", { fr: "Course retirée : retard excessif", en: "Ride withdrawn: excessive delay" },
+      t ? t.body : { fr: LATE_REASON, en: "Cancelled for the driver's excessive delay" }, RIDE_HOME);
+  }
+  await onDeliveryRide(db, r.id, "released");
+  await realert(db, c.env, r.id);
   return c.json({ ok: true });
 });
 
@@ -1071,8 +1183,30 @@ mobilityRoutes.post("/courier/position", async (c) => {
     if (kmh > MAX_SPEED_KMH) return c.json({ ok: true, ignored: "jump" });
   }
   await c.var.db.execute(sql`UPDATE couriers SET last_lat = ${p.lat}, last_lng = ${p.lng}, located_at = now() WHERE id = ${courier.id}`);
+  await trackApproach(c.var.db, courier.id, p);
   return c.json({ ok: true });
 });
+
+/**
+ * Km really driven towards the client since acceptance (Romaric, 2026-12-20: the client who cancels pays them), and
+ * the last time the partner moved, for the excessive delay. Points faster than 120 km/h are not counted.
+ */
+async function trackApproach(db: Database, courierId: string, p: { lat: number; lng: number }) {
+  const [r] = (await db.execute(sql`SELECT id, approach_last_lat AS "lastLat", approach_last_lng AS "lastLng",
+      extract(epoch FROM now() - approach_last_at)::float8 AS seconds, approach_still_lat AS "stillLat", approach_still_lng AS "stillLng"
+    FROM rides WHERE courier_id = ${courierId} AND status = 'accepted' LIMIT 1`)) as unknown as {
+    id: string; lastLat: number | null; lastLng: number | null; seconds: number | null; stillLat: number | null; stillLng: number | null }[];
+  if (!r) return;
+  let add = 0;
+  if (r.lastLat != null && r.lastLng != null && r.seconds != null && r.seconds > 0) {
+    const d = metres({ lat: Number(r.lastLat), lng: Number(r.lastLng) }, p);
+    if ((d / 1000) / (r.seconds / 3600) <= APPROACH_MAX_KMH) add = Math.round(d);
+  }
+  const moved = r.stillLat == null || r.stillLng == null || metres({ lat: Number(r.stillLat), lng: Number(r.stillLng) }, p) > MOVED_M;
+  await db.execute(sql`UPDATE rides SET approach_m = approach_m + ${add}::int, approach_last_lat = ${p.lat}, approach_last_lng = ${p.lng}, approach_last_at = now(),
+      ${moved ? sql`approach_still_lat = ${p.lat}, approach_still_lng = ${p.lng}, approach_still_at = now(),` : sql``} updated_at = updated_at
+    WHERE id = ${r.id} AND status = 'accepted'`);
+}
 
 /** Orders waiting for a rider or driver, in the partner's city, for their vehicle and services. */
 mobilityRoutes.get("/courier/offers", async (c) => {
@@ -1121,6 +1255,16 @@ mobilityRoutes.post("/rides/:id/accept", async (c) => {
     RETURNING id, client_id AS "clientId", service`);
   const ride = rows[0] as { id: string; clientId: string; service: string } | undefined;
   if (!ride) throw new ApiError(409, "ride_already_taken");
+  // Start of the approach: estimated time from the partner's recent position, distance counted from there.
+  const [pos] = (await db.execute(sql`SELECT co.last_lat::float8 AS lat, co.last_lng::float8 AS lng, r.pickup_lat::float8 AS "pickupLat", r.pickup_lng::float8 AS "pickupLng"
+    FROM couriers co, rides r WHERE co.id = ${courier.id} AND r.id = ${ride.id}
+      AND co.located_at > now() - make_interval(mins => ${FRESH_POSITION_MINUTES})`)) as unknown as { lat: number; lng: number; pickupLat: number; pickupLng: number }[];
+  const [pk] = pos ? [pos] : ((await db.execute(sql`SELECT pickup_lat::float8 AS "pickupLat", pickup_lng::float8 AS "pickupLng" FROM rides WHERE id = ${ride.id}`)) as unknown as { pickupLat: number; pickupLng: number }[]);
+  const here = pos && pos.lat != null ? { lat: Number(pos.lat), lng: Number(pos.lng) } : null;
+  await db.execute(sql`UPDATE rides SET approach_m = 0, approach_eta_s = ${approachEta(here, { lat: Number(pk.pickupLat), lng: Number(pk.pickupLng) })},
+      approach_last_lat = ${here?.lat ?? null}, approach_last_lng = ${here?.lng ?? null}, approach_last_at = ${here ? sql`now()` : null},
+      approach_still_lat = ${here?.lat ?? null}, approach_still_lng = ${here?.lng ?? null}, approach_still_at = now()
+    WHERE id = ${ride.id}`);
   await notify(db, ride.clientId, "ride.accepted",
     ride.service === "flash" ? { fr: "Un livreur a accepté votre livraison", en: "A rider accepted your delivery" } : { fr: "Un chauffeur a accepté votre course", en: "A driver accepted your ride" },
     null, rideLink(ride.id));
@@ -2192,4 +2336,73 @@ mobilityAdminRoutes.post("/rides/:id/fee", async (c) => {
   if (!rows.length) throw new ApiError(409, "fee_not_due");
   await audit(c, "ride_fee." + status, "ride", id);
   return c.json({ ok: true });
+});
+
+/* ---------------- ADMIN › Portefeuilles et annulations (RIDE) ---------------- */
+
+const cancelRulesSchema = z.object({
+  perKmMinor: z.number().int().min(0).max(1_000_000),
+  capMinor: z.number().int().min(0).max(100_000_000),
+  freeSeconds: z.number().int().min(0).max(3600),
+  delayFactor: z.number().min(1).max(5),
+  delayExtraMin: z.number().int().min(0).max(120),
+  idleMin: z.number().int().min(1).max(120),
+});
+const sanctionsSchema = z.object({
+  windowDays: z.number().int().min(1).max(365),
+  secondDays: z.number().int().min(1).max(90),
+  countLate: z.boolean(),
+});
+
+/** Rules of each country: courses (GO) and livraisons (FLASH), and the partners' sanctions. */
+mobilityAdminRoutes.get("/cancellations/settings", async (c) => {
+  requirePermission(c, "ride.manage", "rates.manage", "finance.read");
+  const only = adminCountry(c);
+  const countries = (await c.var.db.execute(sql`SELECT code, name_fr AS name, currency_code AS currency FROM countries
+    WHERE (active OR launched) ${only ? sql`AND code = ${only}` : sql``} ORDER BY launched DESC, name_fr`)) as unknown as { code: string; name: string; currency: string }[];
+  const s = await cancellationSettings(c.var.db);
+  const out = countries.map((k) => ({ ...k, go: rulesFrom(s, k.code, "go", k.currency), flash: rulesFrom(s, k.code, "flash", k.currency),
+    sanctions: sanctionsFrom(s, k.code) }));
+  return c.json({ countries: out });
+});
+
+mobilityAdminRoutes.put("/cancellations/settings/:country", async (c) => {
+  const admin = requirePermission(c, "ride.manage", "rates.manage");
+  const code = c.req.param("country").toUpperCase();
+  const only = adminCountry(c);
+  if (only && only !== code) throw new ApiError(403, "admin_other_country");
+  const input = await parseBody(c, z.object({ go: cancelRulesSchema, flash: cancelRulesSchema, sanctions: sanctionsSchema }));
+  const [k] = await c.var.db.execute(sql`SELECT code FROM countries WHERE code = ${code}`);
+  if (!k) throw new ApiError(404, "country_not_found");
+  const s: RideCancellationSettings = await cancellationSettings(c.var.db);
+  const before = s.countries?.[code] ?? null;
+  const next: RideCancellationSettings = { ...s, countries: { ...(s.countries ?? {}), [code]: input } };
+  await setSetting(c.var.db, "ride_cancellation", next, admin.id);
+  await audit(c, "ride.cancellation_rules", "country", null, { country: code, before, after: input });
+  return c.json({ ok: true });
+});
+
+/** Every cancellation while a partner was on the way: who, why, km driven, fee paid to the partner, sanction. */
+mobilityAdminRoutes.get("/cancellations", async (c) => {
+  requirePermission(c, "ride.manage", "rates.manage", "finance.read");
+  const q = parseQuery(c, z.object({
+    country: z.string().length(2).toUpperCase().optional(),
+    kind: z.enum(["client", "courier", "late"]).optional(),
+    service: z.enum(["go", "flash"]).optional(),
+    days: z.coerce.number().int().min(1).max(365).default(30),
+  }));
+  const only = adminCountry(c);
+  const country = only ?? q.country ?? null;
+  const where = sql`x.created_at > now() - make_interval(days => ${q.days}::int)
+    ${country ? sql`AND x.country_code = ${country}` : sql``} ${q.kind ? sql`AND x.kind = ${q.kind}` : sql``} ${q.service ? sql`AND x.service = ${q.service}` : sql``}`;
+  const rows = await c.var.db.execute(sql`SELECT x.id, x.ride_id AS "rideId", x.kind, x.service, x.country_code AS country,
+      x.approach_m AS "approachM", x.fee_minor::float8 AS "feeMinor", x.currency_code AS currency, x.sanction, x.sanction_until AS "sanctionUntil",
+      x.reason, x.created_at AS "createdAt",
+      cu.first_name || ' ' || cu.last_name AS "clientName", cu.member_id AS "clientMemberId",
+      co.id AS "courierId", pu.first_name || ' ' || pu.last_name AS "courierName", pu.member_id AS "courierMemberId"
+    FROM ride_cancellations x LEFT JOIN users cu ON cu.id = x.client_id LEFT JOIN couriers co ON co.id = x.courier_id LEFT JOIN users pu ON pu.id = co.user_id
+    WHERE ${where} ORDER BY x.created_at DESC LIMIT 300`);
+  const totals = await c.var.db.execute(sql`SELECT x.kind, x.currency_code AS currency, count(*)::int AS n, coalesce(sum(x.fee_minor), 0)::float8 AS "feeMinor"
+    FROM ride_cancellations x WHERE ${where} GROUP BY x.kind, x.currency_code`);
+  return c.json({ cancellations: rows, totals });
 });

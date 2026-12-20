@@ -203,8 +203,12 @@ export function RideDetailPage() {
                 {flash ? l("J'ai récupéré le colis", "I picked up the parcel") : l("Le client est à bord", "The client is on board")}
               </button>
               <button className="btn-outline w-full" disabled={action.busy} onClick={() => {
-                if (window.confirm(l("Rendre cette course ? Votre compte sera suspendu jusqu'à minuit.", "Hand back this ride? Your account will be suspended until midnight.")))
-                  act(() => api.post(`/mobility/rides/${ride.id}/cancel`, {}), l("Course rendue. Compte suspendu jusqu'à minuit.", "Ride handed back. Account suspended until midnight."));
+                const hb = ride.handBack;
+                const what = !hb || hb.sanction === "midnight" ? l("Votre compte sera suspendu jusqu'à minuit.", "Your account will be suspended until midnight.")
+                  : hb.sanction === "days" ? l(`C'est votre 2e annulation en ${hb.windowDays} jours : compte suspendu ${hb.days} jours.`, `This is your 2nd cancellation in ${hb.windowDays} days: account suspended for ${hb.days} days.`)
+                  : l(`C'est votre ${hb.rank}e annulation en ${hb.windowDays} jours : compte mis hors service.`, `This is cancellation number ${hb.rank} in ${hb.windowDays} days: account out of service.`);
+                if (window.confirm(`${l("Rendre cette course ?", "Hand back this ride?")} ${what}`))
+                  act(() => api.post(`/mobility/rides/${ride.id}/cancel`, {}), l("Course rendue.", "Ride handed back."));
               }}>
                 {l("Je ne peux plus y aller", "I can no longer go")}
               </button>
@@ -225,12 +229,37 @@ export function RideDetailPage() {
           )}
 
           {/* Client actions */}
-          {isClient && (ride.status === "requested" || ride.status === "accepted") && (
-            <button className="btn-outline w-full" disabled={action.busy}
-              onClick={() => { if (window.confirm(l("Annuler cette course ?", "Cancel this ride?"))) act(() => api.post(`/mobility/rides/${ride.id}/cancel`, {}), l("Course annulée.", "Ride cancelled.")); }}>
-              {l("Annuler la course", "Cancel the ride")}
-            </button>
+          {isClient && ride.status === "accepted" && ride.cancelInfo?.late && (
+            <section className="card space-y-3 border-gold-300 bg-gold-50 p-5">
+              <p className="text-sm font-semibold text-brand-900">
+                {flash ? l("Votre livreur a beaucoup de retard.", "Your rider is very late.") : l("Votre chauffeur a beaucoup de retard.", "Your driver is very late.")}
+              </p>
+              <p className="text-xs text-slate-600">{l("Vous pouvez annuler sans frais. Nous cherchons aussitôt un autre partenaire.", "You can cancel without fees. We look for another partner at once.")}</p>
+              <button className="btn-gold w-full" disabled={action.busy}
+                onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/release-late`, {}), l("Recherche d'un autre partenaire.", "Looking for another partner."))}>
+                {flash ? l("ANNULER SANS FRAIS ET RECHERCHER UN AUTRE LIVREUR", "CANCEL WITHOUT FEES AND FIND ANOTHER RIDER") : l("ANNULER SANS FRAIS ET RECHERCHER UN AUTRE CHAUFFEUR", "CANCEL WITHOUT FEES AND FIND ANOTHER DRIVER")}
+              </button>
+            </section>
           )}
+          {isClient && (ride.status === "requested" || ride.status === "accepted") && (() => {
+            const fee = ride.status === "accepted" ? ride.cancelInfo?.feeMinor ?? 0 : 0;
+            const km = formatKm(ride.cancelInfo?.approachM ?? 0, lang);
+            const question = fee > 0
+              ? l(`Annuler cette course ? ${formatMoney(fee, ride.currencyCode, lang)} seront versés au chauffeur pour ${km} parcourus. Le reste vous est remboursé.`,
+                  `Cancel this ride? ${formatMoney(fee, ride.currencyCode, lang)} go to the driver for ${km} driven. The rest is refunded to you.`)
+              : l("Annuler cette course ? Elle vous est remboursée en entier.", "Cancel this ride? It is refunded in full.");
+            return (
+              <div className="space-y-1">
+                <button className="btn-outline w-full" disabled={action.busy}
+                  onClick={() => { if (window.confirm(question)) act(() => api.post(`/mobility/rides/${ride.id}/cancel`, {}), l("Course annulée.", "Ride cancelled.")); }}>
+                  {l("Annuler la course", "Cancel the ride")}{fee > 0 ? ` · ${formatMoney(fee, ride.currencyCode, lang)}` : ""}
+                </button>
+                {ride.status === "accepted" && ride.cancelInfo && fee === 0 && ride.cancelInfo.freeUntil && new Date(ride.cancelInfo.freeUntil).getTime() > Date.now() && (
+                  <p className="text-center text-xs text-slate-500">{l("Gratuit jusqu'à", "Free until")} {new Date(ride.cancelInfo.freeUntil).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}</p>
+                )}
+              </div>
+            );
+          })()}
           {isClient && ride.status === "completed" && ride.rating == null && (
             <section className="card space-y-3 p-5">
               <h2 className="font-display text-lg font-bold">{flash ? l("Notez votre livreur", "Rate your rider") : l("Notez votre chauffeur", "Rate your driver")}</h2>
@@ -255,6 +284,9 @@ export function RideDetailPage() {
           )}
           {isClient && <ReviewsAndComplaint ride={ride} busy={action.busy} act={act} />}
           {ride.status === "cancelled" && ride.cancelReason && <Alert kind="info">{ride.cancelReason}</Alert>}
+          {ride.status === "cancelled" && (ride.cancelFeeMinor ?? 0) > 0 && (
+            <p className="text-sm text-slate-600">{isClient ? l("Frais d'annulation versés au chauffeur", "Cancellation fee paid to the driver") : l("Frais d'annulation reçus", "Cancellation fee received")} : {formatMoney(ride.cancelFeeMinor!, ride.currencyCode, lang)}</p>
+          )}
           <DisputeBox ride={ride} busy={action.busy} act={act} />
         </div>
       </div>
