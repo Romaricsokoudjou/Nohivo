@@ -11,7 +11,7 @@ import { ShareCode } from "../lib/referral";
 interface WalletData {
   currency: string;
   wallets: {
-    id: string; currency: string; totalMinor?: number; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number;
+    id: string; currency: string; totalMinor?: number; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number; withdrawnMinor?: number;
     toppedUpMinor: number; bonusEarnedMinor: number; commissionEarnedMinor: number; spentMinor?: number; refundedMinor?: number; earnedMinor?: number;
   }[];
   transactions: { id: string; kind: string; amountMinor: number; balanceAfterMinor: number; currency: string; note: string | null; createdAt: string; requestId: string | null; title: string | null }[];
@@ -396,6 +396,7 @@ function Balances({ w, panel, onPick }: { w: WalletRow; panel: "topup" | "withdr
     <div className="relative overflow-hidden rounded-[24px] bg-brand-900 p-5 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)] sm:p-6">
       <p className="text-sm text-gold-100">{l("Solde", "Balance")}</p>
       <p className="mt-1 font-display text-4xl font-bold">{money(total)}</p>
+      <p className="mt-0.5 text-xs text-gold-100/80">{l("Déjà retiré : ", "Already withdrawn: ")}{money(w.withdrawnMinor ?? 0)}</p>
       {w.pendingWithdrawalMinor > 0 && <p className="mt-1 text-sm text-gold-100">{l("Retrait en cours : ", "Withdrawal in progress: ")}{money(w.pendingWithdrawalMinor)}</p>}
       <div className="mt-5 flex gap-6">
         <WalletAction kind="topup" panel={panel} onPick={onPick} />
