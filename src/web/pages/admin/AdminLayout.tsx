@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { BedDouble,
+import { BarChart3, BedDouble,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldCheck, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
   PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Megaphone, Undo2, type LucideIcon,
@@ -85,6 +85,7 @@ const groups: { title: string; items: Item[] }[] = [
   {
     title: "Finances",
     items: [
+      { to: "/admin/finances", label: "Tableau des finances", icon: BarChart3, perm: "finance.read" },
       { to: "/admin/commissions", label: "Grille de commissions", icon: Coins, perm: "finance.read" },
       { to: "/admin/abonnements-partenaires", label: "Abonnements des professionnels", icon: CalendarClock, perm: "finance.read" },
       { to: "/admin/repartition", label: "Répartition des paiements", icon: PieChart, perm: "finance.read" },
@@ -98,7 +99,7 @@ const groups: { title: string; items: Item[] }[] = [
     title: "Contrôle",
     items: [
       { to: "/admin/securite", label: "Sécurité et performances", icon: ShieldCheck, perm: "security.read" },
-      { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
+      { to: "/admin/journal", label: "Journal de tout le système", icon: ScrollText, perm: "audit.read" },
       { to: "/admin/parametres", label: "Paramètres", icon: Settings, perm: null },
     ],
   },

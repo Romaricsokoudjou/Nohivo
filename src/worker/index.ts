@@ -15,6 +15,7 @@ import { rateLimitMiddleware } from "./lib/security";
 import { twoFactorRoutes } from "./routes/twoFactor";
 import { securityAdminRoutes } from "./routes/securityAdmin";
 import { sessionMiddleware } from "./lib/session";
+import { schema } from "./db/client";
 import { refreshExchangeRates } from "./lib/rates";
 import { authRoutes } from "./routes/auth";
 import { referenceRoutes } from "./routes/reference";
@@ -88,6 +89,25 @@ api.use(async (c, next) => {
 
 api.use(sessionMiddleware);
 api.use(rateLimitMiddleware);
+
+/**
+ * Journal (Romaric, 2026-12-20: « Le système, doit pouvoir retracer tous les actions »): every change a signed-in person
+ * makes through the API is written to the audit log, with the route and the result, never the content sent. Frequent
+ * background calls (positions, upload chunks, read marks, push setup) are left out.
+ */
+const UNLOGGED = /\/(position|video\/part|read|push|ice-servers|unread|heartbeat)(\/|$)/;
+api.use(async (c, next) => {
+  await next();
+  const method = c.req.method;
+  const user = c.var.user;
+  if (!user || method === "GET" || method === "HEAD" || method === "OPTIONS") return;
+  const path = new URL(c.req.url).pathname.replace(/^\/api\/v1/, "");
+  if (UNLOGGED.test(path) || c.res.status >= 400) return;
+  await c.var.db.insert(schema.auditLogs).values({
+    actorId: user.id, action: `api.${method.toLowerCase()}`, entityType: "request", entityId: path.slice(0, 80),
+    details: { status: c.res.status }, ip: c.req.header("cf-connecting-ip") ?? null,
+  }).catch((e) => console.error("journal write failed", (e as Error).message));
+});
 
 api.get("/health", (c) => c.json({ ok: true }));
 api.route("/auth/passkey", passkeyAuthRoutes);

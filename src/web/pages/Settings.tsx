@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, FileText, Fingerprint, Globe, ImagePlus, KeyRound, LogOut, Mail,
-  MapPin, Megaphone, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
+  MapPin, Megaphone, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX, Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Alert, Field, PageTitle, PasswordInput } from "../components/ui";
@@ -24,10 +24,11 @@ import { useCities, useCountries, flag } from "../lib/ref";
 import { addPasskey, passkeyCancelled, passkeysAvailable } from "../lib/passkeys";
 import type { User } from "../lib/types";
 import { appBase } from "../lib/appBase";
+import { MyReferrals } from "../components/MyReferrals";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
-type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "publicites" | "supprimer";
-const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "double-verification", "langue", "apparence", "notifications", "sonnerie", "publicites", "supprimer"];
+type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "publicites" | "filleuls" | "supprimer";
+const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "double-verification", "langue", "apparence", "notifications", "sonnerie", "publicites", "filleuls", "supprimer"];
 
 function useSave() {
   const { errorText } = useI18n();
@@ -569,6 +570,7 @@ export function SettingsPage() {
     notifications: "Notifications",
     sonnerie: l("Sonnerie", "Ringtone"),
     publicites: l("Publicités", "Ads"),
+    filleuls: l("Mes filleuls", "My referees"),
     supprimer: l("Supprimer le compte", "Delete the account"),
   };
 
@@ -594,6 +596,7 @@ export function SettingsPage() {
           {screen === "notifications" && <CallRingingCard />}
           {screen === "sonnerie" && <SoundSettings />}
           {screen === "publicites" && <AdsSettings />}
+          {screen === "filleuls" && base !== "/admin" && <MyReferrals />}
           {screen === "supprimer" && base !== "/admin" && <DeleteSettings user={u} />}
         </div>
       </div>
@@ -608,6 +611,7 @@ export function SettingsPage() {
         <Row to="#email" icon={Mail} label="E-mail" value={emailValue} />
         <Row to="#whatsapp" icon={MessageCircle} label="WhatsApp" value={u.whatsapp ?? missing} />
         <Row to="#pays" icon={MapPin} label={titles.pays} value={countries.find((c) => c.code === u.countryCode)?.name ?? u.countryCode} />
+        {base !== "/admin" && <Row to="#filleuls" icon={Users} label={titles.filleuls} />}
       </Group>
       <Group title={l("Sécurité", "Security")}>
         <Row to="#mot-de-passe" icon={KeyRound} label={titles["mot-de-passe"]} />

@@ -421,7 +421,10 @@ function ReferralCard({ data }: { data: WalletData }) {
       {r.codeActive === false
         ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{l(`Votre code ${r.code} sera actif dès que NOHIVO aura vérifié votre compte. Personne ne peut l'utiliser avant.`, `Your code ${r.code} will work as soon as NOHIVO has verified your account. Nobody can use it before then.`)}</p>
         : <ShareCode code={r.code} message={l("Rejoins NOHIVO : mets mon identifiant comme intermédiaire.", "Join NOHIVO: enter my identifier as your intermediary.")} />}
-      <p className="text-sm text-slate-600">{l("Filleuls inscrits : ", "Referees signed up: ")}<b className="text-ink">{r.referees}</b></p>
+      <Link to={`${window.location.pathname.replace(/\/portefeuille\/?$/, "")}/parametres#filleuls`} className="flex items-center justify-between rounded-xl bg-ivory px-4 py-3 text-sm text-slate-600 hover:bg-slate-100">
+        <span>{l("Filleuls inscrits : ", "Referees signed up: ")}<b className="text-ink">{r.referees}</b></span>
+        <span className="font-semibold text-brand-700">{l("Voir", "See")}</span>
+      </Link>
       {data.isPartner && (
         <p className="text-xs text-slate-500">{l(`Chauffeur ou livreur : vos chauffeurs parrainés (${r.driverRateBp / 100} %) se trouvent dans `, `Driver or rider: your referred drivers (${r.driverRateBp / 100} %) are in `)}
           <Link to="/ride#parrainage" className="text-brand-700 underline">{l("votre espace partenaire", "your partner space")}</Link>.
