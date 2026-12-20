@@ -6,10 +6,17 @@ import { useAuth } from "../../lib/auth";
 
 interface Settings { enabled: boolean; dailyPerUser: number; dailyTotal: number; model: string }
 interface Data {
-  settings: Settings; keySet: boolean; models: string[];
+  settings: Settings; aiReady: boolean; models: string[];
   today: { messages: number; tokens: number; people: number };
   days: { day: string; messages: number; tokens: number; people: number }[];
 }
+
+const MODEL_NAMES: Record<string, string> = {
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B (conseillé)",
+  "@cf/zai-org/glm-4.7-flash": "GLM 4.7 Flash",
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1214": "DeepSeek V4.1 Flash (offre payante Workers)",
+  "@cf/meta/llama-3.1-8b-instruct-fp8-fast": "Llama 3.1 8B (le moins cher)",
+};
 
 /** ADMIN › Assistant NOHIVO: on or off, limits per day, use of the last days (Romaric, 2026-12-20). */
 export function AdminAssistant() {
@@ -23,7 +30,7 @@ export function AdminAssistant() {
   return (
     <>
       <PageTitle>Assistant NOHIVO</PageTitle>
-      {!data.keySet && <Alert kind="info">La clé OpenAI n'est pas encore posée dans Cloudflare : l'assistant reste caché.</Alert>}
+      {!data.aiReady && <Alert kind="info">Cloudflare Workers AI n'est pas relié : l'assistant reste caché.</Alert>}
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <div className="card p-4"><p className="text-xs text-slate-500">Questions aujourd'hui</p><p className="font-display text-2xl font-bold text-brand-800">{data.today.messages}</p></div>
         <div className="card p-4"><p className="text-xs text-slate-500">Personnes aujourd'hui</p><p className="font-display text-2xl font-bold text-brand-800">{data.today.people}</p></div>
@@ -42,7 +49,7 @@ export function AdminAssistant() {
           </label>
           <label className="block text-xs text-slate-600">Modèle
             <select className="input mt-1" value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })}>
-              {data.models.map((m) => <option key={m} value={m}>{m}</option>)}
+              {data.models.map((m) => <option key={m} value={m}>{MODEL_NAMES[m] ?? m}</option>)}
             </select>
           </label>
         </div>

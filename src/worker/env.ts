@@ -34,10 +34,8 @@ export interface Env {
   GOOGLE_MAPS_BROWSER_KEY?: string;
   /** Optional: Geoapify key (free plan, no card) for place search with OpenStreetMap data. Ignored when the Google key is set. */
   GEOAPIFY_API_KEY?: string;
-  /** Workers AI (binding, no key): NOHIVO SMART SEARCH reads search phrases and compares meanings. Optional: without it, rules only. */
+  /** Workers AI (binding, no key): NOHIVO SMART SEARCH and Assistant NOHIVO. Optional: without it, rules only and no assistant. */
   AI?: Ai;
-  /** Optional: OpenAI key behind « Assistant NOHIVO » (typed by Romaric in the Cloudflare dashboard). Without it the assistant stays hidden. */
-  OPENAI_API_KEY?: string;
 }
 
 export interface SessionUser {
