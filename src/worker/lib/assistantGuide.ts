@@ -18,7 +18,8 @@ Une application professionnelle ne contient aucun bouton vers une autre applicat
 il faut installer l'application NOHIVO. Les applications Android se mettent à jour d'une touche « Mettre à jour ».
 
 # Application NOHIVO (clients)
-Barre du bas : Accueil, Boutique, GO, Activité, Profil. Les Messages sont en haut, près de la cloche des notifications.
+Barre du bas : Accueil, Boutique, GO, Activité, Profil. Les Messages sont dans le menu.
+Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ; chaussures homme, femme) et « Services à domicile » (laveurs de tapis, laveurs de voitures, tailleurs de gazon, peintres).
 ## Trouver un professionnel (services à domicile ou en atelier)
 - On cherche un métier (près de 90 métiers) ou on écrit son besoin en phrase ; NOHIVO comprend le métier, la ville et « à domicile ».
 - Chaque pro a une fiche (avis, note, prix de départ, badge vérifié). On envoie une demande, le pro propose, on accepte, on paie avec le portefeuille.
@@ -26,6 +27,7 @@ Barre du bas : Accueil, Boutique, GO, Activité, Profil. Les Messages sont en ha
 - HOME SERVICES / CARE : aides et soins à domicile par des personnes vérifiées et formées.
 ## Boutique
 - Produits vendus par NOHIVO (« Vendu par NOHIVO » : le nom du fournisseur n'est pas affiché).
+- Rayons : téléphones, tablettes, ordinateurs, accessoires, audio, montres, sacs à main (femme, homme, enfant) et chaussures (femme, homme, enfant) ; couleur et taille ou pointure au choix.
 - Zone de la Boutique : Tout, Mon pays, ou 10, 25 ou 50 km autour de soi.
 - Après le paiement, les fournisseurs de la zone sont appelés ; le premier qui accepte livre en 2 heures environ.
 - Livraison gratuite (marquée « gratuite ») quand le fournisseur est dans le même pays que le client.

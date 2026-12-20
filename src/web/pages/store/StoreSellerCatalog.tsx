@@ -308,6 +308,8 @@ function Variants({ d, onChange, locked }: { d: Detail; onChange: () => void; lo
   const meta = useStoreMeta();
   const action = useStoreAction();
   const cur = d.product.currency;
+  // Bags and shoes: colour and size only, no storage, memory or configuration.
+  const fashion = meta?.categories.find((c) => c.code === d.product.categoryCode)?.kind === "fashion";
   const blank = { color: "", storage: "", ram: "", size: "", config: "", price: "", lowStockThreshold: "2" };
   const [nv, setNv] = useState(blank);
   const add = (e: FormEvent) => {
@@ -328,18 +330,22 @@ function Variants({ d, onChange, locked }: { d: Detail; onChange: () => void; lo
           <p className="text-sm font-semibold text-ink">{l("Nouvelle variante", "New variant")}</p>
           <div className="grid gap-2 sm:grid-cols-3">
             <Field label={l("Couleur", "Colour")}><input className="input" value={nv.color} onChange={(e) => setNv({ ...nv, color: e.target.value })} maxLength={40} /></Field>
-            <Field label={l("Stockage", "Storage")}>
-              <select className="input" value={nv.storage} onChange={(e) => setNv({ ...nv, storage: e.target.value })}>
-                <option value="">—</option>{(meta?.storageOptions ?? []).map((s) => <option key={s} value={s}>{storageText(s, lang)}</option>)}
-              </select>
-            </Field>
-            <Field label="RAM">
-              <select className="input" value={nv.ram} onChange={(e) => setNv({ ...nv, ram: e.target.value })}>
-                <option value="">—</option>{(meta?.ramOptions ?? []).map((s) => <option key={s} value={s}>{storageText(s, lang)}</option>)}
-              </select>
-            </Field>
-            <Field label={l("Taille", "Size")}><input className="input" value={nv.size} onChange={(e) => setNv({ ...nv, size: e.target.value })} maxLength={20} /></Field>
-            <Field label={l("Configuration", "Configuration")}><input className="input" value={nv.config} onChange={(e) => setNv({ ...nv, config: e.target.value })} maxLength={120} /></Field>
+            {!fashion && (
+              <Field label={l("Stockage", "Storage")}>
+                <select className="input" value={nv.storage} onChange={(e) => setNv({ ...nv, storage: e.target.value })}>
+                  <option value="">—</option>{(meta?.storageOptions ?? []).map((s) => <option key={s} value={s}>{storageText(s, lang)}</option>)}
+                </select>
+              </Field>
+            )}
+            {!fashion && (
+              <Field label="RAM">
+                <select className="input" value={nv.ram} onChange={(e) => setNv({ ...nv, ram: e.target.value })}>
+                  <option value="">—</option>{(meta?.ramOptions ?? []).map((s) => <option key={s} value={s}>{storageText(s, lang)}</option>)}
+                </select>
+              </Field>
+            )}
+            <Field label={fashion ? l("Taille ou pointure", "Size") : l("Taille", "Size")}><input className="input" value={nv.size} onChange={(e) => setNv({ ...nv, size: e.target.value })} maxLength={20} /></Field>
+            {!fashion && <Field label={l("Configuration", "Configuration")}><input className="input" value={nv.config} onChange={(e) => setNv({ ...nv, config: e.target.value })} maxLength={120} /></Field>}
             <Field label={`${l("Prix", "Price")} (${cur === "XAF" || cur === "XOF" ? "FCFA" : cur})`}><input className="input" inputMode="decimal" required value={nv.price} onChange={(e) => setNv({ ...nv, price: e.target.value })} /></Field>
           </div>
           <button className="btn-outline" disabled={action.busy}><Plus className="h-4 w-4" aria-hidden="true" />{l("Ajouter la variante", "Add the variant")}</button>

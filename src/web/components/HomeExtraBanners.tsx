@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { photo } from "../lib/photos";
 import { isClientApp } from "../lib/space";
 import { installedApp } from "../lib/platform";
-import { HALF_LEFT_MS, HALF_RIGHT_MS, NEWS_BANNER_MS, newsBanners, prosHalf, shopHalf, type HalfCard, type NewsWhere } from "../lib/newsBanners";
+import { FASHION_BANNER_MS, HALF_LEFT_MS, HALF_RIGHT_MS, NEWS_BANNER_MS, SERVICES_BANNER_MS, fashionSlides, newsBanners, prosHalf, serviceSlides, shopHalf, type HalfCard, type NewsWhere, type PhotoSlide } from "../lib/newsBanners";
 
 type Pick = (fr: string, en: string) => string;
 
@@ -120,4 +120,41 @@ export function SplitBanners({ pick }: { pick: Pick }) {
       <Half label={pick("Professionnels", "Professionals")} cards={prosHalf} ms={HALF_RIGHT_MS} rtl pick={pick} />
     </section>
   );
+}
+
+/** A full-width photo row that turns on its own: the name on the photo and a gold « Voir » to open it. */
+function PhotoRow({ title, slides, ms, cta, pick }: { title: string; slides: PhotoSlide[]; ms: number; cta: [string, string]; pick: Pick }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const index = useAutoRow(ref, slides.length, ms);
+  return (
+    <section className="mt-8" aria-label={title}>
+      <h2 className="mx-4 font-display text-[23px] font-bold">{title}</h2>
+      <div ref={ref} className="no-scrollbar mt-3 flex snap-x snap-mandatory overflow-x-auto">
+        {slides.map((s, i) => (
+          <div key={s.id} className="w-full shrink-0 snap-center px-3">
+            <Link to={s.to} className="relative block h-[200px] overflow-hidden rounded-[24px] bg-brand-900 shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)]">
+              <img src={photo(s.photo, 720, 400)} alt="" loading={i < 2 ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />
+              <span className="absolute inset-0 bg-gradient-to-t from-brand-950/90 via-brand-950/25 to-transparent" aria-hidden="true" />
+              <span className="absolute left-4 top-4 rounded-full bg-brand-950/60 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-gold-200">{pick(s.tag[0], s.tag[1])}</span>
+              <span className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-3">
+                <span className="line-clamp-2 font-display text-[22px] font-extrabold leading-tight text-white">{pick(s.title[0], s.title[1])}</span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold-400 px-3.5 py-1.5 text-[13px] font-bold text-brand-950">{pick(cta[0], cta[1])}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
+              </span>
+            </Link>
+          </div>
+        ))}
+      </div>
+      <Dots count={slides.length} index={index} />
+    </section>
+  );
+}
+
+/** Sacs à main (femme, homme, enfant) et chaussures (homme, femme) : 15 photos, une nouvelle toutes les 3,5 s. */
+export function FashionBanner({ pick }: { pick: Pick }) {
+  return <PhotoRow title={pick("Sacs et chaussures", "Bags and shoes")} slides={fashionSlides} ms={FASHION_BANNER_MS} cta={["Voir", "See"]} pick={pick} />;
+}
+
+/** Laveurs de tapis et de voitures, tailleurs de gazon, peintres : une nouvelle photo toutes les 4,5 s. */
+export function ServicesBanner({ pick }: { pick: Pick }) {
+  return <PhotoRow title={pick("Services à domicile", "Services at home")} slides={serviceSlides} ms={SERVICES_BANNER_MS} cta={["Trouver", "Find"]} pick={pick} />;
 }

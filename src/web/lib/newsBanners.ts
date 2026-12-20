@@ -53,3 +53,53 @@ export const prosHalf: HalfCard[] = [
   { id: "maison-entretien", photo: "photo-1758273238415-01ec03d9ef27", title: ["Entretien de la maison", "Home care"], to: trade("maison-entretien", "Maison et entretien") },
   { id: "automobile-transport", photo: "photo-1534789266363-adfa086f3f63", title: ["Mécanique", "Mechanics"], to: trade("automobile-transport", "Automobile et transport") },
 ];
+
+/**
+ * Home banner « Sacs et chaussures » (Romaric, 2026-12-20 : « une bannière de 15 passages qui présente les sacs à
+ * main femme, homme, enfant, des chaussures homme et femme »). Each slide opens its Boutique category.
+ */
+export const FASHION_BANNER_MS = 3_500;
+
+export interface PhotoSlide { id: string; photo: string; tag: Pair; title: Pair; to: string }
+
+const shop = (category: string) => `/boutique/recherche?category=${category}`;
+const bagsW = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["SACS À MAIN FEMME", "WOMEN'S HANDBAGS"], title: ["Sacs à main femme", "Women's handbags"], to: shop("handbags-women") });
+const bagsM = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["SACS HOMME", "MEN'S BAGS"], title: ["Sacs homme", "Men's bags"], to: shop("handbags-men") });
+const bagsK = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["SACS ENFANT", "KIDS' BAGS"], title: ["Sacs enfant", "Kids' bags"], to: shop("handbags-kids") });
+const shoesM = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["CHAUSSURES HOMME", "MEN'S SHOES"], title: ["Chaussures homme", "Men's shoes"], to: shop("shoes-men") });
+const shoesW = (id: string, photo: string): PhotoSlide => ({ id, photo, tag: ["CHAUSSURES FEMME", "WOMEN'S SHOES"], title: ["Chaussures femme", "Women's shoes"], to: shop("shoes-women") });
+
+/** 15 slides, the kinds mixed so that two slides in a row never show the same kind. */
+export const fashionSlides: PhotoSlide[] = [
+  bagsW("bw1", "photo-1605733513597-a8f8341084e6"),
+  shoesW("sw1", "photo-1535043934128-cf0b28d52f95"),
+  bagsM("bm1", "photo-1473188588951-666fce8e7c68"),
+  shoesM("sm1", "photo-1614253429340-98120bd6d753"),
+  bagsK("bk1", "photo-1774977867285-3c55012e1a56"),
+  bagsW("bw2", "photo-1681747685985-a401c271156c"),
+  shoesW("sw2", "photo-1524553879936-2ff074ae5816"),
+  bagsM("bm2", "photo-1517612228538-cefdbc2c01e7"),
+  shoesM("sm2", "photo-1616406432452-07bc5938759d"),
+  bagsK("bk2", "photo-1594608661623-aa0bd3a69d98"),
+  bagsW("bw3", "photo-1640901555383-7335ec5a6476"),
+  shoesW("sw3", "photo-1519415943484-9fa1873496d4"),
+  bagsM("bm3", "photo-1665832103026-462c445cad5b"),
+  shoesM("sm3", "photo-1542291026-7eec264c27ff"),
+  bagsW("bw4", "photo-1774259479601-69a44c70bed1"),
+];
+
+/**
+ * Home banner « Services à domicile » (same day : « des laveurs de tapis, de voitures, des tailleurs de gazon et des
+ * peintres »). Each slide opens the search for that trade. There is no carpet-washer trade in the list of 90, so carpets
+ * open « Nettoyage professionnel ».
+ */
+export const SERVICES_BANNER_MS = 4_500;
+
+const job = (slug: string, label: string) => `/recherche?trade=${slug}&label=${encodeURIComponent(label)}`;
+
+export const serviceSlides: PhotoSlide[] = [
+  { id: "carpets", photo: "photo-1527515637462-cff94eecc1ac", tag: ["À DOMICILE", "AT HOME"], title: ["Laveurs de tapis", "Carpet washers"], to: job("nettoyage-professionnel", "Nettoyage professionnel") },
+  { id: "car-wash", photo: "photo-1605164599894-ca98960d41b6", tag: ["À DOMICILE", "AT HOME"], title: ["Laveurs de voitures", "Car washers"], to: job("lavage-automobile", "Laveur automobile") },
+  { id: "lawn", photo: "photo-1734303023491-db8037a21f09", tag: ["À DOMICILE", "AT HOME"], title: ["Tailleurs de gazon", "Lawn mowing"], to: job("jardinier", "Jardinier") },
+  { id: "painters", photo: "photo-1693985120993-e9b203ce7631", tag: ["À DOMICILE", "AT HOME"], title: ["Peintres", "Painters"], to: job("peintre-batiment", "Peintre en bâtiment") },
+];
