@@ -69,7 +69,7 @@ export function GoOrderPage() {
   // NOHIVO RIDE (Romaric, 2026-12-20): every ride and delivery is paid with the wallet; what is missing is topped up here.
   const pay = "wallet" as const;
   const [walletKey, setWalletKey] = useState(0);
-  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number } | null>(null);
+  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number; totalMinor?: number } | null>(null);
   const [bonusBp, setBonusBp] = useState(350);
 
   const map = useRef<MapHandle | null>(null);
@@ -93,7 +93,7 @@ export function GoOrderPage() {
 
   useEffect(() => {
     if (!user) return;
-    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number }[]; referral: { bonusRateBp: number } }>("/me/wallet")
+    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number; totalMinor?: number }[]; referral: { bonusRateBp: number } }>("/me/wallet")
       .then((r) => { setWallet(r.wallets[0] ?? null); setBonusBp(r.referral.bonusRateBp); }).catch(() => setWallet(null));
   }, [user, walletKey]);
   useEffect(() => {
@@ -175,7 +175,7 @@ export function GoOrderPage() {
 
   const quote = vehicle ? quotes[vehicle] : undefined;
   const price = quote && "priceMinor" in quote ? quote : null;
-  const spendable = wallet && price && wallet.currency === price.currencyCode ? wallet.balanceMinor + wallet.bonusMinor : null;
+  const spendable = wallet && price && wallet.currency === price.currencyCode ? (wallet.totalMinor ?? wallet.balanceMinor + wallet.bonusMinor) : null;
   const walletEnough = spendable != null && price != null && spendable >= price.priceMinor;
 
   /** Shows these points on the map (which stops above the sheet, or beside the side panel). */

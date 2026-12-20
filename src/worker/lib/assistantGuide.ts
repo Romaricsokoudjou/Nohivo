@@ -56,8 +56,7 @@ Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ;
 - NOHIVO ADS : faire de la publicité dans NOHIVO (budget payé avec le portefeuille).
 ## Portefeuille
 - Recharge par MTN Mobile Money ou Orange Money (et carte bancaire sur la page de paiement), depuis Portefeuille.
-- Le portefeuille a un solde principal, un solde bonus (offert sur les commandes, utilisable pour commander, pas retirable)
-  et un solde de commissions de parrainage (retirable).
+- Le portefeuille a un seul solde : recharges, gains, bonus et commissions ensemble. Tout le solde sert à payer et tout le solde se retire, recharge comprise (frais de retrait et minimum de retrait affichés au moment du retrait).
 - Les retraits sont demandés dans Portefeuille et traités par l'équipe NOHIVO ; les coordonnées de retrait sont confirmées par un code envoyé par e-mail.
 - Chaque mouvement d'argent envoie une notification avec le nouveau solde.
 ## Remboursements et réclamations

@@ -828,7 +828,7 @@ mobilityRoutes.get("/courier", async (c) => {
     courier = { ...courier, available: false };
   }
   const [walletRow] = subscription.currencyCode
-    ? await db.execute(sql`SELECT balance_minor::float8 AS balance FROM wallets WHERE user_id = ${courier.userId} AND currency_code = ${subscription.currencyCode}`)
+    ? await db.execute(sql`SELECT (balance_minor + bonus_minor + commission_minor + place_minor)::float8 AS balance FROM wallets WHERE user_id = ${courier.userId} AND currency_code = ${subscription.currencyCode}`)
     : [];
   const history = await db.execute(sql`SELECT id, plan, price_minor::float8 AS "priceMinor", currency_code AS "currencyCode", starts_at AS "startsAt",
       ends_at AS "endsAt", method FROM courier_subscriptions WHERE courier_id = ${courier.id} ORDER BY starts_at DESC LIMIT 12`);

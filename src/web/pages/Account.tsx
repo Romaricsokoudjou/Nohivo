@@ -186,10 +186,10 @@ export function AccountPage() {
   const root = app === "lingo" ? "/lingo" : base;
   const u = user!;
   const isPro = rules?.rule === "pro";
-  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number } | null>(null);
+  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; totalMinor?: number } | null>(null);
   const [referees, setReferees] = useState<number | null>(null);
   useEffect(() => {
-    api.get<{ wallets: { currency: string; balanceMinor: number }[] }>("/me/wallet").then((r) => setWallet(r.wallets[0] ?? null)).catch(() => setWallet(null));
+    api.get<{ wallets: { currency: string; balanceMinor: number; totalMinor?: number }[] }>("/me/wallet").then((r) => setWallet(r.wallets[0] ?? null)).catch(() => setWallet(null));
     api.get<{ referees: unknown[] }>("/me/referrals").then((r) => setReferees(r.referees.length)).catch(() => setReferees(null));
   }, []);
   const steps = useOrderSteps(app === "nohivo");
@@ -293,7 +293,7 @@ export function AccountPage() {
           </span>
           <span className="shrink-0 text-right">
             <span className="block text-[11px] font-semibold uppercase tracking-widest opacity-80">{l("Portefeuille", "Wallet")}</span>
-            <span className="block text-lg font-bold">{wallet ? formatMoney(wallet.balanceMinor, wallet.currency, lang) : "…"}</span>
+            <span className="block text-lg font-bold">{wallet ? formatMoney(wallet.totalMinor ?? wallet.balanceMinor, wallet.currency, lang) : "…"}</span>
           </span>
         </Link>
         {u.roles.includes("pro") && isPro && <ProVerificationStatus />}

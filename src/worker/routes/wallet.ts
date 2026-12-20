@@ -8,7 +8,7 @@ import { adminCountry, requirePermission, requireUser } from "../lib/session";
 import { secondApprovalChecker } from "../lib/secondApproval";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
-import { amountText, creditTopup, move, settleCommissionFromWallet, walletId, type Bucket } from "../lib/wallet";
+import { amountText, creditTopup, giveBackWithdrawal, move, settleCommissionFromWallet, TOTAL_SQL, walletId, type Bucket } from "../lib/wallet";
 import { ensureReferralCode, RATES_BP, releaseDueRewards, unverifiedWorkerSql, withdrawalFee, withdrawalMinimumMinor } from "../lib/referrals";
 import { getSplit } from "../lib/settlement";
 import { chargeNotchpayMobile, DIRECT_CHANNELS, fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
@@ -36,7 +36,7 @@ async function withdrawMethodsOf(db: AppEnv["Variables"]["db"], countryCode: str
 }
 
 /** Withdrawals come from earnings (main balance, professionals and partners) or from referral commissions. */
-const SOURCE_BUCKET: Record<string, Bucket> = { earnings: "main", commission: "commission", place: "place" };
+const SOURCE_BUCKET: Record<string, Bucket> = { all: "main", earnings: "main", commission: "commission", place: "place" };
 
 async function minorUnits(db: AppEnv["Variables"]["db"], currency: string) {
   const rows = await db.execute(sql`SELECT minor_units AS m FROM currencies WHERE code = ${currency}`);
@@ -61,7 +61,7 @@ walletRoutes.get("/", async (c) => {
   // A driver, professional, home staff member or seller: the code works once NOHIVO has verified the account.
   const [own] = (await db.execute(sql`SELECT NOT ${unverifiedWorkerSql} AS active FROM users u WHERE u.id = ${user.id}`)) as unknown as { active: boolean }[];
   const [wallets, transactions, topups, withdrawals, dueCommissions, rewards, referees, partner, methods] = await Promise.all([
-    db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor", bonus_minor::float8 AS "bonusMinor",
+    db.execute(sql`SELECT id, currency_code AS currency, ${TOTAL_SQL}::float8 AS "totalMinor", balance_minor::float8 AS "balanceMinor", bonus_minor::float8 AS "bonusMinor",
         commission_minor::float8 AS "commissionMinor",
         (SELECT coalesce(sum(w.amount_minor), 0)::float8 FROM withdrawals w WHERE w.wallet_id = wallets.id AND w.status = 'pending') AS "pendingWithdrawalMinor",
         (SELECT coalesce(sum(t.amount_minor), 0)::float8 FROM wallet_transactions t WHERE t.wallet_id = wallets.id AND t.kind = 'topup') AS "toppedUpMinor",
@@ -113,8 +113,8 @@ walletRoutes.get("/", async (c) => {
     withdrawals,
     dueCommissions,
     pendingRewards: rewards,
-    // Professionals, drivers and riders, and administrators withdraw their own balance.
-    canWithdraw: user.roles.includes("pro") || isPartner || !!user.adminRole,
+    // One balance that everyone can withdraw, top-ups included (Romaric, 2026-12-20 : « Oui, tout le solde »).
+    canWithdraw: true,
     isPartner,
     online: notchpayCurrencies(c.env).includes(country.currency),
     // Mobile Money paid without leaving NOHIVO (Cameroon: MTN and Orange).
@@ -377,7 +377,8 @@ walletRoutes.post("/withdrawals", async (c) => {
   const user = requireUser(c);
   const input = await parseBody(c, z.object({
     // "place": a NOHIVO PLACE owner's earnings, which can only be withdrawn.
-    source: z.enum(["earnings", "commission", "place"]).default("earnings"),
+    // "all": the one balance of the wallet, top-ups, earnings, bonuses and commissions together (2026-12-20).
+    source: z.enum(["all", "earnings", "commission", "place"]).default("all"),
     amountMinor: z.number().int().positive().max(1e12),
     currency: z.string().length(3).toUpperCase(),
     method: z.enum(WITHDRAW_METHODS),
@@ -432,7 +433,7 @@ walletRoutes.post("/withdrawals/:id/cancel", async (c) => {
       RETURNING wallet_id AS "walletId", amount_minor::float8 AS "amountMinor", source, currency_code AS currency`);
     const w = rows[0] as { walletId: string; amountMinor: number; source: string; currency: string } | undefined;
     if (!w) throw new ApiError(409, "withdrawal_not_pending");
-    await move(tx, w.walletId, Number(w.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: user.id, bucket: SOURCE_BUCKET[w.source] ?? "main", quiet: true });
+    await giveBackWithdrawal(tx, w.walletId, id, Number(w.amountMinor), SOURCE_BUCKET[w.source] ?? "main", { actorId: user.id, quiet: true });
     return w;
   });
   const a = await amountText(c.var.db, Number(cancelled.amountMinor), cancelled.currency);
@@ -582,7 +583,7 @@ walletAdminRoutes.post("/withdrawals/:id", async (c) => {
     const row = rows[0] as { userId: string; walletId: string; amountMinor: number; source: string; netMinor: number; currency: string } | undefined;
     if (!row) throw new ApiError(409, "withdrawal_not_pending");
     if (input.action === "rejected") {
-      await move(tx, row.walletId, Number(row.amountMinor), "withdrawal_reversal", { withdrawalId: id, actorId: actor.id, note: input.note, bucket: SOURCE_BUCKET[row.source] ?? "main", quiet: true });
+      await giveBackWithdrawal(tx, row.walletId, id, Number(row.amountMinor), SOURCE_BUCKET[row.source] ?? "main", { actorId: actor.id, note: input.note, quiet: true });
     }
     return row;
   });

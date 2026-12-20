@@ -90,6 +90,8 @@ interface MoveRefs {
   bucket?: Bucket;
   /** No wallet notification for this line: the caller sends its own, with the amount (top-ups and withdrawals). */
   quiet?: boolean;
+  /** Only this compartment: a debit larger than it fails instead of taking from the others. */
+  strict?: boolean;
 }
 
 /** What each ledger line is, in the wallet notification. */
@@ -136,19 +138,53 @@ const BUCKET_LABEL: Record<Bucket, { fr: string; en: string }> = {
   commission: { fr: "Solde commissions", en: "Commission balance" }, place: { fr: "Solde PLACE", en: "PLACE balance" },
 };
 
+/** The one balance a person sees: top-ups, earnings, bonuses, commissions and PLACE earnings together. */
+export const TOTAL_SQL = sql.raw("(balance_minor + bonus_minor + commission_minor + place_minor)");
+
+/** Order in which a payment or a withdrawal larger than the main compartment takes from the others. */
+const SPILL_ORDER: Bucket[] = ["main", "commission", "place", "bonus"];
+
+/**
+ * A person's wallet shows one balance (Romaric, 2026-12-20 : « j'en veux un seul qui gère tout », « tout le solde » se retire).
+ * The compartments stay in the ledger; a debit of the main compartment that is larger than it takes the rest from the
+ * others, one ledger line per compartment. Returns false when the whole balance is not enough.
+ */
+async function spill(db: Executor, wallet: string, amountMinor: number, kind: TxKind, refs: MoveRefs) {
+  const [w] = (await db.execute(sql`SELECT balance_minor::float8 AS main, commission_minor::float8 AS commission, place_minor::float8 AS place,
+      bonus_minor::float8 AS bonus FROM wallets WHERE id = ${wallet} AND owner = 'user' FOR UPDATE`)) as unknown as Record<Bucket, number>[];
+  if (!w) return false;
+  let left = -amountMinor;
+  const parts: [Bucket, number][] = [];
+  for (const b of SPILL_ORDER) {
+    const take = Math.min(Math.max(0, Number(w[b])), left);
+    if (take > 0) { parts.push([b, take]); left -= take; }
+  }
+  if (left > 0) return false;
+  for (const [i, [b, take]] of parts.entries()) {
+    await move(db, wallet, -take, kind, { ...refs, bucket: b, strict: true, quiet: refs.quiet || i < parts.length - 1 });
+  }
+  return true;
+}
+
 /**
  * Adds a signed amount to a wallet and records it in the ledger.
  * Throws insufficient_funds when a debit is larger than the balance.
  */
-export async function move(db: Executor, wallet: string, amountMinor: number, kind: TxKind, refs: MoveRefs = {}) {
+export async function move(db: Executor, wallet: string, amountMinor: number, kind: TxKind, refs: MoveRefs = {}): Promise<number> {
   if (!Number.isSafeInteger(amountMinor) || amountMinor === 0) throw new ApiError(422, "invalid_amount");
   const bucket = refs.bucket ?? "main";
   const col = sql.raw(BUCKET_COLUMN[bucket]);
   const rows = await db.execute(sql`UPDATE wallets SET ${col} = ${col} + ${amountMinor}, updated_at = now()
     WHERE id = ${wallet} AND ${col} + ${amountMinor} >= 0
-    RETURNING ${col}::float8 AS balance, currency_code AS currency, user_id AS "userId"`);
-  const row = rows[0] as { balance: number; currency: string; userId: string | null } | undefined;
-  if (!row) throw new ApiError(409, "insufficient_funds");
+    RETURNING ${col}::float8 AS balance, ${TOTAL_SQL}::float8 AS total, currency_code AS currency, user_id AS "userId"`);
+  const row = rows[0] as { balance: number; total: number; currency: string; userId: string | null } | undefined;
+  if (!row) {
+    if (amountMinor < 0 && bucket === "main" && !refs.strict && (await spill(db, wallet, amountMinor, kind, refs))) {
+      const [t] = (await db.execute(sql`SELECT balance_minor::float8 AS b FROM wallets WHERE id = ${wallet}`)) as unknown as { b: number }[];
+      return Number(t?.b ?? 0);
+    }
+    throw new ApiError(409, "insufficient_funds");
+  }
   const after = Number(row.balance);
   await db.execute(sql`INSERT INTO wallet_transactions (wallet_id, kind, bucket, amount_minor, balance_before_minor, balance_after_minor,
       booking_id, topup_id, withdrawal_id, ride_id, reward_id, counterparty_id, actor_id, note, created_at)
@@ -159,10 +195,10 @@ export async function move(db: Executor, wallet: string, amountMinor: number, ki
   // transaction as the ledger line, with the amount and the new balance (Romaric, 2026-12-15). NOHIVO's own wallet: none.
   if (row.userId && !refs.quiet) {
     const amount = await amountText(db, Math.abs(amountMinor), row.currency);
-    const balance = await amountText(db, after, row.currency);
+    const balance = await amountText(db, Number(row.total), row.currency);
     const sign = amountMinor > 0 ? "+" : "−";
     const label = KIND_LABEL[kind] ?? { fr: kind, en: kind };
-    const b = BUCKET_LABEL[bucket];
+    const b = BUCKET_LABEL.main;
     const note = refs.note ? `${refs.note.slice(0, 140)} · ` : "";
     await db.execute(sql`INSERT INTO notifications (user_id, type, title, body, link)
       SELECT u.id, ${"wallet." + kind},
@@ -329,4 +365,18 @@ async function payWorkersSponsor(tx: Executor, j: { bookingId: string; proUserId
   await move(tx, await walletId(tx, sponsor.referrerId, j.currency), amount, "user_referral", {
     bucket: "commission", bookingId: j.bookingId, rewardId, counterpartyId: j.proUserId, actorId: j.actorId,
   });
+}
+
+/**
+ * Gives back a withdrawal that is cancelled or refused: each compartment it was taken from gets its part back,
+ * read from the ledger lines of the withdrawal.
+ */
+export async function giveBackWithdrawal(db: Executor, wallet: string, withdrawalId: string, amountMinor: number, fallback: Bucket, refs: MoveRefs) {
+  const lines = (await db.execute(sql`SELECT bucket, (-sum(amount_minor))::float8 AS amount FROM wallet_transactions
+    WHERE withdrawal_id = ${withdrawalId} AND kind = 'withdrawal' GROUP BY bucket`)) as unknown as { bucket: Bucket; amount: number }[];
+  const parts = lines.filter((x) => Number(x.amount) > 0);
+  if (!parts.length) return move(db, wallet, amountMinor, "withdrawal_reversal", { ...refs, withdrawalId, bucket: fallback });
+  for (const [i, p] of parts.entries()) {
+    await move(db, wallet, Number(p.amount), "withdrawal_reversal", { ...refs, withdrawalId, bucket: p.bucket, quiet: refs.quiet || i < parts.length - 1 });
+  }
 }
