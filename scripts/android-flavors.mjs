@@ -10,11 +10,20 @@ const APPS = {
   admin: { appId: "com.nohivo.admin", appName: "NOHIVO ADMIN", userAgent: "NohivoAdminApp" },
 };
 
-const base = JSON.parse(readFileSync("android/app/src/main/assets/capacitor.config.json", "utf8"));
+// Number of this build of the Android applications (android/apk-version.json), added to each user agent as
+// "NohivoBuild/N": the site compares it with the newest number and asks for a reinstall when it is older.
+const { build } = JSON.parse(readFileSync("android/apk-version.json", "utf8"));
+const MARK = ` NohivoBuild/${build}`;
+
+const mainPath = "android/app/src/main/assets/capacitor.config.json";
+const base = JSON.parse(readFileSync(mainPath, "utf8"));
+const clientAgent = String(base.appendUserAgent ?? "NohivoApp").replace(/ NohivoBuild\/\d+$/, "");
+writeFileSync(mainPath, JSON.stringify({ ...base, appendUserAgent: clientAgent + MARK }, null, "\t") + "\n");
+console.log(`client: ${base.appName} (${clientAgent}${MARK})`);
 for (const [flavor, app] of Object.entries(APPS)) {
   const dir = `android/app/src/${flavor}/assets`;
   mkdirSync(dir, { recursive: true });
-  const config = { ...base, appId: app.appId, appName: app.appName, appendUserAgent: app.userAgent };
+  const config = { ...base, appId: app.appId, appName: app.appName, appendUserAgent: app.userAgent + MARK };
   writeFileSync(`${dir}/capacitor.config.json`, JSON.stringify(config, null, "\t") + "\n");
-  console.log(`${flavor}: ${app.appName} (${app.userAgent})`);
+  console.log(`${flavor}: ${app.appName} (${app.userAgent}${MARK})`);
 }

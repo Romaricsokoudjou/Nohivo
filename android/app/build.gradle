@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+// Build number of the NOHIVO applications: android/apk-version.json, raised at every new APK.
+def nohivoBuild = new groovy.json.JsonSlurper().parse(rootProject.file("apk-version.json")).build as Integer
+
 android {
     namespace = "com.nohivo.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +10,8 @@ android {
         applicationId "com.nohivo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode nohivoBuild
+        versionName "1.${nohivoBuild}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -28,8 +31,24 @@ android {
         place { dimension "app"; applicationId "com.nohivo.place" }
         admin { dimension "app"; applicationId "com.nohivo.admin" }
     }
+    // Fixed signing key of the published APKs, so that each new version installs over the previous one.
+    // The Android build decrypts it (android/signing/, created once by the "Cle de signature" workflow)
+    // with the NOHIVO_SIGNING_PASSWORD secret and gives its path here; local builds stay in debug.
+    signingConfigs {
+        release {
+            def keystore = System.getenv("NOHIVO_KEYSTORE")
+            if (keystore) {
+                storeFile file(keystore)
+                storeType "pkcs12"
+                storePassword System.getenv("NOHIVO_SIGNING_PASSWORD")
+                keyAlias "nohivo"
+                keyPassword System.getenv("NOHIVO_SIGNING_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

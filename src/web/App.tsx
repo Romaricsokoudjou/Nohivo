@@ -1,3 +1,4 @@
+import { AppUpdateNotice } from "./components/AppUpdateNotice";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
@@ -188,6 +189,8 @@ export function App() {
   // A referral link (?parrain=CODE) can land on any page: its code is kept until the sign-up.
   useEffect(() => captureReferral(location.search), [location.search]);
   return (
+    <>
+    <AppUpdateNotice />
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomeOrProSpace />} />
@@ -398,5 +401,6 @@ export function App() {
         <Route path="parrainage" element={<AdminReferrals />} />
       </Route>
     </Routes>
+    </>
   );
 }
