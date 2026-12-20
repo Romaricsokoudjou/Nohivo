@@ -7,6 +7,7 @@ const APPS = {
   ride: { appId: "com.nohivo.ride", appName: "NOHIVO RIDE", userAgent: "NohivoRideApp" },
   store: { appId: "com.nohivo.store", appName: "NOHIVO STORE", userAgent: "NohivoStoreApp" },
   place: { appId: "com.nohivo.place", appName: "NOHIVO PLACE", userAgent: "NohivoPlaceApp" },
+  lingo: { appId: "com.nohivo.lingo", appName: "NOHIVO LINGO", userAgent: "NohivoLingoApp" },
   // NOHIVO ADMIN opens its own address, apart from the public site.
   admin: { appId: "com.nohivo.admin", appName: "NOHIVO ADMIN", userAgent: "NohivoAdminApp", url: "https://admin.nohivo.space" },
 };

@@ -63,7 +63,7 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/nohivo.p12"
           cp "android/app/build/outputs/apk/client/$VARIANT/app-client-$VARIANT.apk" nohivo.apk
-          for app in workers ride store place admin; do
+          for app in workers ride store place admin lingo; do
             cp "android/app/build/outputs/apk/$app/$VARIANT/app-$app-$VARIANT.apk" "nohivo-$app.apk"
           done
       - name: Verifier chaque APK (nom, identifiant, espace ouvert)
@@ -85,6 +85,7 @@ jobs:
           check nohivo-store.apk com.nohivo.store "NOHIVO STORE" NohivoStoreApp
           check nohivo-place.apk com.nohivo.place "NOHIVO PLACE" NohivoPlaceApp
           check nohivo-admin.apk com.nohivo.admin "NOHIVO ADMIN" NohivoAdminApp
+          check nohivo-lingo.apk com.nohivo.lingo "NOHIVO LINGO" NohivoLingoApp
           unzip -p nohivo-admin.apk assets/capacitor.config.json | grep -q '"url": "https://admin.nohivo.space"' || { echo "NOHIVO ADMIN : adresse differente de admin.nohivo.space"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
@@ -98,7 +99,7 @@ jobs:
           gh release view android >/dev/null 2>&1 || gh release create android --target "$GITHUB_SHA" --prerelease \
             --title "NOHIVO pour Android" \
             --notes "Telechargez l'APK de votre application sur votre telephone Android, ouvrez-le et autorisez l'installation."
-          gh release upload android nohivo.apk nohivo-workers.apk nohivo-ride.apk nohivo-store.apk nohivo-place.apk nohivo-admin.apk --clobber
-          # Last, once the six APKs are there: the applications read this number to update themselves.
+          gh release upload android nohivo.apk nohivo-workers.apk nohivo-ride.apk nohivo-store.apk nohivo-place.apk nohivo-admin.apk nohivo-lingo.apk --clobber
+          # Last, once the seven APKs are there: the applications read this number to update themselves.
           node -e "require('fs').writeFileSync('version.json', JSON.stringify({ build: require('./android/apk-version.json').build }))"
           gh release upload android version.json --clobber

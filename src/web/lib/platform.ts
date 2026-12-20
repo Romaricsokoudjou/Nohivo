@@ -10,7 +10,7 @@ export const WEBSITE_URL = "https://nohivo.space";
 const APK_BASE = "https://github.com/Romaricsokoudjou/Nohivo/releases/download/android/";
 export const ANDROID_APK_URL = APK_BASE + "nohivo.apk";
 
-export type InstallableApp = "nohivo" | "pro" | "ride" | "store" | "place" | "admin";
+export type InstallableApp = "nohivo" | "pro" | "ride" | "store" | "place" | "admin" | "lingo";
 
 export function androidApkUrl(app: InstallableApp): string {
   if (app === "nohivo") return ANDROID_APK_URL;
@@ -95,6 +95,7 @@ export function installedApp(): InstallableApp | null {
   if (/NohivoStoreApp/.test(ua)) return "store";
   if (/NohivoPlaceApp/.test(ua)) return "place";
   if (/NohivoAdminApp/.test(ua)) return "admin";
+  if (/NohivoLingoApp/.test(ua)) return "lingo";
   if (/NohivoApp/.test(ua)) return "nohivo";
   return null;
 }

@@ -75,6 +75,8 @@ interface Detail {
     id: string; language: string; isNative: boolean; level: string; hourlyRateMinor: number; currency: string; online: boolean; atStudent: boolean;
     atTeacher: boolean; levelsTaught: string[]; description: string | null; answers: Record<string, unknown>; status: string; reviewNote: string | null;
     displayName: string; slug: string; proVerification: string; city: string; country: string; ownerName: string; email: string | null; phone: string | null;
+    specialties?: string[]; videoStatus?: string; videoNote?: string | null; videoSeconds?: number | null;
+    motherTongue?: string | null; spoken?: { code: string; level: string }[]; explainsIn?: string[];
   };
   questions: Question[];
   documents: { id: string; kind: string; fileName: string }[];
@@ -85,6 +87,7 @@ export function AdminLessonDetail() {
   const { offerId } = useParams();
   const [data, setData] = useState<Detail | null>(null);
   const [note, setNote] = useState("");
+  const [videoNote, setVideoNote] = useState("");
   const load = useCallback(() => api.get<Detail>(`/admin/lessons/offers/${offerId}`).then(setData), [offerId]);
   useEffect(() => { load(); }, [load]);
   const { msg, act } = useAct(load);
@@ -107,7 +110,32 @@ export function AdminLessonDetail() {
           <p><span className="text-slate-500">Formats : </span>{formats}</p>
           <p><span className="text-slate-500">Niveaux acceptés : </span>{o.levelsTaught.map((v) => lessonLabel(v, "fr")).join(", ")}</p>
           {o.description && <p className="whitespace-pre-line"><span className="text-slate-500">Présentation : </span>{o.description}</p>}
-          <Link to={`/p/${o.slug}`} className="text-brand-700 underline">Voir la page publique</Link>
+          {o.motherTongue && <p><span className="text-slate-500">Langue maternelle : </span>{o.motherTongue}</p>}
+          {!!o.spoken?.length && <p><span className="text-slate-500">Parle aussi : </span>{o.spoken.map((x) => `${x.code} ${x.level}`).join(", ")}</p>}
+          {!!o.explainsIn?.length && <p><span className="text-slate-500">Explique en : </span>{o.explainsIn.join(", ")}</p>}
+          <Link to={`/lingo/prof/${o.id}`} className="text-brand-700 underline">Voir la page publique (NOHIVO LINGO)</Link>
+        </section>
+        {/* NOHIVO LINGO: the 5-minute presentation video, reviewed apart from the file. */}
+        <section className="card space-y-3 p-6 text-sm lg:col-span-2">
+          <h2 className="font-display font-bold text-lg text-ink">Vidéo de présentation</h2>
+          {!o.videoStatus || o.videoStatus === "none" || o.videoStatus === "uploading" ? <p className="text-slate-500">Pas encore de vidéo.</p> : (
+            <>
+              <p><span className="text-slate-500">État : </span>{{ pending: "à examiner", approved: "approuvée", rejected: "refusée" }[o.videoStatus] ?? o.videoStatus}
+                {o.videoSeconds ? ` · ${Math.floor(o.videoSeconds / 60)} min ${o.videoSeconds % 60} s` : ""}</p>
+              {o.videoNote && <p><span className="text-slate-500">Motif : </span>{o.videoNote}</p>}
+              <video className="aspect-video w-full max-w-2xl rounded-xl bg-black" controls preload="metadata" playsInline src={`/api/v1/admin/lingo/offers/${o.id}/video`} />
+              <p className="text-slate-500">À vérifier : debout, face caméra, de la tête aux pieds à 1,5 m, fond propre, bonne lumière, son clair, parle naturellement dans la langue enseignée, environ 5 minutes.</p>
+              {o.videoStatus === "pending" && (
+                <div className="space-y-2">
+                  <textarea className="input min-h-20" placeholder="Motif si refus (envoyé au professeur)" value={videoNote} onChange={(e) => setVideoNote(e.target.value)} />
+                  <div className="flex flex-wrap gap-2">
+                    <button className="btn-primary" onClick={() => act(() => api.post(`/admin/lingo/offers/${o.id}/video-decision`, { decision: "approved" }), "Vidéo approuvée.")}>Approuver la vidéo</button>
+                    <button className="btn-outline" disabled={!videoNote.trim()} onClick={() => act(() => api.post(`/admin/lingo/offers/${o.id}/video-decision`, { decision: "rejected", note: videoNote.trim() }), "Vidéo refusée.")}>Refuser la vidéo</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </section>
         <section className="card space-y-3 p-6 text-sm">
           <h2 className="font-display font-bold text-lg text-ink">Documents du dossier</h2>

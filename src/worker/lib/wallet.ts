@@ -3,6 +3,7 @@ import type { Database } from "../db/client";
 import { ApiError } from "./http";
 import { notify } from "./notify";
 import { getSplit, sponsorOf } from "./settlement";
+import { getLingoSplit, isLessonBooking } from "./lingoSplit";
 
 /**
  * Wallets: one balance per user and currency.
@@ -314,7 +315,8 @@ async function payWorkersSponsor(tx: Executor, j: { bookingId: string; proUserId
   if (!sponsor || sponsor.referrerId === j.proUserId) return;
   const [b] = (await tx.execute(sql`SELECT coalesce(nullif(paid_minor, 0), price_minor)::float8 AS "baseMinor" FROM bookings WHERE id = ${j.bookingId}`)) as unknown as { baseMinor: number | null }[];
   const base = Number(b?.baseMinor ?? 0);
-  const { referrerBp } = await getSplit(tx);
+  // A language lesson (NOHIVO LINGO) gives the sponsor 4 %; any other job the WORKERS sponsor rate.
+  const referrerBp = (await isLessonBooking(tx, j.bookingId)) ? (await getLingoSplit(tx)).referrerBp : (await getSplit(tx)).referrerBp;
   const amount = Math.min(Math.floor((base * referrerBp) / 10000), j.commissionMinor);
   if (!(amount > 0)) return;
   const rows = await tx.execute(sql`INSERT INTO referral_rewards (kind, beneficiary_id, referral_id, source_type, source_id, source_user_id,

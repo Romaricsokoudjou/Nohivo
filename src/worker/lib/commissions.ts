@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "../db/client";
+import { getLingoSplit, isLessonBooking } from "./lingoSplit";
 
 /**
  * Records the commission owed on a confirmed booking.
@@ -29,6 +30,17 @@ export async function createCommission(db: Database, bookingId: string) {
     | { proId: string; priceMinor: number | null; currency: string; ruleId: string | null; flat: number; bp: number;
         min: number | null; max: number | null; ruleCurrency: string }
     | undefined;
+  // NOHIVO LINGO (Romaric, 2026-12-20): 85 % to the teacher, 11 % to NOHIVO and 4 % to the sponsor, so 15 % in all is
+  // taken from each paid lesson (the sponsor's 4 % is paid out of it; without a sponsor it stays with NOHIVO).
+  if (await isLessonBooking(db, bookingId) && row?.priceMinor) {
+    const split = await getLingoSplit(db);
+    const lessonAmount = Math.floor((Number(row.priceMinor) * (split.platformBp + split.referrerBp)) / 10000);
+    if (lessonAmount <= 0) return null;
+    await db.execute(sql`INSERT INTO commissions (booking_id, pro_id, rule_id, amount_minor, currency_code)
+      VALUES (${bookingId}, ${row.proId}, NULL, ${lessonAmount}, ${row.currency})
+      ON CONFLICT (booking_id) DO NOTHING`);
+    return lessonAmount;
+  }
   if (!row?.ruleId) return null;
   let amount = Number(row.flat);
   if (row.ruleCurrency === row.currency && row.priceMinor) amount += Math.floor((Number(row.priceMinor) * Number(row.bp)) / 10000);

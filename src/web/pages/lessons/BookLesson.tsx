@@ -14,7 +14,8 @@ import {
 import { useCities } from "../../lib/ref";
 import { FormatList, LevelBadge, RatePerHour, useViewerCurrency } from "./Languages";
 
-export function BookLessonPage() {
+/** Booking a teacher. In NOHIVO LINGO (base "/lingo") the addresses stay in LINGO. */
+export function BookLessonPage({ base }: { base?: string } = {}) {
   const { offerId } = useParams();
   const { lang, errorText } = useI18n();
   const l = L(lang);
@@ -79,7 +80,7 @@ export function BookLessonPage() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!user) {
-      navigate(`/connexion?next=${encodeURIComponent(`/langues/reserver/${offer.id}`)}`);
+      navigate(`/connexion?next=${encodeURIComponent(base ? `${base}/reserver/${offer.id}` : `/langues/reserver/${offer.id}`)}`);
       return;
     }
     run(async () => {
@@ -97,13 +98,13 @@ export function BookLessonPage() {
         preferredDate: form.preferredDate || undefined,
         preferredTime: form.preferredTime || undefined,
       });
-      navigate(`/demandes/${r.request.id}`);
+      navigate(base ? `${base}/cours/${r.request.id}` : `/demandes/${r.request.id}`);
     });
   };
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <Link to={`/langues?langue=${offer.languageCode}`} className="mb-4 inline-flex items-center gap-1 text-sm text-brand-700">
+      <Link to={base ? `${base}/prof/${offer.id}` : `/langues?langue=${offer.languageCode}`} className="mb-4 inline-flex items-center gap-1 text-sm text-brand-700">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Professeurs de ", "")}{offer.language.toLowerCase()}{l("", " teachers")}
       </Link>
       <h1 className="mb-6 font-display font-bold text-3xl text-ink">{l(`Réserver des cours de ${offer.language.toLowerCase()}`, `Book ${offer.language} lessons`)}</h1>

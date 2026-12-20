@@ -97,3 +97,17 @@ export function isPlaceApp(): boolean {
     return false;
   }
 }
+
+const LINGO_APP_KEY = "nohivo-lingo-app";
+
+/** True inside NOHIVO LINGO: its Android app (user agent NohivoLingoApp) or the icon installed on the home screen (/lingo?source=lingo-app). */
+export function isLingoApp(): boolean {
+  if (typeof window === "undefined") return false;
+  if (/NohivoLingoApp/.test(navigator.userAgent)) return true;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "lingo-app") sessionStorage.setItem(LINGO_APP_KEY, "lingo");
+    return sessionStorage.getItem(LINGO_APP_KEY) === "lingo";
+  } catch {
+    return false;
+  }
+}

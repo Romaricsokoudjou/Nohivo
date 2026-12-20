@@ -29,6 +29,7 @@ android {
         ride { dimension "app"; applicationId "com.nohivo.ride" }
         store { dimension "app"; applicationId "com.nohivo.store" }
         place { dimension "app"; applicationId "com.nohivo.place" }
+        lingo { dimension "app"; applicationId "com.nohivo.lingo" }
         admin { dimension "app"; applicationId "com.nohivo.admin" }
     }
     // Fixed signing key of the published APKs, so that each new version installs over the previous one.

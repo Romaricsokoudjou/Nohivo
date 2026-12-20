@@ -35,6 +35,7 @@ import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/w
 
 export { SignalHub } from "./realtime";
 import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lessons";
+import { adminLingoRoutes, lingoRoutes, myLingoRoutes } from "./routes/lingo";
 import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
 import { adminStoreRoutes, myStoreRoutes, storeRoutes } from "./routes/store";
 import { adminStoreCatalogRoutes, myStoreCatalogRoutes, storeCatalogRoutes } from "./routes/storeCatalog";
@@ -105,6 +106,9 @@ api.route("/me/wallet", walletRoutes);
 api.route("/me/lessons", myLessonRoutes);
 api.route("/lessons", lessonRoutes);
 api.route("/admin/lessons", adminLessonRoutes);
+api.route("/me/lingo", myLingoRoutes);
+api.route("/lingo", lingoRoutes);
+api.route("/admin/lingo", adminLingoRoutes);
 api.route("/me/shop", myShopRoutes);
 api.route("/shop", shopRoutes);
 api.route("/admin/shop", adminShopRoutes);
