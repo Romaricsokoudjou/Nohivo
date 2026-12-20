@@ -16,6 +16,7 @@ import { LANGUAGES } from "../components/LanguageMenu";
 import { CallRingingCard } from "../components/CallRingingCard";
 import { SoundSettings } from "../components/SoundSettings";
 import { AdsSettings } from "../components/AdsSettings";
+import { TwoFactorSettings } from "../components/TwoFactor";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme, type ThemeChoice } from "../lib/theme";
@@ -25,8 +26,8 @@ import type { User } from "../lib/types";
 import { appBase } from "../lib/appBase";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
-type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "langue" | "apparence" | "notifications" | "sonnerie" | "publicites" | "supprimer";
-const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "langue", "apparence", "notifications", "sonnerie", "publicites", "supprimer"];
+type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "publicites" | "supprimer";
+const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "double-verification", "langue", "apparence", "notifications", "sonnerie", "publicites", "supprimer"];
 
 function useSave() {
   const { errorText } = useI18n();
@@ -562,6 +563,7 @@ export function SettingsPage() {
     pays: l("Pays et ville", "Country and city"),
     "mot-de-passe": l("Mot de passe", "Password"),
     biometrie: l("Empreinte ou visage", "Fingerprint or face"),
+    "double-verification": l("Double vérification", "Double verification"),
     langue: l("Langue", "Language"),
     apparence: l("Apparence", "Appearance"),
     notifications: "Notifications",
@@ -586,6 +588,7 @@ export function SettingsPage() {
           {screen === "pays" && <PlaceSettings user={u} />}
           {screen === "mot-de-passe" && <PasswordSettings />}
           {screen === "biometrie" && <BiometricSettings />}
+          {screen === "double-verification" && <TwoFactorSettings />}
           {screen === "langue" && <LanguageSettings />}
           {screen === "apparence" && <AppearanceSettings />}
           {screen === "notifications" && <CallRingingCard />}
@@ -609,6 +612,7 @@ export function SettingsPage() {
       <Group title={l("Sécurité", "Security")}>
         <Row to="#mot-de-passe" icon={KeyRound} label={titles["mot-de-passe"]} />
         <Row to="#biometrie" icon={Fingerprint} label={titles.biometrie} />
+        <Row to="#double-verification" icon={ShieldCheck} label={titles["double-verification"]} value={u.security?.twoFactor ? l("Activée", "On") : undefined} />
       </Group>
       <Group title={l("Préférences", "Preferences")}>
         <Row to="#langue" icon={Globe} label={titles.langue} value={LANGUAGES.find((x) => x.code === lang)?.name} />

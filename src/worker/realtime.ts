@@ -1,5 +1,5 @@
-import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env";
+import { RateGuard } from "./rateGuard";
 
 /**
  * One SignalHub per user. Every open tab or app of that user keeps a WebSocket
@@ -7,7 +7,7 @@ import type { Env } from "./env";
  * candidates, hang up) which are relayed to all of the user's sockets.
  * Sockets use the hibernation API, so an idle connection costs nothing.
  */
-export class SignalHub extends DurableObject<Env> {
+export class SignalHub extends RateGuard {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));

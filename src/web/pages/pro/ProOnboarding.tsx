@@ -7,6 +7,7 @@ import {
   ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Building2, Camera, Check, Circle, Clock, ExternalLink, FileText, Hammer, MapPin,
   Search, ShieldCheck, Trash2, Upload, UserRound, Wrench,
 } from "lucide-react";
+import { Turnstile } from "../../components/Turnstile";
 import { Alert, Field, PasswordInput, Spinner } from "../../components/ui";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { EmailCodeStep, normalizeMemberId, useIntermediary, type PendingCheck } from "../Auth";
@@ -264,6 +265,7 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
         {l("Vous avez déjà un compte NOHIVO ?", "Already have a NOHIVO account?")}{" "}
         <Link to={`/connexion?next=${encodeURIComponent(PRO_SIGNUP_PATH + "?etape=activite")}`} className="font-semibold text-brand-700">{l("Se connecter", "Log in")}</Link>
       </p>
+      <Turnstile />
     </StepFrame>
   );
 }

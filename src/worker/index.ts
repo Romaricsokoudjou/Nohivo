@@ -11,6 +11,9 @@ import type { AppEnv, Env } from "./env";
 import { createDbFromEnv } from "./db/client";
 import { getObject } from "./lib/storage";
 import { ApiError } from "./lib/http";
+import { rateLimitMiddleware } from "./lib/security";
+import { twoFactorRoutes } from "./routes/twoFactor";
+import { securityAdminRoutes } from "./routes/securityAdmin";
 import { sessionMiddleware } from "./lib/session";
 import { refreshExchangeRates } from "./lib/rates";
 import { authRoutes } from "./routes/auth";
@@ -82,9 +85,11 @@ api.use(async (c, next) => {
 });
 
 api.use(sessionMiddleware);
+api.use(rateLimitMiddleware);
 
 api.get("/health", (c) => c.json({ ok: true }));
 api.route("/auth/passkey", passkeyAuthRoutes);
+api.route("/auth/2fa", twoFactorRoutes);
 api.route("/auth", authRoutes);
 api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
@@ -149,6 +154,7 @@ api.route("/admin/training", trainingAdminRoutes);
 api.route("/admin/cases", caseAdminRoutes);
 api.route("/training", trainingRoutes);
 api.route("/cases", caseRoutes);
+api.route("/admin/security", securityAdminRoutes);
 api.route("/admin", adminRoutes);
 api.route("/mobility", mobilityRoutes);
 api.route("/search", searchRoutes);

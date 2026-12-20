@@ -1056,9 +1056,20 @@ mobilityRoutes.post("/courier/availability", async (c) => {
 });
 
 /** Position of a partner who is online, sent by NOHIVO RIDE about once a minute, to alert the nearest for new orders. */
+/** Faster than this between two positions is not a vehicle in a city: the point is ignored (GPS jump or forged position). */
+const MAX_SPEED_KMH = 250;
+
 mobilityRoutes.post("/courier/position", async (c) => {
   const courier = await requireCourier(c, true);
   const p = await parseBody(c, point);
+  if (p.lat === 0 && p.lng === 0) return c.json({ ok: true, ignored: "invalid" });
+  const [prev] = (await c.var.db.execute(sql`SELECT last_lat::float8 AS lat, last_lng::float8 AS lng,
+      extract(epoch FROM now() - located_at)::float8 AS seconds
+    FROM couriers WHERE id = ${courier.id} AND located_at IS NOT NULL`)) as unknown as { lat: number; lng: number; seconds: number }[];
+  if (prev && prev.seconds > 0 && prev.seconds < 120) {
+    const kmh = (haversineM(prev, p) / 1000) / (prev.seconds / 3600);
+    if (kmh > MAX_SPEED_KMH) return c.json({ ok: true, ignored: "jump" });
+  }
   await c.var.db.execute(sql`UPDATE couriers SET last_lat = ${p.lat}, last_lng = ${p.lng}, located_at = now() WHERE id = ${courier.id}`);
   return c.json({ ok: true });
 });

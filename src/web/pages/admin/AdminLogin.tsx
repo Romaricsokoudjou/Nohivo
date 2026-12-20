@@ -9,9 +9,11 @@ import { useI18n } from "../../lib/i18n";
 import { useAppInstallMetadata } from "../../lib/proApp";
 import type { User } from "../../lib/types";
 import { describeError, EmailCodeStep, type PendingCheck } from "../Auth";
+import { MfaChallenge, TwoFactorSetup } from "../../components/TwoFactor";
+import { Turnstile } from "../../components/Turnstile";
 
 /** Dark frame shared by the NOHIVO ADMIN sign-in and the "reserved access" screen. */
-function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({ children }: { children: React.ReactNode }) {
   useAppInstallMetadata("admin");
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-brand-950 px-4 py-10" style={{ paddingTop: "calc(env(safe-area-inset-top) + 2.5rem)" }}>
@@ -76,6 +78,7 @@ export function AdminLoginPage() {
         <p className="-mt-2 text-right text-sm">
           <Link to="/mot-de-passe-oublie?next=/admin" className="font-semibold text-brand-700">{en ? "Forgot password?" : "Mot de passe oublié ?"}</Link>
         </p>
+        <Turnstile />
         <button className="btn-primary w-full" disabled={busy}>{en ? "Sign in" : "Se connecter"}</button>
       </form>
     </AdminShell>
@@ -97,6 +100,35 @@ export function AdminAccessDenied() {
           : "Ce compte n'a pas de rôle administrateur. Déconnectez-vous, puis connectez-vous avec un compte administrateur."}
       </p>
       <button className="btn-primary mt-6 w-full" onClick={() => void logout()}>
+        <LogOut className="h-4 w-4" aria-hidden="true" />{en ? "Sign out" : "Se déconnecter"}
+      </button>
+    </AdminShell>
+  );
+}
+
+/**
+ * Administrators: the authentication app is compulsory. First time: link it (QR code, first code, recovery codes).
+ * Afterwards: the code is asked again after a few hours of work. Nothing of the administration opens before.
+ */
+export function AdminTwoFactorGate({ state }: { state: "setup" | "verify" }) {
+  const { lang } = useI18n();
+  const en = lang === "en";
+  const { refresh, logout } = useAuth();
+  if (state === "verify") {
+    return (
+      <AdminShell>
+        <MfaChallenge framed={false} onDone={refresh} onCancel={logout} />
+      </AdminShell>
+    );
+  }
+  return (
+    <AdminShell>
+      <div className="mb-4 flex items-center gap-3">
+        <ShieldCheck className="h-8 w-8 shrink-0 text-gold-500" aria-hidden="true" />
+        <h1 className="text-xl font-bold text-ink">{en ? "Double verification" : "Double vérification"}</h1>
+      </div>
+      <TwoFactorSetup onDone={refresh} />
+      <button className="mt-4 inline-flex w-full items-center justify-center gap-1 text-sm text-slate-500" onClick={() => void logout()}>
         <LogOut className="h-4 w-4" aria-hidden="true" />{en ? "Sign out" : "Se déconnecter"}
       </button>
     </AdminShell>

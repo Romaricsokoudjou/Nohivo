@@ -265,6 +265,10 @@ export const sessions = pgTable(
     userAgent: text("user_agent"),
     ip: varchar("ip", { length: 64 }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Signed in with the password but the second factor (authentication app) is not typed yet: the session opens nothing. */
+    mfaPending: boolean("mfa_pending").notNull().default(false),
+    /** Last time the second factor was confirmed on this session (administrators must confirm it again after a few hours). */
+    mfaVerifiedAt: timestamp("mfa_verified_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("sessions_token_uq").on(t.tokenHash), index("sessions_user_idx").on(t.userId)],

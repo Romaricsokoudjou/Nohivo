@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { BedDouble,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
-  ScrollText, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
+  ScrollText, ShieldCheck, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
   PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Newspaper, Megaphone, Undo2, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
@@ -12,7 +12,7 @@ import { Logo } from "../../components/Logo";
 import { InstallHint } from "../../components/InstallHint";
 import { ScrollToTop } from "../../components/ScrollToTop";
 import { Spinner } from "../../components/ui";
-import { AdminAccessDenied, AdminLoginPage } from "./AdminLogin";
+import { AdminAccessDenied, AdminLoginPage, AdminTwoFactorGate } from "./AdminLogin";
 
 type Item = { to: string; label: string; icon: LucideIcon; perm: string | null; end?: boolean };
 
@@ -98,6 +98,7 @@ const groups: { title: string; items: Item[] }[] = [
   {
     title: "Contrôle",
     items: [
+      { to: "/admin/securite", label: "Sécurité et performances", icon: ShieldCheck, perm: "security.read" },
       { to: "/admin/journal", label: "Journal d'audit", icon: ScrollText, perm: "audit.read" },
       { to: "/admin/parametres", label: "Paramètres", icon: Settings, perm: null },
     ],
@@ -164,6 +165,7 @@ export function AdminLayout() {
   if (loading) return <Spinner />;
   if (!user) return <AdminLoginPage />;
   if (!user.adminRole) return <AdminAccessDenied />;
+  if (user.security?.admin === "setup" || user.security?.admin === "verify") return <AdminTwoFactorGate state={user.security.admin} />;
 
   const role = ROLE_LABELS[user.adminRole] ?? user.adminRole;
   const signOut = async () => { await logout(); };
