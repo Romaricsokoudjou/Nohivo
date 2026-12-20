@@ -202,20 +202,20 @@ function PhotoBlock({ cand, act }: { cand: MyCandidate; act: Act }) {
   const { lang } = useI18n();
   const l = L(lang);
   const { user } = useAuth();
-  const upload = (file?: File) => {
-    if (!file) return;
-    const fd = new FormData();
-    fd.set("file", file);
-    act(() => api.post("/care/me/candidate/photo", fd), l("Photo enregistrée.", "Photo saved."));
-  };
+  // The photo is the account's profile photo, chosen in Paramètres › Profil (Romaric, 2026-12-20); a copy goes for validation.
+  const useProfile = () => act(() => api.post("/care/me/candidate/photo/from-profile"), l("Photo envoyée pour validation.", "Photo sent for validation."));
   return (
     <section className="card mt-6 flex flex-wrap items-center gap-4 p-5">
-      <Avatar name={user?.firstName ?? "?"} src={fileUrl(cand.photoKey)} size="h-16 w-16" />
+      <Avatar name={user?.firstName ?? "?"} src={fileUrl(cand.photoKey ?? user?.avatarKey)} size="h-16 w-16" />
       <div className="flex-1 text-sm text-slate-700">{l("Photo de profil, visage bien visible. Elle sera montrée aux familles après validation.", "Profile photo with your face clearly visible. Shown to families after validation.")}</div>
-      <label className="btn-outline cursor-pointer">
-        <Upload className="h-4 w-4" aria-hidden="true" />{l("Choisir une photo", "Choose a photo")}
-        <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
-      </label>
+      <div className="flex flex-wrap gap-2">
+        {user?.avatarKey && (
+          <button type="button" className="btn-outline" onClick={useProfile}>
+            <Upload className="h-4 w-4" aria-hidden="true" />{l("Utiliser ma photo de profil", "Use my profile photo")}
+          </button>
+        )}
+        <Link to="/parametres#profil" className="btn-outline">{user?.avatarKey ? l("Changer dans Paramètres", "Change in Settings") : l("Ajouter dans Paramètres", "Add in Settings")}</Link>
+      </div>
     </section>
   );
 }

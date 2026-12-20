@@ -222,6 +222,25 @@ careRoutes.put("/me/candidate", async (c) => {
   return c.json({ ok: true });
 });
 
+/** The candidate's photo is the account's profile photo, chosen in Paramètres › Profil (Romaric, 2026-12-20): a copy is sent for validation. */
+careRoutes.post("/me/candidate/photo/from-profile", async (c) => {
+  const cand = await requireCandidate(c);
+  const user = c.var.user!;
+  const [u] = (await c.var.db.execute(sql`SELECT avatar_key AS "avatarKey" FROM users WHERE id = ${user.id}`)) as unknown as { avatarKey: string | null }[];
+  if (!u?.avatarKey) throw new ApiError(422, "profile_photo_missing");
+  const obj = await getObject(c.env, c.var.db, u.avatarKey);
+  if (!obj) throw new ApiError(422, "profile_photo_missing");
+  const type = PHOTO_TYPES[obj.contentType] ? obj.contentType : "image/jpeg";
+  const ext = PHOTO_TYPES[type];
+  const key = `public/care/${cand.id}/${randomToken(16)}.${ext}`;
+  const body = new File([await new Response(obj.body).arrayBuffer()], `photo.${ext}`, { type });
+  await putObject(c.env, c.var.db, key, body);
+  const [old] = (await c.var.db.execute(sql`SELECT photo_key AS "photoKey" FROM care_candidates WHERE id = ${cand.id}`)) as unknown as { photoKey: string | null }[];
+  await c.var.db.execute(sql`UPDATE care_candidates SET photo_key = ${key}, updated_at = now() WHERE id = ${cand.id}`);
+  if (old?.photoKey) await deleteObject(c.env, c.var.db, old.photoKey);
+  return c.json({ photoKey: key }, 201);
+});
+
 careRoutes.post("/me/candidate/photo", async (c) => {
   const cand = await requireCandidate(c);
   const form = await c.req.formData().catch(() => null);

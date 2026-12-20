@@ -86,9 +86,9 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
     setOpen((o) => !o);
   };
 
-  // Profil (Romaric, 2026-12-15): the public profile; Mon compte and the wallet are reached from its menu.
+  // Profil opens Mon compte (Romaric, 2026-12-20): wallet, orders, referees; name and photo are in Paramètres.
   const account: Tab = user
-    ? { to: "/parametres#profil", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/compte", "/parametres"] }
+    ? { to: "/compte", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/compte", "/parametres"] }
     : { to: "/connexion", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/inscription", "/mot-de-passe-oublie"] };
   const activityTab: Tab = { to: "/activite", label: l("Activité", "Activity"), icon: Activity, badge: activeCount };
 
@@ -116,7 +116,7 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
       { to: "/demandes?vue=pro", label: l("Commandes", "Orders"), icon: ClipboardList, end: true },
       { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
       { to: "/pro/revenus", label: l("Revenus", "Earnings"), icon: ChartLine },
-      { to: "/pro/profil", label: l("Profil", "Profile"), icon: UserRound },
+      { to: "/compte", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/compte", "/parametres", "/pro/profil"] },
     ];
     return (
       <nav aria-label={l("Navigation principale", "Main navigation")} className="pro-chrome fixed inset-x-0 bottom-0 z-40 border-t border-gold-500/25 bg-[#070a09]/95 backdrop-blur-md md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>

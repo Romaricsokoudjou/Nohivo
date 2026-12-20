@@ -11,7 +11,6 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDateTime, L, useAction } from "../../lib/jobs";
 import { useCities, useCountries, flag } from "../../lib/ref";
-import { AVATAR_MAX, shrinkImage } from "../../lib/images";
 import { canCarryPassengers, GO_VEHICLES, vehicleHint, vehicleLabel, VEHICLES, type Vehicle } from "../../lib/mobility";
 import { clearReferral, storedReferral } from "../../lib/referral";
 import { RIDE_HOME } from "../../lib/rideApp";
@@ -335,12 +334,11 @@ function DocumentsCard({ courier, reload }: { courier: RideCourier; reload: () =
 function RideRegistration({ memberId, suggested, onDone }: { memberId: string; suggested: string | null; onDone: () => void }) {
   const { lang } = useI18n();
   const l = L(lang);
-  const { user, refresh } = useAuth();
+  const { user } = useAuth();
   const countries = useCountries();
   const [countryCode, setCountryCode] = useState(user?.countryCode ?? "CM");
   const cities = useCities(countryCode);
   const action = useAction();
-  const photo = useAction();
   const [form, setForm] = useState({
     cityId: user?.cityId ?? "", residenceArea: "", vehicleType: "moto" as Vehicle, vehicleLabel: "", plate: "", offersFlash: true, offersGo: true,
     deviceImei: "", deviceSerial: "",
@@ -351,16 +349,6 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
     if (cities.length && !cities.some((c) => c.id === form.cityId)) setForm((f) => ({ ...f, cityId: cities[0].id }));
   }, [cities]); // eslint-disable-line react-hooks/exhaustive-deps
   const goAllowed = canCarryPassengers(form.vehicleType);
-
-  const setPhoto = async (file: File | undefined) => {
-    if (!file) return;
-    await photo.run(async () => {
-      const fd = new FormData();
-      fd.append("file", await shrinkImage(file, AVATAR_MAX, AVATAR_MAX));
-      await api.post("/me/avatar", fd);
-      await refresh();
-    });
-  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -379,13 +367,12 @@ function RideRegistration({ memberId, suggested, onDone }: { memberId: string; s
           <Avatar name={`${user?.firstName ?? ""} ${user?.lastName ?? ""}`} src={fileUrl(user?.avatarKey)} size="h-16 w-16" />
           <div>
             <p className="font-semibold text-ink">{l("Photo de profil", "Profile photo")}</p>
-            <label className="btn-outline mt-1 cursor-pointer">
-              <Camera className="h-4 w-4" aria-hidden="true" />{user?.avatarKey ? l("Changer", "Change") : l("Ajouter ma photo", "Add my photo")}
-              <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={(e) => { setPhoto(e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
+            {/* Name and photo are changed in Paramètres › Profil only (Romaric, 2026-12-20). */}
+            <Link to="/parametres#profil" className="btn-outline mt-1">
+              <Camera className="h-4 w-4" aria-hidden="true" />{user?.avatarKey ? l("Changer dans Paramètres", "Change in Settings") : l("Ajouter dans Paramètres", "Add in Settings")}
+            </Link>
           </div>
         </div>
-        {photo.msg?.kind === "error" && <Alert>{photo.msg.text}</Alert>}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={l("Pays d'activité", "Country of activity")}>
