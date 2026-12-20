@@ -168,7 +168,6 @@ export function Layout() {
       <NavLink to="/care" className={navCls}>HOME SERVICES</NavLink>
       <NavLink to="/langues" className={navCls}>{l("Cours de langue", "Language lessons")}</NavLink>
       <NavLink to="/boutique" className={navCls}>STORE</NavLink>
-      <NavLink to="/fil" className={navCls}>{l("Fil", "Feed")}</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
       {user && (
         <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>
@@ -235,7 +234,7 @@ export function Layout() {
             )}
           </div>
           <div className="flex items-center gap-1 md:hidden">
-            {/* Romaric, 2026-12-16: the profile photo sits beside the bell once signed in, and does nothing when touched. */}
+            {/* Romaric, 2026-12-16: the profile photo sits beside the bell once signed in. 2026-12-20: touching it opens the profile settings. */}
             {user && <HeaderAvatar user={user} />}
             {user && (
               <Link to="/notifications" className={`relative rounded-full p-2 ${dark ? "text-white" : "text-ink"}`} aria-label="Notifications">
@@ -287,13 +286,15 @@ export function Layout() {
   );
 }
 
-/** Round profile photo of the signed-in account (initials when there is none). Shown only: it does not react to touch. */
+/** Round profile photo of the signed-in account (initials when there is none). Touching it opens the profile settings. */
 function HeaderAvatar({ user }: { user: { firstName: string; lastName?: string | null; avatarKey?: string | null } }) {
+  const { lang } = useI18n();
   const src = fileUrl(user.avatarKey);
   const initials = `${(user.firstName[0] ?? "").toUpperCase()}${(user.lastName?.[0] ?? "").toUpperCase()}`;
   return (
-    <span className="pointer-events-none mr-0.5 flex h-9 w-9 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60" aria-hidden="true">
+    <Link to="/parametres#profil" aria-label={lang === "en" ? "My profile" : "Mon profil"}
+      className="mr-0.5 flex h-9 w-9 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-brand-800 text-xs font-bold text-gold-300 ring-2 ring-gold-300/60">
       {src ? <img src={src} alt="" className="h-full w-full object-cover" draggable={false} /> : initials}
-    </span>
+    </Link>
   );
 }

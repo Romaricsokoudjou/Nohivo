@@ -301,7 +301,8 @@ myAdsRoutes.post("/estimate", async (c) => {
 });
 
 const createSchema = targetSchema.extend({
-  placement: z.enum(["home", "feed", "search"]),
+  // "feed" ads ended with the news feed (2026-12-20): new ones go on the home page or in search.
+  placement: z.enum(["home", "search"]),
   title: z.string().trim().min(3).max(70),
   body: z.string().trim().max(160).nullable().optional(),
   link: z.string().trim().max(300).nullable().optional(),
