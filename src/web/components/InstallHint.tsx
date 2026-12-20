@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
 import { Download, Share, SquarePlus, X } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { androidApkUrl, isNativeApp, type InstallableApp } from "../lib/platform";
-
-const KEY = "nohivo.installHint.dismissed";
-/** Closed (or the APK downloaded), the card comes back a week later at the earliest. */
-const QUIET_MS = 7 * 24 * 60 * 60 * 1000;
 
 function isIos() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -28,44 +25,36 @@ const NAMES: Record<InstallableApp, string> = {
   admin: "NOHIVO ADMIN",
 };
 
+/** First part of the address: the section of the site the visitor is in (accueil, boutique, hebergement...). */
+function sectionOf(pathname: string) {
+  return pathname.split("/")[1] ?? "";
+}
+
 /**
  * Offers to install the NOHIVO application shown, on a phone browser only: the APK on Android,
  * the two steps to the home screen on iPhone (Safari has no install prompt of its own).
- * Nothing inside an installed app, and nothing for a week once closed.
+ * Shown at every load of the site and every time the visitor moves to another section;
+ * closed, it stays closed until the next reload or the next section. Nothing inside an installed app.
  */
 export function InstallHint({ app = "nohivo" }: { app?: InstallableApp }) {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [show, setShow] = useState<"android" | "ios" | null>(null);
-  const storageKey = app === "nohivo" ? KEY : `${KEY}.${app}`;
   const name = NAMES[app];
   const icon = app === "nohivo" ? "/icons/apple-touch-icon.png" : `/icons/${app}-apple-touch-icon.png`;
+  const section = sectionOf(useLocation().pathname);
 
   useEffect(() => {
+    setShow(null);
     if (isNativeApp() || isStandalone()) return;
     const kind = isAndroid() ? "android" : isIos() ? "ios" : null;
     if (!kind) return;
-    let quiet = false;
-    try {
-      const at = Number(localStorage.getItem(storageKey) ?? 0);
-      quiet = Date.now() - at < QUIET_MS;
-    } catch {
-      /* private browsing: the card is shown */
-    }
-    if (quiet) return;
-    const timer = setTimeout(() => setShow(kind), 2500);
+    const timer = setTimeout(() => setShow(kind), 1500);
     return () => clearTimeout(timer);
-  }, [storageKey]);
+  }, [section]);
 
   if (!show) return null;
-  const close = () => {
-    try {
-      localStorage.setItem(storageKey, String(Date.now()));
-    } catch {
-      /* private browsing: nothing kept */
-    }
-    setShow(null);
-  };
+  const close = () => setShow(null);
 
   return (
     <div
