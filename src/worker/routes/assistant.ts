@@ -7,11 +7,12 @@ import { requirePermission, requireUser } from "../lib/session";
 import { getSetting, setSetting } from "../lib/money";
 import { audit } from "../lib/audit";
 import { internalHandler } from "../lib/internal";
+import { aiText, withTimeout } from "../lib/smartSearch";
 import { APP_NAMES, APP_PAGES, NOHIVO_GUIDE, pathAllowed, type AssistantApp } from "../lib/assistantGuide";
 
 /**
  * « Assistant NOHIVO » (Romaric, 2026-12-20): in each application, an assistant that explains NOHIVO from A to Z and
- * answers with the signed-in person's own data. It is powered by an OpenAI model, but it is never called ChatGPT.
+ * answers with the signed-in person's own data. It runs on Cloudflare Workers AI and only ever calls itself Assistant NOHIVO.
  * It reads through the API as the person (same rights, nothing more), never pays, books or sends: it offers buttons that
  * open a page of the same application. Only counters are kept, never the conversation.
  */
@@ -19,9 +20,23 @@ export const assistantRoutes = new Hono<AppEnv>();
 export const adminAssistantRoutes = new Hono<AppEnv>();
 
 export interface AssistantSettings { enabled: boolean; dailyPerUser: number; dailyTotal: number; model: string }
-export const ASSISTANT_DEFAULT: AssistantSettings = { enabled: true, dailyPerUser: 40, dailyTotal: 5000, model: "gpt-4o-mini" };
-const MODELS = ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"] as const;
-const settings = async (db: Parameters<typeof getSetting>[0]) => ({ ...ASSISTANT_DEFAULT, ...(await getSetting<Partial<AssistantSettings>>(db, "assistant", {})) });
+/**
+ * Cloudflare Workers AI models (Romaric, 2026-12-20: « Je veux plutôt utiliser Cloudflare Workers AI »): no outside key,
+ * data stays with Cloudflare. All four read French well and call tools; the first is the default.
+ */
+const MODELS = [
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/zai-org/glm-4.7-flash",
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+  "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+] as const;
+export const ASSISTANT_DEFAULT: AssistantSettings = { enabled: true, dailyPerUser: 40, dailyTotal: 2000, model: MODELS[0] };
+const settings = async (db: Parameters<typeof getSetting>[0]) => {
+  const s = { ...ASSISTANT_DEFAULT, ...(await getSetting<Partial<AssistantSettings>>(db, "assistant", {})) };
+  // A model from before Workers AI (or withdrawn) falls back to the default.
+  if (!(MODELS as readonly string[]).includes(s.model)) s.model = ASSISTANT_DEFAULT.model;
+  return s;
+};
 
 const APPS = ["nohivo", "pro", "ride", "store", "place", "lingo"] as const;
 
@@ -98,32 +113,34 @@ const chatSchema = z.object({
 
 assistantRoutes.get("/status", async (c) => {
   const s = await settings(c.var.db);
-  return c.json({ enabled: Boolean(c.env.OPENAI_API_KEY) && s.enabled });
+  return c.json({ enabled: Boolean(c.env.AI) && s.enabled });
 });
 
-type OaMessage = { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[]; tool_call_id?: string };
+type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+interface ToolCall { name: string; args: Record<string, string> }
 
-async function openai(key: string, body: unknown) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 30_000);
+/** One answer from Workers AI: its text and the tools it asks for, whatever the model's way of writing them. */
+async function runModel(env: AppEnv["Bindings"], model: string, body: Record<string, unknown>) {
+  let out: unknown;
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST", signal: ctrl.signal,
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      console.error("assistant: openai", res.status, (await res.text()).slice(0, 300));
-      throw new ApiError(503, "assistant_unavailable");
-    }
-    return (await res.json()) as { choices: { message: OaMessage }[]; usage?: { total_tokens?: number } };
+    out = await withTimeout(env.AI!.run(model as never, body as never), 40_000);
   } catch (e) {
-    if (e instanceof ApiError) throw e;
-    console.error("assistant: openai failed", (e as Error).message);
+    console.error("assistant: workers ai failed", model, (e as Error).message);
     throw new ApiError(503, "assistant_unavailable");
-  } finally {
-    clearTimeout(timer);
   }
+  const o = out as { tool_calls?: { name?: string; arguments?: unknown; function?: { name?: string; arguments?: unknown } }[];
+    choices?: { message?: { tool_calls?: { function?: { name?: string; arguments?: unknown } }[] } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } };
+  const raw = o?.tool_calls ?? o?.choices?.[0]?.message?.tool_calls ?? [];
+  const calls: ToolCall[] = [];
+  for (const t of raw) {
+    const name = (t as { name?: string }).name ?? t.function?.name;
+    let args = (t as { arguments?: unknown }).arguments ?? t.function?.arguments ?? {};
+    if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = {}; } }
+    if (name) calls.push({ name, args: Object.fromEntries(Object.entries(args as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])) });
+  }
+  const u = o?.usage;
+  return { text: aiText(out).text, calls, tokens: u?.total_tokens ?? (u?.prompt_tokens ?? 0) + (u?.completion_tokens ?? 0) };
 }
 
 assistantRoutes.post("/chat", async (c) => {
@@ -131,8 +148,7 @@ assistantRoutes.post("/chat", async (c) => {
   const input = await parseBody(c, chatSchema);
   const db = c.var.db;
   const s = await settings(db);
-  const key = c.env.OPENAI_API_KEY;
-  if (!key || !s.enabled) throw new ApiError(503, "assistant_off");
+  if (!c.env.AI || !s.enabled) throw new ApiError(503, "assistant_off");
   // Limits: per person and for everyone, per day (costs stay under control).
   const [used] = (await db.execute(sql`SELECT coalesce((SELECT messages FROM assistant_usage WHERE user_id = ${user.id} AND day = current_date), 0)::int AS mine,
       coalesce((SELECT sum(messages) FROM assistant_usage WHERE day = current_date), 0)::int AS total`)) as unknown as { mine: number; total: number }[];
@@ -142,7 +158,7 @@ assistantRoutes.post("/chat", async (c) => {
   const lang = input.lang ?? (user.language === "en" ? "en" : "fr");
   const tools = [...COMMON, ...TOOLS[app]];
   const system = [
-    `Tu es « Assistant NOHIVO », l'assistant officiel de NOHIVO. Tu ne dis jamais que tu es ChatGPT, OpenAI ou un autre produit : tu es l'Assistant NOHIVO.`,
+    `Tu es « Assistant NOHIVO », l'assistant officiel de NOHIVO. Tu ne dis jamais que tu es un modèle, Llama, ChatGPT ou un autre produit : tu es l'Assistant NOHIVO.`,
     `La personne utilise l'application ${APP_NAMES[app]}. Son prénom : ${scrub(user.firstName ?? "")}. Nous sommes le ${new Date().toISOString().slice(0, 10)}.`,
     `Réponds dans la langue de la personne (${lang === "en" ? "anglais" : "français"} par défaut), simplement, en phrases courtes, comme un conseiller aimable. Pas de jargon technique.`,
     `Tu expliques tout NOHIVO de A à Z grâce au guide ci-dessous. Pour un prix, un solde, un état de commande ou de course, utilise les outils : ils lisent les vraies données du compte de la personne. N'invente jamais un prix, un délai ou un état.`,
@@ -153,32 +169,28 @@ assistantRoutes.post("/chat", async (c) => {
     `Si tu ne sais pas, dis-le et propose la page qui aide (par exemple les remboursements ou les messages).`,
     NOHIVO_GUIDE,
   ].join("\n");
-  const messages: OaMessage[] = [{ role: "system", content: system },
+  const messages: ChatMessage[] = [{ role: "system", content: system },
     ...input.messages.slice(-12).map((m) => ({ role: m.role, content: scrub(m.content) }))];
-  const oaTools = tools.map((t) => ({
+  const aiTools = tools.map((t) => ({
     type: "function" as const,
     function: { name: t.name, description: t.description, parameters: { type: "object", properties: Object.fromEntries(Object.entries(t.params ?? {}).map(([k, d]) => [k, { type: "string", description: d }])), required: Object.keys(t.params ?? {}) } },
   }));
 
-  let tokens = 0;
-  let reply = "";
-  for (let round = 0; round < 4; round++) {
-    const out = await openai(key, { model: s.model, messages, tools: oaTools, temperature: 0.3, max_tokens: 700 });
-    tokens += out.usage?.total_tokens ?? 0;
-    const msg = out.choices[0]?.message;
-    if (!msg) break;
-    if (!msg.tool_calls?.length || round === 3) { reply = msg.content ?? ""; break; }
-    messages.push({ role: "assistant", content: msg.content ?? null, tool_calls: msg.tool_calls });
-    for (const call of msg.tool_calls.slice(0, 4)) {
-      const tool = tools.find((t) => t.name === call.function.name);
-      let result: unknown = { erreur: "outil inconnu" };
-      if (tool) {
-        let args: Record<string, string> = {};
-        try { args = JSON.parse(call.function.arguments || "{}"); } catch { /* empty */ }
-        result = await readAsPerson(c, tool.path(args));
-      }
-      messages.push({ role: "tool", tool_call_id: call.id, content: scrubMail(JSON.stringify(result)).slice(0, 7000) });
+  // 1st pass: the model answers or asks for data. 2nd pass (only if it asked): it answers with the data read as the person.
+  const first = await runModel(c.env, s.model, { messages, tools: aiTools, temperature: 0.3, max_tokens: 700 });
+  let tokens = first.tokens;
+  let reply = first.text;
+  if (first.calls.length) {
+    const parts: string[] = [];
+    for (const call of first.calls.slice(0, 4)) {
+      const tool = tools.find((t) => t.name === call.name);
+      const result = tool ? await readAsPerson(c, tool.path(call.args)) : { erreur: "outil inconnu" };
+      parts.push(`### ${call.name}\n${scrubMail(JSON.stringify(result)).slice(0, 6000)}`);
     }
+    messages.push({ role: "user", content: `Données réelles lues dans le compte de la personne (ne les recopie pas en entier, réponds à sa dernière question avec) :\n${parts.join("\n\n")}` });
+    const second = await runModel(c.env, s.model, { messages, temperature: 0.3, max_tokens: 700 });
+    tokens += second.tokens;
+    reply = second.text;
   }
 
   await db.execute(sql`INSERT INTO assistant_usage (user_id, day, messages, tokens) VALUES (${user.id}, current_date, 1, ${tokens})
@@ -222,7 +234,7 @@ adminAssistantRoutes.get("/", async (c) => {
       count(*)::int AS people FROM assistant_usage WHERE day = current_date`);
   const days = await c.var.db.execute(sql`SELECT to_char(day, 'YYYY-MM-DD') AS day, sum(messages)::int AS messages, sum(tokens)::int AS tokens,
       count(*)::int AS people FROM assistant_usage WHERE day > current_date - 14 GROUP BY day ORDER BY day DESC`);
-  return c.json({ settings: s, keySet: Boolean(c.env.OPENAI_API_KEY), models: MODELS, today, days });
+  return c.json({ settings: s, aiReady: Boolean(c.env.AI), models: MODELS, today, days });
 });
 
 adminAssistantRoutes.put("/", async (c) => {
