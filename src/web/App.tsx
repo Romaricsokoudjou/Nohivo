@@ -143,7 +143,8 @@ function HomeOrProSpace() {
   // The NOHIVO RIDE app opens on the drivers' dashboard.
   if (isRideApp()) return <Navigate to="/ride" replace />;
   // The NOHIVO ADMIN app opens on the administration, never on NOHIVO or NOHIVO PRO.
-  if (isAdminApp()) return <Navigate to="/admin" replace />;
+  // On its own subdomain, the root opens the administration too, in a browser as in the app.
+  if (isAdminApp() || window.location.hostname.startsWith("admin.")) return <Navigate to="/admin" replace />;
   // NOHIVO STORE installed on the home screen opens on the store.
   if (isStoreApp()) return <Navigate to="/store" replace />;
   // NOHIVO PLACE (owners) installed on the home screen opens on the owners' space.
