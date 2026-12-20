@@ -714,7 +714,7 @@ jobsRoutes.get("/pro/earnings", async (c) => {
       FROM bookings b JOIN service_requests r ON r.id = b.request_id
       WHERE b.pro_id = ${proId} AND b.status IN ('completed', 'confirmed', 'disputed')
       ORDER BY coalesce(b.confirmed_at, b.completed_at, b.updated_at) DESC LIMIT 50`),
-    db.execute(sql`SELECT balance_minor::float8 AS "balanceMinor" FROM wallets WHERE user_id = ${user.id} AND currency_code = ${pro.currency} LIMIT 1`).catch(() => []),
+    db.execute(sql`SELECT (balance_minor + bonus_minor + commission_minor + place_minor)::float8 AS "balanceMinor" FROM wallets WHERE user_id = ${user.id} AND currency_code = ${pro.currency} LIMIT 1`).catch(() => []),
   ]);
   return c.json({
     totals,

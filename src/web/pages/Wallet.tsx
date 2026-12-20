@@ -11,7 +11,7 @@ import { ShareCode } from "../lib/referral";
 interface WalletData {
   currency: string;
   wallets: {
-    id: string; currency: string; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number;
+    id: string; currency: string; totalMinor?: number; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number;
     toppedUpMinor: number; bonusEarnedMinor: number; commissionEarnedMinor: number; spentMinor?: number; refundedMinor?: number; earnedMinor?: number;
   }[];
   transactions: { id: string; kind: string; amountMinor: number; balanceAfterMinor: number; currency: string; note: string | null; createdAt: string; requestId: string | null; title: string | null }[];
@@ -92,15 +92,13 @@ export function WalletPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <PageTitle sub={data.canWithdraw
-        ? l("Rechargez pour payer vos interventions, recevez vos paiements et retirez vos gains à tout moment.", "Top up to pay for jobs, receive your payments and withdraw your earnings at any time.")
-        : l("Rechargez votre compte pour payer vos interventions en toute sécurité. L'argent n'est versé au professionnel qu'après votre confirmation.", "Top up your account to pay for jobs safely. The professional is only paid after you confirm.")}>
+      <PageTitle>
         {l("Mon portefeuille", "My wallet")}
       </PageTitle>
       {action.msg && <div className="mb-4"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
 
       {data.wallets.map((w) => (
-        <Balances key={w.id} data={data} w={w} panel={panel}
+        <Balances key={w.id} w={w} panel={panel}
           onPick={(p) => { setPanel(panel === p ? null : p); setTimeout(() => document.getElementById("panneau-portefeuille")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50); }} />
       ))}
       {panel === "topup" && (
@@ -110,11 +108,7 @@ export function WalletPage() {
       )}
       {panel === "withdraw" && (
         <div id="panneau-portefeuille" className="mx-auto mt-4 max-w-xl space-y-4">
-          {data.canWithdraw && <WithdrawForm data={data} busy={action.busy} act={act} source="earnings" />}
-          <CommissionWithdraw data={data} busy={action.busy} act={act} />
-          {!data.canWithdraw && (
-            <p className="text-center text-xs text-slate-500">{l("Vos recharges servent à payer vos courses et commandes. Seules vos commissions se retirent.", "Your top-ups pay for rides and orders. Only your commissions can be withdrawn.")}</p>
-          )}
+          <WithdrawForm data={data} busy={action.busy} act={act} />
         </div>
       )}
 
@@ -186,7 +180,7 @@ export function WalletPage() {
 
 type Act = (fn: () => Promise<unknown>, success: string | ((r: unknown) => string | undefined)) => Promise<boolean>;
 
-/** Round button in the top corner of a balance tile: top up (+) in "Rechargé", withdraw (−) in "Disponible pour retrait". */
+/** Round button under the balance: top up (+) or withdraw (−). */
 function WalletAction({ kind, panel, onPick }: { kind: "topup" | "withdraw"; panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
   const { lang } = useI18n();
   const l = L(lang);
@@ -194,7 +188,7 @@ function WalletAction({ kind, panel, onPick }: { kind: "topup" | "withdraw"; pan
   const label = kind === "topup" ? l("Recharger", "Top up") : l("Retirer", "Withdraw");
   return (
     <button type="button" onClick={() => onPick(kind)} aria-expanded={panel === kind} aria-controls="panneau-portefeuille" aria-label={label} title={label}
-      className="group absolute right-2 top-2 flex flex-col items-center gap-1 text-[11px] font-semibold text-ink sm:right-3 sm:top-3">
+      className="group flex flex-col items-center gap-1 text-xs font-semibold text-white">
       <span className={`relative flex h-11 w-11 items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,var(--color-brand-500),var(--color-brand-800)_70%)] shadow-[0_8px_16px_-8px_rgba(6,26,20,0.7)] ring-2 transition group-hover:scale-105 sm:h-12 sm:w-12 ${panel === kind ? "ring-gold-300" : "ring-gold-400/70"}`}>
         <CreditCard className="h-5 w-5 text-gold-300 sm:h-6 sm:w-6" strokeWidth={2.2} aria-hidden="true" />
         <span className="absolute bottom-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 ring-2 ring-brand-800 sm:bottom-2 sm:right-2">
@@ -392,36 +386,21 @@ export function QuickTopup({ missingMinor, onDone }: { missingMinor: number; onD
 
 type WalletRow = WalletData["wallets"][number];
 
-/** The five amounts a wallet keeps apart: top-ups, bonuses, commissions, pending, and what can be withdrawn. */
-function Balances({ data, w, panel, onPick }: { data: WalletData; w: WalletRow; panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
+/** One balance for everything (Romaric, 2026-12-20 : « j'en veux un seul qui gère tout »), with Recharger and Retirer. */
+function Balances({ w, panel, onPick }: { w: WalletRow; panel: "topup" | "withdraw" | null; onPick: (p: "topup" | "withdraw") => void }) {
   const { lang } = useI18n();
   const l = L(lang);
   const money = (v: number) => formatMoney(v, w.currency, lang);
-  const pending = data.pendingRewards.find((p) => p.currency === w.currency);
-  const pendingTotal = (pending?.bonusMinor ?? 0) + (pending?.commissionMinor ?? 0);
-  const threshold = data.commissionThresholds[w.currency] ?? 0;
-  const earningsMin = data.earningsThresholds?.[w.currency] ?? 0;
-  const commissionOut = w.commissionMinor >= threshold ? w.commissionMinor : 0;
-  const withdrawable = commissionOut + (data.canWithdraw && w.balanceMinor >= earningsMin ? w.balanceMinor : 0);
-  const rate = `${(data.referral.bonusRateBp / 100).toLocaleString(lang)} %`;
-  const tile = (label: string, value: string, hint: string, strong = false, action?: "topup" | "withdraw") => (
-    <div className={`relative rounded-2xl p-3 sm:p-4 ${action ? "pr-16 sm:pr-20" : ""} ${strong ? "col-span-2 bg-brand-900 text-white lg:col-span-1" : "border border-slate-200 bg-white"}`}>
-      {action && <WalletAction kind={action} panel={panel} onPick={onPick} />}
-      <p className={`text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{label}</p>
-      <p className={`mt-1 font-display font-bold ${strong ? "text-2xl" : "text-lg text-ink sm:text-2xl"}`}>{value}</p>
-      <p className={`mt-1 text-xs ${strong ? "text-gold-100" : "text-slate-500"}`}>{hint}</p>
-    </div>
-  );
+  const total = w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor;
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-      {tile(data.canWithdraw ? l("Solde : recharges et gains", "Balance: top-ups and earnings") : l("Solde des recharges", "Top-up balance"), money(w.balanceMinor),
-        w.pendingWithdrawalMinor > 0 ? l("Retrait en cours : ", "Withdrawal in progress: ") + money(w.pendingWithdrawalMinor) : l("Pour payer courses, livraisons et interventions", "To pay rides, deliveries and jobs"), true)}
-      {tile(l("Rechargé", "Topped up"), money(w.toppedUpMinor ?? 0), l("Dépensé : ", "Spent: ") + money(w.spentMinor ?? 0) + ((w.refundedMinor ?? 0) > 0 ? l(" · remboursé : ", " · refunded: ") + money(w.refundedMinor ?? 0) : ""), false, "topup")}
-      {tile(l("Bonus", "Bonuses"), money(w.bonusMinor), l(`${rate} de chaque course payée par portefeuille · reçu au total : `, `${rate} of every wallet ride · received in total: `) + money(w.bonusEarnedMinor ?? 0))}
-      {tile(l("Commissions de parrainage", "Referral commissions"), money(w.commissionMinor), l("Gagné au total : ", "Earned in total: ") + money(w.commissionEarnedMinor))}
-      {pendingTotal > 0 && tile(l("En attente de validation", "Pending validation"), money(pendingTotal), l("Anciens bonus et commissions", "Earlier bonuses and commissions"))}
-      {tile(l("Disponible pour retrait", "Available to withdraw"), money(withdrawable),
-        data.canWithdraw ? l("Retrait dès ", "Withdrawal from ") + money(earningsMin) : w.commissionMinor < threshold ? l("Commissions retirables dès ", "Commissions withdrawable from ") + money(threshold) : l("Commissions", "Commissions"), false, "withdraw")}
+    <div className="relative overflow-hidden rounded-[24px] bg-brand-900 p-5 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)] sm:p-6">
+      <p className="text-sm text-gold-100">{l("Solde", "Balance")}</p>
+      <p className="mt-1 font-display text-4xl font-bold">{money(total)}</p>
+      {w.pendingWithdrawalMinor > 0 && <p className="mt-1 text-sm text-gold-100">{l("Retrait en cours : ", "Withdrawal in progress: ")}{money(w.pendingWithdrawalMinor)}</p>}
+      <div className="mt-5 flex gap-6">
+        <WalletAction kind="topup" panel={panel} onPick={onPick} />
+        <WalletAction kind="withdraw" panel={panel} onPick={onPick} />
+      </div>
     </div>
   );
 }
@@ -456,37 +435,13 @@ function ReferralCard({ data }: { data: WalletData }) {
   );
 }
 
-/** Withdrawal of referral commissions, from 30 US dollars or the local equivalent. */
-function CommissionWithdraw({ data, busy, act }: { data: WalletData; busy: boolean; act: Act }) {
+/** Withdrawal of the whole balance, top-ups included (Romaric, 2026-12-20 : « Oui, tout le solde »). */
+function WithdrawForm({ data, busy, act }: { data: WalletData; busy: boolean; act: Act }) {
   const { lang } = useI18n();
   const l = L(lang);
-  const w = data.wallets.find((x) => x.commissionMinor > 0) ?? data.wallets[0];
-  if (!w) return null;
-  const threshold = data.commissionThresholds[w.currency] ?? 0;
-  if (w.commissionMinor < threshold) {
-    const pct = threshold ? Math.min(100, Math.round((w.commissionMinor / threshold) * 100)) : 0;
-    return (
-      <section className="card space-y-3 p-6">
-        <h2 className="font-display text-lg font-bold text-ink">{l("Retirer mes commissions", "Withdraw my commissions")}</h2>
-        <p className="text-sm text-slate-600">
-          {l("Le retrait des commissions est possible dès ", "Commissions can be withdrawn from ")}<b>{formatMoney(threshold, w.currency, lang)}</b>
-          {l(" (30 $ ou l'équivalent dans votre monnaie).", " (30 US dollars or the local equivalent).")}
-        </p>
-        <div className="h-3 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-gold-500" style={{ width: `${pct}%` }} />
-        </div>
-        <p className="text-xs text-slate-500">{formatMoney(w.commissionMinor, w.currency, lang)} / {formatMoney(threshold, w.currency, lang)}</p>
-      </section>
-    );
-  }
-  return <WithdrawForm data={data} busy={busy} act={act} source="commission" />;
-}
-
-function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boolean; act: Act; source: "earnings" | "commission" }) {
-  const { lang } = useI18n();
-  const l = L(lang);
-  const commission = source === "commission";
-  const wallet = data.wallets.find((w) => (commission ? w.commissionMinor : w.balanceMinor) > 0) ?? data.wallets[0];
+  const source = "all";
+  const totalOf = (w: WalletRow) => w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor;
+  const wallet = data.wallets.find((w) => totalOf(w) > 0) ?? data.wallets[0];
   const [method, setMethod] = useState(data.withdrawMethods[0] ?? "bank_transfer");
   const [amount, setAmount] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
@@ -496,8 +451,8 @@ function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boo
   const [code, setCode] = useState("");
   useEffect(() => { setPending(null); setCode(""); }, [method, accountNumber, accountName]);
   if (!wallet) return null;
-  const available = commission ? wallet.commissionMinor : wallet.balanceMinor;
-  const threshold = commission ? data.commissionThresholds[wallet.currency] ?? 0 : data.earningsThresholds?.[wallet.currency] ?? 0;
+  const available = totalOf(wallet);
+  const threshold = data.earningsThresholds?.[wallet.currency] ?? 0;
   const units = ["XAF", "XOF", "GNF", "RWF"].includes(wallet.currency) ? 1 : 100;
   const amountMinor = amount ? toMinor(Number(amount), wallet.currency) : 0;
   const fee = amountMinor > 0 ? Math.floor((amountMinor * data.withdrawalFee.bp) / 10000) + data.withdrawalFee.fixedMinor : 0;
@@ -524,10 +479,7 @@ function WithdrawForm({ data, busy, act, source }: { data: WalletData; busy: boo
 
   return (
     <form className="card space-y-4 p-6" onSubmit={submit}>
-      <h2 className="font-display text-lg font-bold text-ink">{commission ? l("Retirer mes commissions", "Withdraw my commissions") : l("Retirer mes gains", "Withdraw my earnings")}</h2>
-      <p className="text-sm text-slate-600">{commission
-        ? l("Vos commissions de parrainage ont atteint le seuil de retrait. Chaque retrait est vérifié puis envoyé par l'équipe NOHIVO.", "Your referral commissions have reached the withdrawal threshold. Each withdrawal is checked then sent by the NOHIVO team.")
-        : l("Retirez tout ou partie de vos gains à tout moment. Chaque retrait est vérifié puis envoyé par l'équipe NOHIVO.", "Withdraw all or part of your earnings at any time. Each withdrawal is checked then sent by the NOHIVO team.")}</p>
+      <h2 className="font-display text-lg font-bold text-ink">{l("Retirer", "Withdraw")}</h2>
       <Field label={l("Recevoir par", "Receive by")}>
         <select className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
           {data.withdrawMethods.map((m) => <option key={m} value={m}>{methodLabel(m, lang)}</option>)}
@@ -600,10 +552,6 @@ export function categoryLabel(category: string, lang: string) {
   return map[category] ?? category;
 }
 
-function bucketLabel(bucket: string, lang: string) {
-  const l = L(lang);
-  return ({ main: l("Solde", "Balance"), bonus: l("Bonus", "Bonuses"), commission: l("Commissions", "Commissions"), place: l("Revenus PLACE", "PLACE earnings") } as Record<string, string>)[bucket] ?? bucket;
-}
 
 /** Full, filterable financial history. */
 function History({ reloadKey }: { reloadKey: unknown }) {
@@ -688,7 +636,7 @@ function History({ reloadKey }: { reloadKey: unknown }) {
                   <dl className="mt-3 grid gap-x-4 gap-y-2 rounded-xl bg-ivory p-3 text-xs sm:grid-cols-2">
                     <div><dt className="text-slate-500">{l("Identifiant de transaction", "Transaction ID")}</dt><dd className="select-all break-all font-mono">{e.id}</dd></div>
                     <div><dt className="text-slate-500">{l("Date et heure", "Date and time")}</dt><dd>{new Date(e.createdAt).toLocaleString(lang === "en" ? "en-GB" : "fr-FR", { dateStyle: "full", timeStyle: "medium" })}</dd></div>
-                    <div><dt className="text-slate-500">{l("Montant et devise", "Amount and currency")}</dt><dd>{formatMoney(e.amountMinor, e.currency, lang)} ({e.currency}) · {bucketLabel(e.bucket, lang)}</dd></div>
+                    <div><dt className="text-slate-500">{l("Montant et devise", "Amount and currency")}</dt><dd>{formatMoney(e.amountMinor, e.currency, lang)} ({e.currency})</dd></div>
                     <div><dt className="text-slate-500">{e.amountMinor > 0 ? l("Expéditeur", "From") : l("Bénéficiaire", "To")}</dt><dd>{e.counterparty ?? "NOHIVO"}</dd></div>
                     {(e.rateBp != null || origin(e)) && (
                       <div className="sm:col-span-2"><dt className="text-slate-500">{l("Origine", "Origin")}</dt>
@@ -697,8 +645,6 @@ function History({ reloadKey }: { reloadKey: unknown }) {
                     {e.feeMinor != null && e.feeMinor > 0 && (
                       <div><dt className="text-slate-500">{l("Frais et net", "Fee and net")}</dt><dd>{formatMoney(e.feeMinor, e.currency, lang)} · {formatMoney(e.netMinor, e.currency, lang)}</dd></div>
                     )}
-                    <div><dt className="text-slate-500">{l("Solde avant / après", "Balance before / after")}</dt>
-                      <dd>{e.balanceBeforeMinor == null ? l("Pas encore crédité", "Not credited yet") : `${formatMoney(e.balanceBeforeMinor, e.currency, lang)} → ${formatMoney(e.balanceAfterMinor, e.currency, lang)}`}</dd></div>
                     {e.note && <div className="sm:col-span-2"><dt className="text-slate-500">{l("Note", "Note")}</dt><dd>{e.note}</dd></div>}
                   </dl>
                 )}

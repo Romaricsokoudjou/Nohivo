@@ -204,7 +204,7 @@ myPlaceBookingRoutes.get("/quote", async (c) => {
   const q = parseQuery(c, z.object({ unitId: uuid, checkin: dateStr, checkout: dateStr, guests: z.coerce.number().int().min(1).max(50) }));
   const db = c.var.db;
   const quote = await quoteStay(db, q.unitId, q.checkin, q.checkout, q.guests);
-  const [w] = (await db.execute(sql`SELECT balance_minor::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${quote.currency} AND owner = 'user'`)) as unknown as { balance: number }[];
+  const [w] = (await db.execute(sql`SELECT (balance_minor + bonus_minor + commission_minor + place_minor)::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${quote.currency} AND owner = 'user'`)) as unknown as { balance: number }[];
   return c.json({ ...quote, ownerId: undefined, commissionBp: undefined, walletMinor: Number(w?.balance ?? 0) });
 });
 

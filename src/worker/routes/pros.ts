@@ -605,7 +605,7 @@ myProRoutes.get("/home", async (c) => {
            WHERE cv.pro_id = ${profile.id} AND m.sender_id <> ${user.id} AND m.read_at IS NULL)::int AS "unreadMessages"`),
     db.execute(sql`SELECT coalesce(sum(price_minor), 0)::float8 AS "revenueMinor", count(*)::int AS jobs
       FROM bookings WHERE pro_id = ${profile.id} AND status = 'confirmed' AND confirmed_at >= date_trunc('month', now())`),
-    db.execute(sql`SELECT w.currency_code AS currency, w.balance_minor::float8 AS "balanceMinor"
+    db.execute(sql`SELECT w.currency_code AS currency, (w.balance_minor + w.bonus_minor + w.commission_minor + w.place_minor)::float8 AS "balanceMinor"
       FROM wallets w WHERE w.user_id = ${user.id} ORDER BY w.created_at LIMIT 1`).catch(() => []),
   ]);
   const [country] = await db.select({ currency: schema.countries.currencyCode }).from(schema.countries).where(eq(schema.countries.code, profile.countryCode));

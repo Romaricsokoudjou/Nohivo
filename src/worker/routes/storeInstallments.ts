@@ -228,7 +228,7 @@ storeInstallmentRoutes.get("/:id", async (c) => {
   if (!isUuid(id)) throw new ApiError(404, "store_installment_not_found");
   const d = await planDetail(c.var.db, id);
   if (!d.plan || d.plan.clientId !== user.id) throw new ApiError(404, "store_installment_not_found");
-  const [w] = (await c.var.db.execute(sql`SELECT balance_minor::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${d.plan.currency as string}`)) as unknown as { balance: number }[];
+  const [w] = (await c.var.db.execute(sql`SELECT (balance_minor + bonus_minor + commission_minor + place_minor)::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${d.plan.currency as string}`)) as unknown as { balance: number }[];
   return c.json({ ...d, walletMinor: Number(w?.balance ?? 0) });
 });
 

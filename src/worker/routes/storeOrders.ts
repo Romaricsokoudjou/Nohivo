@@ -212,7 +212,7 @@ storeOrderRoutes.get("/quote", async (c) => {
   const v = await variantForSale(db, q.variantId);
   if (!v) throw new ApiError(404, "product_not_found");
   const fee = 0;
-  const [w] = (await db.execute(sql`SELECT balance_minor::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${v.currency}`)) as unknown as { balance: number }[];
+  const [w] = (await db.execute(sql`SELECT (balance_minor + bonus_minor + commission_minor + place_minor)::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${v.currency}`)) as unknown as { balance: number }[];
   const items = v.priceMinor * q.quantity;
   // Free delivery when the product leaves from the delivery country (Romaric, 2026-12-20). From another country NOHIVO
   // still pays it for now (no fee chosen for that case yet); `sameCountry` tells the client which one applies.

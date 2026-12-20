@@ -277,7 +277,7 @@ myAdsRoutes.get("/options", async (c) => {
   const db = c.var.db;
   const fr = lang(c) === "fr";
   const [{ handle }] = (await db.execute(sql`SELECT coalesce(handle, lower(member_id)) AS handle FROM users WHERE id = ${user.id}`)) as unknown as { handle: string }[];
-  const wallets = (await db.execute(sql`SELECT currency_code AS currency, balance_minor::float8 AS balance FROM wallets WHERE user_id = ${user.id}`)) as unknown as { currency: string; balance: number }[];
+  const wallets = (await db.execute(sql`SELECT currency_code AS currency, (balance_minor + bonus_minor + commission_minor + place_minor)::float8 AS balance FROM wallets WHERE user_id = ${user.id}`)) as unknown as { currency: string; balance: number }[];
   return c.json({
     rates: await rates(db, fr, user.countryCode),
     interests: await interestList(db, lang(c)),

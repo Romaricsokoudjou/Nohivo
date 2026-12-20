@@ -352,7 +352,7 @@ meRoutes.post("/delete", async (c) => {
   const db = c.var.db;
   const money = await db.execute(sql`
     SELECT 1 FROM wallets w WHERE w.user_id = ${user.id}
-      AND (w.balance_minor > 0 OR EXISTS (SELECT 1 FROM withdrawals x WHERE x.wallet_id = w.id AND x.status = 'pending'))
+      AND ((w.balance_minor + w.bonus_minor + w.commission_minor + w.place_minor) > 0 OR EXISTS (SELECT 1 FROM withdrawals x WHERE x.wallet_id = w.id AND x.status = 'pending'))
     LIMIT 1`);
   if (money.length) throw new ApiError(422, "wallet_not_empty");
   await eraseAccount(db, user.id, user.id);
