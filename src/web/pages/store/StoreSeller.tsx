@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { isPayoutPending, PayoutCodeBox, type PayoutPending } from "../../components/PayoutCode";
 import { Link } from "react-router";
-import { CheckCircle2, FileSignature, FileText, Package, Trash2, Upload } from "lucide-react";
+import { Check, CheckCircle2, FileSignature, FileText, Package, Plus, Search, Trash2, Upload } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
 import { PhoneInput } from "../../components/PhoneInput";
 import { api } from "../../lib/api";
@@ -9,10 +9,11 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useCountries, flag } from "../../lib/ref";
 import { formatDate, formatDateTime } from "../../lib/jobs";
+import { fold } from "../../lib/fold";
 import { SellerDashboard } from "./StoreSellerOrders";
 import {
-  DOC_KINDS, DOC_LABELS, REQUIRED_DOCS, SELLER_TYPES, SELLER_TYPE_LABELS, STATUS_LABELS, STATUS_TONE, missingLabel, percent, useStoreAction,
-  type DocKind, type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
+  DOC_KINDS, DOC_LABELS, REQUIRED_DOCS, SELLER_TYPES, SELLER_TYPE_LABELS, STATUS_LABELS, STATUS_TONE, loadStoreSectors, missingLabel, percent, useStoreAction,
+  type DocKind, type StoreSector, type ShopStatus, type StoreContract, type StoreDocument, type StoreEvent, type StoreShop,
 } from "../../lib/store";
 
 interface MineResponse {
@@ -125,6 +126,8 @@ export function StoreSellerPage() {
 
       {pending && <ContractToSign contract={pending} shop={shop} onSigned={load} />}
 
+      <SectorsSection shop={shop} onSaved={load} />
+
       {editable ? (
         <>
           <ApplicationForm shop={shop} onSaved={load} />
@@ -173,6 +176,108 @@ export function StoreSellerPage() {
           </ol>
         </Section>
       )}
+    </div>
+  );
+}
+
+/** The categories the supplier works in (one or more), with the restaurant's name for the Restaurant category. */
+function SectorsSection({ shop, onSaved }: { shop: StoreShop; onSaved: () => void }) {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const action = useStoreAction();
+  const [sectors, setSectors] = useState<StoreSector[] | null>(null);
+  const [chosen, setChosen] = useState<string[]>(shop.sectors ?? []);
+  const [restaurant, setRestaurant] = useState<{ id: string | null; name: string } | null>(
+    shop.restaurantName ? { id: shop.restaurantProId, name: shop.restaurantName } : null,
+  );
+  const [q, setQ] = useState("");
+  useEffect(() => { loadStoreSectors().then(setSectors).catch(() => setSectors([])); }, []);
+  if (!sectors) return null;
+  const name = (s: StoreSector) => (lang === "en" ? s.nameEn : s.nameFr);
+  const shown = sectors.filter((s) => !q || fold(name(s)).includes(fold(q)));
+  const toggle = (code: string) => setChosen((c) => (c.includes(code) ? c.filter((x) => x !== code) : [...c, code]));
+  const needsRestaurant = sectors.some((s) => s.restaurant && chosen.includes(s.code));
+  const save = () => action.run(async () => {
+    await api.put("/me/store/sectors", {
+      sectors: chosen,
+      restaurantName: needsRestaurant ? restaurant?.name : undefined,
+      restaurantProId: needsRestaurant ? restaurant?.id ?? null : null,
+    });
+    onSaved();
+  }, () => l("Enregistré.", "Saved."));
+  return (
+    <Section title={l("Catégories de produits", "Product categories")}>
+      <label className="relative block">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <input className="input pl-9" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={l("Rechercher", "Search")} aria-label={l("Rechercher une catégorie", "Search a category")} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        {shown.map((s) => {
+          const on = chosen.includes(s.code);
+          return (
+            <button key={s.code} type="button" aria-pressed={on} onClick={() => toggle(s.code)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition ${on ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:border-brand-400"}`}>
+              {on && <Check className="h-4 w-4" aria-hidden="true" />}{name(s)}
+            </button>
+          );
+        })}
+      </div>
+      {needsRestaurant && <RestaurantPicker value={restaurant} onChange={setRestaurant} />}
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      <button type="button" className="btn-outline w-full" disabled={action.busy || chosen.length === 0 || (needsRestaurant && !restaurant)} onClick={() => void save()}>
+        {l("Enregistrer", "Save")}
+      </button>
+    </Section>
+  );
+}
+
+/** Picks a restaurant already on NOHIVO, or adds its name when it is not in the list. */
+function RestaurantPicker({ value, onChange }: { value: { id: string | null; name: string } | null; onChange: (v: { id: string | null; name: string } | null) => void }) {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [q, setQ] = useState("");
+  const [list, setList] = useState<{ id: string; name: string; city: string | null }[]>([]);
+  useEffect(() => {
+    if (value) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      api.get<{ restaurants: { id: string; name: string; city: string | null }[] }>(`/me/store/restaurants${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`)
+        .then((r) => { if (alive) setList(r.restaurants); })
+        .catch(() => null);
+    }, 250);
+    return () => { alive = false; clearTimeout(t); };
+  }, [q, value]);
+  if (value) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+        <p className="text-sm"><span className="text-slate-500">{l("Restaurant", "Restaurant")} : </span><strong className="text-ink">{value.name}</strong></p>
+        <button type="button" className="text-sm font-semibold text-brand-700" onClick={() => onChange(null)}>{l("Changer", "Change")}</button>
+      </div>
+    );
+  }
+  const typed = q.trim();
+  const exact = list.some((r) => fold(r.name) === fold(typed));
+  return (
+    <div className="space-y-2">
+      <Field label={l("Votre restaurant", "Your restaurant")}>
+        <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={l("Rechercher", "Search")} maxLength={160} />
+      </Field>
+      <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+        {list.map((r) => (
+          <li key={r.id}>
+            <button type="button" className="w-full px-4 py-2.5 text-left text-sm hover:bg-slate-50" onClick={() => onChange({ id: r.id, name: r.name })}>
+              <span className="font-semibold text-ink">{r.name}</span>{r.city && <span className="text-slate-500"> · {r.city}</span>}
+            </button>
+          </li>
+        ))}
+        {typed.length >= 2 && !exact && (
+          <li>
+            <button type="button" className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold text-brand-700 hover:bg-slate-50" onClick={() => onChange({ id: null, name: typed })}>
+              <Plus className="h-4 w-4" aria-hidden="true" />{l(`Ajouter « ${typed} »`, `Add “${typed}”`)}
+            </button>
+          </li>
+        )}
+      </ul>
     </div>
   );
 }

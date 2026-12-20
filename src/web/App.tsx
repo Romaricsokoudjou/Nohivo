@@ -1,4 +1,5 @@
 import { AppUpdateNotice } from "./components/AppUpdateNotice";
+import { SelectSearch } from "./components/SelectSearch";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
@@ -191,6 +192,7 @@ export function App() {
   return (
     <>
     <AppUpdateNotice />
+    <SelectSearch />
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomeOrProSpace />} />
