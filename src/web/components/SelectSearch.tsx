@@ -131,17 +131,21 @@ export function SelectSearch() {
   }, [open]);
 
   if (!open) return null;
+  // Back to the list (keyboard users), but not on a phone, where focusing it would open its own picker.
+  const refocus = (select: HTMLSelectElement) => {
+    if (!window.matchMedia("(pointer: coarse)").matches) select.focus({ preventScroll: true });
+  };
   const close = () => {
     const select = open.select;
     setOpen(null);
-    select.focus({ preventScroll: true });
+    refocus(select);
   };
   const pick = (item: Item) => {
     if (item.disabled) return;
     const select = open.select;
     setOpen(null);
     if (item.value !== select.value) choose(select, item.value);
-    select.focus({ preventScroll: true });
+    refocus(select);
   };
   const term = fold(q);
   const items = term ? open.items.filter((i) => fold(i.label).includes(term) || fold(i.group ?? "").includes(term)) : open.items;
