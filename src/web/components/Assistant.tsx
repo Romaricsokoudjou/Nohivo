@@ -45,6 +45,8 @@ export function AssistantNohivo() {
   const app: App = base === "/store" ? "store" : base === "/place" ? "place" : pathname.startsWith("/lingo") ? "lingo" : ride ? "ride" : pro ? "pro" : "nohivo";
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [out, setOut] = useState(false);
+  const tuck = useRef<ReturnType<typeof setTimeout> | null>(null);
   const storeKey = `nohivo-assistant-${app}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -64,7 +66,8 @@ export function AssistantNohivo() {
     try { sessionStorage.setItem(storeKey, JSON.stringify(msgs.slice(-30))); } catch { /* full */ }
     end.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs, storeKey]);
-  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => { setOpen(false); setOut(false); }, [pathname]);
+  useEffect(() => () => { if (tuck.current) clearTimeout(tuck.current); }, []);
 
   if (!user || !enabled || (base === "/admin") || (!open && HIDDEN.test(pathname))) return null;
 
@@ -104,9 +107,19 @@ export function AssistantNohivo() {
   };
 
   if (!open) {
+    // Tucked into the right edge, with only a small tab showing, so it never covers the page (GO options above all).
+    // A first touch slides it out; a touch on the slid-out button opens the Assistant. It slides back in by itself.
     return (
-      <button type="button" onClick={() => setOpen(true)}
-        className="fixed right-4 z-40 flex items-center gap-2 rounded-full bg-brand-800 py-2.5 pl-2.5 pr-4 text-sm font-semibold text-gold-300 shadow-lg shadow-brand-900/30 max-md:bottom-[calc(env(safe-area-inset-bottom)+84px)] md:bottom-6">
+      <button type="button"
+        onClick={() => {
+          if (out) { setOut(false); setOpen(true); return; }
+          setOut(true);
+          if (tuck.current) clearTimeout(tuck.current);
+          tuck.current = setTimeout(() => setOut(false), 4000);
+        }}
+        aria-label={l("Assistant NOHIVO", "NOHIVO Assistant")} aria-expanded={out}
+        style={{ transform: out ? "translateX(0)" : "translateX(calc(100% - 22px))" }}
+        className="fixed right-0 z-40 flex items-center gap-2 rounded-l-full bg-brand-800 py-2.5 pl-2.5 pr-4 text-sm font-semibold text-gold-300 shadow-lg shadow-brand-900/30 transition-transform duration-300 ease-out max-md:bottom-[calc(env(safe-area-inset-bottom)+84px)] md:bottom-6">
         <span className="grid h-7 w-7 place-items-center rounded-full bg-gold-400 text-sm font-extrabold text-brand-900" aria-hidden="true">N</span>
         {l("Assistant", "Assistant")}
       </button>
