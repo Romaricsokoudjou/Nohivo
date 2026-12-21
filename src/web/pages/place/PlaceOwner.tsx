@@ -28,7 +28,7 @@ export function PlaceLayout() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const navigate = useNavigate();
-  useAppInstallMetadata("place");
+  useAppInstallMetadata("place", { fullPage: true });
   const [open, setOpen] = useState(false);
   const menuEntry = useRef(false);
   const openMenu = () => { window.history.pushState({ ...window.history.state, nohivoMenu: true }, ""); menuEntry.current = true; setOpen(true); };

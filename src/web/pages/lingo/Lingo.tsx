@@ -57,7 +57,7 @@ export function LingoLayout() {
   const { lang } = useI18n();
   const l = L(lang);
   const navigate = useNavigate();
-  useAppInstallMetadata("lingo");
+  useAppInstallMetadata("lingo", { fullPage: true });
   const [open, setOpen] = useState(false);
   const menuEntry = useRef(false);
   const openMenu = () => { window.history.pushState({ ...window.history.state, nohivoMenu: true }, ""); menuEntry.current = true; setOpen(true); };

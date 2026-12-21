@@ -34,8 +34,32 @@ const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; 
   lingo: { manifest: "/lingo.webmanifest", icon: "/icons/lingo-apple-touch-icon.png", name: "NOHIVO LINGO", title: "NOHIVO LINGO - Les langues nous rapprochent." },
 };
 
-/** Points the install metadata (manifest, home screen name and icon) at the application shown: NOHIVO, NOHIVO PRO, NOHIVO RIDE or NOHIVO ADMIN. */
-export function useAppInstallMetadata(app: AppKind) {
+/** The manifest the server put in the page when it was loaded (before any change made here). */
+const LOADED_MANIFEST = typeof document !== "undefined" ? document.querySelector('link[rel="manifest"]')?.getAttribute("href") ?? null : null;
+
+function standalone() {
+  return window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+/**
+ * Points the install metadata (manifest, home screen name and icon) at the application shown: NOHIVO, NOHIVO PRO, NOHIVO RIDE or NOHIVO ADMIN.
+ * `fullPage`: the server names this application itself (LINGO, STORE, PLACE). iPhone reads the manifest only when the
+ * page loads, so a page reached from NOHIVO without reloading would be added to the home screen as NOHIVO (Romaric,
+ * 2026-12-21 : « L'application de Nohivo lingo, s'ouvre toujours en Nohivo »): in the browser, the page reloads once.
+ */
+export function useAppInstallMetadata(app: AppKind, opts?: { fullPage?: boolean }) {
+  useEffect(() => {
+    if (!opts?.fullPage || standalone() || LOADED_MANIFEST === APP_META[app].manifest) return;
+    const key = `nohivo.reloaded:${app}`;
+    try {
+      // Never twice in a row (a page the server would not name: no reload loop).
+      if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 15_000) return;
+      sessionStorage.setItem(key, String(Date.now()));
+    } catch {
+      return;
+    }
+    window.location.replace(window.location.href);
+  }, [app, opts?.fullPage]);
   useEffect(() => {
     const set = (selector: string, attr: string, value: string) => document.querySelector(selector)?.setAttribute(attr, value);
     const meta = APP_META[app];

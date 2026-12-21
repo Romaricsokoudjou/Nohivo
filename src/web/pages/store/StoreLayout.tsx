@@ -22,7 +22,7 @@ export function StoreLayout() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const navigate = useNavigate();
-  useAppInstallMetadata("store");
+  useAppInstallMetadata("store", { fullPage: true });
   // Menu with three lines, on every screen size, like the NOHIVO application. The phone's back button closes it.
   const [open, setOpen] = useState(false);
   const menuEntry = useRef(false);
