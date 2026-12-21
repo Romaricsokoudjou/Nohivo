@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { CalendarPlus, Clock, Flag, House, MapPin, MessageCircle, Mic, Phone, Video, Wrench } from "lucide-react";
+import { Link, useParams } from "react-router";
+import { CalendarPlus, Clock, Flag, House, MapPin, Wrench } from "lucide-react";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
 import { Alert, Rating, Spinner, Stars, VerifiedBadge, BlueCheck } from "../components/ui";
@@ -34,7 +34,6 @@ export function ProProfilePage() {
   const [pro, setPro] = useState<ProDetail | null>(null);
   const [error, setError] = useState("");
   const { user } = useAuth();
-  const navigate = useNavigate();
   const action = useAction();
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState("fake_profile");
@@ -56,14 +55,6 @@ export function ProProfilePage() {
   const days = t("days").split(",");
   const dateFmt = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" });
 
-  /** Opens the conversation with this professional, then calls, records or writes there. */
-  const openChat = (suffix: string) => {
-    if (!user) return navigate(`/connexion?next=${encodeURIComponent(`/p/${pro.slug}`)}`);
-    action.run(async () => {
-      const r = await api.post<{ conversation: { id: string } }>("/conversations", { proSlug: pro.slug });
-      navigate(`/messages/${r.conversation.id}${suffix}`);
-    });
-  };
 
   return (
     <div className="bg-ivory pb-16">
@@ -176,31 +167,11 @@ export function ProProfilePage() {
               <Link to={user ? `/p/${pro.slug}/demande` : `/connexion?next=${encodeURIComponent(`/p/${pro.slug}/demande`)}`} className="btn-gold w-full">
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />{l("Demander une intervention", "Request a service")}
               </Link>
-              <div className="grid grid-cols-2 gap-2">
-                <button className="btn-primary w-full" disabled={action.busy} onClick={() => openChat("?appel=audio")}>
-                  <Phone className="h-4 w-4" aria-hidden="true" />{l("Appeler", "Call")}
-                </button>
-                <button className="btn-outline w-full" disabled={action.busy} onClick={() => openChat("?appel=video")}>
-                  <Video className="h-4 w-4" aria-hidden="true" />{l("Vidéo", "Video")}
-                </button>
-              </div>
-              <button className="btn-outline w-full" disabled={action.busy} onClick={() => openChat("")}>
-                <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Envoyer un message", "Send a message")}
-              </button>
-              <button className="btn-outline w-full" disabled={action.busy} onClick={() => openChat("?vocal=1")}>
-                <Mic className="h-4 w-4" aria-hidden="true" />{l("Laisser un message vocal", "Leave a voice message")}
-              </button>
-              <p className="text-center text-xs text-slate-500">
-                {l("Appels et messages gratuits via NOHIVO, sans partager votre numéro.", "Free calls and messages through NOHIVO, without sharing your number.")}
-              </p>
             </section>
           )}
 
           <section className="card space-y-3 p-6 text-sm">
             <h2 className="font-display font-bold text-lg text-ink">{t("pro.contact")}</h2>
-            {pro.publicPhone && (
-              <a href={`tel:${pro.publicPhone}`} className="btn-primary w-full"><Phone className="h-4 w-4" aria-hidden="true" />{t("pro.call")} {pro.publicPhone}</a>
-            )}
             {pro.offersHome && <p className="flex items-center gap-2"><House className="h-4 w-4 text-gold-600" aria-hidden="true" />{t("pro.travel", { n: pro.travelRadiusKm })}</p>}
             {pro.offersWorkshop && pro.workshopAddress && (
               <p className="flex items-start gap-2"><Wrench className="mt-0.5 h-4 w-4 text-gold-600" aria-hidden="true" /><span>{t("pro.workshopAddress")} : {pro.workshopAddress}</span></p>
@@ -268,7 +239,6 @@ export function ProProfilePage() {
                   <li key={b.id}>
                     <p className="font-medium">{b.name}</p>
                     <p className="text-slate-600">{b.city} · {b.address}</p>
-                    {b.phone && <a className="text-brand-700" href={`tel:${b.phone}`}>{b.phone}</a>}
                   </li>
                 ))}
               </ul>

@@ -72,7 +72,7 @@ foodRoutes.get("/restaurants", async (c) => {
 foodRoutes.get("/restaurants/:slug", async (c) => {
   const slug = c.req.param("slug");
   const db = c.var.db;
-  const rows = await db.execute(sql`SELECT ${restaurantColumns}, pp.public_phone AS phone ${restaurantFrom}
+  const rows = await db.execute(sql`SELECT ${restaurantColumns}, NULL::text AS phone ${restaurantFrom}
     WHERE pp.slug = ${slug} AND ${restaurantVisible}`);
   const r = rows[0] as { id: string } | undefined;
   if (!r) throw new ApiError(404, "restaurant_not_found");
@@ -213,7 +213,7 @@ foodRoutes.get("/orders/:id", async (c) => {
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "order_not_found");
   const rows = await c.var.db.execute(sql`SELECT ${orderColumns}, pp.display_name AS "restaurantName", pp.slug AS "restaurantSlug",
-      pp.workshop_address AS "restaurantAddress", pp.public_phone AS "restaurantPhone"
+      pp.workshop_address AS "restaurantAddress", NULL::text AS "restaurantPhone"
     FROM food_orders o JOIN pro_profiles pp ON pp.id = o.pro_id LEFT JOIN rides rd ON rd.id = o.ride_id
     WHERE o.id = ${id} AND o.client_id = ${user.id}`);
   if (!rows[0]) throw new ApiError(404, "order_not_found");

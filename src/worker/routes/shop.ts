@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import type { Database } from "../db/client";
@@ -305,13 +305,15 @@ shopRoutes.post("/orders", async (c) => {
   return c.json({ order: { id: created[0].id, totalMinor: total, currency: product.currency } }, 201);
 });
 
-const orderSelect = sql`
+/** The seller never sees the client's phone: no direct contact with professionals (Romaric, 2026-12-21). */
+const orderColumns = (phone: SQL) => sql`
   o.id, o.status, o.quantity, o.unit_price_minor::float8 AS "unitPriceMinor", o.total_minor::float8 AS "totalMinor", o.currency_code AS currency,
-  o.mode, o.address, ci.name AS city, o.phone, o.note, o.refusal_reason AS "refusalReason", o.warranty_months AS "warrantyMonths",
+  o.mode, o.address, ci.name AS city, ${phone} AS phone, o.note, o.refusal_reason AS "refusalReason", o.warranty_months AS "warrantyMonths",
   o.created_at AS "createdAt", o.accepted_at AS "acceptedAt", o.handed_over_at AS "handedOverAt", o.received_at AS "receivedAt",
   CASE WHEN o.received_at IS NOT NULL THEN (o.received_at + make_interval(months => o.warranty_months::int)) END AS "warrantyUntil",
   p.id AS "productId", b.name AS brand, p.model, p.category,
   (SELECT ph.object_key FROM shop_product_photos ph WHERE ph.product_id = p.id ORDER BY (ph.kind = 'front') DESC, ph.sort_order LIMIT 1) AS "photoKey"`;
+const orderSelect = orderColumns(sql`o.phone`);
 
 shopRoutes.get("/orders", async (c) => {
   const user = requireUser(c);
@@ -424,7 +426,7 @@ myShopRoutes.get("/", async (c) => {
       FROM shop_products p JOIN shop_brands b ON b.code = p.brand_code
       WHERE p.pro_id = ${pro.id} ORDER BY p.created_at DESC`),
     db.execute(sql`
-      SELECT ${orderSelect}, cu.first_name || ' ' || cu.last_name AS "clientName"
+      SELECT ${orderColumns(sql`NULL::text`)}, cu.first_name || ' ' || cu.last_name AS "clientName"
       FROM shop_orders o JOIN shop_products p ON p.id = o.product_id JOIN shop_brands b ON b.code = p.brand_code
       JOIN users cu ON cu.id = o.client_id LEFT JOIN cities ci ON ci.id = o.city_id
       WHERE o.pro_id = ${pro.id} ORDER BY (o.status IN ('pending', 'accepted', 'handed_over')) DESC, o.created_at DESC LIMIT 200`),

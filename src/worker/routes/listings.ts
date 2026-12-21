@@ -158,7 +158,7 @@ listingRoutes.get("/:kind/:id", async (c) => {
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "listing_not_found");
   const rows = await c.var.db.execute(sql`
-    SELECT ${columns(kind)}, ${company}, pp.public_phone AS "companyPhone", pp.workshop_address AS "companyAddress",
+    SELECT ${columns(kind)}, ${company}, NULL::text AS "companyPhone", pp.workshop_address AS "companyAddress",
            ${allPhotos(kind, "v")} AS photos
     ${from(kind)} WHERE v.id = ${id} AND ${visible}`);
   if (!rows[0]) throw new ApiError(404, "listing_not_found");
@@ -249,7 +249,7 @@ const requestFrom = sql`FROM listing_requests r
 myListingRequestRoutes.get("/", async (c) => {
   const user = requireUser(c);
   const rows = await c.var.db.execute(sql`
-    SELECT ${requestColumns}, pp.display_name AS "companyName", pp.public_phone AS "companyPhone"
+    SELECT ${requestColumns}, pp.display_name AS "companyName", NULL::text AS "companyPhone"
     ${requestFrom} JOIN pro_profiles pp ON pp.id = r.pro_id
     WHERE r.client_id = ${user.id} ORDER BY r.created_at DESC LIMIT 100`);
   return c.json({ requests: rows });
@@ -302,7 +302,7 @@ myListingRoutes.get("/:kind", async (c) => {
         EXISTS (SELECT 1 FROM listing_requests r WHERE r.${T[kind].fk} = v.id AND r.status = 'accepted'
           AND (r.end_date IS NULL OR r.end_date >= current_date)) AS booked
       FROM ${T[kind].table} v JOIN cities ci ON ci.id = v.city_id WHERE v.pro_id = ${pro.id} ORDER BY v.created_at DESC`),
-    c.var.db.execute(sql`SELECT ${requestColumns}, u.first_name || ' ' || left(u.last_name, 1) || '.' AS "clientName", u.phone AS "clientPhone"
+    c.var.db.execute(sql`SELECT ${requestColumns}, u.first_name || ' ' || left(u.last_name, 1) || '.' AS "clientName", NULL::text AS "clientPhone"
       ${requestFrom} JOIN users u ON u.id = r.client_id
       WHERE r.pro_id = ${pro.id} AND r.kind = ${kind} ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 100`),
   ]);

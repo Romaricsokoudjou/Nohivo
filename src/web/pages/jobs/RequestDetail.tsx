@@ -13,6 +13,8 @@ interface Detail {
   role: "client" | "pro";
   currency: string;
   conversationId: string | null;
+  /** Writing and calling in NOHIVO: only while the professional has accepted the mission and it is not over (2026-12-21). */
+  chatOpen?: boolean;
   team: { id: string; name: string }[];
   request: {
     id: string; title: string; description: string; status: string; location: "at_home" | "at_workshop" | "online"; address: string | null;
@@ -70,10 +72,10 @@ export function RequestDetailPage() {
   const status = b?.status ?? r.status;
   const requestOpen = ["open", "quoted"].includes(r.status) && !b;
 
-  const openConversation = () =>
+  const openConversation = (call = false) =>
     action.run(async () => {
       const res = await api.post<{ conversation: { id: string } }>("/conversations", { requestId: r.id });
-      navigate(`/messages/${res.conversation.id}`);
+      navigate(`/messages/${res.conversation.id}${call ? "?appel=audio" : ""}`);
     });
 
   return (
@@ -118,9 +120,9 @@ export function RequestDetailPage() {
                   {data.lesson.availability.length > 0 && (
                     <p className="text-xs text-slate-600">{l("Disponibilités : ", "Availability: ")}{data.lesson.availability.map((m) => lessonLabel(m, lang)).join(", ")}</p>
                   )}
-                  {data.lesson.format === "online" && (
+                  {data.lesson.format === "online" && data.chatOpen && (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <button type="button" className="btn-primary" onClick={openConversation} disabled={action.busy}>
+                      <button type="button" className="btn-primary" onClick={() => openConversation()} disabled={action.busy}>
                         <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Ouvrir la salle de cours", "Open the classroom")}
                       </button>
                       <span className="text-xs text-slate-600">
@@ -239,11 +241,20 @@ export function RequestDetailPage() {
           <section className="card space-y-3 p-6 text-sm">
             <h2 className="font-display font-bold text-lg text-ink">{role === "client" ? l("Professionnel", "Professional") : l("Client", "Client")}</h2>
             {role === "client" ? <Link to={`/p/${r.proSlug}`} className="font-semibold text-brand-700 underline">{r.proName}</Link> : <p className="font-semibold">{r.clientName}</p>}
-            {role === "client" && r.proPhone && <a href={`tel:${r.proPhone}`} className="flex items-center gap-2 text-brand-700"><Phone className="h-4 w-4" aria-hidden="true" />{r.proPhone}</a>}
-            {role === "pro" && r.clientPhone && <a href={`tel:${r.clientPhone}`} className="flex items-center gap-2 text-brand-700"><Phone className="h-4 w-4" aria-hidden="true" />{r.clientPhone}</a>}
-            <button className="btn-outline w-full" onClick={openConversation} disabled={action.busy}>
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Envoyer un message", "Send a message")}
-            </button>
+            {data.lesson ? null : data.chatOpen ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button className="btn-outline" onClick={() => openConversation()} disabled={action.busy}>
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Écrire", "Write")}
+                </button>
+                <button className="btn-primary" onClick={() => openConversation(true)} disabled={action.busy}>
+                  <Phone className="h-4 w-4" aria-hidden="true" />{l("Appeler", "Call")}
+                </button>
+              </div>
+            ) : data.conversationId && (
+              <button className="btn-outline w-full" onClick={() => openConversation()} disabled={action.busy}>
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Voir la discussion", "See the conversation")}
+              </button>
+            )}
             {requestOpen && role === "client" && (
               <button className="btn-danger w-full" disabled={action.busy}
                 onClick={() => act(() => api.post(`/requests/${r.id}/cancel`), l("Demande annulée.", "Request cancelled."))}>

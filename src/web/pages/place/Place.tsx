@@ -473,9 +473,9 @@ export function EstablishmentView({ page, preview = false }: { page: PlacePage; 
           </>
         )}
       </Section>
-      <Section title={l("Coordonnées", "Contact")}>
+      {e.phone && <Section title={l("Coordonnées", "Contact")}>
         <a href={`tel:${e.phone}`} className="flex items-center gap-2 text-sm font-semibold text-brand-700"><Phone className="h-4 w-4" aria-hidden="true" />{e.phone}</a>
-      </Section>
+      </Section>}
       {!preview && <Link to={`/hebergement/${e.code}/signaler`} className="block text-center text-xs font-semibold text-slate-500 underline">{l("Signaler cette annonce", "Report this listing")}</Link>}
     </div>
   );
@@ -694,8 +694,7 @@ export function StayPage({ extra }: { extra?: (b: PlaceBooking, reload: () => vo
             </div>
             {["arrival_expected", "in_stay", "departing", "finished"].includes(b.state) && <StayProgress checkinAt={b.checkinAt} checkoutAt={b.checkoutAt} state={b.state} />}
             <p className="flex items-start gap-1.5 text-sm text-slate-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{[b.address, b.district, b.city].filter(Boolean).join(", ")}</p>
-            <a href={`tel:${b.onsitePhone || b.phone}`} className="flex items-center gap-1.5 text-sm font-semibold text-brand-700"><Phone className="h-4 w-4" aria-hidden="true" />
-              {b.onsiteName ? `${b.onsiteName} · ` : ""}{b.onsitePhone || b.phone}</a>
+            {b.onsiteName && <p className="text-sm text-slate-600">{l("Sur place : ", "On site: ")}{b.onsiteName}</p>}
             {b.lat != null && b.lng != null && <a className="text-sm font-semibold text-brand-700" target="_blank" rel="noreferrer"
               href={`https://www.openstreetmap.org/?mlat=${b.lat}&mlon=${b.lng}#map=17/${b.lat}/${b.lng}`}>{l("Voir sur la carte", "See on the map")}</a>}
           </div>

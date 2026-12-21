@@ -37,8 +37,11 @@ export interface Ride {
 export interface RideDetail extends Ride {
   role: "client" | "courier";
   deliveryCode?: string | null;
-  courier?: { firstName: string; lastName: string; phone: string | null; vehicleType: Vehicle; vehicleLabel: string; plate: string; ratingAvg: number; ratingCount: number; verified: boolean } | null;
-  client?: { firstName: string; lastName: string; phone: string | null } | null;
+  courier?: { firstName: string; lastName: string; vehicleType: Vehicle; vehicleLabel: string; plate: string; ratingAvg: number; ratingCount: number; verified: boolean } | null;
+  client?: { firstName: string; lastName: string } | null;
+  /** Messages and calls in NOHIVO, open while the ride is taken (2026-12-21). */
+  chatOpen?: boolean;
+  conversationId?: string | null;
   paymentRequestedAt?: string | null; paymentRequestCount?: number; paymentDeclinedAt?: string | null; paymentConfirmedAt?: string | null;
   settlement?: { reference: string; totalMinor: number; createdAt: string; bonusMinor?: number; earningMinor?: number } | null;
   dispute?: { reference: string; status: "open" | "resolved"; resolution: string | null; openerRole: "client" | "courier"; createdAt: string } | null;

@@ -11,6 +11,7 @@ import { getObject, putObject } from "../lib/storage";
 import { createCommission } from "../lib/commissions";
 import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
 import { lessonForRequest } from "./lessons";
+import { conversationOpen } from "./messages";
 import { requireLaunchedCity } from "../lib/launch";
 import { proPubliclyVisibleSql } from "../lib/proAccount";
 import { alertAdminsOfReports } from "./cases";
@@ -187,9 +188,9 @@ jobsRoutes.get("/requests/:id", async (c) => {
     SELECT r.id, r.title, r.description, r.status, r.location, r.address, r.wants_quote AS "wantsQuote",
            r.preferred_date AS "preferredDate", r.preferred_time AS "preferredTime", r.created_at AS "createdAt",
            tt.name AS trade, ci.name AS city,
-           pp.id AS "proId", pp.slug AS "proSlug", pp.display_name AS "proName", pp.public_phone AS "proPhone",
+           pp.id AS "proId", pp.slug AS "proSlug", pp.display_name AS "proName", NULL::text AS "proPhone",
            pp.workshop_address AS "workshopAddress",
-           cu.first_name || ' ' || cu.last_name AS "clientName", ${role === "pro" ? sql`cu.phone` : sql`NULL`} AS "clientPhone",
+           cu.first_name || ' ' || cu.last_name AS "clientName", NULL::text AS "clientPhone",
            r.decline_reason AS "declineReason", r.declined_at AS "declinedAt",
            r.client_lat AS "clientLat", r.client_lng AS "clientLng",
            CASE WHEN pp.location IS NOT NULL THEN ST_Y(pp.location::geometry) END AS "proLat",
@@ -253,6 +254,8 @@ jobsRoutes.get("/requests/:id", async (c) => {
     quotes,
     booking: booking ? { ...booking, history, review, dispute, commission } : null,
     conversationId: (conv[0] as { id: string } | undefined)?.id ?? null,
+    // Writing and calling in NOHIVO: only while the professional has accepted the mission and it is not over (2026-12-21).
+    chatOpen: await conversationOpen(db, { clientId: req.clientId, proId: req.proId, rideId: null, proUserId: "" }),
     team,
   });
 });
