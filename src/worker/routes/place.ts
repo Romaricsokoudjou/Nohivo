@@ -99,7 +99,11 @@ placeRoutes.get("/search", async (c) => {
     ${dates ? sql`AND ${unitFreeSql(dates.checkin, dates.checkout)}` : sql``}
     ${q.minPrice != null ? sql`AND u.price_night_minor >= ${q.minPrice}` : sql``}
     ${q.maxPrice != null ? sql`AND u.price_night_minor <= ${q.maxPrice}` : sql``}`;
-  const where: SQL[] = [sql`e.status = 'verified'`, sql`EXISTS (SELECT 1 FROM lodging_units u WHERE ${unitOk})`];
+  // A verified listing whose owner has not added rooms yet still shows (Romaric, 21/12/2026: validated = visible on NOHIVO),
+  // without a price, as long as the search sets no dates, price or equipment it could not answer.
+  const noRoomsYet = !dates && q.minPrice == null && q.maxPrice == null && !wanted.length && q.guests <= 1 && !used.guests
+    ? sql` OR NOT EXISTS (SELECT 1 FROM lodging_units u0 WHERE u0.establishment_id = e.id AND u0.active)` : sql``;
+  const where: SQL[] = [sql`e.status = 'verified'`, sql`(EXISTS (SELECT 1 FROM lodging_units u WHERE ${unitOk})${noRoomsYet})`];
   if (q.country && !used.city) where.push(sql`e.country_code = ${q.country}`);
   if (q.city) where.push(sql`e.city_id = ${q.city}`);
   if (q.district) where.push(sql`unaccent(coalesce(e.district, '') || ' ' || e.address) ILIKE unaccent(${"%" + q.district + "%"})`);
@@ -120,8 +124,8 @@ placeRoutes.get("/search", async (c) => {
     recommended: q.q && structured
       ? sql`word_similarity(unaccent(lower(${q.q})), ${placeText} || ' ' || unaccent(lower(coalesce(e.description, '')))) DESC, "rating" DESC NULLS LAST, "reviews" DESC, e.created_at DESC`
       : sql`"rating" DESC NULLS LAST, "reviews" DESC, e.created_at DESC`,
-    price_asc: sql`"fromPriceMinor" ASC`,
-    price_desc: sql`"fromPriceMinor" DESC`,
+    price_asc: sql`"fromPriceMinor" ASC NULLS LAST`,
+    price_desc: sql`"fromPriceMinor" DESC NULLS LAST`,
     rating: sql`"rating" DESC NULLS LAST`,
     distance: near ? sql`"distanceKm" ASC` : sql`e.created_at DESC`,
   }[q.sort];

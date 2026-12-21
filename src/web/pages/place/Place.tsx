@@ -399,6 +399,11 @@ export function EstablishmentView({ page, preview = false }: { page: PlacePage; 
           </ul>
         </Section>
       )}
+      {!units.length && !preview ? (
+        <Section title={l("Réservation", "Booking")}>
+          <p className="text-sm text-slate-600">{l("Les chambres et les prix arrivent bientôt.", "Rooms and prices are coming soon.")}</p>
+        </Section>
+      ) : (
       <Section title={l("Choisir un logement", "Choose a room")}>
         <div className="space-y-2.5">
           <DateFields checkin={checkin} checkout={checkout} setCheckin={setCheckin} setCheckout={setCheckout} lang={lang} />
@@ -441,6 +446,7 @@ export function EstablishmentView({ page, preview = false }: { page: PlacePage; 
           })}
         </div>
       </Section>
+      )}
       <Section title={l("Conditions", "Conditions")}>
         <dl className="space-y-2 text-sm">
           <div className="flex justify-between gap-3"><dt className="text-slate-600">{l("Arrivée", "Check-in")}</dt><dd className="font-semibold">{l("à partir de ", "from ")}{e.checkinFrom}</dd></div>

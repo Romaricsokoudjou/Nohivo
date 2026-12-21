@@ -401,6 +401,10 @@ adminRoutes.post("/verifications/:proId/decision", async (c) => {
     .where(and(eq(schema.proProfiles.id, proId), sql`${schema.proProfiles.verificationStatus} IN ('pending', 'in_review')`))
     .returning({ id: schema.proProfiles.id, userId: schema.proProfiles.userId });
   if (!pro) throw new ApiError(409, "not_pending");
+  // Validated means visible on NOHIVO at once (Romaric, 21/12/2026), even if the professional had not published yet.
+  if (decision === "approved") {
+    await c.var.db.update(schema.proProfiles).set({ published: true }).where(and(eq(schema.proProfiles.id, proId), eq(schema.proProfiles.published, false)));
+  }
   await c.var.db.insert(schema.notifications).values({
     userId: pro.userId,
     type: "verification." + decision,

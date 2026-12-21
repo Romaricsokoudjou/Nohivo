@@ -476,13 +476,15 @@ adminListingRoutes.post("/:kind/:id/decision", async (c) => {
   if (decision === "rejected" && !note) throw new ApiError(422, "reason_required");
   const db: Database = c.var.db;
   const allowed = decision === "approved" ? sql`v.status = 'pending'` : sql`v.status IN ('pending', 'approved')`;
-  const rows = await db.execute<{ userId: string; name: string }>(sql`
+  const rows = await db.execute<{ proId: string; userId: string; name: string }>(sql`
     UPDATE ${T[kind].table} v SET status = ${decision}::verification_status, reviewed_by = ${actor.id}, reviewed_at = now(),
       review_note = ${note || null}, updated_at = now()
     FROM pro_profiles pp WHERE v.id = ${id} AND ${allowed} AND pp.id = v.pro_id
-    RETURNING pp.user_id AS "userId", ${kind === "vehicle" ? sql`v.brand || ' ' || v.model` : sql`v.title`} AS name`);
-  const l = rows[0];
+    RETURNING pp.id AS "proId", pp.user_id AS "userId", ${kind === "vehicle" ? sql`v.brand || ' ' || v.model` : sql`v.title`} AS name`);
+  const l = rows[0] as { proId: string; userId: string; name: string } | undefined;
   if (!l) throw new ApiError(409, "not_pending");
+  // « Elle est maintenant visible sur NOHIVO » must hold: the company's profile is published with its first approved listing.
+  if (decision === "approved") await db.execute(sql`UPDATE pro_profiles SET published = true, updated_at = now() WHERE id = ${l.proId} AND NOT published`);
   await notify(db, l.userId, "listing." + decision,
     decision === "approved" ? { fr: `Annonce validée : ${l.name}`, en: `Listing approved: ${l.name}` } : { fr: `Annonce refusée : ${l.name}`, en: `Listing declined: ${l.name}` },
     decision === "approved" ? { fr: "Elle est maintenant visible sur NOHIVO.", en: "It is now visible on NOHIVO." } : { fr: note!, en: note! },

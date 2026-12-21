@@ -17,7 +17,7 @@ export interface KnownHotel {
   id: string; name: string; countryCode: string; city: string; districts: string | null; address: string | null;
   category: "luxe" | "affaires" | "standard" | "resort" | null; stars: number | null;
   photoUrl: string | null; photoFallbackUrl: string | null; photoCredit: string | null; photoLicense: string | null; photoPage: string | null;
-  onNohivo: boolean; placeCode: string | null; countryFr?: string; countryEn?: string;
+  onNohivo: boolean; bookable?: boolean; placeCode: string | null; countryFr?: string; countryEn?: string;
   normalPriceMinor: number | null; currency: string;
 }
 
@@ -84,7 +84,7 @@ export function KnownHotelCard({ hotel }: { hotel: KnownHotel }) {
           {!hotel.onNohivo && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{l("Pas encore sur NOHIVO", "Not on NOHIVO yet")}</span>}
         </div>
         <p className="text-sm text-slate-600">{hotelLine(hotel, lang)}</p>
-        {!hotel.onNohivo && normalPrice(hotel, lang) && <p className="text-sm font-semibold text-brand-700">{normalPrice(hotel, lang)}</p>}
+        {!hotel.bookable && normalPrice(hotel, lang) && <p className="text-sm font-semibold text-brand-700">{normalPrice(hotel, lang)}</p>}
       </div>
     </Link>
   );

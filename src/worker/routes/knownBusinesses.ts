@@ -39,8 +39,13 @@ knownBusinessRoutes.get("/:kind/cities", async (c) => {
   return c.json({ cities: rows });
 });
 
-/** Columns shared by the lists and the single page. Hotels are "on NOHIVO" once their PLACE listing is verified. */
-const PLACE_OPEN = sql`(le.status = 'verified' AND EXISTS (SELECT 1 FROM lodging_units lu WHERE lu.establishment_id = le.id AND lu.active))`;
+/**
+ * Columns shared by the lists and the single page. Romaric (21/12/2026): « Quand les informations sont validées dans les
+ * applications professionnelles, elles doivent être disponibles sur Nohivo ». A hotel is "on NOHIVO" as soon as its PLACE
+ * listing is verified; it becomes bookable once the owner has added a room with its price.
+ */
+const PLACE_OPEN = sql`(le.status = 'verified')`;
+const PLACE_BOOKABLE = sql`(le.status = 'verified' AND EXISTS (SELECT 1 FROM lodging_units lu WHERE lu.establishment_id = le.id AND lu.active))`;
 const PUBLIC_COLUMNS = sql`
   kb.id, kb.kind, kb.name, kb.country_code AS "countryCode", kb.city_name AS "city", kb.districts, kb.address, kb.services,
   kb.category, kb.stars::float8 AS "stars", kb.branches_count AS "branchesCount", kb.photo_url AS "photoUrl",
@@ -50,6 +55,7 @@ const PUBLIC_COLUMNS = sql`
   CASE WHEN kb.kind = 'hotel' THEN coalesce(${PLACE_OPEN}, false) ELSE coalesce(kb.status = 'claimed' AND pp.published, false) END AS "onNohivo",
   CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.slug END AS "proSlug",
   CASE WHEN ${PLACE_OPEN} THEN le.code END AS "placeCode",
+  CASE WHEN kb.kind = 'hotel' THEN coalesce(${PLACE_BOOKABLE}, false) ELSE coalesce(kb.status = 'claimed' AND pp.published, false) END AS "bookable",
   CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.verification_status = 'approved' ELSE coalesce(${PLACE_OPEN}, false) END AS "verified"`;
 const PUBLIC_FROM = sql`known_businesses kb
   JOIN countries kc ON kc.code = kb.country_code
@@ -378,6 +384,8 @@ adminKnownBusinessRoutes.post("/claims/:id/approve", async (c) => {
       await tx.execute(sql`UPDATE business_claims SET known_business_id = ${businessId} WHERE id = ${claim.id}`);
     }
     await tx.execute(sql`UPDATE business_claims SET status = 'approved', reviewed_by = ${actor.id}, reviewed_at = now() WHERE id = ${claim.id}`);
+    // Validated means visible on NOHIVO at once: the pressing's profile is published (its manager can still hide it).
+    if (claim.proId) await tx.execute(sql`UPDATE pro_profiles SET published = true, updated_at = now() WHERE id = ${claim.proId} AND NOT published`);
     // Other managers waiting on the same business are told it went to someone else.
     await tx.execute(sql`
       UPDATE business_claims SET status = 'rejected', review_note = 'Établissement validé pour un autre gérant.',
