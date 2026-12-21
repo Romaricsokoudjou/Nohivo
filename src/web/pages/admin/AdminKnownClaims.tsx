@@ -4,6 +4,7 @@ import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, formatMoney, qs, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { flag, useCities } from "../../lib/ref";
+import { PanelChevron, ProPanel } from "./ProPanel";
 
 interface Claim {
   id: string; kind: string; status: string; legalName: string; rccm: string; taxId: string;
@@ -34,6 +35,7 @@ export function AdminKnownClaims() {
   const [data, setData] = useState<{ claims: Claim[]; counts: { pending: number; known: number; claimed: number } } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [cityFor, setCityFor] = useState<Claim | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
   const load = useCallback(() => {
@@ -57,18 +59,27 @@ export function AdminKnownClaims() {
       return code;
     }
   };
+  /** From the panel: a hotel whose city is not found asks for it at the top of the page. */
+  const approveClaim = async (r: Claim) => {
+    try {
+      await api.post(`/admin/known/claims/${r.id}/approve`, {});
+    } catch (e) {
+      if ((e as ApiRequestError).code === "city_required") setCityFor(r);
+      throw e;
+    }
+  };
   const approve = async (r: Claim, cityId?: string) => {
     const res = await act(() => api.post(`/admin/known/claims/${r.id}/approve`, cityId ? { cityId } : {}), `${r.name} validé.`);
     if (res === "city_required") setCityFor(r);
   };
-  const withNote = (r: Claim, path: "reject" | "ask", done: string) => {
+  const withNote = (r: Claim, path: "ask", done: string) => {
     if ((notes[r.id] ?? "").trim().length < 3) return setMsg({ kind: "error", text: "Écrivez d'abord le message." });
     act(() => api.post(`/admin/known/claims/${r.id}/${path}`, { note: notes[r.id].trim() }), done);
   };
 
   return (
     <>
-      <PageTitle sub={data ? `${data.counts.known} fiches connues · ${data.counts.claimed} réclamées` : undefined}>Fiches réclamées</PageTitle>
+      <PageTitle sub={data ? `${data.counts.known} fiches connues · ${data.counts.claimed} validées · ${data.counts.pending} à vérifier` : undefined}>Fiches réclamées</PageTitle>
       <div className="mb-4 flex flex-wrap gap-2">
         {["pending", "approved", "rejected", "directory"].map((s) => (
           <button key={s} className={s === status ? "btn-primary" : "btn-outline"} onClick={() => { setMsg(null); setStatus(s); }}>
@@ -79,49 +90,51 @@ export function AdminKnownClaims() {
       {msg && <div className="mb-4"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       {cityFor && <CityPicker claim={cityFor} onPick={(cityId) => approve(cityFor, cityId)} onCancel={() => setCityFor(null)} />}
       {status === "directory" ? <Directory /> : !data ? <Spinner /> : data.claims.length === 0 ? <p className="card p-6 text-sm text-slate-500">Aucune demande.</p> : (
-        <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr><th className="px-4 py-2">Établissement</th><th className="px-4 py-2">Demandeur</th><th className="px-4 py-2">Raison sociale</th><th className="px-4 py-2">RCCM / n° fiscal</th><th className="px-4 py-2">Papiers</th><th /></tr>
-            </thead>
-            <tbody>
-              {data.claims.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100 align-top">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold">{r.name}</p>
-                    <p className="text-xs text-slate-500">{kindLabel[r.kind] ?? r.kind} · {flag(r.countryCode)} {r.city}{r.isNew ? " · nouveau, pas dans la liste" : ""}</p>
-                    {r.establishmentId && <Link className="text-xs font-semibold text-brand-700" to="/admin/place">Fiche PLACE</Link>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <p className="font-mono text-xs font-semibold">{r.memberId}</p>
-                    <p className="text-xs text-slate-500">{r.userName}{r.role ? ` · ${roleLabel[r.role] ?? r.role}` : ""}</p>
-                    {r.phone && <p className="text-xs text-slate-500">{r.phone}</p>}
-                    {r.proId && <Link className="text-xs font-semibold text-brand-700" to={`/admin/verifications/${r.proId}`}>Dossier WORKERS</Link>}
-                  </td>
-                  <td className="px-4 py-3">{r.legalName}</td>
-                  <td className="px-4 py-3 text-xs">{r.rccm}<br />{r.taxId}</td>
-                  <td className="px-4 py-3 text-xs">
-                    {r.registrationDocumentId && <a className="block font-semibold text-brand-700 underline" href={`/api/v1/admin/documents/${r.registrationDocumentId}/file`} target="_blank" rel="noreferrer">Registre</a>}
-                    {r.identityDocumentId && <a className="block font-semibold text-brand-700 underline" href={`/api/v1/admin/documents/${r.identityDocumentId}/file`} target="_blank" rel="noreferrer">Pièce d'identité</a>}
-                    {!r.registrationDocumentId && !r.identityDocumentId && <span className="text-slate-400">Informations seules</span>}
-                  </td>
-                  <td className="px-4 py-3">
-                    {r.status === "pending" ? (
-                      <div className="flex min-w-[260px] flex-col gap-2">
-                        <div className="flex flex-wrap gap-2">
-                          <button className="btn-primary px-3 py-1.5" onClick={() => approve(r)}>Valider</button>
-                          <button className="btn-outline px-3 py-1.5" onClick={() => withNote(r, "ask", `Message envoyé pour ${r.name}.`)}>Demander un complément</button>
-                          <button className="btn-outline px-3 py-1.5 text-red-700" onClick={() => withNote(r, "reject", `${r.name} refusé.`)}>Refuser</button>
-                        </div>
-                        <input className="input py-1.5 text-xs" placeholder="Message (complément ou motif du refus)" aria-label={`Message pour ${r.name}`} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
-                        {r.reviewNote && <p className="text-xs text-slate-500">Déjà demandé : {r.reviewNote}</p>}
+        <div className="card divide-y divide-slate-100 overflow-hidden">
+          {data.claims.map((r) => {
+            const isOpen = openId === r.id;
+            return (
+              <div key={r.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-brand-50" aria-expanded={isOpen}
+                  onClick={() => setOpenId(isOpen ? null : r.id)}>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{r.name}</span>
+                    <span className="block text-xs text-slate-500">{kindLabel[r.kind] ?? r.kind} · {flag(r.countryCode)} {r.city} · {r.memberId} {r.userName}{r.isNew ? " · nouveau, pas dans la liste" : ""}</span>
+                  </span>
+                  <PanelChevron open={isOpen} />
+                </button>
+                {isOpen && (
+                  <ProPanel kind="claim" id={r.id} pending={r.status === "pending"} onChanged={load}
+                    onApprove={() => approveClaim(r)}
+                    onReject={(note) => api.post(`/admin/known/claims/${r.id}/reject`, { note })}>
+                    <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-sm">
+                      <dt className="text-slate-500">Demandeur</dt><dd>{r.userName}{r.role ? ` · ${roleLabel[r.role] ?? r.role}` : ""}{r.phone ? ` · ${r.phone}` : ""}</dd>
+                      <dt className="text-slate-500">Raison sociale</dt><dd>{r.legalName}</dd>
+                      <dt className="text-slate-500">RCCM</dt><dd className="break-all">{r.rccm}</dd>
+                      <dt className="text-slate-500">N° fiscal</dt><dd className="break-all">{r.taxId}</dd>
+                      <dt className="text-slate-500">Papiers</dt>
+                      <dd>
+                        {r.registrationDocumentId && <a className="mr-3 font-semibold text-brand-700 underline" href={`/api/v1/admin/documents/${r.registrationDocumentId}/file`} target="_blank" rel="noreferrer">Registre</a>}
+                        {r.identityDocumentId && <a className="font-semibold text-brand-700 underline" href={`/api/v1/admin/documents/${r.identityDocumentId}/file`} target="_blank" rel="noreferrer">Pièce d'identité</a>}
+                        {!r.registrationDocumentId && !r.identityDocumentId && <span className="text-slate-400">Informations seules</span>}
+                      </dd>
+                    </dl>
+                    <p className="flex flex-wrap gap-3 text-xs">
+                      {r.establishmentId && <Link className="font-semibold text-brand-700" to="/admin/place">Fiche PLACE</Link>}
+                      {r.proId && <Link className="font-semibold text-brand-700" to={`/admin/verifications/${r.proId}`}>Dossier WORKERS</Link>}
+                    </p>
+                    {r.reviewNote && <p className="text-xs text-slate-500">{r.status === "pending" ? "Déjà demandé : " : "Note : "}{r.reviewNote}</p>}
+                    {r.status === "pending" && (
+                      <div className="flex gap-2">
+                        <input className="input py-1.5 text-xs" placeholder="Message pour demander un complément" aria-label={`Complément pour ${r.name}`} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+                        <button type="button" className="btn-outline shrink-0 px-3 py-1.5 text-xs" onClick={() => withNote(r, "ask", `Message envoyé pour ${r.name}.`)}>Demander</button>
                       </div>
-                    ) : r.reviewNote ? <p className="text-xs text-slate-500">{r.reviewNote}</p> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    )}
+                  </ProPanel>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </>

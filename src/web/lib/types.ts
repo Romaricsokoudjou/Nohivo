@@ -25,6 +25,8 @@ export interface User {
   bannerKey: string | null;
   /** Blue badge granted by the administration. */
   blueBadge: boolean;
+  /** Gold crown of merit granted by the administration. */
+  meritCrown?: boolean;
   roles: string[];
   adminRole: string | null;
   permissions: string[];
@@ -77,6 +79,8 @@ export interface ProCard {
   verified: boolean;
   /** Blue badge granted by the administration. */
   blueBadge: boolean;
+  /** Gold crown of merit granted by the administration. */
+  meritCrown?: boolean;
   ratingAvg: number;
   ratingCount: number;
   completedJobs: number;

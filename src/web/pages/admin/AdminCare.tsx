@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, qs } from "../../lib/api";
 import { formatDate, formatDateTime, useAction } from "../../lib/jobs";
+import { PanelChevron, ProPanel } from "./ProPanel";
 import {
   availabilityLabel, CARE_STATUSES, careStatusColor, careStatusLabel, docKindLabel, placementStatusLabel, requestStatusLabel, stepLabel,
 } from "../../lib/care";
@@ -70,11 +71,14 @@ function CandidatesTab() {
   const [status, setStatus] = useState("verifying");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<CandRow[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((n) => n + 1);
+  useEffect(() => { setRows(null); setOpenId(null); }, [status, q]);
   useEffect(() => {
-    setRows(null);
     const t = setTimeout(() => api.get<{ candidates: CandRow[] }>(`/admin/care/candidates${qs({ status: status === "all" ? null : status, q })}`).then((r) => setRows(r.candidates)), 250);
     return () => clearTimeout(t);
-  }, [status, q]);
+  }, [status, q, tick]);
   return (
     <>
       <div className="mb-3 flex flex-wrap gap-2">
@@ -87,8 +91,9 @@ function CandidatesTab() {
       {!rows ? <Spinner /> : rows.length === 0 ? <div className="card p-6 text-slate-500">Aucun dossier.</div> : (
         <ul className="space-y-2">
           {rows.map((c) => (
-            <li key={c.id}>
-              <Link to={`/admin/care/candidats/${c.id}`} className="card flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-brand-50">
+            <li key={c.id} className="card overflow-hidden p-0">
+              <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 p-4 text-left hover:bg-brand-50" aria-expanded={openId === c.id}
+                onClick={() => setOpenId(openId === c.id ? null : c.id)}>
                 <span>
                   <b>{c.name}</b> · {c.city} · {c.trades}
                   {c.childCare && <span className="ml-2 badge bg-gold-100 text-gold-700">Garde d'enfants</span>}
@@ -97,8 +102,15 @@ function CandidatesTab() {
                 <span className="flex items-center gap-2">
                   {c.openIncidents > 0 && <span className="badge bg-red-100 text-red-800">{c.openIncidents} incident(s)</span>}
                   <span className={`badge ${careStatusColor(c.status)}`}>{careStatusLabel(c.status, fr)}</span>
+                  <PanelChevron open={openId === c.id} />
                 </span>
-              </Link>
+              </button>
+              {openId === c.id && (
+                <ProPanel kind="care" id={c.id} pending={["candidate", "verifying", "training", "awaiting_validation"].includes(c.status)}
+                  detailTo={`/admin/care/candidats/${c.id}`} onChanged={reload}
+                  onApprove={() => api.post(`/admin/care/candidates/${c.id}/validate`, {})}
+                  onReject={(reason) => api.post(`/admin/care/candidates/${c.id}/reject`, { reason })} />
+              )}
             </li>
           ))}
         </ul>

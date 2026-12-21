@@ -5,6 +5,7 @@ import { api, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDate } from "../../lib/jobs";
 import { useStoreAction } from "../../lib/store";
+import { PanelChevron, ProPanel } from "./ProPanel";
 
 interface SupplierRow {
   userId: string; nif: string; status: "active" | "suspended"; createdAt: string; name: string; memberId: string | null; phone: string | null; email: string | null;
@@ -42,28 +43,33 @@ function SuppliersTab() {
   const canEdit = (user?.permissions ?? []).includes("store.sellers");
   const action = useStoreAction();
   const [rows, setRows] = useState<SupplierRow[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const load = useCallback(() => api.get<{ suppliers: SupplierRow[] }>("/admin/store/suppliers").then((d) => setRows(d.suppliers)).catch(() => setRows([])), []);
   useEffect(() => { load(); }, [load]);
   if (!rows) return <Spinner />;
-  const setStatus = (s: SupplierRow, status: "active" | "suspended") =>
-    action.run(() => api.put(`/admin/store/suppliers/${s.userId}/status`, { status }).then(load), status === "active" ? "Fournisseur réactivé." : "Fournisseur suspendu.");
   return (
     <div className="space-y-3">
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
       {rows.length === 0 ? <p className="card p-8 text-center text-slate-600">Aucun fournisseur pour l'instant.</p> : (
         <ul className="space-y-2">
           {rows.map((s) => (
-            <li key={s.userId} className="card flex flex-wrap items-center justify-between gap-3 p-3">
-              <span className="min-w-0">
-                <span className="block font-semibold text-ink">{s.name || s.memberId}{s.status === "suspended" && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">Suspendu</span>}</span>
-                <span className="block text-xs text-slate-500">
-                  {s.memberId} · NIF {s.nif}{s.phone ? <> · <a className="text-brand-700" href={`tel:${s.phone}`}>{s.phone}</a></> : null} · depuis le {formatDate(s.createdAt, "fr")}
+            <li key={s.userId} className="card overflow-hidden p-0">
+              <button type="button" className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-brand-50" aria-expanded={openId === s.userId}
+                onClick={() => setOpenId(openId === s.userId ? null : s.userId)}>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-ink">{s.name || s.memberId}{s.status === "suspended" && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">Suspendu</span>}</span>
+                  <span className="block text-xs text-slate-500">{s.memberId} · NIF {s.nif} · depuis le {formatDate(s.createdAt, "fr")}</span>
+                  <span className="block text-xs text-slate-500">{s.products} produit{s.products > 1 ? "s" : ""} coché{s.products > 1 ? "s" : ""} · {s.orders} commande{s.orders > 1 ? "s" : ""}</span>
                 </span>
-                <span className="block text-xs text-slate-500">{s.products} produit{s.products > 1 ? "s" : ""} coché{s.products > 1 ? "s" : ""} · {s.orders} commande{s.orders > 1 ? "s" : ""}</span>
-              </span>
-              {canEdit && (s.status === "active"
-                ? <button className="btn-outline text-red-700" disabled={action.busy} onClick={() => setStatus(s, "suspended")}>Suspendre</button>
-                : <button className="btn-outline" disabled={action.busy} onClick={() => setStatus(s, "active")}>Réactiver</button>)}
+                <PanelChevron open={openId === s.userId} />
+              </button>
+              {openId === s.userId && canEdit && (
+                <ProPanel kind="supplier" id={s.userId} pending={s.status === "suspended"} onChanged={load}
+                  onApprove={() => api.put(`/admin/store/suppliers/${s.userId}/status`, { status: "active" })}>
+                  {s.phone && <p className="text-sm">Téléphone : <a className="text-brand-700" href={`tel:${s.phone}`}>{s.phone}</a></p>}
+                  {s.status === "suspended" && <p className="text-xs text-slate-500">Valider le remet en service.</p>}
+                </ProPanel>
+              )}
             </li>
           ))}
         </ul>

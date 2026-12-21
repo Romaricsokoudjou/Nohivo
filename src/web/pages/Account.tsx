@@ -5,7 +5,7 @@ import {
   Megaphone, MessageSquareWarning, Settings, Share2, ShieldCheck, Star, Store, Truck, Undo2, UserRound, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { BlueCheck, VerifiedBadge } from "../components/ui";
+import { BlueCheck, GoldCrown, VerifiedBadge } from "../components/ui";
 import { MyReferrals } from "../components/MyReferrals";
 import { useProChrome } from "../lib/proApp";
 import { useRideChrome } from "../lib/rideApp";
@@ -275,7 +275,7 @@ export function AccountPage() {
           <div className="flex min-w-0 items-center gap-3">
             <span className="rounded-full ring-2 ring-gold-400"><Avatar name={name} src={fileUrl(u.avatarKey)} size="h-14 w-14 text-lg" /></span>
             <div className="min-w-0">
-              <p className="flex items-center gap-1 truncate font-display text-lg font-bold">{name}{u.blueBadge && <BlueCheck />}</p>
+              <p className="flex items-center gap-1 truncate font-display text-lg font-bold">{name}{u.blueBadge && <BlueCheck />}{u.meritCrown && <GoldCrown />}</p>
               <p className="font-mono text-xs tracking-widest text-gold-300">{u.memberId}</p>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import { BadgeCheck, Eye, EyeOff, Star } from "lucide-react";
+import { BadgeCheck, Crown, Eye, EyeOff, Star } from "lucide-react";
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useI18n } from "../lib/i18n";
 
@@ -38,6 +38,12 @@ export function BlueCheck({ className = "h-5 w-5" }: { className?: string }) {
   return (
     <BadgeCheck className={`${className} shrink-0 fill-[#1d9bf0] text-white`} role="img" aria-label={t("pro.blueBadge")} />
   );
+}
+
+/** Gold crown of merit, granted by the administration next to the blue badge. */
+export function GoldCrown({ className = "h-5 w-5" }: { className?: string }) {
+  const { t } = useI18n();
+  return <Crown className={`${className} shrink-0 fill-gold-400 text-gold-600`} role="img" aria-label={t("pro.meritCrown")} />;
 }
 
 export function Rating({ value, count }: { value: number; count: number }) {

@@ -1,11 +1,12 @@
 import { ReliabilityScore, ReputationFigures, type Reputation } from "../pro/Reputation";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { FileText } from "lucide-react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, fileUrl } from "../../lib/api";
 import { itemLabel, type ProFileChecklist } from "../../lib/proFile";
 import { useI18n } from "../../lib/i18n";
+import { PanelChevron, PanelRow, ProPanel } from "./ProPanel";
 import { spokenLanguageName } from "../../components/ProFields";
 import { DOCUMENT_LABELS, proAccountLabel, proAccountTone, type ProAccountStatus } from "../../lib/proAccount";
 
@@ -20,18 +21,21 @@ function AccountPill({ status }: { status: ProAccountStatus }) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${proAccountTone(status)}`}>{proAccountLabel(status, "fr")}</span>;
 }
 
-interface Row { id: string; memberId: string; accountStatus: ProAccountStatus; infoRequested: boolean; displayName: string; kind: string; city: string; ownerName: string; email: string | null; phone: string | null; documents: number; submittedAt: string }
+interface Row { id: string; status: string; memberId: string; accountStatus: ProAccountStatus; infoRequested: boolean; displayName: string; kind: string; city: string; ownerName: string; email: string | null; phone: string | null; documents: number; submittedAt: string }
 
 export function AdminVerifications() {
   const [status, setStatus] = useState("pending");
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((t) => t + 1);
   useEffect(() => {
-    setRows(null);
     const query = search ? `q=${encodeURIComponent(search)}` : `status=${status}`;
     api.get<{ pros: Row[] }>(`/admin/verifications?${query}`).then((r) => setRows(r.pros));
-  }, [status, search]);
+  }, [status, search, tick]);
+  useEffect(() => { setRows(null); setOpenId(null); }, [status, search]);
   return (
     <>
       <PageTitle>Vérification des professionnels</PageTitle>
@@ -53,16 +57,25 @@ export function AdminVerifications() {
             <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2">Identifiant</th><th className="px-4 py-2">Professionnel</th><th className="px-4 py-2">Statut du compte</th><th className="px-4 py-2">Type</th><th className="px-4 py-2">Ville</th><th className="px-4 py-2">Contact</th><th className="px-4 py-2">Documents</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2 font-mono text-xs font-semibold">{r.memberId}</td>
-                  <td className="px-4 py-2"><p className="font-medium">{r.displayName}</p><p className="text-xs text-slate-500">{r.ownerName}</p></td>
-                  <td className="px-4 py-2"><AccountPill status={r.accountStatus} />{r.infoRequested && <p className="mt-1 text-xs text-gold-700">Documents demandés</p>}</td>
-                  <td className="px-4 py-2">{kindLabel[r.kind]}</td>
-                  <td className="px-4 py-2">{r.city}</td>
-                  <td className="px-4 py-2 text-xs">{r.email}<br />{r.phone}</td>
-                  <td className="px-4 py-2">{r.documents}</td>
-                  <td className="px-4 py-2 text-right"><Link className="font-semibold text-brand-700" to={`/admin/verifications/${r.id}`}>Examiner</Link></td>
-                </tr>
+                <Fragment key={r.id}>
+                  <tr className="cursor-pointer border-t border-slate-100 hover:bg-brand-50" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>
+                    <td className="px-4 py-2 font-mono text-xs font-semibold">{r.memberId}</td>
+                    <td className="px-4 py-2"><p className="font-medium">{r.displayName}</p><p className="text-xs text-slate-500">{r.ownerName}</p></td>
+                    <td className="px-4 py-2"><AccountPill status={r.accountStatus} />{r.infoRequested && <p className="mt-1 text-xs text-gold-700">Documents demandés</p>}</td>
+                    <td className="px-4 py-2">{kindLabel[r.kind]}</td>
+                    <td className="px-4 py-2">{r.city}</td>
+                    <td className="px-4 py-2 text-xs">{r.email}<br />{r.phone}</td>
+                    <td className="px-4 py-2">{r.documents}</td>
+                    <td className="px-4 py-2 text-right"><PanelChevron open={openId === r.id} /></td>
+                  </tr>
+                  {openId === r.id && (
+                    <PanelRow colSpan={8}>
+                      <ProPanel kind="workers" id={r.id} pending={r.status === "pending" || r.status === "in_review"} detailTo={`/admin/verifications/${r.id}`} onChanged={reload}
+                        onApprove={() => api.post(`/admin/verifications/${r.id}/decision`, { decision: "approved" })}
+                        onReject={(reason) => api.post(`/admin/verifications/${r.id}/decision`, { decision: "rejected", reason })} />
+                    </PanelRow>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>

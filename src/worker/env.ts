@@ -65,6 +65,8 @@ export interface SessionUser {
   bannerKey: string | null;
   /** Blue badge granted by the administration. */
   blueBadge: boolean;
+  /** Gold crown of merit granted by the administration. */
+  meritCrown: boolean;
   roles: string[];
   adminRole: string | null;
   /** Country an administrator works for; null = every country. */

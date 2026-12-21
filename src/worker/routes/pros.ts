@@ -111,7 +111,7 @@ proRoutes.get("/search", async (c) => {
 
   const rows = await db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.headline, pp.kind,
-           pp.verification_status = 'approved' AS verified, u.blue_badge_at IS NOT NULL AS "blueBadge",
+           pp.verification_status = 'approved' AS verified, u.blue_badge_at IS NOT NULL AS "blueBadge", u.merit_crown_at IS NOT NULL AS "meritCrown",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
            pp.offers_home_service AS "offersHome", pp.offers_workshop_service AS "offersWorkshop",
            (pp.boosted_until > now()) AS boosted, (pp.premium_until > now()) AS premium,
@@ -180,7 +180,7 @@ proRoutes.get("/:slug", async (c) => {
            pp.neighborhood, pp.spoken_languages AS "spokenLanguages",
            pp.travel_radius_km AS "travelRadiusKm", pp.offers_home_service AS "offersHome",
            pp.offers_workshop_service AS "offersWorkshop", NULL::text AS "publicPhone",
-           pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt", u.blue_badge_at IS NOT NULL AS "blueBadge",
+           pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt", u.blue_badge_at IS NOT NULL AS "blueBadge", u.merit_crown_at IS NOT NULL AS "meritCrown",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
            pp.published, ${proPubliclyVisibleSql} AS visible, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
            ci.id AS "cityId", ci.name AS city, co.code AS "countryCode",

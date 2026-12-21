@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { FileText, Plus } from "lucide-react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
+import { PanelChevron, PanelRow, ProPanel } from "./ProPanel";
 import { formatAnswer, lessonLabel, type Question, type QuestionKind } from "../../lib/lessons";
 
 const statusLabel: Record<string, string> = { pending: "En attente", approved: "Validés", rejected: "Refusés", draft: "Brouillons" };
@@ -35,7 +36,11 @@ export function AdminLessons() {
   const { user } = useAuth();
   const [status, setStatus] = useState("pending");
   const [rows, setRows] = useState<Row[] | null>(null);
-  useEffect(() => { setRows(null); api.get<{ offers: Row[] }>(`/admin/lessons/offers?status=${status}`).then((r) => setRows(r.offers)).catch(() => setRows([])); }, [status]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((t) => t + 1);
+  useEffect(() => { api.get<{ offers: Row[] }>(`/admin/lessons/offers?status=${status}`).then((r) => setRows(r.offers)).catch(() => setRows([])); }, [status, tick]);
+  useEffect(() => { setRows(null); setOpenId(null); }, [status]);
   return (
     <>
       <PageTitle sub="Chaque langue proposée par un professeur est vérifiée ici avant d'être visible des clients.">Professeurs de langue</PageTitle>
@@ -53,14 +58,23 @@ export function AdminLessons() {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2"><p className="font-medium">{r.displayName}</p><p className="text-xs text-slate-500">{r.city}, {r.country}</p></td>
-                  <td className="px-4 py-2">{r.language}</td>
-                  <td className="px-4 py-2">{r.isNative ? "Natif" : r.level}</td>
-                  <td className="px-4 py-2">{formatMoney(r.hourlyRateMinor, r.currency, "fr")}</td>
-                  <td className="px-4 py-2">{r.documents}</td>
-                  <td className="px-4 py-2 text-right"><Link className="font-semibold text-brand-700" to={`/admin/langues/${r.id}`}>Examiner</Link></td>
-                </tr>
+                <Fragment key={r.id}>
+                <tr className="cursor-pointer hover:bg-brand-50 border-t border-slate-100" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>
+                    <td className="px-4 py-2"><p className="font-medium">{r.displayName}</p><p className="text-xs text-slate-500">{r.city}, {r.country}</p></td>
+                    <td className="px-4 py-2">{r.language}</td>
+                    <td className="px-4 py-2">{r.isNative ? "Natif" : r.level}</td>
+                    <td className="px-4 py-2">{formatMoney(r.hourlyRateMinor, r.currency, "fr")}</td>
+                    <td className="px-4 py-2">{r.documents}</td>
+                    <td className="px-4 py-2 text-right"><PanelChevron open={openId === r.id} /></td>
+                  </tr>
+                {openId === r.id && (
+                  <PanelRow colSpan={6}>
+                    <ProPanel kind="lingo" id={r.id} pending={status === "pending"} detailTo={`/admin/langues/${r.id}`} onChanged={reload}
+                        onApprove={() => api.post(`/admin/lessons/offers/${r.id}/decision`, { decision: "approved" })}
+                        onReject={(note) => api.post(`/admin/lessons/offers/${r.id}/decision`, { decision: "rejected", note })} />
+                  </PanelRow>
+                )}
+              </Fragment>
               ))}
             </tbody>
           </table>

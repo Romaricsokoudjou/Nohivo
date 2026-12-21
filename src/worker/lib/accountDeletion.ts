@@ -24,6 +24,8 @@ export async function eraseAccount(db: Database, userId: string, deletedBy: stri
         adminRoleId: null,
         blueBadgeAt: null,
         blueBadgeBy: null,
+        meritCrownAt: null,
+        meritCrownBy: null,
         deletedAt: new Date(),
         deletedBy,
         updatedAt: new Date(),

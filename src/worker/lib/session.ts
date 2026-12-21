@@ -122,6 +122,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     whatsapp: string | null;
     banner_key: string | null;
     blue_badge: boolean;
+    merit_crown: boolean;
     roles: string[] | null;
     admin_role: string | null;
     admin_country: string | null;
@@ -131,7 +132,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
   }>(sql`
     SELECT u.id, u.email, u.phone, u.first_name, u.last_name, u.country_code, u.city_id, u.language,
            u.status, u.member_id, u.activated_at, u.partner_until, nohivo_partner_exempt(u.id) AS partner_exempt, u.email_verified_at, u.avatar_key, u.whatsapp,
-           u.blue_badge_at IS NOT NULL AS blue_badge,
+           u.blue_badge_at IS NOT NULL AS blue_badge, u.merit_crown_at IS NOT NULL AS merit_crown,
            (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id) AS banner_key,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS admin_role, CASE WHEN ar.key IS NULL THEN NULL ELSE u.admin_country_code END AS admin_country,
@@ -163,6 +164,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     whatsapp: r.whatsapp,
     bannerKey: r.banner_key,
     blueBadge: r.blue_badge,
+    meritCrown: r.merit_crown,
     roles: r.roles ?? [],
     adminRole: r.admin_role,
     adminCountry: r.admin_country,
