@@ -24,6 +24,7 @@ import { AdminHome } from "./pages/admin/AdminHome";
 import { AdminTasks, AdminTaskDetail } from "./pages/admin/AdminTasks";
 import { AdminVerifications, AdminVerificationDetail } from "./pages/admin/AdminVerifications";
 import { AdminKnownClaims } from "./pages/admin/AdminKnownClaims";
+import { AdminPressingRates } from "./pages/admin/AdminPressingRates";
 import { AdminCatalog } from "./pages/admin/AdminCatalog";
 import { AdminUsers } from "./pages/admin/AdminUsers";
 import { AdminCountries } from "./pages/admin/AdminCountries";
@@ -361,6 +362,7 @@ export function App() {
         <Route path="verifications" element={<AdminVerifications />} />
         <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
         <Route path="fiches-reclamees" element={<AdminKnownClaims />} />
+        <Route path="pressings-prix" element={<AdminPressingRates />} />
         <Route path="catalogue" element={<AdminCatalog />} />
         <Route path="recherche" element={<Lazy><AdminSearch /></Lazy>} />
         <Route path="publicites" element={<Lazy><AdminAds /></Lazy>} />

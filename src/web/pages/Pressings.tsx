@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ChevronLeft, Shirt } from "lucide-react";
-import { api, qs } from "../lib/api";
+import { api, formatMoney, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { flag } from "../lib/ref";
 import { Alert, BlueCheck, Spinner } from "../components/ui";
 
+export interface KgRate { countryCode: string; currencyCode: string; washFold: number | null; washIron: number | null; ironOnly: number | null }
 export interface KnownCity { countryCode: string; countryFr: string; countryEn: string; city: string; count: number }
 export interface KnownBusiness {
   id: string; name: string; countryCode: string; city: string; districts: string | null; services: string[];
@@ -26,6 +27,7 @@ export function PressingsPage() {
   const [cities, setCities] = useState<KnownCity[] | null>(null);
   const [items, setItems] = useState<KnownBusiness[] | null>(null);
   const [error, setError] = useState("");
+  const [rate, setRate] = useState<KgRate | null>(null);
 
   useEffect(() => {
     api.get<{ cities: KnownCity[] }>("/known/pressing/cities").then((r) => setCities(r.cities)).catch((e) => setError(errorText(e.code)));
@@ -48,6 +50,17 @@ export function PressingsPage() {
     setItems(null);
     api.get<{ items: KnownBusiness[] }>(`/known/pressing${qs({ country, city })}`).then((r) => setItems(r.items)).catch((e) => setError(errorText(e.code)));
   }, [country, city]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    setRate(null);
+    if (country) api.get<{ rate: KgRate | null }>(`/pressing-rates/${country}`).then((r) => setRate(r.rate)).catch(() => setRate(null));
+  }, [country]);
+
+  const prices = rate ? ([
+    [l("Lavage et pliage", "Wash and fold"), rate.washFold],
+    [l("Lavage et repassage", "Wash and iron"), rate.washIron],
+    [l("Repassage", "Ironing"), rate.ironOnly],
+  ] as const).filter(([, v]) => v != null) : [];
 
   const pick = (patch: { pays?: string; ville?: string }) => {
     const next = new URLSearchParams(params);
@@ -91,6 +104,19 @@ export function PressingsPage() {
       </div>
 
       <div className="space-y-3 px-4 pt-4">
+        {prices.length > 0 && (
+          <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-200/70">
+            <h2 className="text-[13px] font-bold uppercase tracking-wide text-slate-500">{l("Prix au kilo", "Price per kilo")}</h2>
+            <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+              {prices.map(([label, v]) => (
+                <div key={label} className="rounded-xl bg-brand-50 px-2 py-2">
+                  <dt className="text-[12px] leading-tight text-slate-600">{label}</dt>
+                  <dd className="mt-1 text-[15px] font-extrabold text-brand-800">{formatMoney(v, rate!.currencyCode, lang)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
         {error && <Alert>{error}</Alert>}
         {!error && (!cities || (city && !items)) && <Spinner />}
         {items?.map((p) => <PressingCard key={p.id} pressing={p} />)}
