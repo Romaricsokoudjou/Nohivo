@@ -131,8 +131,8 @@ export function MobileMenu({
               </>
             ) : (
               showRegister && (
-                <Link to={ride ? "/inscription?type=driver&next=/ride" : store ? "/inscription?next=/store" : pro ? PRO_SIGNUP_PATH : "/inscription"} replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>
-                  {ride ? l("Devenir chauffeur", "Become a driver") : store ? l("Devenir fournisseur", "Become a supplier") : pro ? l("Créer mon compte pro", "Create my pro account") : t("nav.register")}
+                <Link to={lingo ? "/inscription?next=/lingo" : ride ? "/inscription?type=driver&next=/ride" : store ? "/inscription?next=/store" : pro ? PRO_SIGNUP_PATH : "/inscription"} replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>
+                  {lingo ? l("Devenir professeur", "Become a teacher") : ride ? l("Devenir chauffeur", "Become a driver") : store ? l("Devenir fournisseur", "Become a supplier") : pro ? l("Créer mon compte pro", "Create my pro account") : t("nav.register")}
                 </Link>
               )
             )}

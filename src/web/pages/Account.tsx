@@ -199,7 +199,7 @@ export function AccountPage() {
   const walletPath = `${root}/portefeuille`;
 
   // Screens opened from a tile: referees and member card.
-  if (screen === "filleuls" || screen === "carte") {
+  if ((screen === "filleuls" || screen === "carte") && app !== "lingo") {
     return (
       <div className="mx-auto max-w-xl px-4 py-6">
         <div className="mb-5 flex items-center gap-2">
@@ -239,9 +239,12 @@ export function AccountPage() {
       { to: "/place/reservations", label: l("Réservations", "Bookings"), icon: BedDouble },
       { to: "/place/finances", label: l("Finances", "Finances"), icon: BarChart3 },
     ] },
-    lingo: { title: l("Mes cours", "My lessons"), tiles: [
-      { to: "/lingo/cours", label: l("Mes cours", "My lessons"), icon: GraduationCap },
-      { to: "/lingo/enseigner", label: l("Enseigner", "Teach"), icon: Users },
+    // NOHIVO LINGO is strictly the language teacher's interface (Romaric, 2026-12-21 : « Les termes comme devenu
+    // Partenaires et autres ne doivent pas exister, c'est totalement l'interface du professeur »).
+    lingo: { title: l("Mon activité", "My work"), tiles: [
+      { to: "/lingo/cours", label: l("Cours reçus", "Lessons received"), icon: GraduationCap },
+      { to: "/lingo", label: l("Ma fiche", "My profile"), icon: UserRound },
+      { to: walletPath, label: l("Mes gains", "My earnings"), icon: BarChart3 },
     ] },
   };
   const network: Tile[] = [
@@ -250,9 +253,10 @@ export function AccountPage() {
     { to: `${root}/compte#carte`, label: l("Partager mon code", "Share my code"), icon: Share2 },
     { to: `${root}/compte#carte`, label: l("Partenariat", "Partnership"), icon: HandCoins },
   ];
+  const lingo = app === "lingo";
   const account: Tile[] = [
     { to: walletPath, label: l("Portefeuille", "Wallet"), icon: Wallet },
-    { to: `${root}/compte#carte`, label: l("Carte de membre", "Member card"), icon: CreditCard },
+    ...(lingo ? [] : [{ to: `${root}/compte#carte`, label: l("Carte de membre", "Member card"), icon: CreditCard }]),
     { to: `${root}/parametres#double-verification`, label: l("Sécurité du compte", "Account security"), icon: ShieldCheck },
     { to: walletPath, label: l("Comptes de retrait", "Payout accounts"), icon: Landmark },
     ...(app === "nohivo" ? [
@@ -285,7 +289,7 @@ export function AccountPage() {
           <span className="min-w-0">
             <span className="block text-[11px] font-semibold uppercase tracking-widest opacity-80">{l("Carte de membre NOHIVO", "NOHIVO member card")}</span>
             <span className="block font-mono text-lg font-bold tracking-wider">{u.memberId}</span>
-            {until && !u.partnerExempt && (
+            {until && !u.partnerExempt && !lingo && (
               <span className="block text-xs">{until > new Date()
                 ? l(`Partenaire actif jusqu'au ${until.toLocaleDateString("fr-FR")}`, `Partner until ${until.toLocaleDateString("en-GB")}`)
                 : l("Partenariat en pause", "Partnership on hold")}</span>
@@ -303,7 +307,7 @@ export function AccountPage() {
           </Block>
         )}
         {extra && <Block title={extra.title}>{extra.tiles.map((t) => <TileLink key={t.label} tile={t} />)}</Block>}
-        <Block title={l("Mon réseau et mes gains", "My network and earnings")}>{network.map((t) => <TileLink key={t.label} tile={t} />)}</Block>
+        {!lingo && <Block title={l("Mon réseau et mes gains", "My network and earnings")}>{network.map((t) => <TileLink key={t.label} tile={t} />)}</Block>}
         <Block title={l("Mon compte", "My account")}>{account.map((t) => <TileLink key={t.label} tile={t} />)}</Block>
         <Link to={`${root}/parametres`} className="card flex items-center gap-3 p-4 hover:border-brand-300">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-800 text-gold-300"><Settings className="h-5 w-5" aria-hidden="true" /></span>

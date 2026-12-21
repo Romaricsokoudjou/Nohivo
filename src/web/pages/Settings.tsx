@@ -573,7 +573,9 @@ export function SettingsPage() {
   const countries = useCountries();
   // NOHIVO STORE, PLACE and ADMIN show these settings inside their own frame: links and sign-out stay there.
   const base = appBase(pathname);
-  const root = `${base}/parametres`;
+  // NOHIVO LINGO: strictly the teacher's interface, links and sign-out stay in LINGO.
+  const inLingo = pathname.startsWith("/lingo");
+  const root = inLingo ? "/lingo/parametres" : `${base}/parametres`;
   const id = hash.slice(1) as ScreenId;
   const screen = SCREENS.includes(id) ? id : null;
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
@@ -650,13 +652,13 @@ export function SettingsPage() {
         <Row to="#apparence" icon={Sun} label={titles.apparence} value={themeLabels(l)[choice]} />
         <Row to="#notifications" icon={Bell} label="Notifications" />
         <Row to="#sonnerie" icon={Music} label={titles.sonnerie} />
-        {base === "" && <Row to="#publicites" icon={Megaphone} label={titles.publicites} />}
+        {base === "" && !inLingo && <Row to="#publicites" icon={Megaphone} label={titles.publicites} />}
         <Row to="/confidentialite" icon={ShieldCheck} label={l("Confidentialité", "Privacy")} />
         <Row to="/remboursement" icon={RotateCcw} label={l("Remboursement et annulation", "Refunds and cancellation")} />
         <Row to="/conditions" icon={FileText} label={l("Conditions générales", "Terms and conditions")} />
       </Group>
       <Group>
-        <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate(base || "/"); }} />
+        <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate(inLingo ? "/lingo" : base || "/"); }} />
         {base !== "/admin" && <Row to="#supprimer" icon={UserX} label={titles.supprimer} danger />}
       </Group>
     </div>

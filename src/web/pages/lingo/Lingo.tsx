@@ -503,11 +503,9 @@ function PriceAdvice({ offer }: { offer: MyOffer }) {
         <h3 className="font-semibold text-ink">{l("Pour 1 heure à votre tarif", "For 1 hour at your rate")}</h3>
         <dl className="mt-2 space-y-1 text-sm">
           <div className="flex justify-between"><dt className="text-slate-600">{l("Payé par l'élève", "Paid by the learner")}</dt><dd>{money(price)}</dd></div>
-          <div className="flex justify-between"><dt className="text-slate-600">NOHIVO ({a.split.platformBp / 100} %)</dt><dd>− {money(nohivo)}</dd></div>
-          <div className="flex justify-between"><dt className="text-slate-600">{l("Parrain", "Sponsor")} ({a.split.referrerBp / 100} %)</dt><dd>− {money(sponsor)}</dd></div>
+          <div className="flex justify-between"><dt className="text-slate-600">NOHIVO ({(a.split.platformBp + a.split.referrerBp) / 100} %)</dt><dd>− {money(nohivo + sponsor)}</dd></div>
           <div className="flex justify-between border-t border-slate-100 pt-1 font-bold"><dt>{l("Pour vous", "For you")}</dt><dd>{money(price - nohivo - sponsor)}</dd></div>
         </dl>
-        <p className="mt-2 text-xs text-slate-500">{l("Sans parrain, sa part reste à NOHIVO.", "Without a sponsor, the sponsor's share stays with NOHIVO.")}</p>
       </div>
     </section>
   );
