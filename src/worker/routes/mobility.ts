@@ -19,6 +19,7 @@ import { move, platformWalletId, walletId, type Executor } from "../lib/wallet";
 import { getSetting, setSetting } from "../lib/money";
 import { proposeFromRide } from "./places";
 import { onDeliveryRide } from "../lib/food";
+import { adminsWith } from "../lib/place";
 import {
   APPROACH_MAX_KMH, approachEta, MOVED_M, cancelFee, cancellationSettings, LATE_REASON, lateness, metres,
   nextSanction, refundWithFee, rideRules, rulesFrom, sanctionCourier, sanctionsFrom, type ApproachState, type RideCancellationSettings,
@@ -236,6 +237,29 @@ export async function paymentsDue(db: Executor, clientId: string) {
     FROM rides WHERE client_id = ${clientId}
       AND ((status = 'completed' AND payment_method = 'wallet' AND payment_state = 'unpaid') OR payment_state = 'fee_due')
     ORDER BY created_at`)) as unknown as { id: string; service: string; kind: "ride" | "fee"; amountMinor: number; currency: string }[];
+}
+
+/**
+ * Every 10 minutes: a ride finished and still not paid 30 minutes later is reported once to the administrators who
+ * manage RIDE (the window 30–40 minutes matches the 10-minute schedule). The client stays unable to order until paid.
+ */
+export async function alertUnpaidRides(db: Database) {
+  const rows = (await db.execute(sql`SELECT r.id, r.service, r.price_minor::float8 AS "priceMinor", r.currency_code AS currency,
+      u.first_name || ' ' || u.last_name AS client
+    FROM rides r JOIN users u ON u.id = r.client_id
+    WHERE r.status = 'completed' AND r.payment_method = 'wallet' AND r.payment_state = 'unpaid'
+      AND r.completed_at <= now() - interval '30 minutes' AND r.completed_at > now() - interval '40 minutes'`)) as unknown as {
+    id: string; service: string; priceMinor: number; currency: string; client: string }[];
+  if (!rows.length) return 0;
+  const admins = await adminsWith(db, "ride.manage");
+  for (const r of rows) {
+    const money = `${Number(r.priceMinor).toLocaleString("fr-FR")} ${r.currency === "XAF" || r.currency === "XOF" ? "FCFA" : r.currency}`;
+    for (const a of admins) {
+      await notify(db, a.id, "ride.unpaid", { fr: `${serviceName(r.service)} non payée`, en: `${serviceName(r.service)} not paid` },
+        { fr: `${r.client} n'a pas payé ${money} depuis 30 minutes.`, en: `${r.client} has not paid ${money} for 30 minutes.` }, "/admin/courses");
+    }
+  }
+  return rows.length;
 }
 
 /* ---------------- Paid pauses (NOHIVO GO) ---------------- */
