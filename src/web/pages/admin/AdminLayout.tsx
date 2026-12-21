@@ -37,6 +37,7 @@ const groups: { title: string; items: Item[] }[] = [
     items: [
       { to: "/admin/verifications", label: "Vérifications", icon: BadgeCheck, perm: "pros.verify" },
       { to: "/admin/fiches-reclamees", label: "Fiches réclamées (hôtels, pressings)", icon: MapPinned, perm: ["pros.verify", "place.manage"] },
+      { to: "/admin/pressings-prix", label: "Pressings · prix au kilo", icon: Coins, perm: "rates.manage" },
       { to: "/admin/prestations", label: "Prestations des professionnels", icon: Tags, perm: "moderation.manage" },
       { to: "/admin/langues", label: "Professeurs de langue", icon: Languages, perm: ["pros.verify", "lingo.manage"] },
       { to: "/admin/store", label: "NOHIVO STORE · Vendeurs", icon: Store, perm: "store.read" },
