@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, Car, ChartLine, Info, ClipboardList, HandHeart, LayoutDashboard, LogOut, Menu, MessageCircle, ShoppingBag, Smartphone, Star, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Bell, Building2, Car, ChartLine, Info, ClipboardList, HandHeart, LayoutDashboard, LogOut, Menu, ShoppingBag, Smartphone, Star, UserRound, Wallet, Zap } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -107,14 +107,12 @@ export function Layout() {
     ? ([
         user && { to: RIDE_HOME, label: l("Tableau de bord", "Dashboard"), icon: LayoutDashboard, end: true },
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
-        user && { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
     : isPro
     ? ([
         { to: "/pro", label: l("Tableau de bord", "Dashboard"), icon: LayoutDashboard, end: true },
         { to: "/demandes?vue=pro", label: l("Commandes", "Orders"), icon: ClipboardList, end: true },
-        { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
         { to: "/pro/revenus", label: l("Revenus", "Earnings"), icon: ChartLine },
         { to: "/pro/profil", label: l("Profil", "Profile"), icon: UserRound },
         { to: "/pro/reputation", label: l("Réputation", "Reputation"), icon: Star },
@@ -132,7 +130,6 @@ export function Layout() {
         { to: "/care", label: "HOME SERVICES", icon: HandHeart },
         { to: "/boutique", label: "STORE", icon: ShoppingBag },
         user && { to: "/demandes", label: l("Mes demandes", "My requests"), icon: ClipboardList, end: true },
-        user && { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         user?.roles.includes("company_member") && { to: "/entreprise", label: l("Entreprise", "Company"), icon: Building2 },
         !isMobileApp() && { to: "/application", label: l("Application", "App"), icon: Smartphone },
@@ -143,19 +140,11 @@ export function Layout() {
     <>
       <NavLink to={RIDE_HOME} end className={navCls}>{l("Tableau de bord", "Dashboard")}</NavLink>
       <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>
-      <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>
-        {l("Messages", "Messages")}
-        {unread > 0 && <span className="rounded-full bg-ride-400 px-1.5 text-xs font-bold text-anthracite">{unread}</span>}
-      </NavLink>
     </>
   ) : null) : isPro ? (
     <>
       <NavLink to="/pro" end className={navCls}>{l("Accueil", "Home")}</NavLink>
       <NavLink to="/demandes?vue=pro" end className={navCls}>{l("Commandes", "Orders")}</NavLink>
-      <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>
-        {l("Messages", "Messages")}
-        {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
-      </NavLink>
       <NavLink to="/pro/revenus" className={navCls}>{l("Revenus", "Earnings")}</NavLink>
     </>
   ) : proChrome ? null : (
@@ -166,12 +155,6 @@ export function Layout() {
       <NavLink to="/care" className={navCls}>HOME SERVICES</NavLink>
       <NavLink to="/boutique" className={navCls}>STORE</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}
-      {user && (
-        <NavLink to="/messages" className={(a) => `${navCls(a)} inline-flex items-center gap-1`}>
-          {l("Messages", "Messages")}
-          {unread > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{unread}</span>}
-        </NavLink>
-      )}
       {user && <NavLink to="/portefeuille" className={navCls}>{l("Portefeuille", "Wallet")}</NavLink>}
       {user?.roles.includes("company_member") && <NavLink to="/entreprise" className={navCls}>{l("Entreprise", "Company")}</NavLink>}
       {!isMobileApp() && <NavLink to="/application" className={navCls}>{l("Application", "App")}</NavLink>}
@@ -246,7 +229,6 @@ export function Layout() {
             )}
             <button className={`relative p-1 ${dark ? "text-white" : ""}`} onClick={openMenu} aria-label="Menu" aria-expanded={open}>
               <Menu className="h-6 w-6" />
-              {unread > 0 && rideChrome && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-gold-400" aria-hidden="true" />}
             </button>
           </div>
         </div>

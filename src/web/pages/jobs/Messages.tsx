@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Download, FileText, Mic, Paperclip, Pause, Phone, PhoneIncoming, PhoneMissed, Play, Send, Trash2, Video, X } from "lucide-react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
@@ -158,11 +158,12 @@ function VoicePlayer({ id, duration, mine }: { id: string; duration: number | nu
 
 export function ConversationPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { lang, errorText } = useI18n();
   const l = L(lang);
   const calls = useCalls();
-  const [conv, setConv] = useState<{ id: string; role: string; otherName: string; proSlug: string } | null>(null);
+  const [conv, setConv] = useState<{ id: string; role: string; otherName: string; proSlug: string | null; rideId?: string | null; open?: boolean } | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [error, setError] = useState("");
   const [text, setText] = useState("");
@@ -202,7 +203,7 @@ export function ConversationPage() {
 
   // Links from the profile ("Appeler") or from a missed call ("Laisser un message vocal").
   useEffect(() => {
-    if (!conv || autoCall.current) return;
+    if (!conv || autoCall.current || conv.open === false) return;
     const appel = params.get("appel");
     if (appel === "audio" || appel === "video") {
       autoCall.current = true;
@@ -309,15 +310,19 @@ export function ConversationPage() {
   };
 
   const busy = action.busy || calls.busy;
+  // The ride, the delivery or the mission is over: the conversation is only read (Romaric, 2026-12-21).
+  const open = conv.open !== false;
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col px-4 py-6" style={{ minHeight: "calc(100vh - 4rem)" }}>
       <div className="mb-4 flex items-center gap-3">
-        <Link to="/messages" aria-label={l("Retour", "Back")}><ArrowLeft className="h-5 w-5 text-brand-700" /></Link>
+        <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(conv.rideId ? `/courses/${conv.rideId}` : "/demandes"))}
+          aria-label={l("Retour", "Back")}><ArrowLeft className="h-5 w-5 text-brand-700" /></button>
         <div className="min-w-0 flex-1">
-          {conv.role === "client" ? <Link to={`/p/${conv.proSlug}`} className="truncate text-lg font-bold text-brand-800 underline">{conv.otherName}</Link>
-            : <span className="truncate text-lg font-bold text-brand-800">{conv.otherName}</span>}
+          <span className="block truncate text-lg font-bold text-brand-800">{conv.otherName}</span>
+          {!open && <span className="text-xs font-semibold text-slate-500">{l("Discussion terminée", "Conversation ended")}</span>}
         </div>
+        {open && <>
         <button type="button" className="btn-outline px-3" disabled={calls.busy} onClick={() => calls.startCall(conv.id, conv.otherName, false)}
           aria-label={l("Appel audio", "Audio call")} title={l("Appel audio", "Audio call")}>
           <Phone className="h-5 w-5" aria-hidden="true" />
@@ -326,9 +331,10 @@ export function ConversationPage() {
           aria-label={l("Appel vidéo", "Video call")} title={l("Appel vidéo", "Video call")}>
           <Video className="h-5 w-5" aria-hidden="true" />
         </button>
+        </>}
       </div>
       <div className="card flex-1 space-y-3 overflow-y-auto p-4" style={{ maxHeight: "60vh" }}>
-        {messages.length === 0 && <p className="py-8 text-center text-sm text-slate-500">{l("Écrivez votre premier message, envoyez un vocal ou appelez.", "Write your first message, send a voice note or call.")}</p>}
+        {messages.length === 0 && open && <p className="py-8 text-center text-sm text-slate-500">{l("Écrivez votre premier message, envoyez un vocal ou appelez.", "Write your first message, send a voice note or call.")}</p>}
         {messages.map((m) => m.kind === "call" ? (
           <div key={m.id} className="flex justify-center">
             <div className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs ${m.callStatus === "ended" ? "bg-brand-50 text-brand-800" : "bg-red-50 text-red-700"}`}>
@@ -336,7 +342,7 @@ export function ConversationPage() {
                 : <PhoneMissed className="h-3.5 w-3.5" aria-hidden="true" />}
               <span>{callLabel(m)}</span>
               <span className="text-slate-500">· {timeFmt(m.createdAt, lang)}</span>
-              {!m.callMine && m.callStatus !== "ended" && (
+              {open && !m.callMine && m.callStatus !== "ended" && (
                 <button type="button" className="font-semibold underline" disabled={calls.busy} onClick={() => calls.startCall(conv.id, conv.otherName, !!m.callVideo)}>
                   {l("Rappeler", "Call back")}
                 </button>
@@ -379,7 +385,7 @@ export function ConversationPage() {
         </p>
       )}
 
-      {recording ? (
+      {!open ? null : recording ? (
         <div className="mt-3 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-3 py-2">
           <button type="button" className="btn-outline px-3" onClick={() => stopRecording(false)} aria-label={l("Annuler l'enregistrement", "Cancel recording")}>
             <Trash2 className="h-5 w-5" aria-hidden="true" />

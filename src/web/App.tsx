@@ -32,7 +32,7 @@ import { AdminBookings, AdminDisputes, AdminPayments, AdminReports } from "./pag
 import { NewRequestPage } from "./pages/jobs/NewRequest";
 import { MyRequestsPage } from "./pages/jobs/MyRequests";
 import { RequestDetailPage } from "./pages/jobs/RequestDetail";
-import { ConversationPage, ConversationsPage } from "./pages/jobs/Messages";
+import { ConversationPage } from "./pages/jobs/Messages";
 import { EarningsPage } from "./pages/pro/Earnings";
 import { ReputationPage } from "./pages/pro/Reputation";
 import { CompanySpacePage } from "./pages/company/CompanySpace";
@@ -285,7 +285,6 @@ export function App() {
         <Route path="demandes" element={<RequireAuth><MyRequestsPage /></RequireAuth>} />
         <Route path="demandes/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
         <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
-        <Route path="messages" element={<RequireAuth><ConversationsPage /></RequireAuth>} />
         <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
         <Route path="flash" element={<Lazy><OrderRidePage key="flash" service="flash" /></Lazy>} />
         <Route path="go" element={<Lazy><GoOrderPage /></Lazy>} />
@@ -341,7 +340,6 @@ export function App() {
         <Route path="cours" element={<RequireAuth><MyRequestsPage trade="cours-de-langue" base="/lingo/cours" title={{ fr: "Mes cours", en: "My lessons" }} /></RequireAuth>} />
         <Route path="cours/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
         <Route path="enseigner" element={<LingoTeach />} />
-        <Route path="messages" element={<RequireAuth><ConversationsPage /></RequireAuth>} />
         <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
         <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />

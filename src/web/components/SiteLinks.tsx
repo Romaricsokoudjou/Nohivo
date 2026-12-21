@@ -62,7 +62,6 @@ export function SiteLinks() {
         <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
           <li><Link className="hover:text-brand-700" to="/pro">{t("nav.proSpace")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/demandes?vue=pro">{l("Demandes reçues", "Incoming requests")}</Link></li>
-          <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/pro/revenus">{l("Revenus et commissions", "Earnings and fees")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/portefeuille">{l("Portefeuille et retraits", "Wallet and withdrawals")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/entreprise">{l("Espace entreprise", "Company space")}</Link></li>
@@ -85,7 +84,6 @@ export function SiteLinks() {
         <ul className="mt-4 space-y-2.5 text-sm text-slate-600">
           <li><Link className="hover:text-brand-700" to="/recherche">{t("nav.search")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/demandes">{l("Mes demandes", "My requests")}</Link></li>
-          <li><Link className="hover:text-brand-700" to="/messages">{l("Messages", "Messages")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/flash">NOHIVO DELIVERY</Link></li>
           <li><Link className="hover:text-brand-700" to="/go">NOHIVO GO · {l("transport", "transport")}</Link></li>
           <li><Link className="hover:text-brand-700" to="/care">NOHIVO HOME SERVICES</Link></li>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import {
-  BadgeCheck, Bell, CalendarDays, CheckCircle2, ChevronRight, Clock, GraduationCap, Home, Menu, MessageCircle, Play,
+  BadgeCheck, Bell, CalendarDays, CheckCircle2, ChevronRight, Clock, GraduationCap, Home, Menu, Play,
   Sparkles, Star, Upload, User, Video, Wallet,
 } from "lucide-react";
 import { Logo } from "../../components/Logo";
@@ -71,7 +71,6 @@ export function LingoLayout() {
   const items: MenuItem[] = [
     { to: "/lingo", label: l("Trouver un professeur", "Find a teacher"), icon: Home, end: true },
     { to: "/lingo/cours", label: l("Mes cours", "My lessons"), icon: CalendarDays },
-    { to: "/lingo/messages", label: l("Messages", "Messages"), icon: MessageCircle },
     { to: "/lingo/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
     { to: "/lingo/enseigner", label: l("Enseigner sur LINGO", "Teach on LINGO"), icon: GraduationCap },
   ];
@@ -105,7 +104,6 @@ export function LingoLayout() {
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }} aria-label="NOHIVO LINGO">
         <NavLink to="/lingo" end className={tab}><Home className="h-5 w-5" aria-hidden="true" />{l("Accueil", "Home")}</NavLink>
         <NavLink to="/lingo/cours" className={tab}><CalendarDays className="h-5 w-5" aria-hidden="true" />{l("Mes cours", "Lessons")}</NavLink>
-        <NavLink to="/lingo/messages" className={tab}><MessageCircle className="h-5 w-5" aria-hidden="true" />{l("Messages", "Messages")}</NavLink>
         <NavLink to="/lingo/enseigner" className={tab}><User className="h-5 w-5" aria-hidden="true" />{l("Enseigner", "Teach")}</NavLink>
       </nav>
       <InstallHint app="lingo" />

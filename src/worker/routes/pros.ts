@@ -179,7 +179,7 @@ proRoutes.get("/:slug", async (c) => {
            pp.years_experience AS "yearsExperience", pp.workshop_address AS "workshopAddress",
            pp.neighborhood, pp.spoken_languages AS "spokenLanguages",
            pp.travel_radius_km AS "travelRadiusKm", pp.offers_home_service AS "offersHome",
-           pp.offers_workshop_service AS "offersWorkshop", pp.public_phone AS "publicPhone",
+           pp.offers_workshop_service AS "offersWorkshop", NULL::text AS "publicPhone",
            pp.verification_status = 'approved' AS verified, pp.verified_at AS "verifiedAt", u.blue_badge_at IS NOT NULL AS "blueBadge",
            pp.rating_avg::float AS "ratingAvg", pp.rating_count AS "ratingCount", pp.completed_jobs AS "completedJobs",
            pp.published, ${proPubliclyVisibleSql} AS visible, pp.user_id AS "userId", u.avatar_key AS "avatarKey", pp.banner_key AS "bannerKey", pp.created_at AS "memberSince",
@@ -210,7 +210,7 @@ proRoutes.get("/:slug", async (c) => {
     db.execute(sql`SELECT r.id, r.rating, r.comment, r.pro_reply AS "proReply", r.created_at AS "createdAt",
       u.first_name || ' ' || left(u.last_name, 1) || '.' AS author, u.blue_badge_at IS NOT NULL AS "authorBlueBadge"
       FROM reviews r JOIN users u ON u.id = r.client_id WHERE r.pro_id = ${pro.id} AND NOT r.hidden ORDER BY r.created_at DESC LIMIT 20`),
-    db.execute(sql`SELECT b.id, b.name, ci.name AS city, b.address, b.phone, b.is_workshop AS "isWorkshop",
+    db.execute(sql`SELECT b.id, b.name, ci.name AS city, b.address, NULL::text AS phone, b.is_workshop AS "isWorkshop",
       ST_Y(b.location::geometry) AS lat, ST_X(b.location::geometry) AS lng
       FROM company_branches b JOIN cities ci ON ci.id = b.city_id JOIN pro_profiles pp ON pp.company_id = b.company_id
       WHERE pp.id = ${pro.id} ORDER BY b.created_at`),

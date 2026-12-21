@@ -151,7 +151,7 @@ placeRoutes.get("/search", async (c) => {
 export async function establishmentPage(db: Database, where: SQL, opts: { preview?: boolean; checkin?: string; checkout?: string; guests?: number } = {}) {
   const [e] = (await db.execute(sql`
     SELECT e.id, e.code, e.slug, e.trade_name AS name, e.type, e.stars, e.country_code AS country, co.name_fr AS "countryFr", co.name_en AS "countryEn",
-      e.city_id AS "cityId", ci.name AS city, ci.timezone, e.district, e.address, e.lat::float8 AS lat, e.lng::float8 AS lng, e.phone, e.email,
+      e.city_id AS "cityId", ci.name AS city, ci.timezone, e.district, e.address, e.lat::float8 AS lat, e.lng::float8 AS lng, ${opts.preview ? sql`e.phone` : sql`NULL::text`} AS phone, ${opts.preview ? sql`e.email` : sql`NULL::text`} AS email,
       e.description, e.amenities, to_char(e.checkin_from, 'HH24:MI') AS "checkinFrom", to_char(e.checkout_until, 'HH24:MI') AS "checkoutUntil",
       e.house_rules AS "houseRules", e.cancellation_policy AS "cancellationPolicy", e.currency_code AS currency, e.status,
       e.verified_at AS "verifiedAt", ${ratingSql("e")} AS rating, ${reviewsSql("e")} AS reviews
@@ -235,7 +235,7 @@ const clientBookingSelect = sql`b.id, b.number, b.status, b.payout_state AS "pay
   b.nights_minor::float8 AS "nightsMinor", b.stay_fee_minor::float8 AS "stayFeeMinor", b.cancellation_policy AS "cancellationPolicy",
   b.checkin_at AS "checkinAt", b.checkout_at AS "checkoutAt", b.cancelled_at AS "cancelledAt", b.cancelled_by AS "cancelledBy", b.cancel_reason AS "cancelReason",
   b.created_at AS "createdAt", e.id AS "establishmentId", e.code AS "establishmentCode", e.trade_name AS "establishmentName", e.address, e.district,
-  ci.name AS city, e.phone, e.lat::float8 AS lat, e.lng::float8 AS lng, ${coverSql("e")} AS "photoKey"`;
+  ci.name AS city, NULL::text AS phone, e.lat::float8 AS lat, e.lng::float8 AS lng, ${coverSql("e")} AS "photoKey"`;
 
 function withState<T extends { status: string; checkinAt: string; checkoutAt: string; number: string | number }>(rows: T[]) {
   return rows.map((r) => ({ ...r, reference: bookingRef(r.number), ...stayState(r.status, r.checkinAt, r.checkoutAt) }));
@@ -255,7 +255,7 @@ myPlaceBookingRoutes.get("/:id", async (c) => {
   if (!uuid.safeParse(id).success) throw new ApiError(404, "place_booking_not_found");
   const db = c.var.db;
   const [b] = (await db.execute(sql`SELECT ${clientBookingSelect}, e.checkin_from::text AS "checkinFrom", e.checkout_until::text AS "checkoutUntil",
-      e.onsite_contact_name AS "onsiteName", e.onsite_contact_phone AS "onsitePhone",
+      e.onsite_contact_name AS "onsiteName", NULL::text AS "onsitePhone",
       EXISTS (SELECT 1 FROM lodging_reviews r WHERE r.booking_id = b.id) AS reviewed
     FROM lodging_bookings b JOIN lodging_establishments e ON e.id = b.establishment_id JOIN cities ci ON ci.id = e.city_id
     WHERE b.id = ${id} AND b.client_id = ${user.id}`)) as unknown as { status: string; checkinAt: string; checkoutAt: string; number: string }[];

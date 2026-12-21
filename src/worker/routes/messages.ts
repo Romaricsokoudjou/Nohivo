@@ -10,17 +10,48 @@ import { getObject, putObject } from "../lib/storage";
 import { pushToUser } from "../realtime";
 import { sendPushToUser } from "../lib/webpush";
 import { isLessonPair, maskContacts } from "./lessons";
-import { proPubliclyVisibleSql } from "../lib/proAccount";
 
-/** Client and professional messaging. One conversation per client and professional pair. */
+/**
+ * Client and professional messaging. One conversation per client and WORKERS professional pair, or per ride (NOHIVO GO /
+ * DELIVERY) and its driver or courier. Romaric, 2026-12-21 : « aucun client ne doit discuter directement par la Messagerie
+ * avec un professionnel, sauf avec un Chaufeur, ou un Livreur… Uniquement workers, Chaufeur, livreur… Sauf quand il a déjà
+ * pris la course, soit la livraison, soit un professionnel a déjà accepté » and « Après ça… il n'y a plus de possibilité
+ * d'appeler, sauf voir une discussion terminée ». Messages and calls are only possible while the link is open; afterwards
+ * the conversation stays readable, marked as ended. STORE, PLACE, LINGO and other professionals have no direct contact.
+ */
 export const messageRoutes = new Hono<AppEnv>();
+
+/** The two sides of a conversation: the client, and the WORKERS professional or the ride's driver or courier. */
+const PARTIES = sql`LEFT JOIN pro_profiles pp ON pp.id = cv.pro_id LEFT JOIN users pu ON pu.id = cv.partner_user_id JOIN users u ON u.id = cv.client_id`;
+const PARTNER_ID = sql`coalesce(pp.user_id, cv.partner_user_id)`;
+const PARTNER_NAME = sql`coalesce(pp.display_name, pu.first_name || ' ' || pu.last_name)`;
+/**
+ * A WORKERS mission the professional has accepted and not finished yet. A LINGO lesson booked online keeps its classroom
+ * (the video call happens in this conversation) for the same time, but LINGO has no Messages entry nor contact buttons.
+ */
+const ACTIVE_BOOKING = ["accepted", "on_the_way", "arrived", "in_progress"];
+
+/** True while the client and the other side are linked: ride or delivery taken, or WORKERS mission accepted, not over. */
+export async function conversationOpen(db: AppEnv["Variables"]["db"], conv: { clientId: string; proId: string | null; rideId: string | null; proUserId: string }) {
+  if (conv.rideId) {
+    const rows = await db.execute(sql`SELECT 1 FROM rides r JOIN couriers co ON co.id = r.courier_id
+      WHERE r.id = ${conv.rideId} AND r.status IN ('accepted', 'in_progress') AND co.user_id = ${conv.proUserId}`);
+    return rows.length > 0;
+  }
+  if (!conv.proId) return false;
+  const rows = await db.execute(sql`SELECT 1 FROM bookings b WHERE b.client_id = ${conv.clientId} AND b.pro_id = ${conv.proId}
+    AND b.status::text IN (${sql.join(ACTIVE_BOOKING.map((x) => sql`${x}`), sql`, `)})
+    LIMIT 1`);
+  return rows.length > 0;
+}
 
 type Ctx = Context<AppEnv>;
 
 interface ConversationRow {
   id: string;
   clientId: string;
-  proId: string;
+  proId: string | null;
+  rideId: string | null;
   proUserId: string;
   proName: string;
   clientName: string;
@@ -30,40 +61,37 @@ async function loadConversation(c: Ctx, id: string) {
   const user = requireUser(c);
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "conversation_not_found");
   const rows = await c.var.db.execute(sql`
-    SELECT cv.id, cv.client_id AS "clientId", cv.pro_id AS "proId", pp.user_id AS "proUserId", pp.display_name AS "proName",
-           u.first_name || ' ' || u.last_name AS "clientName"
-    FROM conversations cv JOIN pro_profiles pp ON pp.id = cv.pro_id JOIN users u ON u.id = cv.client_id
+    SELECT cv.id, cv.client_id AS "clientId", cv.pro_id AS "proId", cv.ride_id AS "rideId", ${PARTNER_ID} AS "proUserId",
+           ${PARTNER_NAME} AS "proName", u.first_name || ' ' || u.last_name AS "clientName"
+    FROM conversations cv ${PARTIES}
     WHERE cv.id = ${id}`);
   const conv = rows[0] as unknown as ConversationRow | undefined;
   if (!conv || (conv.clientId !== user.id && conv.proUserId !== user.id)) throw new ApiError(404, "conversation_not_found");
   return { conv, user, otherId: conv.clientId === user.id ? conv.proUserId : conv.clientId };
 }
 
-/** Opens (or reuses) the conversation between the current user and a professional. */
+/**
+ * Opens (or reuses) the conversation about a WORKERS request, once the professional has accepted it. A conversation that
+ * already exists is always returned, to be read. Writing to a professional from a profile is no longer possible.
+ */
 messageRoutes.post("/conversations", async (c) => {
   const user = requireUser(c);
   const input = await parseBody(c, z.union([
     z.object({ proSlug: z.string().min(1).max(160) }),
     z.object({ requestId: z.string().uuid() }),
   ]));
-  if ("requestId" in input) {
-    // Either party of a service request can open the conversation about it.
-    const reqs = await c.var.db.execute(sql`SELECT r.client_id AS "clientId", r.pro_id AS "proId", r.id FROM service_requests r
-      JOIN pro_profiles pp ON pp.id = r.pro_id WHERE r.id = ${input.requestId} AND (r.client_id = ${user.id} OR pp.user_id = ${user.id})`);
-    const req = reqs[0] as { clientId: string; proId: string; id: string } | undefined;
-    if (!req) throw new ApiError(404, "request_not_found");
-    const rows = await c.var.db.execute(sql`INSERT INTO conversations (client_id, pro_id, request_id) VALUES (${req.clientId}, ${req.proId}, ${req.id})
-      ON CONFLICT (client_id, pro_id) DO UPDATE SET request_id = coalesce(conversations.request_id, EXCLUDED.request_id) RETURNING id`);
-    return c.json({ conversation: rows[0] });
+  if (!("requestId" in input)) throw new ApiError(403, "contact_not_allowed");
+  const reqs = await c.var.db.execute(sql`SELECT r.client_id AS "clientId", r.pro_id AS "proId", r.id, pp.user_id AS "proUserId" FROM service_requests r
+    JOIN pro_profiles pp ON pp.id = r.pro_id WHERE r.id = ${input.requestId} AND (r.client_id = ${user.id} OR pp.user_id = ${user.id})`);
+  const req = reqs[0] as { clientId: string; proId: string; id: string; proUserId: string } | undefined;
+  if (!req) throw new ApiError(404, "request_not_found");
+  const existing = await c.var.db.execute(sql`SELECT id FROM conversations WHERE client_id = ${req.clientId} AND pro_id = ${req.proId}`);
+  if (existing.length) return c.json({ conversation: existing[0] });
+  if (!(await conversationOpen(c.var.db, { clientId: req.clientId, proId: req.proId, rideId: null, proUserId: req.proUserId }))) {
+    throw new ApiError(409, "conversation_closed");
   }
-  const { proSlug } = input;
-  const pros = await c.var.db.execute(sql`SELECT pp.id, pp.user_id AS "userId" FROM pro_profiles pp JOIN users u ON u.id = pp.user_id
-    WHERE pp.slug = ${proSlug} AND ${proPubliclyVisibleSql}`);
-  const pro = pros[0] as { id: string; userId: string } | undefined;
-  if (!pro) throw new ApiError(404, "pro_not_found");
-  if (pro.userId === user.id) throw new ApiError(422, "cannot_message_self");
-  const rows = await c.var.db.execute(sql`INSERT INTO conversations (client_id, pro_id) VALUES (${user.id}, ${pro.id})
-    ON CONFLICT (client_id, pro_id) DO UPDATE SET client_id = EXCLUDED.client_id RETURNING id`);
+  const rows = await c.var.db.execute(sql`INSERT INTO conversations (client_id, pro_id, request_id) VALUES (${req.clientId}, ${req.proId}, ${req.id})
+    ON CONFLICT (client_id, pro_id) DO UPDATE SET request_id = coalesce(conversations.request_id, EXCLUDED.request_id) RETURNING id`);
   return c.json({ conversation: rows[0] });
 });
 
@@ -71,14 +99,14 @@ messageRoutes.get("/conversations", async (c) => {
   const user = requireUser(c);
   const rows = await c.var.db.execute(sql`
     SELECT cv.id, cv.last_message_at AS "lastMessageAt",
-           CASE WHEN cv.client_id = ${user.id} THEN pp.display_name ELSE u.first_name || ' ' || u.last_name END AS "otherName",
+           CASE WHEN cv.client_id = ${user.id} THEN ${PARTNER_NAME} ELSE u.first_name || ' ' || u.last_name END AS "otherName",
            CASE WHEN cv.client_id = ${user.id} THEN 'client' ELSE 'pro' END AS role,
            (SELECT left(coalesce(m.body, ''), 120) FROM messages m WHERE m.conversation_id = cv.id ORDER BY m.created_at DESC LIMIT 1) AS preview,
            (SELECT m.kind FROM messages m WHERE m.conversation_id = cv.id ORDER BY m.created_at DESC LIMIT 1) AS "previewKind",
            (SELECT m.attachment_name FROM messages m WHERE m.conversation_id = cv.id ORDER BY m.created_at DESC LIMIT 1) AS "previewName",
            (SELECT count(*)::int FROM messages m WHERE m.conversation_id = cv.id AND m.sender_id <> ${user.id} AND m.read_at IS NULL) AS unread
-    FROM conversations cv JOIN pro_profiles pp ON pp.id = cv.pro_id JOIN users u ON u.id = cv.client_id
-    WHERE (cv.client_id = ${user.id} OR pp.user_id = ${user.id})
+    FROM conversations cv ${PARTIES}
+    WHERE (cv.client_id = ${user.id} OR ${PARTNER_ID} = ${user.id})
       AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = cv.id)
     ORDER BY cv.last_message_at DESC LIMIT 100`);
   return c.json({ conversations: rows });
@@ -87,8 +115,8 @@ messageRoutes.get("/conversations", async (c) => {
 messageRoutes.get("/conversations/unread", async (c) => {
   const user = requireUser(c);
   const rows = await c.var.db.execute(sql`
-    SELECT count(*)::int AS n FROM messages m JOIN conversations cv ON cv.id = m.conversation_id JOIN pro_profiles pp ON pp.id = cv.pro_id
-    WHERE (cv.client_id = ${user.id} OR pp.user_id = ${user.id}) AND m.sender_id <> ${user.id} AND m.read_at IS NULL`);
+    SELECT count(*)::int AS n FROM messages m JOIN conversations cv ON cv.id = m.conversation_id ${PARTIES}
+    WHERE (cv.client_id = ${user.id} OR ${PARTNER_ID} = ${user.id}) AND m.sender_id <> ${user.id} AND m.read_at IS NULL`);
   return c.json({ unread: (rows[0] as { n: number }).n, call: await incomingCall(c, user.id) });
 });
 
@@ -106,13 +134,16 @@ messageRoutes.get("/conversations/:id", async (c) => {
   await c.var.db.execute(sql`UPDATE messages SET read_at = now()
     WHERE conversation_id = ${conv.id} AND sender_id <> ${user.id} AND read_at IS NULL`);
   const role = conv.clientId === user.id ? "client" : "pro";
-  const slug = await c.var.db.execute(sql`SELECT slug FROM pro_profiles WHERE id = ${conv.proId}`);
+  const slug = conv.proId ? await c.var.db.execute(sql`SELECT slug FROM pro_profiles WHERE id = ${conv.proId}`) : [];
   return c.json({
     conversation: {
       id: conv.id,
       role,
       otherName: role === "client" ? conv.proName : conv.clientName,
-      proSlug: (slug[0] as { slug: string }).slug,
+      proSlug: (slug[0] as { slug: string } | undefined)?.slug ?? null,
+      rideId: conv.rideId,
+      // Ended: the ride, the delivery or the mission is over; the conversation can only be read.
+      open: await conversationOpen(c.var.db, conv),
     },
     messages: messages.reverse(),
   });
@@ -167,6 +198,7 @@ function cleanName(name: string, ext: string) {
 
 messageRoutes.post("/conversations/:id/messages", async (c) => {
   const { conv, user, otherId } = await loadConversation(c, c.req.param("id"));
+  if (!(await conversationOpen(c.var.db, conv))) throw new ApiError(409, "conversation_closed");
   let body: string | null = null;
   let kind = "text";
   let attachment: { key: string; name: string; type: string; size: number } | null = null;
@@ -196,7 +228,7 @@ messageRoutes.post("/conversations/:id/messages", async (c) => {
     body = (await parseBody(c, z.object({ body: z.string().trim().min(1).max(4000) }))).body;
   }
   if (!body && !attachment) throw new ApiError(422, "message_empty");
-  if (body && (await isLessonPair(c.var.db, conv.clientId, conv.proId))) body = maskContacts(body);
+  if (body && conv.proId && (await isLessonPair(c.var.db, conv.clientId, conv.proId))) body = maskContacts(body);
 
   const recent = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM messages WHERE sender_id = ${user.id} AND created_at > now() - interval '1 minute'`);
   if (Number((recent[0] as { n: number }).n) >= 20) throw new ApiError(429, "too_many_messages");
@@ -237,8 +269,8 @@ messageRoutes.get("/messages/:id/attachment", async (c) => {
   const id = c.req.param("id");
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "message_not_found");
   const rows = await c.var.db.execute(sql`
-    SELECT m.attachment_key AS key, m.attachment_name AS name, m.kind FROM messages m JOIN conversations cv ON cv.id = m.conversation_id JOIN pro_profiles pp ON pp.id = cv.pro_id
-    WHERE m.id = ${id} AND (cv.client_id = ${user.id} OR pp.user_id = ${user.id})`);
+    SELECT m.attachment_key AS key, m.attachment_name AS name, m.kind FROM messages m JOIN conversations cv ON cv.id = m.conversation_id ${PARTIES}
+    WHERE m.id = ${id} AND (cv.client_id = ${user.id} OR ${PARTNER_ID} = ${user.id})`);
   const row = rows[0] as { key: string | null; name: string | null; kind: string } | undefined;
   if (!row?.key) throw new ApiError(404, "message_not_found");
   const object = await getObject(c.env, c.var.db, row.key);
@@ -282,8 +314,8 @@ interface CallRow {
 async function incomingCall(c: Ctx, userId: string) {
   const rows = await c.var.db.execute(sql`
     SELECT cl.id, cl.conversation_id AS "conversationId", cl.video,
-           CASE WHEN cv.client_id = cl.caller_id THEN u.first_name || ' ' || u.last_name ELSE pp.display_name END AS "callerName"
-    FROM calls cl JOIN conversations cv ON cv.id = cl.conversation_id JOIN pro_profiles pp ON pp.id = cv.pro_id JOIN users u ON u.id = cv.client_id
+           CASE WHEN cv.client_id = cl.caller_id THEN u.first_name || ' ' || u.last_name ELSE ${PARTNER_NAME} END AS "callerName"
+    FROM calls cl JOIN conversations cv ON cv.id = cl.conversation_id ${PARTIES}
     WHERE cl.callee_id = ${userId} AND cl.status = 'ringing' AND cl.created_at > now() - make_interval(secs => ${RING_SECONDS})
     ORDER BY cl.created_at DESC LIMIT 1`);
   return rows[0] ?? null;
@@ -328,8 +360,8 @@ async function logCall(c: Ctx, call: CallRow, status: string, durationSec: numbe
   await c.var.db.execute(sql`UPDATE conversations SET last_message_at = now() WHERE id = ${call.conversationId}`);
   if (status === "missed") {
     const rows = await c.var.db.execute(sql`
-      SELECT CASE WHEN cv.client_id = ${call.callerId} THEN u.first_name || ' ' || u.last_name ELSE pp.display_name END AS name
-      FROM conversations cv JOIN pro_profiles pp ON pp.id = cv.pro_id JOIN users u ON u.id = cv.client_id WHERE cv.id = ${call.conversationId}`);
+      SELECT CASE WHEN cv.client_id = ${call.callerId} THEN u.first_name || ' ' || u.last_name ELSE ${PARTNER_NAME} END AS name
+      FROM conversations cv ${PARTIES} WHERE cv.id = ${call.conversationId}`);
     const name = (rows[0] as { name: string }).name;
     const what = call.video ? { fr: "Appel vidéo manqué", en: "Missed video call" } : { fr: "Appel manqué", en: "Missed call" };
     await notify(c.var.db, call.calleeId, "call.missed", { fr: `${what.fr} de ${name}`, en: `${what.en} from ${name}` },
@@ -367,8 +399,8 @@ async function pushCall(c: Ctx, call: { id: string; conversationId: string; call
 
 async function callerNameOf(c: Ctx, call: { conversationId: string; callerId: string }) {
   const rows = await c.var.db.execute(sql`
-    SELECT CASE WHEN cv.client_id = ${call.callerId} THEN u.first_name || ' ' || u.last_name ELSE pp.display_name END AS name
-    FROM conversations cv JOIN pro_profiles pp ON pp.id = cv.pro_id JOIN users u ON u.id = cv.client_id WHERE cv.id = ${call.conversationId}`);
+    SELECT CASE WHEN cv.client_id = ${call.callerId} THEN u.first_name || ' ' || u.last_name ELSE ${PARTNER_NAME} END AS name
+    FROM conversations cv ${PARTIES} WHERE cv.id = ${call.conversationId}`);
   return (rows[0] as { name: string } | undefined)?.name ?? "NOHIVO";
 }
 
@@ -380,6 +412,7 @@ messageRoutes.get("/calls/ice-servers", async (c) => {
 /** Starts a call: the offer is complete (all ICE candidates gathered) so the callee can answer at any time. */
 messageRoutes.post("/conversations/:id/calls", async (c) => {
   const { conv, user, otherId } = await loadConversation(c, c.req.param("id"));
+  if (!(await conversationOpen(c.var.db, conv))) throw new ApiError(409, "conversation_closed");
   const input = await parseBody(c, z.object({ video: z.boolean(), offer: z.string().min(10).max(20000) }));
   const recent = await c.var.db.execute(sql`SELECT count(*)::int AS n FROM calls WHERE caller_id = ${user.id} AND created_at > now() - interval '1 minute'`);
   if (Number((recent[0] as { n: number }).n) >= 6) throw new ApiError(429, "too_many_calls");

@@ -84,7 +84,7 @@ placeOwnerRoutes.get("/bookings", async (c) => {
   if (q.view === "cancelled") where.push(sql`b.status = 'cancelled'`);
   if (q.q) where.push(sql`(b.number::text = ${q.q.replace(/^NP-?/i, "")} OR b.guest_name ILIKE ${"%" + q.q + "%"})`);
   const rows = (await c.var.db.execute(sql`
-    SELECT b.id, b.number, b.status, b.payout_state AS "payoutState", b.guest_name AS "guestName", b.guest_phone AS "guestPhone", b.unit_name AS "unitName",
+    SELECT b.id, b.number, b.status, b.payout_state AS "payoutState", b.guest_name AS "guestName", NULL::text AS "guestPhone", b.unit_name AS "unitName",
       to_char(b.checkin_date, 'YYYY-MM-DD') AS checkin, to_char(b.checkout_date, 'YYYY-MM-DD') AS checkout, b.nights, b.guests,
       b.total_minor::float8 AS "totalMinor", b.refunded_minor::float8 AS "refundedMinor", b.commission_minor::float8 AS "commissionMinor",
       b.owner_minor::float8 AS "ownerMinor", b.currency_code AS currency, b.checkin_at AS "checkinAt", b.checkout_at AS "checkoutAt",
@@ -107,7 +107,7 @@ async function ownBooking(c: Parameters<typeof requireUser>[0], id: string) {
 placeOwnerRoutes.get("/bookings/:id", async (c) => {
   const { b } = await ownBooking(c, c.req.param("id"));
   const db = c.var.db;
-  const [row] = (await db.execute(sql`SELECT b.id, b.number, b.status, b.payout_state AS "payoutState", b.guest_name AS "guestName", b.guest_phone AS "guestPhone",
+  const [row] = (await db.execute(sql`SELECT b.id, b.number, b.status, b.payout_state AS "payoutState", b.guest_name AS "guestName", NULL::text AS "guestPhone",
       b.note, b.unit_name AS "unitName", to_char(b.checkin_date, 'YYYY-MM-DD') AS checkin, to_char(b.checkout_date, 'YYYY-MM-DD') AS checkout, b.nights, b.guests,
       b.nightly, b.nights_minor::float8 AS "nightsMinor", b.stay_fee_minor::float8 AS "stayFeeMinor", b.total_minor::float8 AS "totalMinor",
       b.refunded_minor::float8 AS "refundedMinor", b.commission_bp AS "commissionBp", b.commission_minor::float8 AS "commissionMinor", b.owner_minor::float8 AS "ownerMinor",

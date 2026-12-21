@@ -581,7 +581,10 @@ async function loadRide(c: Ctx, id: string): Promise<RideAccess> {
   throw new ApiError(404, "ride_not_found");
 }
 
-/** Contact details are shared only once a rider or driver has taken the ride. */
+/**
+ * No phone number is shown between the client and the driver or courier (2026-12-21): they write and call each other in
+ * NOHIVO, from the moment the ride or delivery is taken until it is over (POST /rides/:id/conversation).
+ */
 async function rideView(db: Database, { ride, role }: RideAccess) {
   const out: Record<string, unknown> = { ...ride, role };
   delete out.courierUserId;
@@ -593,16 +596,21 @@ async function rideView(db: Database, { ride, role }: RideAccess) {
   if (role === "courier") delete out.deliveryCode;
   if (ride.courierId && ride.status !== "requested") {
     const [courier] = await db.execute(sql`
-      SELECT co.id, u.first_name AS "firstName", u.last_name AS "lastName", u.phone, co.vehicle_type AS "vehicleType",
+      SELECT co.id, u.first_name AS "firstName", u.last_name AS "lastName", co.vehicle_type AS "vehicleType",
              co.vehicle_label AS "vehicleLabel", co.plate, co.rating_avg::float8 AS "ratingAvg", co.rating_count AS "ratingCount",
              co.verification_status = 'approved' AS verified
       FROM couriers co JOIN users u ON u.id = co.user_id WHERE co.id = ${ride.courierId}`);
     out.courier = courier ?? null;
   }
   if (role === "courier") {
-    const [client] = await db.execute(sql`SELECT first_name AS "firstName", last_name AS "lastName", phone FROM users WHERE id = ${ride.clientId}`);
+    const [client] = await db.execute(sql`SELECT first_name AS "firstName", last_name AS "lastName" FROM users WHERE id = ${ride.clientId}`);
     out.client = client ?? null;
   }
+  // Messages and calls in NOHIVO: open while the ride is taken and not over; afterwards the conversation is only read.
+  out.chatOpen = !!ride.courierId && ["accepted", "in_progress"].includes(String(ride.status));
+  const [conv] = ride.courierUserId ? (await db.execute(sql`SELECT id FROM conversations
+    WHERE ride_id = ${ride.id} AND partner_user_id = ${ride.courierUserId}`)) as unknown as { id: string }[] : [];
+  out.conversationId = conv?.id ?? null;
   // Each side sees the reference of the split and its own share.
   const [st] = (await db.execute(sql`SELECT reference, total_minor::float8 AS "totalMinor", client_minor::float8 AS "clientMinor",
       pro_minor::float8 AS "proMinor", created_at AS "createdAt" FROM ride_settlements WHERE ride_id = ${ride.id}`)) as unknown as {
@@ -1458,6 +1466,24 @@ async function askClientToPay(c: Ctx, ride: RideAccess["ride"]) {
   await sendPushToUser(c.env, c.var.db, ride.clientId, { kind: "notice", title: title.fr, body: body.fr, tag: `pay-${ride.id}`, url: rideLink(ride.id) },
     { ttl: 3600, urgency: "high" }).catch(() => 0);
 }
+
+/**
+ * The conversation between the client and the driver or courier of a ride (Romaric, 2026-12-21 : « sauf avec un
+ * Chaufeur, ou un Livreur, et même possibilité d'appeler via l'application… Sauf quand il a déjà pris la course »).
+ * Opened once the ride is taken; after the end it can only be read.
+ */
+mobilityRoutes.post("/rides/:id/conversation", async (c) => {
+  const { ride } = await loadRide(c, c.req.param("id"));
+  if (!ride.courierUserId) throw new ApiError(409, "conversation_closed");
+  const db = c.var.db;
+  const existing = await db.execute(sql`SELECT id FROM conversations WHERE ride_id = ${ride.id} AND partner_user_id = ${ride.courierUserId}`);
+  if (existing.length) return c.json({ conversation: existing[0] });
+  if (!["accepted", "in_progress"].includes(String(ride.status))) throw new ApiError(409, "conversation_closed");
+  const rows = await db.execute(sql`INSERT INTO conversations (client_id, ride_id, partner_user_id)
+    VALUES (${ride.clientId}, ${ride.id}, ${ride.courierUserId})
+    ON CONFLICT (ride_id, partner_user_id) WHERE ride_id IS NOT NULL DO UPDATE SET last_message_at = conversations.last_message_at RETURNING id`);
+  return c.json({ conversation: rows[0] });
+});
 
 /** The client confirms the amount: the payment becomes final and is split between the four wallets. */
 mobilityRoutes.post("/rides/:id/confirm-payment", async (c) => {

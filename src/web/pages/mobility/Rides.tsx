@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
-import { ArrowLeft, BadgeCheck, ChevronRight, KeyRound, MapPin, Navigation, Phone, Star } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
+import { ArrowLeft, BadgeCheck, ChevronRight, KeyRound, MapPin, MessageCircle, Navigation, Phone, Star } from "lucide-react";
 import { Alert, Field, PageTitle, Spinner, Stars } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { api, formatMoney } from "../../lib/api";
@@ -178,9 +178,7 @@ export function RideDetailPage() {
               </p>
               <p className="text-sm text-slate-700">{vehicleLabel(ride.courier.vehicleType, lang)} · {ride.courier.vehicleLabel} · <b>{ride.courier.plate}</b></p>
               {ride.courier.ratingCount > 0 && <p className="mt-1 inline-flex items-center gap-1 text-sm"><Star className="h-4 w-4 fill-gold-500 text-gold-500" aria-hidden="true" />{ride.courier.ratingAvg.toFixed(1)} ({ride.courier.ratingCount})</p>}
-              {ride.courier.phone && isActive(ride.status) && (
-                <a href={`tel:${ride.courier.phone}`} className="btn-primary mt-3 w-full"><Phone className="h-4 w-4" aria-hidden="true" />{l("Appeler", "Call")}</a>
-              )}
+              <RideContact ride={ride} />
             </section>
           )}
 
@@ -188,7 +186,7 @@ export function RideDetailPage() {
             <section className="card p-5">
               <p className="text-sm text-slate-600">{l("Client", "Client")}</p>
               <p className="mt-1 text-lg font-semibold text-ink">{ride.client.firstName} {ride.client.lastName}</p>
-              {ride.client.phone && isActive(ride.status) && <a href={`tel:${ride.client.phone}`} className="btn-outline mt-3 w-full"><Phone className="h-4 w-4" aria-hidden="true" />{l("Appeler le client", "Call the client")}</a>}
+              <RideContact ride={ride} />
             </section>
           )}
 
@@ -457,6 +455,44 @@ function PayNowBox({ ride, kind, amountMinor, busy, act }: {
         {kind === "ride" ? l("Payer la course", "Pay for the ride") : l("Payer", "Pay")}
       </button>
     </section>
+  );
+}
+
+/**
+ * Write or call the driver, the rider or the client in NOHIVO, without any phone number (Romaric, 2026-12-21): only while
+ * the ride or delivery is taken; afterwards the conversation can only be read.
+ */
+function RideContact({ ride }: { ride: RideDetail }) {
+  const { lang, errorText } = useI18n();
+  const l = L(lang);
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const open = async (call: boolean) => {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api.post<{ conversation: { id: string } }>(`/mobility/rides/${ride.id}/conversation`);
+      navigate(`/messages/${r.conversation.id}${call ? "?appel=audio" : ""}`);
+    } catch (e) {
+      setError(errorText((e as { code?: string }).code ?? "network_error"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!ride.chatOpen && !ride.conversationId) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      {ride.chatOpen ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="btn-outline" disabled={busy} onClick={() => void open(false)}><MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Écrire", "Write")}</button>
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => void open(true)}><Phone className="h-4 w-4" aria-hidden="true" />{l("Appeler", "Call")}</button>
+        </div>
+      ) : (
+        <button type="button" className="btn-outline w-full" disabled={busy} onClick={() => void open(false)}><MessageCircle className="h-4 w-4" aria-hidden="true" />{l("Voir la discussion", "See the conversation")}</button>
+      )}
+      {error && <Alert>{error}</Alert>}
+    </div>
   );
 }
 

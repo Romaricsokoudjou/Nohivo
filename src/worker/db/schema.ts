@@ -796,9 +796,13 @@ export const conversations = pgTable(
   {
     id: id(),
     clientId: uuid("client_id").notNull().references(() => users.id),
-    proId: uuid("pro_id").notNull().references(() => proProfiles.id),
+    /** The WORKERS professional; empty for a ride or delivery, where partnerUserId is the driver or courier. */
+    proId: uuid("pro_id").references(() => proProfiles.id),
     requestId: uuid("request_id").references(() => serviceRequests.id),
     bookingId: uuid("booking_id").references(() => bookings.id),
+    /** NOHIVO GO / DELIVERY: the ride and its driver or courier (2026-12-21). */
+    rideId: uuid("ride_id").references(() => rides.id),
+    partnerUserId: uuid("partner_user_id").references(() => users.id),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
   },

@@ -18,7 +18,7 @@ Une application professionnelle ne contient aucun bouton vers une autre applicat
 il faut installer l'application NOHIVO. Les applications Android se mettent à jour d'une touche « Mettre à jour ».
 
 # Application NOHIVO (clients)
-Barre du bas : Accueil, Boutique, GO, Activité, Profil. Les Messages sont dans le menu.
+Barre du bas : Accueil, Boutique, GO, Activité, Profil. Il n'y a pas de rubrique Messages : on écrit et on appelle (dans l'appli, sans numéro de téléphone) seulement le chauffeur ou le livreur qui a pris la course ou la livraison, et le pro WORKERS qui a accepté la mission, depuis la page de la course ou de la demande. Une fois finie, plus d'appel ni de message : la discussion reste visible, marquée terminée. Aucun contact direct avec STORE, PLACE, les restaurants ou les autres pros.
 Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ; chaussures homme, femme), « Bébé et maison » (layette, literie, peluches) et « Services à domicile » (laveurs de tapis, laveurs de voitures, tailleurs de gazon, peintres).
 ## Trouver un professionnel (services à domicile ou en atelier)
 - On cherche un métier (près de 90 métiers) ou on écrit son besoin en phrase ; NOHIVO comprend le métier, la ville et « à domicile ».
@@ -114,15 +114,15 @@ export const APP_NAMES: Record<AssistantApp, string> = {
 
 /** Pages the assistant may offer as buttons, in the app the person is using (never another app). */
 export const APP_PAGES: Record<AssistantApp, string> = {
-  nohivo: "/ (accueil), /services, /recherche, /p/<slug du pro>, /p/<slug>/demande, /boutique, /boutique/recherche, /boutique/produit/<id>, /boutique/commandes, /boutique/sav, /boutique/garanties, /boutique/echelonne, /go, /flash, /courses, /courses/<id>, /demandes, /demandes/<id>, /hebergement, /hebergement/sejours, /restaurants, /location, /immobilier, /langues, /ads, /portefeuille, /mes-remboursements, /mes-remboursements/nouvelle, /activite, /messages, /notifications, /compte, /parametres",
-  pro: "/pro, /pro/profil, /pro/revenus, /pro/reputation, /entreprise, /demandes, /demandes/<id>, /portefeuille, /messages, /notifications, /compte, /parametres",
-  ride: "/ride, /courses/<id>, /mes-plaintes, /portefeuille, /messages, /notifications, /compte, /parametres",
+  nohivo: "/ (accueil), /services, /recherche, /p/<slug du pro>, /p/<slug>/demande, /boutique, /boutique/recherche, /boutique/produit/<id>, /boutique/commandes, /boutique/sav, /boutique/garanties, /boutique/echelonne, /go, /flash, /courses, /courses/<id>, /demandes, /demandes/<id>, /hebergement, /hebergement/sejours, /restaurants, /location, /immobilier, /langues, /ads, /portefeuille, /mes-remboursements, /mes-remboursements/nouvelle, /activite, /notifications, /compte, /parametres",
+  pro: "/pro, /pro/profil, /pro/revenus, /pro/reputation, /entreprise, /demandes, /demandes/<id>, /portefeuille, /notifications, /compte, /parametres",
+  ride: "/ride, /courses/<id>, /mes-plaintes, /portefeuille, /notifications, /compte, /parametres",
   store: "/store, /store/vendeur, /store/vendeur/produits, /store/vendeur/commandes, /store/vendeur/commandes/<id>, /store/vendeur/sav, /store/vendeur/avis, /store/vendeur/promotions, /store/portefeuille, /store/compte, /store/parametres",
   place: "/place, /place/reservations, /place/reservations/<id>, /place/sejours, /place/finances, /place/reclamations, /place/portefeuille, /place/compte, /place/parametres",
-  lingo: "/lingo, /lingo/cours, /lingo/cours/<id>, /lingo/enseigner, /lingo/messages, /lingo/portefeuille, /lingo/notifications, /lingo/compte, /lingo/parametres",
+  lingo: "/lingo, /lingo/cours, /lingo/cours/<id>, /lingo/enseigner, /lingo/portefeuille, /lingo/notifications, /lingo/compte, /lingo/parametres",
 };
 
-const SHARED = ["/portefeuille", "/messages", "/notifications", "/compte", "/parametres"];
+const SHARED = ["/portefeuille", "/notifications", "/compte", "/parametres"];
 /** Whether a button's path stays in the person's app (and never reaches ADMIN). */
 export function pathAllowed(app: AssistantApp, path: string) {
   if (!/^\/[a-z0-9\-/]*$/i.test(path) || path.includes("//") || path.length > 120) return false;

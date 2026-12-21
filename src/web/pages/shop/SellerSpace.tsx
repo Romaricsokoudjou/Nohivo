@@ -566,7 +566,7 @@ function SellerOrders({ orders, onChange }: { orders: ShopOrder[]; onChange: () 
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${orderColor(o.status)}`}>{shopLabel(o.status, lang)}</span>
                 </div>
                 <p className="text-slate-600">{o.quantity} × {formatMoney(o.unitPriceMinor, o.currency, lang)} = <span className="font-semibold text-ink">{formatMoney(o.totalMinor, o.currency, lang)}</span></p>
-                <p className="text-slate-600">{o.clientName} · <a href={`tel:${o.phone.replace(/[^\d+]/g, "")}`} className="text-brand-700">{o.phone}</a> · {formatDate(o.createdAt, lang)}</p>
+                <p className="text-slate-600">{o.clientName} · {formatDate(o.createdAt, lang)}</p>
                 <p className="text-slate-600">{shopLabel(o.mode, lang)}{o.mode === "delivery" ? ` : ${o.address}, ${o.city}` : ""}</p>
                 {o.note && <p className="text-slate-500">« {o.note} »</p>}
                 {o.warrantyUntil && <p className="font-semibold text-brand-700">{l(`Garantie jusqu'au ${formatDate(o.warrantyUntil, lang)}`, `Warranty until ${formatDate(o.warrantyUntil, lang)}`)}</p>}

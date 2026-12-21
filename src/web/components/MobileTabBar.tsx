@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type SVGProps } from "react";
 import { NavLink, useLocation } from "react-router";
-import { Activity, Car, Gauge, ChartLine, ClipboardList, HandHeart, House, MessageCircle, ShoppingBag, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Car, Gauge, ChartLine, ClipboardList, HandHeart, House, ShoppingBag, UserRound, Wallet, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -52,7 +52,7 @@ function TabLink({ tab, pathname, dark = false, ride = false }: { tab: Tab; path
 }
 
 /** Bottom navigation shown on phones, as in a native app. */
-export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: boolean }) {
+export function MobileTabBar({ ride = false }: { unread?: number; ride?: boolean }) {
   const { lang } = useI18n();
   const { user } = useAuth();
   const { pathname } = useLocation();
@@ -98,7 +98,6 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
     const tabs: Tab[] = [
       { to: "/ride", label: l("Tableau de bord", "Dashboard"), icon: Gauge, end: true },
       { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
-      { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
     ];
     return (
       <nav aria-label={l("Navigation principale", "Main navigation")} className="pro-chrome fixed inset-x-0 bottom-0 z-40 border-t border-ride-500/25 bg-anthracite/95 backdrop-blur-md md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
@@ -114,7 +113,6 @@ export function MobileTabBar({ unread, ride = false }: { unread: number; ride?: 
     const tabs: Tab[] = [
       { to: "/pro", label: l("Accueil", "Home"), icon: House, end: true },
       { to: "/demandes?vue=pro", label: l("Commandes", "Orders"), icon: ClipboardList, end: true },
-      { to: "/messages", label: l("Messages", "Messages"), icon: MessageCircle, badge: unread },
       { to: "/pro/revenus", label: l("Revenus", "Earnings"), icon: ChartLine },
       { to: "/compte", label: l("Profil", "Profile"), icon: UserRound, alsoActive: ["/compte", "/parametres", "/pro/profil"] },
     ];
