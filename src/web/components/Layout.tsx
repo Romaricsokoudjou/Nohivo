@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, Car, ChartLine, Info, ClipboardList, HandHeart, LayoutDashboard, LogOut, Menu, ShoppingBag, Smartphone, Star, UserRound, Wallet, Zap } from "lucide-react";
+import { Activity, Bell, Building2, ChartLine, Info, ClipboardList, LayoutDashboard, LogOut, Menu, Search, Smartphone, Star, UserRound, Wallet } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -14,6 +14,7 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
 import { MobileMenu, type MenuItem } from "./MobileMenu";
 import { useI18n } from "../lib/i18n";
+import { nohivoServices } from "../lib/nohivoServices";
 import { useAuth } from "../lib/auth";
 import { api, fileUrl } from "../lib/api";
 import { useCalls } from "../lib/calls";
@@ -125,10 +126,9 @@ export function Layout() {
     : proChrome
     ? ([{ to: "/a-propos", label: l("À propos", "About"), icon: Info }] as MaybeItem[])
     : ([
-        { to: "/flash", label: "DELIVERY", icon: Zap },
-        { to: "/go", label: "GO", icon: Car },
-        { to: "/care", label: "HOME SERVICES", icon: HandHeart },
-        { to: "/boutique", label: "STORE", icon: ShoppingBag },
+        // Every service, in the order and with the names of « Nos services » (Romaric, 2026-12-21: simpler to find).
+        { to: "/chercher", label: l("Rechercher", "Search"), icon: Search },
+        ...nohivoServices(l).map((x) => ({ to: x.to, label: x.name, icon: x.icon })),
         user && { to: "/demandes", label: l("Mes demandes", "My requests"), icon: ClipboardList, end: true },
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         user?.roles.includes("company_member") && { to: "/entreprise", label: l("Entreprise", "Company"), icon: Building2 },
@@ -151,7 +151,7 @@ export function Layout() {
     <>
       <NavLink to="/recherche" className={navCls}>{t("nav.search")}</NavLink>
       <NavLink to="/flash" className={navCls}>DELIVERY</NavLink>
-      <NavLink to="/go" className={navCls}>GO</NavLink>
+      <NavLink to="/go" className={navCls}>RIDE</NavLink>
       <NavLink to="/care" className={navCls}>HOME SERVICES</NavLink>
       <NavLink to="/boutique" className={navCls}>STORE</NavLink>
       {user && <NavLink to="/demandes" end className={navCls}>{l("Mes demandes", "My requests")}</NavLink>}

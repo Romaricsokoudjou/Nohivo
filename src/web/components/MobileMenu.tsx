@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ComponentType, type SVGProps } from "react";
 import { Link, NavLink } from "react-router";
 import { LogOut, Settings, UserRound, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -8,7 +8,7 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageMenu } from "./LanguageMenu";
 import { useI18n } from "../lib/i18n";
 
-export type MenuItem = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: number };
+export type MenuItem = { to: string; label: string; icon: LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; end?: boolean; badge?: number };
 
 /**
  * Phone menu: a panel that slides in from the left over a dimmed page.
