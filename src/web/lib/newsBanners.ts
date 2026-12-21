@@ -52,6 +52,8 @@ export const prosHalf: HalfCard[] = [
   { id: "informatique-technologies", photo: "photo-1528901166007-3784c7dd3653", title: ["Informatique", "IT"], to: trade("informatique-technologies", "Informatique et technologies") },
   { id: "maison-entretien", photo: "photo-1758273238415-01ec03d9ef27", title: ["Entretien de la maison", "Home care"], to: trade("maison-entretien", "Maison et entretien") },
   { id: "automobile-transport", photo: "photo-1534789266363-adfa086f3f63", title: ["Mécanique", "Mechanics"], to: trade("automobile-transport", "Automobile et transport") },
+  // Known pressings by country and city (Romaric, 2026-12-21: NOHIVO made simpler to find).
+  { id: "pressings", photo: "photo-1714321960831-c8753b534400", title: ["Pressings", "Dry cleaners"], to: "/pressings" },
 ];
 
 /**
