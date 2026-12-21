@@ -12,6 +12,7 @@ import { amountText, creditTopup, giveBackWithdrawal, move, settleCommissionFrom
 import { ensureReferralCode, RATES_BP, releaseDueRewards, unverifiedWorkerSql, withdrawalFee, withdrawalMinimumMinor } from "../lib/referrals";
 import { getSplit } from "../lib/settlement";
 import { chargeNotchpayMobile, DIRECT_CHANNELS, fetchNotchpayPayment, notchpayCurrencies, startNotchpayPayment } from "../lib/notchpay";
+import { dueTotal, settleDuesFromWallet } from "./mobility";
 
 /**
  * Wallet of the signed-in user: balance, top-ups, payments of jobs, earnings and withdrawals.
@@ -97,6 +98,8 @@ walletRoutes.get("/", async (c) => {
     db.execute(sql`SELECT 1 FROM couriers WHERE user_id = ${user.id}`),
     withdrawMethodsOf(db, user.countryCode),
   ]);
+  // What is still owed on NOHIVO GO / DELIVERY: the balance shows it as negative until a top-up pays it (2026-12-21).
+  for (const w of wallets as unknown as { currency: string; dueMinor?: number }[]) w.dueMinor = await dueTotal(db, user.id, w.currency);
   const thresholds: Record<string, number> = {};
   const earningsThresholds: Record<string, number> = {};
   for (const w of wallets as unknown as { currency: string }[]) {
@@ -256,6 +259,8 @@ walletRoutes.post("/topups", async (c) => {
     reference: z.string().trim().min(4).max(120).optional(),
     /** MTN or Orange charged directly: the customer confirms on the phone, without leaving NOHIVO. */
     channel: z.enum(["cm.mtn", "cm.orange"]).optional(),
+    /** Top-up made to pay a purchase right away: a debt is not taken from it. */
+    forPayment: z.boolean().optional(),
   }));
   const country = await countryOf(db, user.countryCode);
   const currency = country.currency;
@@ -278,8 +283,9 @@ walletRoutes.post("/topups", async (c) => {
         WHERE user_id = ${user.id} AND provider = 'notchpay' AND status = 'pending' AND created_at > now() - interval '10 minutes'`)) as unknown as { n: number }[];
       if ((recent?.n ?? 0) >= 3) throw new ApiError(429, "too_many_pending_topups");
     }
-    const rows = await db.execute(sql`INSERT INTO wallet_topups (user_id, wallet_id, amount_minor, currency_code, provider, method, payer_phone)
-      VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${currency}, 'notchpay', 'online', ${directPhone ?? (input.payerPhone || null)}) RETURNING id`);
+    const rows = await db.execute(sql`INSERT INTO wallet_topups (user_id, wallet_id, amount_minor, currency_code, provider, method, payer_phone, pays_order)
+      VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${currency}, 'notchpay', 'online', ${directPhone ?? (input.payerPhone || null)}, ${input.forPayment === true})
+      RETURNING id`);
     const topupId = (rows[0] as { id: string }).id;
     const started = await startNotchpayPayment(c.env, {
       reference: topupId,
@@ -340,6 +346,13 @@ walletRoutes.post("/topups/:id/cancel", async (c) => {
   return c.json({ ok: true });
 });
 
+/** A real top-up pays what is still owed (rides, cancellation fees); one made to pay a purchase does not. */
+async function settleDuesAfterTopup(db: AppEnv["Variables"]["db"], topupId: string, userId: string) {
+  const [t] = (await db.execute(sql`SELECT pays_order AS "paysOrder" FROM wallet_topups WHERE id = ${topupId}`)) as unknown as { paysOrder: boolean }[];
+  if (t?.paysOrder) return;
+  await settleDuesFromWallet(db, userId).catch((e) => console.error("settle dues", e));
+}
+
 async function syncNotchpay(env: AppEnv["Bindings"], db: AppEnv["Variables"]["db"], topupId: string) {
   const rows = await db.execute(sql`SELECT amount_minor::float8 AS "amountMinor", currency_code AS currency, status FROM wallet_topups
     WHERE id = ${topupId} AND provider = 'notchpay'`);
@@ -353,7 +366,8 @@ async function syncNotchpay(env: AppEnv["Bindings"], db: AppEnv["Variables"]["db
       console.error("notchpay amount mismatch", topupId);
       return;
     }
-    await creditTopup(db, topupId, null, p.reference);
+    const credited = await creditTopup(db, topupId, null, p.reference);
+    if (credited) await settleDuesAfterTopup(db, topupId, credited.userId);
   } else if (["failed", "canceled", "expired"].includes(p.status)) {
     const changed = await db.execute(sql`UPDATE wallet_topups SET status = ${p.status === "canceled" ? "cancelled" : "failed"}, updated_at = now()
       WHERE id = ${topupId} AND status = 'pending' RETURNING user_id AS "userId"`);
@@ -410,6 +424,12 @@ walletRoutes.post("/withdrawals", async (c) => {
     const ws = await tx.execute(sql`SELECT id FROM wallets WHERE user_id = ${user.id} AND currency_code = ${input.currency}`);
     const wallet = (ws[0] as { id: string } | undefined)?.id;
     if (!wallet) throw new ApiError(409, "insufficient_funds");
+    // A debt (ride or cancellation fee not paid) stays covered: only what is left beyond it can be withdrawn.
+    const due = await dueTotal(tx, user.id, input.currency);
+    if (due > 0) {
+      const [w] = (await tx.execute(sql`SELECT ${TOTAL_SQL}::float8 AS total FROM wallets WHERE id = ${wallet} FOR UPDATE`)) as unknown as { total: number }[];
+      if (Number(w?.total ?? 0) - due < input.amountMinor) throw new ApiError(409, "insufficient_funds");
+    }
     const rows = await tx.execute(sql`INSERT INTO withdrawals (user_id, wallet_id, amount_minor, fee_minor, net_minor, source, currency_code, method, account_number, account_name)
       VALUES (${user.id}, ${wallet}, ${input.amountMinor}, ${feeMinor}, ${netMinor}, ${input.source}, ${input.currency}, ${input.method}, ${input.accountNumber}, ${input.accountName})
       RETURNING id`);
@@ -516,6 +536,7 @@ walletAdminRoutes.post("/topups/:id", async (c) => {
     if (input.note) await c.var.db.execute(sql`UPDATE wallet_topups SET note = ${input.note} WHERE id = ${id}`);
     const done = await creditTopup(c.var.db, id, actor.id);
     if (!done) throw new ApiError(409, "topup_not_pending");
+    await settleDuesAfterTopup(c.var.db, id, done.userId);
   } else {
     if (!input.note) throw new ApiError(422, "note_required");
     const upd = await c.var.db.execute(sql`UPDATE wallet_topups SET status = 'failed', note = ${input.note}, reviewed_by = ${actor.id},
