@@ -15,7 +15,7 @@ import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../
 import { recordClick } from "../../lib/smartSearch";
 import { KnownHotels } from "./KnownHotels";
 import {
-  AMENITIES, LODGING_TYPES, POLICIES, SCORE_KEYS, STAY_STATES, UNIT_KINDS, addDays, formatDay, nightsBetween, today, tx, usePlaceAction,
+  AMENITIES, LODGING_TYPES, POLICIES, SCORE_KEYS, STAY_STATES, UNIT_KINDS, addDays, stayUnit, formatDay, nightsBetween, today, tx, usePlaceAction,
   type PlaceBooking, type PlacePage, type PlaceResult, type PlaceUnit,
 } from "../../lib/place";
 
@@ -404,7 +404,7 @@ export function EstablishmentView({ page, preview = false }: { page: PlacePage; 
           <p className="text-sm text-slate-600">{l("Les chambres et les prix arrivent bientôt.", "Rooms and prices are coming soon.")}</p>
         </Section>
       ) : (
-      <Section title={l("Choisir un logement", "Choose a room")}>
+      <Section title={units.some((u) => u.kind === "conference") ? l("Chambres, suites et salles de conférence", "Rooms, suites and conference rooms") : l("Choisir un logement", "Choose a room")}>
         <div className="space-y-2.5">
           <DateFields checkin={checkin} checkout={checkout} setCheckin={setCheckin} setCheckout={setCheckout} lang={lang} />
           <Counter value={guests} set={setGuests} label={l("Personnes", "Guests")} />
@@ -415,7 +415,7 @@ export function EstablishmentView({ page, preview = false }: { page: PlacePage; 
           )}
         </div>
         <div className="mt-4 space-y-3">
-          {units.map((u) => {
+          {[...units].sort((a, b) => Number(a.kind === "conference") - Number(b.kind === "conference")).map((u) => {
             const photos = page.photos.filter((p) => p.unitId === u.id);
             const ok = u.stay && u.stay.available > 0 && u.stay.totalMinor != null;
             return (
@@ -424,19 +424,19 @@ export function EstablishmentView({ page, preview = false }: { page: PlacePage; 
                 <div className="space-y-1.5 p-3.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h3 className="font-display font-extrabold">{u.name}</h3>
-                    <span className="whitespace-nowrap font-extrabold text-brand-700">{formatMoney(u.priceNightMinor, e.currency, lang)}<span className="text-xs font-medium text-slate-500">{l(" /nuit", " /night")}</span></span>
+                    <span className="whitespace-nowrap font-extrabold text-brand-700">{formatMoney(u.priceNightMinor, e.currency, lang)}<span className="text-xs font-medium text-slate-500"> /{stayUnit(u.kind, 1, lang)}</span></span>
                   </div>
                   <p className="text-[13px] text-slate-600">{[tx(lang, UNIT_KINDS[u.kind] ?? UNIT_KINDS.other), l(`${u.maxGuests} pers. max.`, `up to ${u.maxGuests}`), u.beds,
-                    u.sizeM2 ? `${u.sizeM2} m²` : null, u.minNights > 1 ? l(`${u.minNights} nuits min.`, `${u.minNights} nights min.`) : null].filter(Boolean).join(" · ")}</p>
+                    u.sizeM2 ? `${u.sizeM2} m²` : null, u.minNights > 1 ? `${u.minNights} ${stayUnit(u.kind, u.minNights, lang)} min.` : null].filter(Boolean).join(" · ")}</p>
                   {u.description && <p className="text-sm text-slate-700">{u.description}</p>}
                   {u.amenities.length > 0 && <p className="text-[13px] text-slate-600">{u.amenities.filter((a) => AMENITIES[a]).map((a) => tx(lang, AMENITIES[a].t)).join(" · ")}</p>}
                   {u.stayFeeMinor > 0 && <p className="text-[13px] text-slate-600">{l("Frais de séjour", "Stay fee")} : {formatMoney(u.stayFeeMinor, e.currency, lang)}</p>}
                   {!preview && u.stay && (
                     <div className="flex items-center justify-between gap-2 pt-1.5">
-                      {ok ? <span className="text-sm">{l(`${u.stay.nights} nuit${(u.stay.nights ?? 0) > 1 ? "s" : ""} : `, `${u.stay.nights} night${(u.stay.nights ?? 0) > 1 ? "s" : ""}: `)}
+                      {ok ? <span className="text-sm">{`${u.stay.nights} ${stayUnit(u.kind, u.stay.nights ?? 0, lang)}${lang === "en" ? ":" : " :"} `}
                         <b>{formatMoney(u.stay.totalMinor!, e.currency, lang)}</b></span>
                         : <span className="text-sm font-semibold text-red-700">{u.stay.error === "place_too_many_guests" ? l("Trop de personnes", "Too many guests")
-                          : u.stay.error === "place_min_nights" ? l(`${u.minNights} nuits minimum`, `${u.minNights} nights minimum`) : l("Complet à ces dates", "Full on these dates")}</span>}
+                          : u.stay.error === "place_min_nights" ? `${u.minNights} ${stayUnit(u.kind, u.minNights, lang)} minimum` : l("Complet à ces dates", "Full on these dates")}</span>}
                       <button type="button" className="btn-primary px-5" disabled={!ok || datesChanged || nights < 1} onClick={() => book(u)}>{l("Réserver", "Book")}</button>
                     </div>
                   )}
@@ -712,6 +712,10 @@ export function StayPage({ extra }: { extra?: (b: PlaceBooking, reload: () => vo
           {b.refundedMinor > 0 && <div className="flex justify-between text-emerald-700"><span>{l("Remboursé", "Refunded")}</span><b>{formatMoney(b.refundedMinor, b.currency, lang)}</b></div>}
           <p className="mt-2 text-xs text-slate-500">{tx(lang, POLICIES[b.cancellationPolicy]?.d ?? POLICIES.moderate.d)}</p>
           {b.cancelReason && <p className="mt-2 text-xs text-slate-600">{l("Annulation", "Cancellation")} : {b.cancelReason}</p>}
+          <button type="button" className="mt-3 min-h-[44px] text-sm font-semibold text-brand-700 underline" disabled={busy}
+            onClick={() => run(() => api.post(`/me/place/bookings/${id}/receipt`, {}), () => l("Reçu envoyé à votre adresse e-mail.", "Receipt sent to your e-mail address."))}>
+            {l("Recevoir mon reçu par e-mail", "Get my receipt by e-mail")}
+          </button>
         </div>
         {extra?.(b, () => run(load))}
         {b.status === "confirmed" && b.refundIfCancelled != null && (

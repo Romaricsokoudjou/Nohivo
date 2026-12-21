@@ -22,7 +22,7 @@ import { move, platformWalletId, walletId, type Executor } from "./wallet";
  */
 
 export const LODGING_TYPES = ["hotel", "residence", "apartment", "studio", "villa", "house", "guesthouse", "lodge", "hostel", "other"] as const;
-export const UNIT_KINDS = ["room", "suite", "apartment", "studio", "villa", "house", "dorm", "other"] as const;
+export const UNIT_KINDS = ["room", "suite", "apartment", "studio", "villa", "house", "dorm", "conference", "other"] as const;
 export const AMENITIES = [
   "wifi", "air_conditioning", "parking", "pool", "restaurant", "security", "hot_water", "kitchen", "tv", "gym", "cleaning",
   "reception_24h", "breakfast", "airport_shuttle", "laundry", "generator", "balcony", "sea_view", "family", "pets", "accessible", "workspace",

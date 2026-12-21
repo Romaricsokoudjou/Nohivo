@@ -4,7 +4,7 @@ import { Alert, Spinner } from "../ui";
 import { api, fileUrl, formatMoney, toMinor } from "../../lib/api";
 import { shrinkImage } from "../../lib/images";
 import { useI18n } from "../../lib/i18n";
-import { AMENITIES, POLICIES, UNIT_KINDS, addDays, formatDay, today, tx, usePlaceAction } from "../../lib/place";
+import { AMENITIES, POLICIES, UNIT_KINDS, addDays, formatDay, stayUnit, today, tx, usePlaceAction } from "../../lib/place";
 
 /**
  * Managing one NOHIVO PLACE establishment: texts and conditions, rooms and flats, photos, prices by period, blocked dates
@@ -140,14 +140,14 @@ function UnitForm({ establishmentId, currency, unit, onDone }: { establishmentId
           <select className="input mt-1" value={f.kind} onChange={(ev) => set("kind", ev.target.value)}>
             {Object.entries(UNIT_KINDS).map(([k, t]) => <option key={k} value={k}>{tx(lang, t)}</option>)}
           </select></label>
-        <label className="block text-sm font-semibold">{l(`Prix par nuit (${currency})`, `Price per night (${currency})`)}<input className="input mt-1" inputMode="decimal" value={f.price} onChange={num("price")} /></label>
+        <label className="block text-sm font-semibold">{l(`Prix par ${stayUnit(f.kind, 1, lang)} (${currency})`, `Price per ${stayUnit(f.kind, 1, lang)} (${currency})`)}<input className="input mt-1" inputMode="decimal" value={f.price} onChange={num("price")} /></label>
         <label className="block text-sm font-semibold">{l(`Frais par séjour (${currency})`, `Fee per stay (${currency})`)}<input className="input mt-1" inputMode="decimal" value={f.stayFee} onChange={num("stayFee")} /></label>
         <label className="block text-sm font-semibold">{l("Nombre de logements identiques", "Number of identical rooms")}<input className="input mt-1" inputMode="numeric" value={f.quantity} onChange={num("quantity")} /></label>
         <label className="block text-sm font-semibold">{l("Personnes au maximum", "Guests at most")}<input className="input mt-1" inputMode="numeric" value={f.maxGuests} onChange={num("maxGuests")} /></label>
         <label className="block text-sm font-semibold">{l("Lits", "Beds")}<input className="input mt-1" value={f.beds} onChange={(ev) => set("beds", ev.target.value)} /></label>
         <label className="block text-sm font-semibold">{l("Surface (m²)", "Size (m²)")}<input className="input mt-1" inputMode="numeric" value={f.sizeM2} onChange={num("sizeM2")} /></label>
-        <label className="block text-sm font-semibold">{l("Nuits minimum", "Minimum nights")}<input className="input mt-1" inputMode="numeric" value={f.minNights} onChange={num("minNights")} /></label>
-        <label className="block text-sm font-semibold">{l("Nuits maximum", "Maximum nights")}<input className="input mt-1" inputMode="numeric" value={f.maxNights} onChange={num("maxNights")} /></label>
+        <label className="block text-sm font-semibold">{l(`${f.kind === "conference" ? "Jours" : "Nuits"} minimum`, `Minimum ${stayUnit(f.kind, 2, lang)}`)}<input className="input mt-1" inputMode="numeric" value={f.minNights} onChange={num("minNights")} /></label>
+        <label className="block text-sm font-semibold">{l(`${f.kind === "conference" ? "Jours" : "Nuits"} maximum`, `Maximum ${stayUnit(f.kind, 2, lang)}`)}<input className="input mt-1" inputMode="numeric" value={f.maxNights} onChange={num("maxNights")} /></label>
       </div>
       <label className="block text-sm font-semibold">{l("Description", "Description")}<textarea className="input mt-1 min-h-20" value={f.description} onChange={(ev) => set("description", ev.target.value)} /></label>
       <div><p className="mb-1.5 text-sm font-semibold">{l("Équipements du logement", "Room amenities")}</p><AmenityPicker value={f.amenities} onChange={(v) => set("amenities", v)} /></div>
@@ -180,8 +180,8 @@ export function UnitsManager({ data, reload }: { data: ManagedData; reload: () =
         <div key={u.id} className={`flex items-start justify-between gap-3 rounded-2xl border bg-white p-3 ${u.active ? "border-slate-200" : "border-dashed border-slate-300 opacity-70"}`}>
           <div className="min-w-0">
             <p className="font-bold">{u.name} <span className="text-sm font-normal text-slate-500">× {u.quantity}</span></p>
-            <p className="text-sm text-slate-600">{formatMoney(u.priceNightMinor, e.currency, lang)}{l(" /nuit", " /night")} · {l(`${u.maxGuests} pers.`, `${u.maxGuests} guests`)}
-              {u.minNights > 1 ? ` · ${l(`${u.minNights} nuits min.`, `${u.minNights} nights min.`)}` : ""}{!u.active ? ` · ${l("fermé", "closed")}` : ""}</p>
+            <p className="text-sm text-slate-600">{formatMoney(u.priceNightMinor, e.currency, lang)} /{stayUnit(u.kind, 1, lang)} · {l(`${u.maxGuests} pers.`, `${u.maxGuests} guests`)}
+              {u.minNights > 1 ? ` · ${u.minNights} ${stayUnit(u.kind, u.minNights, lang)} min.` : ""}{!u.active ? ` · ${l("fermé", "closed")}` : ""}</p>
           </div>
           <div className="flex shrink-0 gap-1">
             <button type="button" className="rounded-lg p-2 hover:bg-slate-100" onClick={() => setEditing(u.id)} aria-label={l("Modifier", "Edit")}><Pencil className="h-4 w-4" aria-hidden="true" /></button>
