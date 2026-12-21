@@ -30,7 +30,7 @@ import { jobsRoutes } from "./routes/jobs";
 import { messageRoutes } from "./routes/messages";
 import { pushRoutes } from "./routes/push";
 import { companyRoutes } from "./routes/company";
-import { mobilityRoutes } from "./routes/mobility";
+import { alertUnpaidRides, mobilityRoutes } from "./routes/mobility";
 import { placesAdminRoutes, placesRoutes } from "./routes/places";
 import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/wallet";
 
@@ -330,6 +330,9 @@ export default {
         // Every 10 minutes: the next follow-up question of each NOHIVO PLACE stay.
         .then(() => sendPlaceFollowups(env, db))
         .catch((e) => console.error("place follow-ups failed", e))
+        // Every 10 minutes: rides finished and still not paid after 30 minutes are reported to the administrators.
+        .then(() => alertUnpaidRides(db))
+        .catch((e) => console.error("unpaid rides alert failed", e))
         // Every 10 minutes: NOHIVO SMART SEARCH index of the shop (new or changed products).
         .then(() => indexShop(env, db, 60))
         .catch((e) => console.error("smart search index failed", e))

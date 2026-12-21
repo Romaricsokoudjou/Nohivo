@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CalendarDays, Navigation, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench, GraduationCap, Monitor } from "lucide-react";
 import { Alert, Field, Spinner, Stars } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
+import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 import { api, formatMoney, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { lessonLabel } from "../../lib/lessons";
@@ -410,15 +411,7 @@ function PaymentBlock({ data, busy, act }: { data: Detail; busy: boolean; act: A
     return <p className="text-sm text-slate-600">{l(`${money(b.paidMinor)} remboursés sur le portefeuille du client.`, `${money(b.paidMinor)} refunded to the client's wallet.`)}</p>;
   }
   if (client && b.priceMinor && ["accepted", "on_the_way", "arrived", "in_progress", "completed"].includes(b.status)) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gold-300 bg-amber-50 p-3 text-sm">
-        <span className="flex-1 text-amber-900">{l("Payez en toute sécurité avec votre portefeuille : le professionnel n'est payé qu'après votre confirmation.", "Pay safely with your wallet: the professional is only paid after you confirm.")}</span>
-        <button className="btn-gold" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/pay`), l("Paiement effectué.", "Payment done."))}>
-          <WalletIcon className="h-4 w-4" aria-hidden="true" />{l(`Payer ${money(b.priceMinor)}`, `Pay ${money(b.priceMinor)}`)}
-        </button>
-        <Link className="text-xs text-amber-900 underline" to="/portefeuille">{l("Recharger", "Top up")}</Link>
-      </div>
-    );
+    return <BookingPay bookingId={b.id} amountMinor={b.priceMinor} label={l(`Payer ${money(b.priceMinor)}`, `Pay ${money(b.priceMinor)}`)} busy={busy} act={act} />;
   }
   return null;
 }
@@ -560,5 +553,28 @@ function ReviewBox({ data, busy, act }: { data: Detail; busy: boolean; act: Act 
         <button className="btn-primary" disabled={busy || rating === 0}>{l("Publier mon avis", "Publish my review")}</button>
       </form>
     </Box>
+  );
+}
+
+/**
+ * The client pays the agreed price (Romaric, 2026-12-20): Mobile Money first, or the wallet when it holds enough. Mobile
+ * Money arrives on the wallet, then NOHIVO holds the payment until the client confirms the job, as before.
+ */
+function BookingPay({ bookingId, amountMinor, label, busy, act }: { bookingId: string; amountMinor: number; label: string; busy: boolean; act: Act }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const pay = usePayState("momo");
+  const { info, reload } = useWalletInfo();
+  const momo = useMomoPay();
+  const payNow = async () => { await api.post(`/bookings/${bookingId}/pay`); };
+  return (
+    <div className="space-y-3 rounded-xl border border-gold-300 bg-amber-50 p-3 text-sm">
+      {momo.element}
+      <PayChoice methods={["momo", "wallet"]} method={pay.method} onMethod={pay.setMethod} momo={pay.momo} onMomo={pay.setMomo} amountMinor={amountMinor} wallet={info} />
+      <button className="btn-gold w-full" disabled={busy || momo.waiting || !payReady(pay.method, pay.momo, amountMinor, info)}
+        onClick={() => act(async () => { if (pay.method === "momo") await momo.run(amountMinor, pay.momo, payNow); else await payNow(); reload(); }, l("Paiement effectué.", "Payment done."))}>
+        <WalletIcon className="h-4 w-4" aria-hidden="true" />{label}
+      </button>
+    </div>
   );
 }

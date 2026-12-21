@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { FileText, KeyRound, ShieldCheck, Truck, Wallet } from "lucide-react";
+import { FileText, KeyRound, ShieldCheck, Truck } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
 import { PhoneInput } from "../../components/PhoneInput";
 import { api, fileUrl, formatMoney } from "../../lib/api";
@@ -12,6 +12,7 @@ import { useStoreAction } from "../../lib/store";
 import { OrderAfterSales } from "./StoreAfterSales";
 import { ORDER_STATUS, orderStatusLabel, type ClientOrder, type StoreOrderStatus } from "../../lib/storeOrders";
 import { readZone, zoneForOrder } from "../../lib/storeZone";
+import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 
 interface Quote {
   currency: string; unitPriceMinor: number; itemsMinor: number; deliveryMinor: number | null; totalMinor: number | null; available: number; sameCountry?: boolean; needsDeliveryQuote?: boolean;
@@ -42,6 +43,10 @@ export function StoreCheckoutPage() {
   const [qty, setQty] = useState(1);
   const [f, setF] = useState({ name: "", phone: "", country: "", city: "", address: "", note: "" });
   const [quote, setQuote] = useState<Quote | null>(null);
+  // Mobile Money first, the wallet when it holds enough (Romaric, 2026-12-20).
+  const pay = usePayState("momo");
+  const { info: walletInfo } = useWalletInfo(!!user);
+  const momo = useMomoPay();
   useEffect(() => {
     if (user) setF((p) => ({ ...p, name: p.name || `${user.firstName} ${user.lastName}`.trim(), phone: p.phone || user.phone || "", country: p.country || user.countryCode }));
   }, [user]);
@@ -54,7 +59,8 @@ export function StoreCheckoutPage() {
   if (loading) return <Spinner />;
   if (!user) return <div className="card p-6 text-center"><Link to={`/connexion?next=${encodeURIComponent(`/boutique/commande?variante=${variantId}`)}`} className="btn-primary inline-flex">{l("Se connecter pour commander", "Sign in to order")}</Link></div>;
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
-  const enough = quote && quote.totalMinor !== null && quote.walletMinor >= quote.totalMinor;
+  const enough = !!quote && quote.totalMinor !== null && payReady(pay.method, pay.momo, quote.totalMinor,
+    walletInfo ? { ...walletInfo, totalMinor: quote.walletMinor } : null);
   const askPrice = !!quote?.needsDeliveryQuote;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -66,12 +72,14 @@ export function StoreCheckoutPage() {
       }).then(() => navigate("/boutique/commandes", { replace: true })));
       return;
     }
-    action.run(() => api.post<{ id: string }>("/store/orders", {
+    const order = () => api.post<{ id: string }>("/store/orders", {
       variantId, quantity: qty, deliveryName: f.name, deliveryPhone: f.phone, deliveryCountry: f.country, deliveryCity: f.city,
       deliveryAddress: f.address, deliveryNote: f.note || undefined,
       // The zone chosen in the Boutique: only the suppliers there are called.
       zone: zoneForOrder(readZone(), user.countryCode),
-    }).then((r) => navigate(`/boutique/commandes/${r.id}`, { replace: true })));
+    }).then((r) => navigate(`/boutique/commandes/${r.id}`, { replace: true }));
+    // Mobile Money: the amount arrives on the wallet, then the order is paid from it at once.
+    action.run(() => (pay.method === "momo" && quote?.totalMinor ? momo.run(quote.totalMinor, pay.momo, order) : order()));
   };
   return (
     <form onSubmit={submit} className="mx-auto max-w-xl space-y-5">
@@ -113,16 +121,18 @@ export function StoreCheckoutPage() {
               : <span className="font-semibold text-emerald-700">{!quote.deliveryMinor ? (quote.sameCountry ? l("Gratuite", "Free") : l("Offerte par NOHIVO", "Free, paid by NOHIVO")) : formatMoney(quote.deliveryMinor, quote.currency, lang)}</span>}</div>
           <div className="flex justify-between border-t border-slate-100 pt-2 text-base"><span className="font-semibold">{l("Total", "Total")}</span>
             <span className="font-display font-bold">{quote.totalMinor === null ? "—" : formatMoney(quote.totalMinor, quote.currency, lang)}</span></div>
-          <div className="flex justify-between text-slate-600"><span className="flex items-center gap-1"><Wallet className="h-4 w-4" aria-hidden="true" />{l("Mon portefeuille", "My wallet")}</span>
-            <span>{formatMoney(quote.walletMinor, quote.currency, lang)}</span></div>
-          {quote.totalMinor !== null && !enough && !quote.needsDeliveryQuote && (
-            <Alert kind="info">{l("Le solde du portefeuille ne suffit pas.", "The wallet balance is not enough.")} <Link to="/portefeuille" className="font-semibold underline">{l("Recharger", "Top up")}</Link></Alert>
-          )}
         </section>
       )}
+      {quote && !quote.needsDeliveryQuote && (
+        <section className="card p-5">
+          <PayChoice methods={["momo", "wallet"]} method={pay.method} onMethod={pay.setMethod} momo={pay.momo} onMomo={pay.setMomo}
+            amountMinor={quote.totalMinor} wallet={walletInfo ? { ...walletInfo, totalMinor: quote.walletMinor } : null} />
+        </section>
+      )}
+      {momo.element}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
-      <button className="btn-primary w-full py-3 text-base" disabled={action.busy || (!askPrice && !enough) || !quote}>
-        {askPrice ? l("Demander le prix de livraison", "Ask for the delivery price") : quote?.totalMinor != null ? l(`Payer ${formatMoney(quote.totalMinor, quote.currency, lang)} avec mon portefeuille`, `Pay ${formatMoney(quote.totalMinor, quote.currency, lang)} with my wallet`) : l("Payer avec mon portefeuille", "Pay with my wallet")}
+      <button className="btn-primary w-full py-3 text-base" disabled={action.busy || momo.waiting || (!askPrice && !enough) || !quote}>
+        {askPrice ? l("Demander le prix de livraison", "Ask for the delivery price") : quote?.totalMinor != null ? l(`Payer ${formatMoney(quote.totalMinor, quote.currency, lang)}`, `Pay ${formatMoney(quote.totalMinor, quote.currency, lang)}`) : l("Payer", "Pay")}
       </button>
     </form>
   );

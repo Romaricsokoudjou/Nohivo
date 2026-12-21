@@ -10,6 +10,7 @@ import { L, useAction } from "../../lib/jobs";
 import { useCities, useSearchCountry } from "../../lib/ref";
 import { FOOD_ACTIVE, foodStatusLabel, type Dish, type FoodOrder, type Restaurant } from "../../lib/business";
 import { SectionHeader, Segmented } from "../business/Listings";
+import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 
 type Mode = "delivery" | "takeaway";
 interface CartLine { dishId: string; name: string; option: string | null; unitMinor: number; quantity: number }
@@ -217,7 +218,11 @@ function Checkout({ restaurant: r, cart, setCart, onBack }: { restaurant: Restau
   const navigate = useNavigate();
   const [country] = useSearchCountry();
   const [mode, setMode] = useState<Mode>(r.delivery ? "delivery" : "takeaway");
-  const [pay, setPay] = useState<"wallet" | "cash">("wallet");
+  // Mobile Money first, the wallet when it holds enough, cash for takeaway (Romaric, 2026-12-20).
+  const payState = usePayState("momo");
+  const pay = payState.method;
+  const { info: walletInfo } = useWalletInfo(!!user);
+  const momo = useMomoPay();
   const [place, setPlace] = useState<{ lat: number; lng: number; address: string } | null>(null);
   const [searching, setSearching] = useState(false);
   const [phone, setPhone] = useState(user?.phone ?? "");
@@ -231,15 +236,24 @@ function Checkout({ restaurant: r, cart, setCart, onBack }: { restaurant: Restau
     api.post<{ deliveryMinor: number }>("/food/quote", { restaurantId: r.id, dropoff: { lat: place.lat, lng: place.lng } })
       .then((q) => setDelivery(q.deliveryMinor)).catch((e) => setMsg({ kind: "error", text: (e as Error).message === "outside_service_area" ? l("Adresse hors de la zone de livraison.", "Address outside the delivery area.") : l("Livraison indisponible pour cette adresse.", "Delivery unavailable for this address.") }));
   }, [mode, place, r.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (mode === "delivery") setPay("wallet"); }, [mode]);
+  useEffect(() => { if (mode === "delivery" && payState.method === "cash") payState.setMethod("momo"); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = subtotal + (mode === "delivery" ? delivery ?? 0 : 0);
   const qty = (i: number, d: number) => setCart(cart.map((c, j) => (j === i ? { ...c, quantity: c.quantity + d } : c)).filter((c) => c.quantity > 0));
   const order = () => {
     if (!user) return navigate(`/connexion?next=${encodeURIComponent(`/restaurants/${r.slug}`)}`);
     if (mode === "delivery" && (!place || delivery == null)) return setMsg({ kind: "error", text: l("Choisissez l'adresse de livraison.", "Choose the delivery address.") });
     run(async () => {
+      if (pay === "momo") {
+        await momo.run(total, payState.momo, async () => { await placeOrder("wallet"); });
+        return;
+      }
+      await placeOrder(pay);
+    });
+  };
+  const placeOrder = async (paymentMethod: "wallet" | "cash") => {
+    {
       const res = await api.post<{ order: { id: string } }>("/food/orders", {
-        restaurantId: r.id, mode, paymentMethod: pay,
+        restaurantId: r.id, mode, paymentMethod,
         items: cart.map((c) => ({ dishId: c.dishId, quantity: c.quantity, option: c.option ?? undefined })),
         dropoff: mode === "delivery" ? { lat: place!.lat, lng: place!.lng } : undefined,
         dropoffAddress: mode === "delivery" ? place!.address : undefined,
@@ -247,7 +261,7 @@ function Checkout({ restaurant: r, cart, setCart, onBack }: { restaurant: Restau
       });
       setCart([]);
       navigate(`/restaurants/commandes/${res.order.id}`);
-    });
+    }
   };
   if (!cart.length) { onBack(); return null; }
   const Radio = ({ on, title, sub, onClick }: { on: boolean; title: string; sub: string; onClick: () => void }) => (
@@ -285,7 +299,9 @@ function Checkout({ restaurant: r, cart, setCart, onBack }: { restaurant: Restau
           </>
         )}
         <h2 className="font-display font-extrabold">{l("Paiement", "Payment")}</h2>
-        <Segmented items={mode === "delivery" ? [["wallet", l("Portefeuille", "Wallet")]] : [["wallet", l("Portefeuille", "Wallet")], ["cash", l("Espèces", "Cash")]]} value={pay} onChange={(v) => setPay(v as typeof pay)} />
+        <PayChoice methods={mode === "delivery" ? ["momo", "wallet"] : ["momo", "wallet", "cash"]} method={pay} onMethod={payState.setMethod}
+          momo={payState.momo} onMomo={payState.setMomo} amountMinor={total} wallet={walletInfo} />
+        {momo.element}
         <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={l("Note pour le restaurant (facultatif)", "Note for the restaurant (optional)")} />
         <div className="rounded-2xl border border-slate-200 bg-white px-3.5 py-1 text-sm">
           <div className="flex justify-between py-2"><span className="text-slate-600">{l("Plats", "Dishes")}</span><span className="font-semibold">{formatMoney(subtotal, r.currency, lang)}</span></div>
@@ -293,7 +309,7 @@ function Checkout({ restaurant: r, cart, setCart, onBack }: { restaurant: Restau
           <div className="flex justify-between py-2"><span className="text-slate-600">Total</span><span className="font-extrabold">{formatMoney(total, r.currency, lang)}</span></div>
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-        <button type="button" className="btn-gold h-13 w-full" style={{ height: 52 }} disabled={busy || !r.isOpen} onClick={order}>{l("Commander", "Order")} · {formatMoney(total, r.currency, lang)}</button>
+        <button type="button" className="btn-gold h-13 w-full" style={{ height: 52 }} disabled={busy || momo.waiting || !r.isOpen || !payReady(pay, payState.momo, total, walletInfo)} onClick={order}>{l("Commander", "Order")} · {formatMoney(total, r.currency, lang)}</button>
       </div>
       {searching && (
         <PlaceSearch

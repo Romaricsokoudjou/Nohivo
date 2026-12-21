@@ -6,7 +6,7 @@ import { Avatar } from "../../components/ProCard";
 import { PhoneInput } from "../../components/PhoneInput";
 import { RideMap, type MapHandle } from "../../components/RideMap";
 import { PlaceSearch, placeWithRelation, type FoundPlace } from "../../components/PlaceSearch";
-import { QuickTopup } from "../Wallet";
+import { PayChoice, payReady, usePayState, useWalletInfo } from "../../components/PayChoice";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -66,11 +66,8 @@ export function GoOrderPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
-  // NOHIVO RIDE (Romaric, 2026-12-20): every ride and delivery is paid with the wallet; what is missing is topped up here.
-  const pay = "wallet" as const;
-  const [walletKey, setWalletKey] = useState(0);
-  const [wallet, setWallet] = useState<{ currency: string; balanceMinor: number; bonusMinor: number; totalMinor?: number } | null>(null);
-  const [bonusBp, setBonusBp] = useState(350);
+  // NOHIVO RIDE (Romaric, 2026-12-20, 23:50 UTC): Mobile Money, the wallet (only with enough on it) or cash; paid on arrival.
+  const payState = usePayState("momo");
 
   const map = useRef<MapHandle | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -91,11 +88,6 @@ export function GoOrderPage() {
     api.get<{ tariffs: Tariff[] }>(`/mobility/tariffs?country=${country}`).then((r) => setTariffs(r.tariffs.filter((t) => t.service === "go"))).catch(() => setTariffs([]));
   }, [country]);
 
-  useEffect(() => {
-    if (!user) return;
-    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number; totalMinor?: number }[]; referral: { bonusRateBp: number } }>("/me/wallet")
-      .then((r) => { setWallet(r.wallets[0] ?? null); setBonusBp(r.referral.bonusRateBp); }).catch(() => setWallet(null));
-  }, [user, walletKey]);
   useEffect(() => {
     if (!user) return;
     // Recent destinations, newest first, each place once.
@@ -175,8 +167,8 @@ export function GoOrderPage() {
 
   const quote = vehicle ? quotes[vehicle] : undefined;
   const price = quote && "priceMinor" in quote ? quote : null;
-  const spendable = wallet && price && wallet.currency === price.currencyCode ? (wallet.totalMinor ?? wallet.balanceMinor + wallet.bonusMinor) : null;
-  const walletEnough = spendable != null && price != null && spendable >= price.priceMinor;
+  const { info: walletInfo } = useWalletInfo(!!user);
+  const walletEnough = payReady(payState.method, payState.momo, price?.priceMinor ?? null, walletInfo);
 
   /** Shows these points on the map (which stops above the sheet, or beside the side panel). */
   const focus = useCallback((points: Point[]) => {
@@ -298,11 +290,16 @@ export function GoOrderPage() {
         ...(forOther ? { recipientName: other.name, recipientPhone: other.phone } : {}),
         scheduledAt: later ? localInputToIso(when) : undefined,
         note: note || undefined,
-        paymentMethod: pay,
+        paymentMethod: payState.method,
       });
       navigate(`/courses/${r.ride.id}`);
     } catch (err) {
       const e2 = err as ApiRequestError;
+      // A ride or a cancellation fee still to pay: straight to it.
+      if (e2.code === "ride_payment_due") {
+        const d = await api.get<{ due: { id: string }[] }>("/mobility/payments-due").catch(() => null);
+        if (d?.due[0]) return navigate(`/courses/${d.due[0].id}`);
+      }
       setError(e2.issues?.length ? errorText("validation_failed") : errorText(e2.code));
     } finally {
       setBusy(false);
@@ -584,18 +581,9 @@ export function GoOrderPage() {
                           placeholder={l("Ex. portail vert, appeler en arrivant", "e.g. green gate, call on arrival")} />
                       )}
 
-                      {user && price && (
-                        walletEnough ? (
-                          <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-900">
-                            {l("Payé avec votre portefeuille", "Paid from your wallet")} · {formatMoney(spendable ?? 0, price.currencyCode, lang)} {l("disponibles", "available")}
-                            <span className="block text-xs text-brand-700">+{formatMoney(Math.floor((price.priceMinor * bonusBp) / 10000), price.currencyCode, lang)} {l("de bonus", "bonus")}</span>
-                          </p>
-                        ) : (
-                          <div className="space-y-2">
-                            <Alert kind="info">{l(`Il manque ${formatMoney(price.priceMinor - (spendable ?? 0), price.currencyCode, lang)} pour commander.`, `${formatMoney(price.priceMinor - (spendable ?? 0), price.currencyCode, lang)} is missing to order.`)}</Alert>
-                            <QuickTopup missingMinor={price.priceMinor - (spendable ?? 0)} onDone={() => setWalletKey((k) => k + 1)} />
-                          </div>
-                        )
+                      {user && (
+                        <PayChoice methods={["momo", "wallet", "cash"]} method={payState.method} onMethod={payState.setMethod}
+                          momo={payState.momo} onMomo={payState.setMomo} amountMinor={price?.priceMinor ?? null} wallet={walletInfo} />
                       )}
                     </>
                   )}
