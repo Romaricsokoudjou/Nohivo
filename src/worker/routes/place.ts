@@ -15,6 +15,7 @@ import {
   AMENITIES, LODGING_TYPES, POLICIES, UNIT_KINDS, adminsWith, bookingRef, cancelBooking, clientRefundNow, createBooking, freeUnits, loadBooking,
   quoteStay, stayState, tell,
 } from "../lib/place";
+import { sendPlaceReceipt } from "../lib/placeReceipt";
 
 /**
  * NOHIVO PLACE routes.
@@ -225,8 +226,10 @@ myPlaceBookingRoutes.post("/", async (c) => {
     const q = b.quote;
     const ref = bookingRef(b.number);
     const dates = `${input.checkin} → ${input.checkout}`;
+    // In the app and on the phone; the e-mail is the full receipt (quittance de paiement), sent just after.
     await tell(c.env, db, user.id, "place.booking.confirmed", { fr: `Réservation confirmée ${ref}`, en: `Booking confirmed ${ref}` },
-      { fr: `${q.establishmentName} · ${q.unitName} · ${dates}`, en: `${q.establishmentName} · ${q.unitName} · ${dates}` }, `/hebergement/sejours/${b.id}`, { email: true });
+      { fr: `${q.establishmentName} · ${q.unitName} · ${dates}`, en: `${q.establishmentName} · ${q.unitName} · ${dates}` }, `/hebergement/sejours/${b.id}`);
+    await sendPlaceReceipt(c.env, db, b.id);
     await tell(c.env, db, q.ownerId, "place.owner.booking", { fr: `Nouvelle réservation ${ref}`, en: `New booking ${ref}` },
       { fr: `${q.unitName} · ${dates} · ${input.guests} pers.`, en: `${q.unitName} · ${dates} · ${input.guests} guests` }, `/place/reservations/${b.id}`, { email: true });
   }
@@ -267,6 +270,19 @@ myPlaceBookingRoutes.get("/:id", async (c) => {
   const core = await loadBooking(db, id);
   const refundIfCancelled = core.status === "confirmed" && core.hoursBefore > 0 ? clientRefundNow(core) : null;
   return c.json({ booking: { ...withState([b])[0], refundIfCancelled } });
+});
+
+/** Sends the stay's receipt again to the client's e-mail address. */
+myPlaceBookingRoutes.post("/:id/receipt", async (c) => {
+  const user = requireUser(c);
+  const id = c.req.param("id");
+  if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "place_booking_not_found");
+  const own = await c.var.db.execute(sql`SELECT 1 FROM lodging_bookings WHERE id = ${id} AND client_id = ${user.id}`);
+  if (!own.length) throw new ApiError(404, "place_booking_not_found");
+  const result = await sendPlaceReceipt(c.env, c.var.db, id);
+  if (result === "no_email") throw new ApiError(422, "email_required");
+  if (result !== "sent") throw new ApiError(503, "mail_unavailable");
+  return c.json({ ok: true });
 });
 
 myPlaceBookingRoutes.post("/:id/cancel", async (c) => {

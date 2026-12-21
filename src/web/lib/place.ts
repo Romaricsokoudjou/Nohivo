@@ -32,8 +32,16 @@ export const UNIT_KINDS: Record<string, T> = {
   villa: { fr: "Villa", en: "Villa" },
   house: { fr: "Maison", en: "House" },
   dorm: { fr: "Dortoir", en: "Dorm" },
+  conference: { fr: "Salle de conférence", en: "Conference room" },
   other: { fr: "Autre", en: "Other" },
 };
+
+/** A conference room is booked by the day, everything else by the night (Romaric, 21/12/2026: shown with the rooms and suites). */
+export function stayUnit(kind: string | undefined, n: number, lang: string) {
+  const day = kind === "conference";
+  if (lang === "en") return day ? (n > 1 ? "days" : "day") : (n > 1 ? "nights" : "night");
+  return day ? (n > 1 ? "jours" : "jour") : (n > 1 ? "nuits" : "nuit");
+}
 
 export const AMENITIES: Record<string, { t: T; icon: LucideIcon }> = {
   wifi: { t: { fr: "Wi-Fi", en: "Wi-Fi" }, icon: Wifi },
@@ -151,6 +159,8 @@ export function formatDay(d: string, lang: string, withYear = false) {
 }
 
 const ERRORS: Record<string, T> = {
+  email_required: { fr: "Ajoutez une adresse e-mail dans Paramètres pour recevoir le reçu.", en: "Add an e-mail address in Settings to get the receipt." },
+  mail_unavailable: { fr: "Le reçu n'a pas pu partir. Réessayez dans un instant.", en: "The receipt could not be sent. Try again in a moment." },
   place_dates_invalid: { fr: "Choisissez une date de départ après la date d'arrivée.", en: "Pick a departure date after the arrival date." },
   place_dates_past: { fr: "La date d'arrivée est déjà passée.", en: "The arrival date has passed." },
   place_unit_not_found: { fr: "Ce logement n'est plus proposé.", en: "This room is no longer offered." },
