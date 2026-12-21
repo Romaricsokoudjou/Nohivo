@@ -13,6 +13,7 @@ import { useCities, useCountries, useSearchCountry, flag } from "../../lib/ref";
 import { photo } from "../../lib/photos";
 import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 import { recordClick } from "../../lib/smartSearch";
+import { KnownHotels } from "./KnownHotels";
 import {
   AMENITIES, LODGING_TYPES, POLICIES, SCORE_KEYS, STAY_STATES, UNIT_KINDS, addDays, formatDay, nightsBetween, today, tx, usePlaceAction,
   type PlaceBooking, type PlacePage, type PlaceResult, type PlaceUnit,
@@ -293,6 +294,7 @@ export function PlaceSearchPage() {
           <p className="mt-4 text-center text-xs text-slate-500">{l(`Prix affichés par nuit, pour ${nights} nuit${nights > 1 ? "s" : ""} du ${formatDay(checkin, lang)} au ${formatDay(checkout, lang)}.`,
             `Prices per night, for ${nights} night${nights > 1 ? "s" : ""} from ${formatDay(checkin, lang)} to ${formatDay(checkout, lang)}.`)}</p>
         )}
+        {!near && <KnownHotels country={country} city={cities.find((c) => c.id === city)?.name} q={q} />}
         <div className="mt-6 text-center">
           <Link to="/hebergement/sejours" className="btn-outline inline-flex"><CalendarDays className="h-4 w-4" aria-hidden="true" />{l("Mes séjours", "My stays")}</Link>
         </div>

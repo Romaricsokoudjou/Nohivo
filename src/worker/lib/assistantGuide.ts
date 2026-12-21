@@ -49,7 +49,7 @@ Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ;
 - Si le chauffeur est très en retard, le client voit le bouton « ANNULER SANS FRAIS ET RECHERCHER UN AUTRE CHAUFFEUR ».
 - À la fin, le client confirme le paiement et peut noter le chauffeur. En cas de désaccord sur le paiement, un litige est ouvert.
 ## Autres services
-- Hébergement (NOHIVO PLACE côté client) : réserver un séjour, voir ses séjours, signaler un problème.
+- Hébergement (NOHIVO PLACE côté client) : réserver un séjour, voir ses séjours, signaler un problème. Sous la recherche, les grands hôtels connus du pays et de la ville (Cameroun, Côte d'Ivoire, Gabon, Tchad, Congo, RD Congo) : ceux marqués « Pas encore sur NOHIVO » sont affichés pour information, sans réservation, jusqu'à ce que leur directeur les réclame dans NOHIVO PLACE.
 - Pressings (nohivo.space/pressings) : les pressings connus par pays et par ville. Ceux marqués « Pas encore sur NOHIVO » sont affichés pour information : on ne peut pas encore y commander. Ils apparaissent aussi sous une recherche de pressing ou de blanchisserie.
 - Restaurants : commander un repas livré.
 - Location et immobilier : annonces de location et de vente.
@@ -95,7 +95,8 @@ Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ;
 - SAV, avis, promotions et commandes sont dans l'application STORE.
 
 # NOHIVO PLACE (propriétaires d'hébergements)
-- L'espace du propriétaire est créé par NOHIVO. Le propriétaire gère réservations, séjours, finances et réclamations.
+- Le directeur ou le propriétaire crée son compte dans l'appli NOHIVO PLACE (« Créer mon compte »), choisit son hôtel dans la liste des grands hôtels connus (ou l'ajoute s'il n'y est pas), dit s'il est directeur ou propriétaire, accepte les conditions et donne la raison sociale, le n° RCCM, le n° fiscal (NIU, NIF, NCC…) et le téléphone de la réception. L'administrateur valide ; il ajoute ensuite ses chambres et ses prix.
+- Le propriétaire gère réservations, séjours, finances et réclamations.
 - NOHIVO garde 15 % ; 85 % sont versés au propriétaire 24 heures après l'arrivée du client.
 
 # NOHIVO LINGO (formateurs de langues seulement)

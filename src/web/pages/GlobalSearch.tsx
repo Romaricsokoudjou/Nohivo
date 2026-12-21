@@ -10,6 +10,7 @@ import type { ProCard } from "../lib/types";
 import type { ProductCard } from "../lib/storeCatalog";
 import type { FoundPlace } from "../components/PlaceSearch";
 import { LODGING_TYPES, tx, type PlaceResult } from "../lib/place";
+import { hotelLine, type KnownHotel } from "./place/KnownHotels";
 
 type Group = "all" | "workers" | "shop" | "stays" | "home" | "places";
 
@@ -46,6 +47,8 @@ export function GlobalSearchPage() {
   const [products, setProducts] = useState<(ProductCard & { differences?: string[] })[] | null>(null);
   const [places, setPlaces] = useState<FoundPlace[] | null>(null);
   const [stays, setStays] = useState<PlaceResult[] | null>(null);
+  /** Well-known hotels not on NOHIVO yet, found by their name or city. */
+  const [hotels, setHotels] = useState<KnownHotel[]>([]);
   /** Trades understood from the phrase (« fuite sous l'évier » → Plombier). */
   const [understoodTrades, setUnderstoodTrades] = useState<{ slug: string; name: string }[]>([]);
 
@@ -55,7 +58,7 @@ export function GlobalSearchPage() {
   }, [q]);
 
   useEffect(() => {
-    setPros(null); setProducts(null); setPlaces(null); setStays(null); setUnderstoodTrades([]);
+    setPros(null); setProducts(null); setPlaces(null); setStays(null); setHotels([]); setUnderstoodTrades([]);
     if (term.length < 2) return;
     let live = true;
     // NOHIVO SMART SEARCH (typing: rules only, no AI): trades, cities and needs read from the phrase.
@@ -64,6 +67,7 @@ export function GlobalSearchPage() {
       .catch(() => live && setPros([]));
     // Stays from NOHIVO PLACE: type, equipment, city, guests and budget read from the phrase.
     api.get<{ results: PlaceResult[] }>(`/place/search${qs({ q: term, live: "1" })}`).then((r) => live && setStays(r.results.slice(0, 5))).catch(() => live && setStays([]));
+    if (term.length >= 3) api.get<{ items: KnownHotel[] }>(`/known/hotel${qs({ q: term, limit: 5 })}`).then((r) => live && setHotels(r.items.filter((h) => !h.onNohivo))).catch(() => live && setHotels([]));
     // Devices come from NOHIVO STORE.
     // NOHIVO SMART SEARCH: phrases, mistakes, budgets; the closest products when nothing matches.
     api.get<{ products: ProductCard[]; alternatives: (ProductCard & { differences: string[] })[] }>(`/search/shop${qs({ q: term, lang, live: "1" })}`)
@@ -92,7 +96,7 @@ export function GlobalSearchPage() {
   const searching = term.length >= 2;
   const loading = searching && (pros === null || products === null || places === null || stays === null);
   const show = (g: Group) => group === "all" || group === g;
-  const nothing = searching && !loading && !trades.length && !homeTrades.length && !pros?.length && !products?.length && !places?.length && !stays?.length;
+  const nothing = searching && !loading && !trades.length && !homeTrades.length && !pros?.length && !products?.length && !places?.length && !stays?.length && !hotels.length;
 
   const chips: [Group, string][] = [["all", l("Tout", "All")], ["workers", "Workers"], ["shop", l("Boutique", "Shop")], ["stays", l("Hébergements", "Stays")], ["home", "Home services"], ["places", l("Lieux", "Places")]];
 
@@ -139,6 +143,14 @@ export function GlobalSearchPage() {
             <Section title="STORE">
               {products.map((p) => (
                 <Row key={p.id} to={`/boutique/produit/${p.id}`} avatar={fileUrl(p.photoKey) ?? undefined} icon={<ShoppingBag className="h-4 w-4" />} square title={p.name} sub={[p.priceMinor != null ? formatMoney(p.priceMinor, p.currency, lang) : p.brand, p.differences?.join(" · ")].filter(Boolean).join(" · ")} />
+              ))}
+            </Section>
+          )}
+          {show("stays") && hotels.length > 0 && (
+            <Section title={l("GRANDS HÔTELS", "WELL-KNOWN HOTELS")}>
+              {hotels.map((h) => (
+                <Row key={h.id} to={`/hebergement/connu/${h.id}`} avatar={h.photoUrl ?? undefined} icon={<BedDouble className="h-4 w-4" />} square title={h.name}
+                  sub={[hotelLine(h, lang), l("Pas encore sur NOHIVO", "Not on NOHIVO yet")].filter(Boolean).join(" · ")} />
               ))}
             </Section>
           )}

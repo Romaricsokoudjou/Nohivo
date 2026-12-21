@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
-import { ApiError, parseBody, parseQuery } from "../lib/http";
+import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
+import { getSetting } from "../lib/money";
 import { requirePermission, requireUser } from "../lib/session";
 import { isClientAppRequest } from "../lib/client";
 import { putObject } from "../lib/storage";
@@ -38,26 +39,56 @@ knownBusinessRoutes.get("/:kind/cities", async (c) => {
   return c.json({ cities: rows });
 });
 
-/** The known businesses of one city (or of a whole country), claimed ones first. */
+/** Columns shared by the lists and the single page. Hotels are "on NOHIVO" once their PLACE listing is verified. */
+const PLACE_OPEN = sql`(le.status = 'verified' AND EXISTS (SELECT 1 FROM lodging_units lu WHERE lu.establishment_id = le.id AND lu.active))`;
+const PUBLIC_COLUMNS = sql`
+  kb.id, kb.kind, kb.name, kb.country_code AS "countryCode", kb.city_name AS "city", kb.districts, kb.address, kb.services,
+  kb.category, kb.stars::float8 AS "stars", kb.branches_count AS "branchesCount", kb.photo_url AS "photoUrl",
+  kb.photo_fallback_url AS "photoFallbackUrl", kb.photo_credit AS "photoCredit", kb.photo_license AS "photoLicense", kb.photo_page AS "photoPage",
+  CASE WHEN kb.kind = 'hotel' THEN coalesce(${PLACE_OPEN}, false) ELSE coalesce(kb.status = 'claimed' AND pp.published, false) END AS "onNohivo",
+  CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.slug END AS "proSlug",
+  CASE WHEN ${PLACE_OPEN} THEN le.code END AS "placeCode",
+  CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.verification_status = 'approved' ELSE coalesce(${PLACE_OPEN}, false) END AS "verified"`;
+const PUBLIC_FROM = sql`known_businesses kb
+  LEFT JOIN pro_profiles pp ON pp.id = kb.claimed_pro_id
+  LEFT JOIN lodging_establishments le ON le.id = kb.claimed_establishment_id`;
+
+/** The known businesses of one city (or of a whole country, or matching a name), those on NOHIVO first. */
 knownBusinessRoutes.get("/:kind", async (c) => {
   const kind = kindSchema.parse(c.req.param("kind"));
   const q = parseQuery(c, z.object({
     country: z.string().trim().length(2).toUpperCase().optional(),
     city: z.string().trim().max(120).optional(),
+    q: z.string().trim().max(80).optional(),
+    category: z.enum(["luxe", "affaires", "standard", "resort"]).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(200),
   }));
+  const like = q.q ? `%${q.q.replace(/[%_\\]/g, "")}%` : null;
   const rows = await c.var.db.execute(sql`
-    SELECT kb.id, kb.name, kb.country_code AS "countryCode", kb.city_name AS "city", kb.districts, kb.services,
-           kb.branches_count AS "branchesCount", kb.photo_url AS "photoUrl", kb.photo_credit AS "photoCredit",
-           kb.photo_license AS "photoLicense",
-           (kb.status = 'claimed' AND pp.published) AS "onNohivo",
-           CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.slug END AS "proSlug",
-           CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.verification_status = 'approved' ELSE false END AS "verified"
-    FROM known_businesses kb LEFT JOIN pro_profiles pp ON pp.id = kb.claimed_pro_id
+    SELECT ${PUBLIC_COLUMNS}
+    FROM ${PUBLIC_FROM}
     WHERE kb.kind = ${kind} AND kb.active
       ${q.country ? sql`AND kb.country_code = ${q.country}` : sql``}
-      ${q.city ? sql`AND lower(kb.city_name) = lower(${q.city})` : sql``}
-    ORDER BY (kb.status = 'claimed' AND coalesce(pp.published, false)) DESC, kb.branches_count DESC NULLS LAST, kb.name`);
+      ${q.city ? sql`AND lower(unaccent(kb.city_name)) = lower(unaccent(${q.city}))` : sql``}
+      ${like ? sql`AND (unaccent(kb.name) ILIKE unaccent(${like}) OR unaccent(kb.city_name) ILIKE unaccent(${like}))` : sql``}
+      ${q.category ? sql`AND kb.category = ${q.category}` : sql``}
+    ORDER BY "onNohivo" DESC, (kb.photo_url IS NOT NULL) DESC, kb.branches_count DESC NULLS LAST,
+      array_position(ARRAY['luxe','affaires','resort','standard']::text[], kb.category::text), kb.name
+    LIMIT ${q.limit}`);
   return c.json({ items: rows });
+});
+
+/** One known business, for its page in NOHIVO. */
+knownBusinessRoutes.get("/:kind/item/:id", async (c) => {
+  const kind = kindSchema.parse(c.req.param("kind"));
+  const id = z.string().uuid().safeParse(c.req.param("id"));
+  if (!id.success) throw new ApiError(404, "business_not_found");
+  const [row] = (await c.var.db.execute(sql`
+    SELECT ${PUBLIC_COLUMNS}, co.name_fr AS "countryFr", co.name_en AS "countryEn"
+    FROM ${PUBLIC_FROM} JOIN countries co ON co.code = kb.country_code
+    WHERE kb.kind = ${kind} AND kb.id = ${id.data} AND kb.active`)) as unknown as Row[];
+  if (!row) throw new ApiError(404, "business_not_found");
+  return c.json({ item: row });
 });
 
 /* ---------------- NOHIVO WORKERS: the manager claims his business ---------------- */
@@ -186,19 +217,107 @@ myClaimRoutes.post("/", async (c) => {
   return c.json({ claim: { id: claim.id, status: "pending" } }, 201);
 });
 
+/* ---------------- NOHIVO PLACE: the hotel's director or owner claims his hotel ---------------- */
+
+export const placeClaimRoutes = new Hono<AppEnv>();
+
+/** The person's hotel claims, newest first. */
+placeClaimRoutes.get("/", async (c) => {
+  const user = requireUser(c);
+  const rows = await c.var.db.execute(sql`
+    SELECT bc.id, bc.status, bc.review_note AS "reviewNote", bc.created_at AS "createdAt", bc.role,
+           coalesce(kb.name, bc.proposed_name) AS "name", coalesce(kb.city_name, bc.proposed_city) AS "city",
+           kb.districts, bc.country_code AS "countryCode", bc.establishment_id AS "establishmentId"
+    FROM business_claims bc LEFT JOIN known_businesses kb ON kb.id = bc.known_business_id
+    WHERE bc.user_id = ${user.id} AND bc.kind = 'hotel'
+    ORDER BY bc.created_at DESC`);
+  return c.json({ claims: rows });
+});
+
+/** Hotels the person can pick in one country, optionally in one city or matching a name. */
+placeClaimRoutes.get("/choices", async (c) => {
+  requireUser(c);
+  const q = parseQuery(c, z.object({
+    country: z.string().trim().length(2).toUpperCase(),
+    city: z.string().trim().max(120).optional(),
+    q: z.string().trim().max(80).optional(),
+  }));
+  const like = q.q ? `%${q.q.replace(/[%_\\]/g, "")}%` : null;
+  const [items, cities] = await Promise.all([
+    c.var.db.execute(sql`
+      SELECT id, name, city_name AS "city", coalesce(address, districts) AS "districts", (status = 'claimed') AS "claimed"
+      FROM known_businesses
+      WHERE kind = 'hotel' AND active AND country_code = ${q.country}
+        ${q.city ? sql`AND lower(city_name) = lower(${q.city})` : sql``}
+        ${like ? sql`AND unaccent(name) ILIKE unaccent(${like})` : sql``}
+      ORDER BY (status = 'claimed'), name
+      LIMIT 80`),
+    c.var.db.execute(sql`SELECT DISTINCT city_name AS "city" FROM known_businesses WHERE kind = 'hotel' AND active AND country_code = ${q.country} ORDER BY city_name`),
+  ]);
+  return c.json({ items, cities: (cities as unknown as { city: string }[]).map((x) => x.city) });
+});
+
+const hotelClaimFields = z.object({
+  knownBusinessId: z.string().uuid().optional(),
+  proposedName: z.string().trim().min(2).max(160).optional(),
+  proposedCity: z.string().trim().min(2).max(120).optional(),
+  countryCode: z.string().trim().length(2).toUpperCase(),
+  role: z.enum(["director", "owner"]),
+  legalName: z.string().trim().min(2).max(200),
+  rccm: z.string().trim().min(3).max(80),
+  taxId: z.string().trim().min(3).max(80),
+  phone: z.string().trim().min(6).max(20),
+  acceptTerms: z.literal(true),
+}).refine((v) => v.knownBusinessId || (v.proposedName && v.proposedCity), { message: "business_required", path: ["knownBusinessId"] });
+
+/** Sends a hotel claim: the hotel picked (or a new one), the company's information and the conditions accepted. */
+placeClaimRoutes.post("/", async (c) => {
+  // Professional accounts are created in their own app (NOHIVO PLACE here), never in the clients' app.
+  if (isClientAppRequest(c)) throw new ApiError(403, "pro_signup_web_only");
+  const user = requireUser(c);
+  const db = c.var.db;
+  const raw = await c.req.json().catch(() => null);
+  const parsed = hotelClaimFields.safeParse(raw);
+  if (!parsed.success) throw new ApiError(422, parsed.error.issues[0]?.message === "business_required" ? "business_required" : "claim_invalid");
+  const input = parsed.data;
+
+  let countryCode = input.countryCode;
+  if (input.knownBusinessId) {
+    const [kb] = (await db.execute(sql`SELECT id, status, country_code AS "countryCode" FROM known_businesses WHERE id = ${input.knownBusinessId} AND kind = 'hotel' AND active`)) as unknown as { id: string; status: string; countryCode: string }[];
+    if (!kb) throw new ApiError(404, "business_not_found");
+    if (kb.status === "claimed") throw new ApiError(409, "business_already_claimed");
+    countryCode = kb.countryCode;
+  } else {
+    const [country] = (await db.execute(sql`SELECT code FROM countries WHERE code = ${countryCode}`)) as unknown as Row[];
+    if (!country) throw new ApiError(422, "claim_invalid");
+  }
+  const [pending] = (await db.execute(sql`SELECT id FROM business_claims WHERE user_id = ${user.id} AND kind = 'hotel' AND status = 'pending'`)) as unknown as { id: string }[];
+  if (pending) throw new ApiError(409, "claim_pending");
+
+  const [claim] = (await db.execute(sql`
+    INSERT INTO business_claims (kind, known_business_id, proposed_name, proposed_city, country_code, user_id, role, phone,
+      legal_name, rccm, tax_id, accepted_terms_at)
+    VALUES ('hotel', ${input.knownBusinessId ?? null}, ${input.knownBusinessId ? null : input.proposedName!},
+      ${input.knownBusinessId ? null : input.proposedCity!}, ${countryCode}, ${user.id}, ${input.role}, ${input.phone},
+      ${input.legalName}, ${input.rccm}, ${input.taxId}, now())
+    RETURNING id`)) as unknown as { id: string }[];
+  await audit(c, "known_business.claim_sent", "business_claim", claim.id, { kind: "hotel" });
+  return c.json({ claim: { id: claim.id, status: "pending" } }, 201);
+});
+
 /* ---------------- ADMIN: claims to check ---------------- */
 
 export const adminKnownBusinessRoutes = new Hono<AppEnv>();
 
 adminKnownBusinessRoutes.get("/claims", async (c) => {
-  requirePermission(c, "pros.verify");
+  requirePermission(c, "pros.verify", "place.manage");
   const q = parseQuery(c, z.object({ status: z.enum(["pending", "approved", "rejected"]).default("pending") }));
   const [claims, counts] = await Promise.all([
     c.var.db.execute(sql`
       SELECT bc.id, bc.kind, bc.status, bc.legal_name AS "legalName", bc.rccm, bc.tax_id AS "taxId",
              bc.registration_document_id AS "registrationDocumentId", bc.identity_document_id AS "identityDocumentId",
              bc.review_note AS "reviewNote", bc.created_at AS "createdAt", bc.country_code AS "countryCode",
-             bc.known_business_id IS NULL AS "isNew",
+             bc.known_business_id IS NULL AS "isNew", bc.role, bc.phone, bc.establishment_id AS "establishmentId",
              coalesce(kb.name, bc.proposed_name) AS "name", coalesce(kb.city_name, bc.proposed_city) AS "city",
              u.member_id AS "memberId", trim(u.first_name || ' ' || u.last_name) AS "userName",
              pp.id AS "proId", pp.display_name AS "proName"
@@ -217,14 +336,14 @@ adminKnownBusinessRoutes.get("/claims", async (c) => {
   return c.json({ claims, counts: (counts as unknown as Row[])[0] });
 });
 
-type ClaimRow = { id: string; kind: string; status: string; knownBusinessId: string | null; proposedName: string | null; proposedCity: string | null; countryCode: string; userId: string; proId: string | null; registrationDocumentId: string | null; identityDocumentId: string | null; name: string };
+type ClaimRow = { role: string | null; phone: string | null; districts: string | null; address: string | null; stars: number | null; id: string; kind: string; status: string; knownBusinessId: string | null; proposedName: string | null; proposedCity: string | null; countryCode: string; userId: string; proId: string | null; registrationDocumentId: string | null; identityDocumentId: string | null; name: string };
 
 async function loadClaim(c: Parameters<typeof requireUser>[0], id: string) {
   const [claim] = (await c.var.db.execute(sql`
     SELECT bc.id, bc.kind, bc.status, bc.known_business_id AS "knownBusinessId", bc.proposed_name AS "proposedName",
            bc.proposed_city AS "proposedCity", bc.country_code AS "countryCode", bc.user_id AS "userId", bc.pro_id AS "proId",
            bc.registration_document_id AS "registrationDocumentId", bc.identity_document_id AS "identityDocumentId",
-           coalesce(kb.name, bc.proposed_name) AS "name"
+           coalesce(kb.name, bc.proposed_name) AS "name", bc.role, bc.phone, kb.districts, kb.address, kb.stars::float8 AS "stars"
     FROM business_claims bc LEFT JOIN known_businesses kb ON kb.id = bc.known_business_id
     WHERE bc.id = ${id}`)) as unknown as ClaimRow[];
   if (!claim) throw new ApiError(404, "claim_not_found");
@@ -234,8 +353,9 @@ async function loadClaim(c: Parameters<typeof requireUser>[0], id: string) {
 
 /** Approves a claim: the business is linked to the manager's NOHIVO WORKERS profile and its papers are accepted. */
 adminKnownBusinessRoutes.post("/claims/:id/approve", async (c) => {
-  const actor = requirePermission(c, "pros.verify");
   const claim = await loadClaim(c, c.req.param("id"));
+  if (claim.kind === "hotel") return approveHotel(c, claim);
+  const actor = requirePermission(c, "pros.verify");
   const db = c.var.db;
   await db.transaction(async (tx) => {
     let businessId = claim.knownBusinessId;
@@ -274,7 +394,7 @@ adminKnownBusinessRoutes.post("/claims/:id/approve", async (c) => {
 });
 
 adminKnownBusinessRoutes.post("/claims/:id/reject", async (c) => {
-  const actor = requirePermission(c, "pros.verify");
+  const actor = requirePermission(c, "pros.verify", "place.manage");
   const { note } = await parseBody(c, z.object({ note: z.string().trim().min(3).max(500) }));
   const claim = await loadClaim(c, c.req.param("id"));
   await c.var.db.execute(sql`
@@ -282,6 +402,165 @@ adminKnownBusinessRoutes.post("/claims/:id/reject", async (c) => {
     WHERE id = ${claim.id}`);
   await audit(c, "known_business.claim_rejected", "business_claim", claim.id, { name: claim.name, note });
   await notify(c.var.db, claim.userId, "known_business.claim_rejected",
-    { fr: `${claim.name} : demande refusée`, en: `${claim.name}: claim declined` }, { fr: note, en: note }, "/pro");
+    { fr: `${claim.name} : demande refusée`, en: `${claim.name}: claim declined` }, { fr: note, en: note }, claim.kind === "hotel" ? "/place" : "/pro");
+  return c.json({ ok: true });
+});
+
+/**
+ * Approves a hotel claim: NOHIVO PLACE opens the hotel's listing (verified, 15 % by default) with the claimant as its owner.
+ * The listing becomes bookable once the owner has added rooms and prices in NOHIVO PLACE.
+ */
+async function approveHotel(c: Parameters<typeof requireUser>[0], claim: ClaimRow) {
+  const actor = requirePermission(c, "place.manage");
+  const { cityId } = await parseBody(c, z.object({ cityId: z.string().uuid().optional() }).default({}));
+  const db = c.var.db;
+  const city = (await db.execute(sql`
+    SELECT ci.id, ci.name, co.currency_code AS currency FROM cities ci JOIN countries co ON co.code = ci.country_code
+    WHERE ci.country_code = ${claim.countryCode}
+      AND ${cityId ? sql`ci.id = ${cityId}` : sql`lower(unaccent(ci.name)) = lower(unaccent(${claim.knownBusinessId ? sql`(SELECT city_name FROM known_businesses WHERE id = ${claim.knownBusinessId})` : claim.proposedCity!}))`}
+    LIMIT 1`)) as unknown as { id: string; name: string; currency: string }[];
+  if (!city[0]) throw new ApiError(422, "city_required");
+  const commission = Number(await getSetting<number>(db, "place_default_commission_bp", 1500));
+  const stars = claim.stars && Number.isInteger(claim.stars) && claim.stars >= 1 && claim.stars <= 5 ? claim.stars : null;
+  let establishmentId = "";
+  await db.transaction(async (tx) => {
+    const [e] = (await tx.execute(sql`
+      INSERT INTO lodging_establishments (owner_id, trade_name, slug, type, stars, country_code, city_id, district, address, phone,
+        currency_code, commission_bp, status, verified_at, verified_by, created_by)
+      VALUES (${claim.userId}, ${claim.name.slice(0, 120)}, ${`${slugify(claim.name) || "hotel"}-${randomToken(3)}`}, 'hotel', ${stars},
+        ${claim.countryCode}, ${city[0].id}, ${claim.districts?.slice(0, 120) ?? null}, ${(claim.address ?? city[0].name).slice(0, 255)},
+        ${claim.phone ?? ""}, ${city[0].currency}, ${commission}, 'verified', now(), ${actor.id}, ${actor.id})
+      RETURNING id`)) as unknown as { id: string }[];
+    establishmentId = e.id;
+    let businessId = claim.knownBusinessId;
+    if (businessId) {
+      const done = (await tx.execute(sql`
+        UPDATE known_businesses SET status = 'claimed', claimed_establishment_id = ${e.id}, claimed_at = now()
+        WHERE id = ${businessId} AND status = 'unclaimed' RETURNING id`)) as unknown as Row[];
+      if (!done.length) throw new ApiError(409, "business_already_claimed");
+    } else {
+      const [created] = (await tx.execute(sql`
+        INSERT INTO known_businesses (kind, name, country_code, city_name, status, claimed_establishment_id, claimed_at, source_note)
+        VALUES ('hotel', ${claim.proposedName!}, ${claim.countryCode}, ${claim.proposedCity!}, 'claimed', ${e.id}, now(),
+                'Ajouté par son directeur ou propriétaire dans NOHIVO PLACE, validé dans ADMIN.')
+        ON CONFLICT (kind, country_code, city_name, name) DO NOTHING RETURNING id`)) as unknown as { id: string }[];
+      if (!created) throw new ApiError(409, "business_already_exists");
+      businessId = created.id;
+    }
+    await tx.execute(sql`UPDATE business_claims SET status = 'approved', known_business_id = ${businessId}, establishment_id = ${e.id},
+      reviewed_by = ${actor.id}, reviewed_at = now() WHERE id = ${claim.id}`);
+    await tx.execute(sql`
+      UPDATE business_claims SET status = 'rejected', review_note = 'Hôtel validé pour un autre demandeur.',
+        reviewed_by = ${actor.id}, reviewed_at = now()
+      WHERE known_business_id = ${businessId} AND status = 'pending' AND id <> ${claim.id}`);
+  });
+  await audit(c, "known_business.claim_approved", "business_claim", claim.id, { name: claim.name, establishmentId });
+  await notify(db, claim.userId, "known_business.claim_approved",
+    { fr: `${claim.name} est validé sur NOHIVO PLACE`, en: `${claim.name} is approved on NOHIVO PLACE` }, null, "/place");
+  return c.json({ ok: true, establishmentId });
+}
+
+/** Asks the claimant for more (a document, a correction) without deciding yet. */
+adminKnownBusinessRoutes.post("/claims/:id/ask", async (c) => {
+  requirePermission(c, "pros.verify", "place.manage");
+  const { note } = await parseBody(c, z.object({ note: z.string().trim().min(3).max(500) }));
+  const claim = await loadClaim(c, c.req.param("id"));
+  await c.var.db.execute(sql`UPDATE business_claims SET review_note = ${note} WHERE id = ${claim.id}`);
+  await audit(c, "known_business.claim_asked", "business_claim", claim.id, { name: claim.name, note });
+  await notify(c.var.db, claim.userId, "known_business.claim_asked",
+    { fr: `${claim.name} : NOHIVO vous demande un complément`, en: `${claim.name}: NOHIVO needs more from you` }, { fr: note, en: note },
+    claim.kind === "hotel" ? "/place" : "/pro");
+  return c.json({ ok: true });
+});
+
+/* ---------------- ADMIN: the list of known businesses ---------------- */
+
+adminKnownBusinessRoutes.get("/businesses", async (c) => {
+  requirePermission(c, "pros.verify", "place.manage");
+  const q = parseQuery(c, z.object({
+    kind: kindSchema.default("hotel"),
+    country: z.string().trim().length(2).toUpperCase().optional(),
+    q: z.string().trim().max(80).optional(),
+    show: z.enum(["all", "visible", "hidden"]).default("all"),
+  }));
+  const like = q.q ? `%${q.q.replace(/[%_\\]/g, "")}%` : null;
+  const [items, counts] = await Promise.all([
+    c.var.db.execute(sql`
+      SELECT id, kind, name, country_code AS "countryCode", city_name AS "city", districts, address, category, stars::float8 AS stars,
+             website, source_urls AS "sourceUrls", source_note AS "sourceNote", photo_url AS "photoUrl", photo_credit AS "photoCredit",
+             photo_license AS "photoLicense", photo_page AS "photoPage", status, active
+      FROM known_businesses
+      WHERE kind = ${q.kind}
+        ${q.country ? sql`AND country_code = ${q.country}` : sql``}
+        ${like ? sql`AND (unaccent(name) ILIKE unaccent(${like}) OR unaccent(city_name) ILIKE unaccent(${like}))` : sql``}
+        ${q.show === "visible" ? sql`AND active` : q.show === "hidden" ? sql`AND NOT active` : sql``}
+      ORDER BY country_code, city_name, name LIMIT 500`),
+    c.var.db.execute(sql`
+      SELECT country_code AS "countryCode", count(*)::int AS total, count(*) FILTER (WHERE active)::int AS visible,
+             count(*) FILTER (WHERE photo_url IS NOT NULL)::int AS photos, count(*) FILTER (WHERE status = 'claimed')::int AS claimed
+      FROM known_businesses WHERE kind = ${q.kind} GROUP BY country_code ORDER BY total DESC`),
+  ]);
+  return c.json({ items, counts });
+});
+
+const businessFields = z.object({
+  name: z.string().trim().min(2).max(160),
+  countryCode: z.string().trim().length(2).toUpperCase(),
+  city: z.string().trim().min(2).max(120),
+  districts: z.string().trim().max(255).nullish(),
+  address: z.string().trim().max(255).nullish(),
+  category: z.enum(["luxe", "affaires", "standard", "resort"]).nullish(),
+  stars: z.number().min(1).max(5).nullish(),
+  website: z.string().trim().url().max(255).nullish(),
+  sourceUrls: z.array(z.string().trim().url().max(500)).max(10).default([]),
+  sourceNote: z.string().trim().max(1000).nullish(),
+  photoUrl: z.string().trim().url().max(500).nullish(),
+  photoCredit: z.string().trim().max(200).nullish(),
+  photoLicense: z.string().trim().max(80).nullish(),
+  photoPage: z.string().trim().url().max(500).nullish(),
+  active: z.boolean().default(true),
+});
+
+adminKnownBusinessRoutes.post("/businesses", async (c) => {
+  requirePermission(c, "pros.verify", "place.manage");
+  const input = await parseBody(c, businessFields.extend({ kind: kindSchema }));
+  const [row] = (await c.var.db.execute(sql`
+    INSERT INTO known_businesses (kind, name, country_code, city_name, districts, address, category, stars, website, source_urls, source_note,
+      photo_url, photo_credit, photo_license, photo_page, active)
+    VALUES (${input.kind}, ${input.name}, ${input.countryCode}, ${input.city}, ${input.districts ?? null}, ${input.address ?? null},
+      ${input.category ?? null}, ${input.stars ?? null}, ${input.website ?? null}, ${`{${input.sourceUrls.map((u) => `"${u.replace(/"/g, "")}"`).join(",")}}`}::text[],
+      ${input.sourceNote ?? null}, ${input.photoUrl ?? null}, ${input.photoCredit ?? null}, ${input.photoLicense ?? null}, ${input.photoPage ?? null}, ${input.active})
+    ON CONFLICT (kind, country_code, city_name, name) DO NOTHING RETURNING id`)) as unknown as { id: string }[];
+  if (!row) throw new ApiError(409, "business_already_exists");
+  await audit(c, "known_business.created", "known_business", row.id, { name: input.name });
+  return c.json({ id: row.id }, 201);
+});
+
+adminKnownBusinessRoutes.patch("/businesses/:id", async (c) => {
+  requirePermission(c, "pros.verify", "place.manage");
+  const id = z.string().uuid().parse(c.req.param("id"));
+  const input = await parseBody(c, businessFields.partial());
+  const sets: ReturnType<typeof sql>[] = [];
+  const col = (name: string, v: unknown) => sets.push(sql`${sql.raw(name)} = ${v ?? null}`);
+  if (input.name !== undefined) col("name", input.name);
+  if (input.countryCode !== undefined) col("country_code", input.countryCode);
+  if (input.city !== undefined) col("city_name", input.city);
+  if (input.districts !== undefined) col("districts", input.districts);
+  if (input.address !== undefined) col("address", input.address);
+  if (input.category !== undefined) col("category", input.category);
+  if (input.stars !== undefined) col("stars", input.stars);
+  if (input.website !== undefined) col("website", input.website);
+  if (input.sourceNote !== undefined) col("source_note", input.sourceNote);
+  if (input.photoUrl !== undefined) col("photo_url", input.photoUrl);
+  if (input.photoCredit !== undefined) col("photo_credit", input.photoCredit);
+  if (input.photoLicense !== undefined) col("photo_license", input.photoLicense);
+  if (input.photoPage !== undefined) col("photo_page", input.photoPage);
+  if (input.active !== undefined) col("active", input.active);
+  if (input.sourceUrls !== undefined) sets.push(sql`source_urls = ${`{${input.sourceUrls.map((u) => `"${u.replace(/"/g, "")}"`).join(",")}}`}::text[]`);
+  if (input.photoUrl !== undefined) sets.push(sql`photo_fallback_url = NULL`);
+  if (!sets.length) return c.json({ ok: true });
+  const rows = (await c.var.db.execute(sql`UPDATE known_businesses SET ${sql.join(sets, sql`, `)} WHERE id = ${id} RETURNING id`)) as unknown as Row[];
+  if (!rows.length) throw new ApiError(404, "business_not_found");
+  await audit(c, "known_business.updated", "known_business", id, { fields: Object.keys(input) });
   return c.json({ ok: true });
 });
