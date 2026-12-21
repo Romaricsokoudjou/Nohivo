@@ -10,6 +10,7 @@ import type { ProCard as Pro } from "../lib/types";
 import { recordClick } from "../lib/smartSearch";
 import { useAds } from "../lib/ads";
 import { SponsoredResult } from "../components/SponsoredResult";
+import { KnownPressings } from "../components/KnownPressings";
 
 export function SearchPage() {
   const { t, lang, errorText } = useI18n();
@@ -127,6 +128,7 @@ export function SearchPage() {
                   ))}
                 </div>
               )}
+              {page === 1 && isPressingSearch(params.get("trade"), label, u) && <KnownPressings cityId={params.get("city")} />}
               {data.total > data.pageSize && (
                 <div className="mt-6 flex justify-center gap-2">
                   <button className="btn-outline" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })} aria-label="Page précédente"><ChevronLeft className="h-4 w-4" /></button>
@@ -147,4 +149,12 @@ interface Understood {
   city: { id: string; name?: string } | null;
   atHome: boolean;
   corrected: string | null;
+}
+
+/** Searches for a pressing, a laundry or ironing also show the well-known pressings of the city. */
+function isPressingSearch(trade: string | null, label: string, u: Understood | null | undefined) {
+  const slugs = ["blanchisserie", "repassage", "pressing", "nettoyage-a-sec"];
+  if (trade && slugs.includes(trade)) return true;
+  if (u?.trades.some((x) => slugs.includes(x.slug))) return true;
+  return /pressing|blanchiss|laverie|nettoyage [àa] sec|repassage|dry ?clean|laundry/i.test(label);
 }

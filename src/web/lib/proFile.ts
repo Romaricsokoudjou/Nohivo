@@ -30,6 +30,8 @@ export const ONBOARDING_STEPS = [
   "bienvenue",
   "compte",
   "activite",
+  /** Only for a pressing: the manager picks his well-known pressing and sends the company's papers. */
+  "pressing",
   "metiers",
   "experience",
   "lieu",

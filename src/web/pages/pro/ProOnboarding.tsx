@@ -264,6 +264,8 @@ function Wizard() {
   const [form, setForm] = useState<ProfileForm | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [claims, setClaims] = useState<BusinessClaim[]>([]);
+  const [pressing, setPressing] = useState(false);
   const { rules: nameRules, reload: reloadNameRules } = useNameRules();
   useEffect(() => { if (data?.profile) reloadNameRules(); }, [data, reloadNameRules]);
 
@@ -276,9 +278,14 @@ function Wizard() {
   }, [setParams]);
 
   const load = useCallback(async () => {
-    const [d, c] = await Promise.all([api.get<ProData>("/me/pro"), api.get<ProFileChecklist>("/me/pro/checklist")]);
+    const [d, c, k] = await Promise.all([
+      api.get<ProData>("/me/pro"),
+      api.get<ProFileChecklist>("/me/pro/checklist"),
+      api.get<{ claims: BusinessClaim[] }>("/me/pro/claims").catch(() => ({ claims: [] as BusinessClaim[] })),
+    ]);
     setData(d);
     setChecklist(c);
+    setClaims(k.claims);
     return d;
   }, []);
 
@@ -365,12 +372,15 @@ function Wizard() {
 
   if (loading) return <Spinner />;
 
-  const visible = ONBOARDING_STEPS.filter((s) => s !== "bienvenue" && (s !== "compte" || !user));
+  // A pressing: chosen at "activite", or already claimed. Its manager picks the pressing before the trades.
+  const pressingMode = (form?.kind ?? data?.profile?.kind) === "company" && (pressing || claims.some((c) => c.kind === "pressing"));
+  const visible = ONBOARDING_STEPS.filter((s) => s !== "bienvenue" && (s !== "compte" || !user) && (s !== "pressing" || pressingMode));
   const position = visible.indexOf(step);
   const previous = (s: OnboardingStep) => {
     const i = ONBOARDING_STEPS.indexOf(s);
     let p = ONBOARDING_STEPS[i - 1];
     if (p === "compte" && user) p = "bienvenue";
+    if (p === "pressing" && !pressingMode) p = "activite";
     return p;
   };
   const set = <K extends keyof ProfileForm>(k: K, v: ProfileForm[K]) => setForm((f) => f && { ...f, [k]: v });
@@ -440,7 +450,7 @@ function Wizard() {
               onNext={() => {
                 if (form.displayName.trim().length < 2) return setError(l("Indiquez le nom affiché aux clients.", "Enter the name shown to clients."));
                 if (!form.headline.trim()) return setError(l("Écrivez une courte accroche.", "Write a short headline."));
-                saveProfile(isBusinessKind(form.kind) ? "experience" : "metiers");
+                saveProfile(pressingMode ? "pressing" : isBusinessKind(form.kind) ? "experience" : "metiers");
               }}
             >
               <div className="grid gap-3 sm:grid-cols-2">
@@ -453,8 +463,9 @@ function Wizard() {
                   ["real_estate", l("Agence immobilière", "Real estate agency")],
                   ["restaurant", l("Restaurant", "Restaurant")],
                 ] as const).map(([k, label]) => (
-                  <Choice key={k} checked={form.kind === k} onClick={() => set("kind", k)}>{label}</Choice>
+                  <Choice key={k} checked={form.kind === k && !pressingMode} onClick={() => { setPressing(false); set("kind", k); }}>{label}</Choice>
                 ))}
+                <Choice checked={pressingMode} onClick={() => { setPressing(true); set("kind", "company"); }}>{l("Pressing", "Dry cleaner")}</Choice>
               </div>
               <Field label={form.kind === "restaurant" ? l("Nom du restaurant", "Restaurant name") : form.kind === "company" || isBusinessKind(form.kind) ? l("Nom de l'entreprise", "Company name") : l("Nom affiché aux clients", "Name shown to clients")} hint={data?.profile ? nameHint(nameRules?.pro, lang) : undefined}>
                 <input className="input" maxLength={160} value={form.displayName} onChange={(e) => set("displayName", e.target.value)} />
@@ -462,10 +473,21 @@ function Wizard() {
               <Field label={l("Votre accroche, en une phrase", "Your headline, in one sentence")}>
                 <input className="input" maxLength={200} value={form.headline} onChange={(e) => set("headline", e.target.value)} placeholder={l("Ex. Électricien bâtiment, dépannage rapide 7j/7", "E.g. Building electrician, fast repairs 7 days a week")} />
               </Field>
-              {form.kind === "company" && (
+              {form.kind === "company" && !pressingMode && (
                 <p className="rounded-xl bg-gold-50 p-3 text-sm text-slate-700">{l("Pour une entreprise, le registre de commerce ou la patente sera demandé pour la vérification.", "For a company, the business registration will be required for verification.")}</p>
               )}
             </StepFrame>
+          )}
+
+          {step === "pressing" && data?.profile && (
+            <PressingClaimStep
+              countryCode={data.profile.countryCode}
+              claims={claims}
+              suggestion={form?.displayName ?? ""}
+              onBack={() => go("activite")}
+              onSent={async () => { await load(); }}
+              onNext={() => go("metiers")}
+            />
           )}
 
           {step === "metiers" && data && (
@@ -475,7 +497,7 @@ function Wizard() {
               catalog={catalog ?? []}
               busy={busy}
               error={error}
-              onBack={() => go("activite")}
+              onBack={() => go(pressingMode ? "pressing" : "activite")}
               onSave={(ids) => {
                 if (!ids.length) return setError(l("Choisissez au moins un métier.", "Choose at least one trade."));
                 run(() => api.put("/me/pro/trades", { trades: ids.map((id, i) => ({ tradeId: id, isPrimary: i === 0 })) }), "experience");
@@ -959,5 +981,203 @@ function Header({ tone, icon: Icon, title, text }: { tone: "green" | "gold"; ico
         <p className="mt-1 text-slate-600">{text}</p>
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Pressing: the manager claims his well-known pressing                 */
+/* ------------------------------------------------------------------ */
+
+export interface BusinessClaim {
+  id: string; kind: string; status: "pending" | "approved" | "rejected"; reviewNote: string | null;
+  name: string; city: string; districts: string | null; countryCode: string;
+}
+
+interface ClaimChoice { id: string; name: string; city: string; districts: string | null; claimed: boolean }
+
+// OHADA countries keep a RCCM; the tax number has its own name in several countries.
+const OHADA = ["BJ", "BF", "CM", "CF", "KM", "CG", "CD", "CI", "GA", "GN", "GW", "GQ", "ML", "NE", "SN", "TD", "TG"];
+const TAX_LABEL: Record<string, string> = { CM: "NIU", CG: "NIU", CI: "NCC", SN: "NINEA", MA: "ICE" };
+
+/**
+ * Romaric, 2026-12-21: "il doit déjà choisir son [établissement] existant, accepter les conditions, fournit les
+ * informations, raison sociale, RCCM, NIF ou NIU". An administrator then approves the claim in ADMIN.
+ */
+function PressingClaimStep({ countryCode, claims, suggestion, onBack, onSent, onNext }: {
+  countryCode: string; claims: BusinessClaim[]; suggestion: string;
+  onBack: () => void; onSent: () => Promise<void>; onNext: () => void;
+}) {
+  const { l } = useL();
+  const describe = useErrors();
+  const current = claims.find((c) => c.kind === "pressing" && c.status !== "rejected");
+  const rejected = claims.find((c) => c.kind === "pressing" && c.status === "rejected");
+  const [phase, setPhase] = useState<"choose" | "papers">("choose");
+  const [city, setCity] = useState("");
+  const [query, setQuery] = useState("");
+  const [choices, setChoices] = useState<{ items: ClaimChoice[]; cities: string[] } | null>(null);
+  const [picked, setPicked] = useState<ClaimChoice | null>(null);
+  const [manual, setManual] = useState<{ name: string; city: string } | null>(null);
+  const [legalName, setLegalName] = useState("");
+  const [rccm, setRccm] = useState("");
+  const [taxId, setTaxId] = useState("");
+  const [registration, setRegistration] = useState<File | null>(null);
+  const [identity, setIdentity] = useState<File | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (current) return;
+    const t = setTimeout(() => {
+      api.get<{ items: ClaimChoice[]; cities: string[] }>(`/me/pro/claims/choices/pressing?country=${countryCode}${city ? `&city=${encodeURIComponent(city)}` : ""}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ""}`)
+        .then(setChoices).catch((e) => setError(describe(e)));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [countryCode, city, query, current]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A pressing already sent: its state, and the rest of the sign-up.
+  if (current) {
+    return (
+      <StepFrame icon={Building2} title={l("Votre pressing", "Your dry cleaner")} onBack={onBack} onNext={onNext}>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className={`flex h-16 w-16 items-center justify-center rounded-full ${current.status === "approved" ? "bg-emerald-50 text-emerald-600" : "bg-gold-100 text-gold-700"}`}>
+            {current.status === "approved" ? <BadgeCheck className="h-8 w-8" aria-hidden="true" /> : <Clock className="h-8 w-8" aria-hidden="true" />}
+          </span>
+          <p className="text-lg font-bold text-ink">{current.status === "approved" ? l("Pressing validé", "Dry cleaner approved") : l("Vérification en cours", "Being checked")}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 p-4">
+          <p className="font-semibold text-ink">{current.name}</p>
+          <p className="text-sm text-slate-600">{[current.city, current.districts].filter(Boolean).join(" · ")}</p>
+        </div>
+      </StepFrame>
+    );
+  }
+
+  const taxLabel = TAX_LABEL[countryCode] ?? "NIF";
+  const regLabel = OHADA.includes(countryCode) ? "RCCM" : countryCode === "MA" ? "RC" : l("immatriculation", "registration");
+
+  if (phase === "choose") {
+    const next = () => {
+      setError("");
+      if (manual) {
+        if (manual.name.trim().length < 2 || manual.city.trim().length < 2) return setError(l("Indiquez le nom et la ville du pressing.", "Enter the dry cleaner's name and city."));
+      } else if (!picked) return setError(l("Choisissez votre pressing.", "Choose your dry cleaner."));
+      setLegalName((v) => v || (manual?.name ?? picked?.name ?? ""));
+      setPhase("papers");
+    };
+    return (
+      <StepFrame icon={Building2} title={l("Votre pressing", "Your dry cleaner")} onBack={onBack} onNext={next} error={error}>
+        {rejected && <Alert>{`${rejected.name} : ${rejected.reviewNote ?? l("demande refusée", "claim declined")}`}</Alert>}
+        {manual ? (
+          <>
+            <Field label={l("Nom du pressing", "Dry cleaner's name")}>
+              <input className="input" maxLength={160} value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
+            </Field>
+            <Field label={l("Ville", "City")}>
+              <input className="input" maxLength={120} value={manual.city} onChange={(e) => setManual({ ...manual, city: e.target.value })} />
+            </Field>
+            <button type="button" className="text-sm font-semibold text-brand-700" onClick={() => setManual(null)}>{l("Choisir dans la liste", "Choose from the list")}</button>
+          </>
+        ) : (
+          <>
+            {(choices?.cities.length ?? 0) > 0 && (
+              <Field label={l("Ville", "City")}>
+                <select className="input" value={city} onChange={(e) => { setCity(e.target.value); setPicked(null); }}>
+                  <option value="">{l("Toutes les villes", "All cities")}</option>
+                  {choices!.cities.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </Field>
+            )}
+            <Field label={l("Nom", "Name")}>
+              <input className="input" maxLength={80} value={query} onChange={(e) => setQuery(e.target.value)} />
+            </Field>
+            {!choices ? <Spinner /> : (
+              <div className="space-y-2">
+                {choices.items.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={p.claimed}
+                    aria-pressed={picked?.id === p.id}
+                    onClick={() => setPicked(p)}
+                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition disabled:opacity-50 ${picked?.id === p.id ? "border-brand-700 bg-brand-50" : "border-slate-300 hover:border-brand-400"}`}
+                  >
+                    <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${picked?.id === p.id ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300"}`}>
+                      {picked?.id === p.id && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-ink">{p.name}</span>
+                      <span className="block truncate text-sm text-slate-600">{p.claimed ? l("Déjà réclamé", "Already claimed") : [p.city, p.districts].filter(Boolean).join(" · ")}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button type="button" className="text-sm font-semibold text-brand-700" onClick={() => { setPicked(null); setManual({ name: suggestion, city }); }}>
+              {l("Mon pressing n'est pas dans la liste", "My dry cleaner is not in the list")}
+            </button>
+          </>
+        )}
+      </StepFrame>
+    );
+  }
+
+  const send = async () => {
+    setError("");
+    if (legalName.trim().length < 2) return setError(l("Indiquez la raison sociale.", "Enter the company name."));
+    if (rccm.trim().length < 3) return setError(l(`Indiquez le n° ${regLabel}.`, `Enter the ${regLabel} number.`));
+    if (taxId.trim().length < 3) return setError(l(`Indiquez le n° ${taxLabel}.`, `Enter the ${taxLabel} number.`));
+    if (!registration || !identity) return setError(l("Ajoutez les deux documents.", "Add both documents."));
+    if (!accepted) return setError(l("Acceptez les conditions pour continuer.", "Accept the conditions to continue."));
+    const body = new FormData();
+    body.set("kind", "pressing");
+    if (picked) body.set("knownBusinessId", picked.id);
+    if (manual) { body.set("proposedName", manual.name.trim()); body.set("proposedCity", manual.city.trim()); }
+    body.set("legalName", legalName.trim());
+    body.set("rccm", rccm.trim());
+    body.set("taxId", taxId.trim());
+    body.set("acceptTerms", "1");
+    body.set("registration", registration);
+    body.set("identity", identity);
+    setBusy(true);
+    try {
+      await api.post("/me/pro/claims", body);
+      await onSent();
+    } catch (e) {
+      setError(describe(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fileButton = (label: string, file: File | null, onPick: (f: File | null) => void) => (
+    <label className={`flex min-h-[72px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-3 text-center text-sm font-semibold ${file ? "border-brand-700 bg-brand-50 text-brand-800" : "border-slate-300 text-brand-700"}`}>
+      {file ? <Check className="h-5 w-5" aria-hidden="true" /> : <Upload className="h-5 w-5" aria-hidden="true" />}
+      <span>{label}</span>
+      {file && <span className="max-w-full truncate text-xs font-normal text-slate-600">{file.name}</span>}
+      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={(e) => onPick(e.target.files?.[0] ?? null)} />
+    </label>
+  );
+
+  return (
+    <StepFrame icon={FileText} title={manual?.name || picked?.name || ""} onBack={() => setPhase("choose")} onNext={send} nextLabel={l("Envoyer", "Send")} busy={busy} error={error}>
+      <Field label={l("Raison sociale", "Company name")}>
+        <input className="input" maxLength={200} value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+      </Field>
+      <Field label={`N° ${regLabel}`}>
+        <input className="input" maxLength={80} value={rccm} onChange={(e) => setRccm(e.target.value)} />
+      </Field>
+      <Field label={`N° ${taxLabel}`}>
+        <input className="input" maxLength={80} value={taxId} onChange={(e) => setTaxId(e.target.value)} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        {fileButton(l(`Photo du ${regLabel}`, `${regLabel} photo`), registration, setRegistration)}
+        {fileButton(l("Pièce d'identité du gérant", "Manager's ID"), identity, setIdentity)}
+      </div>
+      <label className="flex items-center gap-3 text-sm">
+        <input type="checkbox" className="h-5 w-5 accent-brand-700" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+        <span>{l("J'accepte les ", "I accept the ")}<a href="/conditions" target="_blank" rel="noreferrer" className="font-semibold text-brand-700 underline">{l("conditions NOHIVO WORKERS", "NOHIVO WORKERS conditions")}</a></span>
+      </label>
+    </StepFrame>
   );
 }

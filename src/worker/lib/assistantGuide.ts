@@ -50,6 +50,7 @@ Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ;
 - À la fin, le client confirme le paiement et peut noter le chauffeur. En cas de désaccord sur le paiement, un litige est ouvert.
 ## Autres services
 - Hébergement (NOHIVO PLACE côté client) : réserver un séjour, voir ses séjours, signaler un problème.
+- Pressings (nohivo.space/pressings) : les pressings connus par pays et par ville. Ceux marqués « Pas encore sur NOHIVO » sont affichés pour information : on ne peut pas encore y commander. Ils apparaissent aussi sous une recherche de pressing ou de blanchisserie.
 - Restaurants : commander un repas livré.
 - Location et immobilier : annonces de location et de vente.
 - Langues (LINGO côté élève) : réserver des cours avec des professeurs.
@@ -70,6 +71,7 @@ Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ;
 
 # NOHIVO WORKERS (professionnels)
 - Le pro s'inscrit entièrement dans l'application WORKERS. Il choisit 1 ou 2 métiers (2 au maximum) dans la liste.
+- Un gérant de pressing choisit « Pressing » à l'inscription, puis son pressing dans la liste (ou l'ajoute s'il n'y est pas). Il donne la raison sociale, le n° RCCM (ou d'immatriculation), le n° fiscal (NIU, NIF…), une photo du registre et sa pièce d'identité, et accepte les conditions. L'administrateur valide : la fiche s'ouvre alors aux commandes dans NOHIVO.
 - Documents demandés : pièce d'identité recto et verso, photo avec la pièce, expérience, et une personne qui le recommande et qu'on peut joindre.
 - Il reçoit des demandes, envoie ses propositions, réalise le travail, est payé dans son portefeuille quand le client confirme.
 - Revenus, réputation (avis), profil, entreprise (équipe) sont dans l'application.
