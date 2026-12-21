@@ -15,6 +15,7 @@ import { hashPassword, verifyPassword } from "../lib/password";
 import { sendMail } from "../lib/mailer";
 import { audit } from "../lib/audit";
 import { eraseAccount } from "../lib/accountDeletion";
+import { paymentsDue } from "./mobility";
 
 export const meRoutes = new Hono<AppEnv>();
 
@@ -355,6 +356,8 @@ meRoutes.post("/delete", async (c) => {
       AND ((w.balance_minor + w.bonus_minor + w.commission_minor + w.place_minor) > 0 OR EXISTS (SELECT 1 FROM withdrawals x WHERE x.wallet_id = w.id AND x.status = 'pending'))
     LIMIT 1`);
   if (money.length) throw new ApiError(422, "wallet_not_empty");
+  // A ride or a cancellation fee still to pay: paid first, so no partner loses what is owed (Romaric, 2026-12-21).
+  if ((await paymentsDue(db, user.id)).length) throw new ApiError(422, "account_payment_due");
   await eraseAccount(db, user.id, user.id);
   await audit(c, "user.deleted_by_owner", "user", user.id, { memberId: user.memberId });
   await destroySession(c);
