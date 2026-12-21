@@ -465,12 +465,15 @@ export function TeacherSpacePage({ lingo }: { lingo?: { header: ReactNode; extra
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
       {!lingo && <Link to="/pro" className="inline-flex items-center gap-1 text-sm text-brand-700"><ArrowLeft className="h-4 w-4" aria-hidden="true" />{l("Espace pro", "Pro space")}</Link>}
       {lingo?.header}
-      {(!lingo || lingo.ready) && <PageTitle sub={l(
+      {(!lingo || lingo.ready) && <PageTitle sub={lingo ? l(
+        "Proposez une ou plusieurs langues, quel que soit votre pays. Chaque langue est vérifiée par l'équipe NOHIVO avant d'être visible des élèves. Vous fixez votre tarif à l'heure.",
+        "Offer one or more languages, whatever your country. Each language is reviewed by the NOHIVO team before learners can see it. You set your hourly rate.",
+      ) : l(
         "Proposez une ou plusieurs langues, quel que soit votre pays. Chaque langue est vérifiée par l'équipe NOHIVO avant d'être visible des clients. Vous fixez votre tarif à l'heure.",
         "Offer one or more languages, whatever your country. Each language is reviewed by the NOHIVO team before clients can see it. You set your hourly rate.",
       )}>{l("Mes cours de langue", "My language lessons")}</PageTitle>}
 
-      {lingo && !lingo.ready ? null : !data.profile ? (
+      {lingo && (!lingo.ready || !data.profile) ? null : !data.profile ? (
         <Alert kind="info">
           {l("Créez d'abord votre profil professionnel (nom affiché, ville), puis revenez ici pour ajouter les langues que vous enseignez. ", "First create your professional profile (public name, city), then come back to add the languages you teach. ")}
           <Link to="/pro" className="font-semibold underline">{l("Créer mon profil", "Create my profile")}</Link>
@@ -488,7 +491,8 @@ export function TeacherSpacePage({ lingo }: { lingo?: { header: ReactNode; extra
               l("Choisissez la langue et dites si c'est votre langue maternelle", "Pick the language and say whether it is your mother tongue"),
               l("Répondez au questionnaire", "Answer the questionnaire"),
               l("Ajoutez les documents demandés", "Add the requested documents"),
-              l("Envoyez le dossier : après validation, les clients peuvent vous choisir", "Send the file: once approved, clients can choose you"),
+              lingo ? l("Envoyez le dossier : après validation, les élèves peuvent vous choisir", "Send the file: once approved, learners can choose you")
+                : l("Envoyez le dossier : après validation, les clients peuvent vous choisir", "Send the file: once approved, clients can choose you"),
             ].map((s, i) => (
               <li key={s} className="card p-4"><span className="font-display text-xl font-bold text-gold-600">{i + 1}</span><p className="mt-1 text-slate-700">{s}</p></li>
             ))}

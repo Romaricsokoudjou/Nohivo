@@ -127,9 +127,12 @@ export function WalletPage() {
         </div>
       )}
 
-      <div className="mt-6">
-        <ReferralCard data={data} />
-      </div>
+      {/* NOHIVO LINGO is strictly the teacher's interface: no referral or partner programme there (2026-12-21). */}
+      {!window.location.pathname.startsWith("/lingo") && (
+        <div className="mt-6">
+          <ReferralCard data={data} />
+        </div>
+      )}
 
       {(data.topups.some((t) => t.status === "pending") || data.withdrawals.some((w) => w.status === "pending")) && (
         <section className="card mt-6 p-6">
