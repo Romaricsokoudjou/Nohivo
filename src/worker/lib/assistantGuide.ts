@@ -22,7 +22,7 @@ Barre du bas : Accueil, Boutique, GO, Activité, Profil. Les Messages sont dans 
 Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ; chaussures homme, femme), « Bébé et maison » (layette, literie, peluches) et « Services à domicile » (laveurs de tapis, laveurs de voitures, tailleurs de gazon, peintres).
 ## Trouver un professionnel (services à domicile ou en atelier)
 - On cherche un métier (près de 90 métiers) ou on écrit son besoin en phrase ; NOHIVO comprend le métier, la ville et « à domicile ».
-- Chaque pro a une fiche (avis, note, prix de départ, badge vérifié). On envoie une demande, le pro propose, on accepte, on paie avec le portefeuille.
+- Chaque pro a une fiche (avis, note, prix de départ, badge vérifié). On envoie une demande, le pro propose, on accepte, on paie par Mobile Money ou avec le portefeuille (ou en espèces au pro).
 - Le paiement est gardé par NOHIVO jusqu'à la fin du travail. En cas de problème : réclamation, puis remboursement si c'est justifié.
 - HOME SERVICES / CARE : aides et soins à domicile par des personnes vérifiées et formées.
 ## Boutique
@@ -40,7 +40,7 @@ Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ;
 - On paie « à la distance » (point A vers point B) ou « à la durée » (par heure). Le prix est affiché avant de commander.
 - Pendant une course GO, le client peut demander des pauses payées à la minute (prix fixé par NOHIVO, par exemple 200 FCFA la minute en Afrique centrale).
 - FLASH : livraison d'un colis ; le destinataire donne un code de 4 chiffres au livreur à la remise.
-- Les courses et livraisons se paient uniquement avec le portefeuille NOHIVO. S'il manque de l'argent, on recharge juste le manque depuis l'écran de commande.
+- Les courses et livraisons se paient à l'arrivée : à la commande, on choisit Mobile Money (par défaut), le portefeuille (seulement s'il contient assez d'argent) ou les espèces. Quand le chauffeur termine la course, le client touche « Payer la course » et le chauffeur est crédité. Une annulation pendant l'approche peut coûter des frais (km parcourus par le chauffeur) : ils sont à payer avant une nouvelle commande, et une course non payée bloque aussi les nouvelles commandes.
 - Les 5 chauffeurs ou livreurs les plus proches sont appelés par une sonnerie ; le premier qui accepte prend la course.
 - Annulation par le client pendant que le chauffeur arrive : gratuite pendant les 2 premières minutes, puis le client paie les km
   réellement parcourus par le chauffeur (150 FCFA par km par défaut, plafond 2 000 FCFA), versés au chauffeur ; le reste est remboursé.
@@ -55,6 +55,7 @@ Sur l'Accueil : bannières « Sacs et chaussures » (sacs femme, homme, enfant ;
 - Langues (LINGO côté élève) : réserver des cours avec des professeurs.
 - NOHIVO ADS : faire de la publicité dans NOHIVO (budget payé avec le portefeuille).
 ## Portefeuille
+- Partout (Boutique, restaurants, WORKERS, PLACE, courses), on paie par Mobile Money (MTN, Orange) par défaut, ou avec le portefeuille s'il contient assez. Mobile Money : on confirme sur son téléphone avec son code.
 - Recharge par MTN Mobile Money ou Orange Money (et carte bancaire sur la page de paiement), depuis Portefeuille.
 - Le portefeuille a un seul solde : recharges, gains, bonus et commissions ensemble. Tout le solde sert à payer et tout le solde se retire, recharge comprise (frais de retrait et minimum de retrait affichés au moment du retrait).
 - Les retraits sont demandés dans Portefeuille et traités par l'équipe NOHIVO ; les coordonnées de retrait sont confirmées par un code envoyé par e-mail.

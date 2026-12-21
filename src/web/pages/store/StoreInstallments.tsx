@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { CalendarClock, FileText, ShieldCheck, Wallet } from "lucide-react";
+import { CalendarClock, FileText, ShieldCheck } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
 import { PhoneInput } from "../../components/PhoneInput";
 import { api, fileUrl, formatMoney, toMinor } from "../../lib/api";
@@ -12,6 +12,7 @@ import { useStoreAction } from "../../lib/store";
 import {
   DOC_LABELS, OPTIONAL_DOCS, PLAN_STATUS, REQUIRED_DOCS, schedule, type InstallmentDocKind, type Plan, type PlanDocument, type PlanPayment, type PlanStatus,
 } from "../../lib/storeInstallments";
+import { PayChoice, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 
 export interface InstallmentOffer {
   eligible: boolean; counts?: number[]; intervalDays?: number; minFirstBp?: number; priceMinor?: number; currency?: string; minFirstMinor?: number;
@@ -265,8 +266,15 @@ export function StoreInstallmentPage() {
   const [d, setD] = useState<{ plan: Plan; payments: PlanPayment[]; documents: PlanDocument[]; walletMinor: number } | null | false>(null);
   const load = useCallback(() => api.get<{ plan: Plan; payments: PlanPayment[]; documents: PlanDocument[]; walletMinor: number }>(`/store/installments/${id}`).then(setD).catch(() => setD(false)), [id]);
   useEffect(() => { load(); }, [load]);
+  // Mobile Money first, the wallet when it holds enough (Romaric, 2026-12-20).
+  const payState = usePayState("momo");
+  const { info: walletInfo } = useWalletInfo();
+  const momo = useMomoPay();
   if (d === null) return <Spinner />;
   if (d === false) return <p className="card p-8 text-center text-slate-600">{l("Paiement échelonné introuvable.", "Instalment plan not found.")}</p>;
+  const can = (amount: number) => payState.method === "wallet" ? d.walletMinor >= amount : /^6\d{8}$/.test(payState.momo.phone.replace(/\D/g, "").replace(/^(00)?237/, ""));
+  const withPay = (amount: number, then: () => Promise<unknown>) =>
+    payState.method === "momo" ? momo.run(amount, payState.momo, async () => { await then(); }) : then();
   const p = d.plan;
   const cur = p.currency;
   const amounts = d.payments.length ? d.payments.map((x) => x.amountMinor) : schedule(p.priceMinor, p.count, p.firstMinor);
@@ -312,26 +320,29 @@ export function StoreInstallmentPage() {
         </ol>
       </section>
       {(p.status === "approved" || p.status === "active" || p.status === "late") && (
-        <p className="flex items-center gap-2 text-sm text-slate-600"><Wallet className="h-4 w-4" aria-hidden="true" />{l("Mon portefeuille", "My wallet")} : {formatMoney(d.walletMinor, cur, lang)}
-          <Link to="/portefeuille" className="font-semibold text-brand-700">{l("Recharger", "Top up")}</Link></p>
+        <div className="card p-4">
+          <PayChoice methods={["momo", "wallet"]} method={payState.method} onMethod={payState.setMethod} momo={payState.momo} onMomo={payState.setMomo}
+            amountMinor={p.status === "approved" ? p.firstMinor : next?.amountMinor ?? null} wallet={walletInfo ? { ...walletInfo, totalMinor: d.walletMinor } : null} />
+        </div>
       )}
+      {momo.element}
       {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
       <div className="flex flex-wrap gap-2">
         {p.status === "approved" && (
-          <button className="btn-primary" disabled={action.busy || d.walletMinor < p.firstMinor}
-            onClick={() => action.run(() => api.post<{ orderId: string }>(`/store/installments/${p.id}/start`).then((r) => navigate(`/boutique/commandes/${r.orderId}`)))}>
+          <button className="btn-primary" disabled={action.busy || momo.waiting || !can(p.firstMinor)}
+            onClick={() => action.run(() => withPay(p.firstMinor, () => api.post<{ orderId: string }>(`/store/installments/${p.id}/start`).then((r) => navigate(`/boutique/commandes/${r.orderId}`))))}>
             {l(`Payer la 1re tranche (${formatMoney(p.firstMinor, cur, lang)}) et commander`, `Pay instalment 1 (${formatMoney(p.firstMinor, cur, lang)}) and order`)}
           </button>
         )}
         {(p.status === "active" || p.status === "late") && next && (
           <>
-            <button className="btn-primary" disabled={action.busy || d.walletMinor < next.amountMinor}
-              onClick={() => action.run(() => api.post(`/store/installments/${p.id}/pay`, {}).then(load), l("Tranche payée.", "Instalment paid."))}>
+            <button className="btn-primary" disabled={action.busy || momo.waiting || !can(next.amountMinor)}
+              onClick={() => action.run(() => withPay(next.amountMinor, () => api.post(`/store/installments/${p.id}/pay`, {}).then(load)), l("Tranche payée.", "Instalment paid."))}>
               {l(`Payer la tranche ${next.seq} (${formatMoney(next.amountMinor, cur, lang)})`, `Pay instalment ${next.seq} (${formatMoney(next.amountMinor, cur, lang)})`)}
             </button>
             {left > next.amountMinor && (
-              <button className="btn-outline" disabled={action.busy || d.walletMinor < left}
-                onClick={() => action.run(() => api.post(`/store/installments/${p.id}/pay`, { all: true }).then(load), l("Tout est payé.", "Everything is paid."))}>
+              <button className="btn-outline" disabled={action.busy || momo.waiting || !can(left)}
+                onClick={() => action.run(() => withPay(left, () => api.post(`/store/installments/${p.id}/pay`, { all: true }).then(load)), l("Tout est payé.", "Everything is paid."))}>
                 {l(`Tout payer (${formatMoney(left, cur, lang)})`, `Pay everything (${formatMoney(left, cur, lang)})`)}
               </button>
             )}

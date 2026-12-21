@@ -11,6 +11,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useCities, useCountries, useSearchCountry, flag } from "../../lib/ref";
 import { photo } from "../../lib/photos";
+import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 import { recordClick } from "../../lib/smartSearch";
 import {
   AMENITIES, LODGING_TYPES, POLICIES, SCORE_KEYS, STAY_STATES, UNIT_KINDS, addDays, formatDay, nightsBetween, today, tx, usePlaceAction,
@@ -522,11 +523,20 @@ export function PlaceCheckoutPage() {
   const { msg, busy, run } = usePlaceAction();
   const load = () => api.get<Quote>(`/me/place/bookings/quote${qs({ unitId: unit, checkin, checkout, guests })}`).then(setQuote);
   useEffect(() => { run(load); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const pay = () => run(async () => {
+  // Mobile Money first, the wallet when it holds enough (Romaric, 2026-12-20).
+  const payState = usePayState("momo");
+  const { info: walletInfo } = useWalletInfo(!!user);
+  const momo = useMomoPay();
+  const wallet = walletInfo && quote ? { ...walletInfo, totalMinor: quote.walletMinor } : null;
+  const book = async () => {
     const r = await api.post<{ id: string }>("/me/place/bookings", { unitId: unit, checkin, checkout, guests, guestName: name, guestPhone: phone || null, note: note || null, requestKey });
     navigate(`/hebergement/sejours/${r.id}?nouveau=1`, { replace: true });
+  };
+  const pay = () => run(async () => {
+    if (payState.method === "momo" && quote) await momo.run(quote.totalMinor, payState.momo, book);
+    else await book();
   });
-  const enough = quote ? quote.walletMinor >= quote.totalMinor : false;
+  const enough = quote ? payReady(payState.method, payState.momo, quote.totalMinor, wallet) : false;
   return (
     <div className="mx-auto max-w-xl pb-10">
       <Header title="PLACE" />
@@ -556,10 +566,11 @@ export function PlaceCheckoutPage() {
                 <textarea className="input mt-1 min-h-20" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} /></label>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">
-              <div className="flex justify-between"><span>{l("Portefeuille NOHIVO", "NOHIVO wallet")}</span><b>{formatMoney(quote.walletMinor, quote.currency, lang)}</b></div>
-              {!enough && <Link to="/portefeuille" className="mt-2 inline-block font-semibold text-brand-700">{l("Recharger mon portefeuille", "Top up my wallet")}</Link>}
+              <PayChoice methods={["momo", "wallet"]} method={payState.method} onMethod={payState.setMethod} momo={payState.momo} onMomo={payState.setMomo}
+                amountMinor={quote.totalMinor} wallet={wallet} />
             </div>
-            <button type="button" className="btn-primary w-full py-3 text-base" disabled={busy || !enough || name.trim().length < 2 || quote.available < 1} onClick={pay}>
+            {momo.element}
+            <button type="button" className="btn-primary w-full py-3 text-base" disabled={busy || momo.waiting || !enough || name.trim().length < 2 || quote.available < 1} onClick={pay}>
               {busy ? "…" : l(`Payer ${formatMoney(quote.totalMinor, quote.currency, lang)}`, `Pay ${formatMoney(quote.totalMinor, quote.currency, lang)}`)}
             </button>
           </>
