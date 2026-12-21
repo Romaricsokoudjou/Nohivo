@@ -1044,6 +1044,8 @@ export const walletTopups = pgTable(
     providerRef: varchar("provider_ref", { length: 120 }),
     status: topupStatus("status").notNull().default("pending"),
     note: text("note"),
+    /** Made at the moment of paying a purchase (Mobile Money): it does not pay a debt first (2026-12-21). */
+    paysOrder: boolean("pays_order").notNull().default(false),
     reviewedBy: uuid("reviewed_by").references(() => users.id),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     createdAt: createdAt(),

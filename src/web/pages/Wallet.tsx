@@ -11,7 +11,7 @@ import { ShareCode } from "../lib/referral";
 interface WalletData {
   currency: string;
   wallets: {
-    id: string; currency: string; totalMinor?: number; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number; withdrawnMinor?: number;
+    id: string; currency: string; totalMinor?: number; balanceMinor: number; bonusMinor: number; commissionMinor: number; pendingWithdrawalMinor: number; withdrawnMinor?: number; dueMinor?: number;
     toppedUpMinor: number; bonusEarnedMinor: number; commissionEarnedMinor: number; spentMinor?: number; refundedMinor?: number; earnedMinor?: number;
   }[];
   transactions: { id: string; kind: string; amountMinor: number; balanceAfterMinor: number; currency: string; note: string | null; createdAt: string; requestId: string | null; title: string | null }[];
@@ -391,7 +391,8 @@ function Balances({ w, panel, onPick }: { w: WalletRow; panel: "topup" | "withdr
   const { lang } = useI18n();
   const l = L(lang);
   const money = (v: number) => formatMoney(v, w.currency, lang);
-  const total = w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor;
+  // A ride or cancellation fee not paid shows as a negative balance, paid by the next top-up (2026-12-21).
+  const total = (w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor) - (w.dueMinor ?? 0);
   return (
     <div className="relative overflow-hidden rounded-[24px] bg-brand-900 p-5 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)] sm:p-6">
       <p className="text-sm text-gold-100">{l("Solde", "Balance")}</p>
@@ -441,7 +442,7 @@ function WithdrawForm({ data, busy, act }: { data: WalletData; busy: boolean; ac
   const { lang } = useI18n();
   const l = L(lang);
   const source = "all";
-  const totalOf = (w: WalletRow) => w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor;
+  const totalOf = (w: WalletRow) => (w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor) - (w.dueMinor ?? 0);
   const wallet = data.wallets.find((w) => totalOf(w) > 0) ?? data.wallets[0];
   const [method, setMethod] = useState(data.withdrawMethods[0] ?? "bank_transfer");
   const [amount, setAmount] = useState("");

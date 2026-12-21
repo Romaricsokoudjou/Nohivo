@@ -15,7 +15,7 @@ import { imeiSchema, serialSchema } from "../lib/device";
 import { cancelRewardsFor, ensureReferralCode, linkReferral, unverifiedWorkerSql } from "../lib/referrals";
 import { settleRide } from "../lib/settlement";
 import { sendPushToUser } from "../lib/webpush";
-import { move, platformWalletId, walletId, type Executor } from "../lib/wallet";
+import { move, platformWalletId, TOTAL_SQL, walletId, type Executor } from "../lib/wallet";
 import { getSetting, setSetting } from "../lib/money";
 import { proposeFromRide } from "./places";
 import { onDeliveryRide } from "../lib/food";
@@ -237,6 +237,79 @@ export async function paymentsDue(db: Executor, clientId: string) {
     FROM rides WHERE client_id = ${clientId}
       AND ((status = 'completed' AND payment_method = 'wallet' AND payment_state = 'unpaid') OR payment_state = 'fee_due')
     ORDER BY created_at`)) as unknown as { id: string; service: string; kind: "ride" | "fee"; amountMinor: number; currency: string }[];
+}
+
+/** Sum still owed in one currency (rides not paid and cancellation fees due), shown as a negative wallet balance. */
+export async function dueTotal(db: Executor, clientId: string, currency: string) {
+  return (await paymentsDue(db, clientId)).filter((d) => d.currency === currency).reduce((s, d) => s + Number(d.amountMinor), 0);
+}
+
+/** Takes a cancellation fee from the client's wallet and pays it to the partner who came. Null when nothing is due. */
+async function payCancelFee(tx: Executor, rideId: string, actorId: string) {
+  const [r] = (await tx.execute(sql`SELECT r.service, r.client_id AS "clientId", r.cancel_fee_minor::float8 AS fee, r.currency_code AS currency,
+      co.user_id AS "courierUserId"
+    FROM rides r LEFT JOIN couriers co ON co.id = r.courier_id
+    WHERE r.id = ${rideId} AND r.status = 'cancelled' AND r.payment_state = 'fee_due' FOR UPDATE OF r`)) as unknown as {
+    service: string; clientId: string; fee: number; currency: string; courierUserId: string | null }[];
+  if (!r) return null;
+  const fee = Number(r.fee);
+  if (fee > 0) {
+    await chargeClientWallet(tx, { id: rideId, service: r.service, clientId: r.clientId, currency: r.currency }, fee, "Frais d'annulation");
+    if (r.courierUserId) {
+      await move(tx, await walletId(tx, r.courierUserId, r.currency), fee, "ride_earning", { bucket: "main", rideId, actorId, note: "Frais d'annulation" });
+    }
+  }
+  await tx.execute(sql`UPDATE rides SET payment_state = 'fee_paid', updated_at = now() WHERE id = ${rideId}`);
+  return { fee, courierUserId: r.courierUserId, currency: r.currency };
+}
+
+/** Takes the price of a completed, unpaid ride from the wallet and pays the partner at once. Null when not due. */
+async function payDueRide(tx: Executor, rideId: string, actorId: string) {
+  const [r] = (await tx.execute(sql`SELECT service, client_id AS "clientId", price_minor::float8 AS "priceMinor", currency_code AS currency,
+      payment_method AS "paymentMethod", payment_state AS "paymentState", status
+    FROM rides WHERE id = ${rideId} FOR UPDATE`)) as unknown as { service: string; clientId: string; priceMinor: number; currency: string;
+    paymentMethod: string; paymentState: string; status: string }[];
+  if (!r || r.status !== "completed" || r.paymentMethod !== "wallet") return null;
+  if (r.paymentState === "unpaid") {
+    await payRideFromWallet(tx, { id: rideId, service: r.service, clientId: r.clientId, priceMinor: Number(r.priceMinor), currency: r.currency });
+  } else if (r.paymentState !== "held") return null;
+  return settleRide(tx, rideId, actorId);
+}
+
+function moneyText(amountMinor: number, currency: string) {
+  return `${Number(amountMinor).toLocaleString("fr-FR")} ${currency === "XAF" || currency === "XOF" ? "FCFA" : currency}`;
+}
+
+/**
+ * Romaric, 2026-12-21 : « Il sera débité automatiquement sur le portefeuille a la prochaine recharge il marque ex -600 ».
+ * Called after each top-up is credited: every debt the wallet now covers is paid, oldest first, and the partner is told.
+ */
+export async function settleDuesFromWallet(db: Database, clientId: string) {
+  let paid = 0;
+  for (const d of await paymentsDue(db, clientId)) {
+    const out = await db.transaction(async (tx) => {
+      const wallet = await walletId(tx, clientId, d.currency);
+      const [w] = (await tx.execute(sql`SELECT ${TOTAL_SQL}::float8 AS total FROM wallets WHERE id = ${wallet} FOR UPDATE`)) as unknown as { total: number }[];
+      if (Number(w?.total ?? 0) < Number(d.amountMinor)) return null;
+      if (d.kind === "fee") {
+        const f = await payCancelFee(tx, d.id, clientId);
+        return f && f.courierUserId && f.fee > 0 ? { proUserId: f.courierUserId, fr: `Frais d'annulation de ${moneyText(f.fee, f.currency)} versés.` } : f ? { proUserId: null, fr: "" } : null;
+      }
+      const st = await payDueRide(tx, d.id, clientId);
+      return st ? { proUserId: st.proUserId, fr: `Votre part est disponible dans votre portefeuille (${st.reference}).` } : null;
+    });
+    if (!out) break;
+    paid++;
+    if (out.proUserId) {
+      await notify(db, out.proUserId, "ride.payment_confirmed", { fr: "Paiement reçu", en: "Payment received" },
+        { fr: out.fr, en: "The client has paid. Your share is in your wallet." }, "/portefeuille");
+    }
+  }
+  if (paid) {
+    await notify(db, clientId, "wallet.debt_paid", { fr: "Dette réglée", en: "Debt paid" },
+      { fr: "Votre recharge a réglé ce que vous deviez sur NOHIVO.", en: "Your top-up paid what you owed on NOHIVO." }, "/portefeuille");
+  }
+  return paid;
 }
 
 /**
@@ -1407,18 +1480,13 @@ mobilityRoutes.post("/rides/:id/pay", async (c) => {
   const user = requireUser(c);
   const { ride, role } = await loadRide(c, c.req.param("id"));
   if (role !== "client") throw new ApiError(403, "forbidden");
-  const st = await c.var.db.transaction(async (tx) => {
-    const [r] = (await tx.execute(sql`SELECT service, client_id AS "clientId", price_minor::float8 AS "priceMinor", currency_code AS currency,
-        payment_method AS "paymentMethod", payment_state AS "paymentState", status
-      FROM rides WHERE id = ${ride.id} FOR UPDATE`)) as unknown as { service: string; clientId: string; priceMinor: number; currency: string;
-      paymentMethod: string; paymentState: string; status: string }[];
-    if (!r || r.status !== "completed" || r.paymentMethod !== "wallet") return null;
-    if (r.paymentState === "unpaid") {
-      await payRideFromWallet(tx, { id: ride.id, service: r.service, clientId: r.clientId, priceMinor: Number(r.priceMinor), currency: r.currency });
-    } else if (r.paymentState !== "held") return null;
-    return settleRide(tx, ride.id, user.id);
-  });
-  if (!st) throw new ApiError(409, "payment_not_awaiting_confirmation");
+  const st = await c.var.db.transaction((tx) => payDueRide(tx, ride.id, user.id));
+  if (!st) {
+    // A Mobile Money top-up may already have settled it (settleDuesFromWallet): the client sees it paid.
+    const done = await c.var.db.execute(sql`SELECT 1 FROM rides WHERE id = ${ride.id} AND payment_state = 'paid'`);
+    if (done.length) return c.json({ alreadyPaid: true });
+    throw new ApiError(409, "payment_not_awaiting_confirmation");
+  }
   await notify(c.var.db, st.proUserId, "ride.payment_confirmed", { fr: "Course payée par le client", en: "Ride paid by the client" },
     { fr: `Votre part est disponible dans votre portefeuille (${st.reference}).`, en: `Your share is available in your wallet (${st.reference}).` }, "/portefeuille");
   return c.json({ settlement: { reference: st.reference, totalMinor: st.totalMinor, bonusMinor: st.clientMinor, currency: st.currency } });
@@ -1430,24 +1498,12 @@ mobilityRoutes.post("/rides/:id/pay-fee", async (c) => {
   const { ride, role } = await loadRide(c, c.req.param("id"));
   if (role !== "client") throw new ApiError(403, "forbidden");
   const db = c.var.db;
-  const out = await db.transaction(async (tx) => {
-    const [r] = (await tx.execute(sql`SELECT r.service, r.client_id AS "clientId", r.cancel_fee_minor::float8 AS fee, r.currency_code AS currency,
-        co.user_id AS "courierUserId"
-      FROM rides r LEFT JOIN couriers co ON co.id = r.courier_id
-      WHERE r.id = ${ride.id} AND r.status = 'cancelled' AND r.payment_state = 'fee_due' FOR UPDATE OF r`)) as unknown as {
-      service: string; clientId: string; fee: number; currency: string; courierUserId: string | null }[];
-    if (!r) return null;
-    const fee = Number(r.fee);
-    if (fee > 0) {
-      await chargeClientWallet(tx, { id: ride.id, service: r.service, clientId: r.clientId, currency: r.currency }, fee, "Frais d'annulation");
-      if (r.courierUserId) {
-        await move(tx, await walletId(tx, r.courierUserId, r.currency), fee, "ride_earning", { bucket: "main", rideId: ride.id, actorId: user.id, note: "Frais d'annulation" });
-      }
-    }
-    await tx.execute(sql`UPDATE rides SET payment_state = 'fee_paid', updated_at = now() WHERE id = ${ride.id}`);
-    return { fee, courierUserId: r.courierUserId, currency: r.currency };
-  });
-  if (!out) throw new ApiError(409, "cancel_fee_not_due");
+  const out = await db.transaction((tx) => payCancelFee(tx, ride.id, user.id));
+  if (!out) {
+    const done = await db.execute(sql`SELECT 1 FROM rides WHERE id = ${ride.id} AND payment_state = 'fee_paid'`);
+    if (done.length) return c.json({ ok: true, alreadyPaid: true });
+    throw new ApiError(409, "cancel_fee_not_due");
+  }
   if (out.courierUserId && out.fee > 0) {
     const money = `${out.fee.toLocaleString("fr-FR")} ${out.currency === "XAF" || out.currency === "XOF" ? "FCFA" : out.currency}`;
     await notify(db, out.courierUserId, "ride.payment_confirmed", { fr: "Frais d'annulation payés", en: "Cancellation fee paid" },
