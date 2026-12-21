@@ -5,6 +5,7 @@ import {
   MapPin, Megaphone, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { DocumentSheet, type DocumentKey } from "../components/DocumentSheet";
 import { Alert, Field, PageTitle, PasswordInput } from "../components/ui";
 import { api, ApiRequestError, fileUrl } from "../lib/api";
 import { AVATAR_MAX, BANNER_MAX_H, BANNER_MAX_W, shrinkImage } from "../lib/images";
@@ -580,6 +581,8 @@ export function SettingsPage() {
   const screen = SCREENS.includes(id) ? id : null;
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   const u = user!;
+  // The documents open over the settings, so that PLACE, STORE, WORKERS, RIDE and LINGO never send the person to NOHIVO.
+  const [doc, setDoc] = useState<DocumentKey | null>(null);
 
   const missing = <span className="font-medium text-gold-700">{l("À ajouter", "Add")}</span>;
   const emailValue = !u.email ? missing : u.emailVerifiedAt
@@ -653,14 +656,15 @@ export function SettingsPage() {
         <Row to="#notifications" icon={Bell} label="Notifications" />
         <Row to="#sonnerie" icon={Music} label={titles.sonnerie} />
         {base === "" && !inLingo && <Row to="#publicites" icon={Megaphone} label={titles.publicites} />}
-        <Row to="/confidentialite" icon={ShieldCheck} label={l("Confidentialité", "Privacy")} />
-        <Row to="/remboursement" icon={RotateCcw} label={l("Remboursement et annulation", "Refunds and cancellation")} />
-        <Row to="/conditions" icon={FileText} label={l("Conditions générales", "Terms and conditions")} />
+        <Row onClick={() => setDoc("confidentialite")} icon={ShieldCheck} label={l("Confidentialité", "Privacy")} />
+        <Row onClick={() => setDoc("remboursement")} icon={RotateCcw} label={l("Remboursement et annulation", "Refunds and cancellation")} />
+        <Row onClick={() => setDoc("conditions")} icon={FileText} label={l("Conditions générales", "Terms and conditions")} />
       </Group>
       <Group>
         <Row icon={LogOut} label={l("Déconnexion", "Sign out")} onClick={async () => { await logout(); navigate(inLingo ? "/lingo" : base || "/"); }} />
         {base !== "/admin" && <Row to="#supprimer" icon={UserX} label={titles.supprimer} danger />}
       </Group>
+      <DocumentSheet doc={doc} onClose={() => setDoc(null)} />
     </div>
   );
 }

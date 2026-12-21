@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { BadgeCheck, Building2, Clock, FileText } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
+import { DocumentSheet } from "../../components/DocumentSheet";
 import { api, ApiRequestError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -41,6 +42,7 @@ export function PlaceClaimPage() {
   const [manual, setManual] = useState<{ name: string; city: string } | null>(null);
   const [role, setRole] = useState<"director" | "owner">("director");
   const [accepted, setAccepted] = useState(false);
+  const [readTerms, setReadTerms] = useState(false);
   const [legalName, setLegalName] = useState("");
   const [rccm, setRccm] = useState("");
   const [taxId, setTaxId] = useState("");
@@ -196,7 +198,7 @@ export function PlaceClaimPage() {
         <div className="space-y-2 rounded-xl border border-slate-200 p-4">
           <p className="font-semibold text-ink">{l("Conditions NOHIVO PLACE", "NOHIVO PLACE conditions")}</p>
           <p className="text-sm text-slate-600">{l("Commission 15 %. 85 % versés 24 h après l'arrivée du client.", "15 % commission. 85 % paid 24 h after the guest's arrival.")}</p>
-          <a href="/conditions" target="_blank" rel="noreferrer" className="text-sm font-semibold text-brand-700 underline">{l("Lire les conditions", "Read the conditions")}</a>
+          <button type="button" onClick={() => setReadTerms(true)} className="min-h-[44px] text-sm font-semibold text-brand-700 underline">{l("Lire les conditions", "Read the conditions")}</button>
           <label className="flex min-h-[44px] items-center gap-3 text-sm">
             <input type="checkbox" className="h-5 w-5 accent-brand-700" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
             <span>{l("J'accepte les conditions", "I accept the conditions")}</span>
@@ -215,6 +217,7 @@ export function PlaceClaimPage() {
           <input className="input" type="tel" inputMode="tel" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
       </StepFrame>
+      <DocumentSheet doc={readTerms ? "conditions" : null} onClose={() => setReadTerms(false)} />
     </div>
   );
 }

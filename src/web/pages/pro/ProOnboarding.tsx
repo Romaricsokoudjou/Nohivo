@@ -8,6 +8,7 @@ import {
   Search, ShieldCheck, Trash2, Upload, UserRound, Wrench,
 } from "lucide-react";
 import { Turnstile } from "../../components/Turnstile";
+import { DocumentSheet } from "../../components/DocumentSheet";
 import { Alert, Field, PasswordInput, Spinner } from "../../components/ui";
 import { isClientApp } from "../../lib/space";
 import { PRO_SIGNUP_PATH } from "../../lib/platform";
@@ -1023,6 +1024,7 @@ function PressingClaimStep({ countryCode, claims, suggestion, onBack, onSent, on
   const [registration, setRegistration] = useState<File | null>(null);
   const [identity, setIdentity] = useState<File | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [readTerms, setReadTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -1176,8 +1178,9 @@ function PressingClaimStep({ countryCode, claims, suggestion, onBack, onSent, on
       </div>
       <label className="flex items-center gap-3 text-sm">
         <input type="checkbox" className="h-5 w-5 accent-brand-700" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
-        <span>{l("J'accepte les ", "I accept the ")}<a href="/conditions" target="_blank" rel="noreferrer" className="font-semibold text-brand-700 underline">{l("conditions NOHIVO WORKERS", "NOHIVO WORKERS conditions")}</a></span>
+        <span>{l("J'accepte les ", "I accept the ")}<button type="button" onClick={(e) => { e.preventDefault(); setReadTerms(true); }} className="font-semibold text-brand-700 underline">{l("conditions NOHIVO WORKERS", "NOHIVO WORKERS conditions")}</button></span>
       </label>
+      <DocumentSheet doc={readTerms ? "conditions" : null} onClose={() => setReadTerms(false)} />
     </StepFrame>
   );
 }
