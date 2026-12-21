@@ -434,7 +434,9 @@ function PayNowBox({ ride, kind, amountMinor, busy, act }: {
   const { lang } = useI18n();
   const l = L(lang);
   const pay = usePayState("momo");
-  const { info, reload } = useWalletInfo();
+  const { info: net, reload } = useWalletInfo();
+  // The wallet shows this very debt as negative: what can pay it is the balance before it.
+  const info = net && { ...net, totalMinor: net.totalMinor + amountMinor };
   const momo = useMomoPay();
   const path = kind === "ride" ? "pay" : "pay-fee";
   const ready = payReady(pay.method, pay.momo, amountMinor, info);

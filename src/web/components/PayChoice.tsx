@@ -20,11 +20,11 @@ export function useWalletInfo(enabled = true) {
   const [key, setKey] = useState(0);
   useEffect(() => {
     if (!enabled) return;
-    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number; commissionMinor: number; totalMinor?: number }[];
+    api.get<{ wallets: { currency: string; balanceMinor: number; bonusMinor: number; commissionMinor: number; totalMinor?: number; dueMinor?: number }[];
       currency: string; online: boolean; directChannels?: string[] }>("/me/wallet")
       .then((r) => {
         const w = r.wallets.find((x) => x.currency === r.currency) ?? r.wallets[0];
-        setInfo({ currency: w?.currency ?? r.currency, totalMinor: w ? (w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor) : 0,
+        setInfo({ currency: w?.currency ?? r.currency, totalMinor: w ? (w.totalMinor ?? w.balanceMinor + w.bonusMinor + w.commissionMinor) - (w.dueMinor ?? 0) : 0,
           directChannels: r.directChannels ?? [], online: r.online });
       })
       .catch(() => setInfo(null));
@@ -126,7 +126,7 @@ export function useMomoPay() {
   const run = useCallback(async (amountMinor: number, momo: Momo, then: () => Promise<void>) => {
     const local = localNumber(momo.phone);
     const r = await api.post<{ topupId: string; direct: boolean; redirectUrl?: string }>("/me/wallet/topups",
-      { amountMinor, method: "online", channel: momo.channel, payerPhone: local });
+      { amountMinor, method: "online", channel: momo.channel, payerPhone: local, forPayment: true });
     if (!r.direct) {
       if (r.redirectUrl) window.location.href = r.redirectUrl;
       return false;
