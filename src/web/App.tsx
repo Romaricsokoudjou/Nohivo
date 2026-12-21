@@ -1,7 +1,7 @@
 import { AppUpdateNotice } from "./components/AppUpdateNotice";
 import { SelectSearch } from "./components/SelectSearch";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Layout } from "./components/Layout";
 import { Spinner } from "./components/ui";
 import { useAuth } from "./lib/auth";
@@ -178,10 +178,9 @@ function StoreClientToNohivo() {
   return <Navigate to={client ? `/boutique${rest}${search}` : "/store"} replace />;
 }
 
-/** A former booking address of the language lessons opens the same teacher in NOHIVO LINGO. */
-function LessonToLingo() {
-  const { offerId } = useParams();
-  return <Navigate to={`/lingo/reserver/${offerId ?? ""}`} replace />;
+/** LINGO is the trainers' application: a former learner address there leads back to the trainer's space. */
+function LingoLearnerGone() {
+  return <Navigate to="/lingo" replace />;
 }
 
 function NotFound() {
@@ -207,8 +206,10 @@ export function App() {
         <Route path="application" element={<AppDownloadPage />} />
         <Route path="p/:slug" element={<ProProfilePage />} />
         {/* Language lessons moved to NOHIVO LINGO (/lingo): the former addresses open LINGO. */}
-        <Route path="langues" element={<Navigate to="/lingo" replace />} />
-        <Route path="langues/reserver/:offerId" element={<LessonToLingo />} />
+        {/* Language lessons are bought in NOHIVO (Romaric, 2026-12-21); NOHIVO LINGO is the trainers' application. */}
+        <Route path="langues" element={<LingoHome />} />
+        <Route path="langues/prof/:offerId" element={<LingoTeacherPage />} />
+        <Route path="langues/reserver/:offerId" element={<BookLessonPage />} />
         <Route path="pro/langues" element={<Navigate to="/lingo/enseigner" replace />} />
         {/* STORE for clients: buying new devices happens in the NOHIVO application. Sellers run their shop in NOHIVO STORE (/store). */}
         <Route path="boutique" element={<StoreHomePage />} />
@@ -334,12 +335,12 @@ export function App() {
       </Route>
       {/* NOHIVO LINGO: language lessons with real teachers, with its own frame and icon; the account, wallet and messages are the NOHIVO ones. */}
       <Route path="lingo" element={<LingoLayout />}>
-        <Route index element={<LingoHome />} />
-        <Route path="prof/:offerId" element={<LingoTeacherPage />} />
-        <Route path="reserver/:offerId" element={<BookLessonPage base="/lingo" />} />
-        <Route path="cours" element={<RequireAuth><MyRequestsPage trade="cours-de-langue" base="/lingo/cours" title={{ fr: "Mes cours", en: "My lessons" }} /></RequireAuth>} />
+        <Route index element={<LingoTeach />} />
+        <Route path="prof/:offerId" element={<LingoLearnerGone />} />
+        <Route path="reserver/:offerId" element={<LingoLearnerGone />} />
+        <Route path="cours" element={<RequireAuth><MyRequestsPage trade="cours-de-langue" base="/lingo/cours" forceAs="pro" title={{ fr: "Cours reçus", en: "Lessons received" }} /></RequireAuth>} />
         <Route path="cours/:id" element={<RequireAuth><RequestDetailPage /></RequireAuth>} />
-        <Route path="enseigner" element={<LingoTeach />} />
+        <Route path="enseigner" element={<Navigate to="/lingo" replace />} />
         <Route path="messages/:id" element={<RequireAuth><ConversationPage /></RequireAuth>} />
         <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
         <Route path="notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />

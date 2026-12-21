@@ -26,13 +26,14 @@ function proTab(r: Row): ProTab {
 }
 
 /** In NOHIVO LINGO the same list shows the language lessons only, with their own addresses. */
-export function MyRequestsPage({ trade, base = "/demandes", title }: { trade?: string; base?: string; title?: { fr: string; en: string } } = {}) {
+export function MyRequestsPage({ trade, base = "/demandes", title, forceAs }: { trade?: string; base?: string; title?: { fr: string; en: string }; forceAs?: "pro" | "client" } = {}) {
   const { lang, errorText } = useI18n();
   const l = L(lang);
   const { user } = useAuth();
   const isPro = !!user?.roles.includes("pro");
   const [params, setParams] = useSearchParams();
-  const as = params.get("vue") === "pro" && isPro ? "pro" : "client";
+  // NOHIVO LINGO shows the trainer the lessons received only.
+  const as = forceAs ?? (params.get("vue") === "pro" && isPro ? "pro" : "client");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<ProTab | "">("");
@@ -47,7 +48,7 @@ export function MyRequestsPage({ trade, base = "/demandes", title }: { trade?: s
       <PageTitle sub={as === "pro" ? l("Les demandes que vos clients vous ont envoyées.", "Requests sent to you by clients.") : l("Suivez vos demandes, devis et rendez-vous.", "Track your requests, quotes and appointments.")}>
         {title ? l(title.fr, title.en) : as === "pro" ? l("Demandes reçues", "Incoming requests") : l("Mes demandes", "My requests")}
       </PageTitle>
-      {isPro && (
+      {isPro && !forceAs && (
         <div className="mb-6 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
           <button className={`rounded-lg px-4 py-1.5 ${as === "pro" ? "bg-brand-700 text-white" : ""}`} onClick={() => setParams({ vue: "pro" })}>{l("Reçues", "Received")}</button>
           <button className={`rounded-lg px-4 py-1.5 ${as === "client" ? "bg-brand-700 text-white" : ""}`} onClick={() => setParams({})}>{l("Envoyées", "Sent")}</button>
