@@ -1,63 +1,87 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
-import { api, ApiRequestError } from "../../lib/api";
+import { api, ApiRequestError, qs } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
-import { flag } from "../../lib/ref";
+import { flag, useCities } from "../../lib/ref";
 
 interface Claim {
   id: string; kind: string; status: string; legalName: string; rccm: string; taxId: string;
   registrationDocumentId: string | null; identityDocumentId: string | null; reviewNote: string | null; createdAt: string;
   countryCode: string; isNew: boolean; name: string; city: string; memberId: string; userName: string; proId: string | null; proName: string | null;
+  role: string | null; phone: string | null; establishmentId: string | null;
 }
 
-const statusLabel: Record<string, string> = { pending: "À vérifier", approved: "Validées", rejected: "Refusées" };
+interface Business {
+  id: string; kind: string; name: string; countryCode: string; city: string; districts: string | null; address: string | null;
+  category: string | null; stars: number | null; sourceUrls: string[]; sourceNote: string | null; photoUrl: string | null;
+  photoCredit: string | null; photoLicense: string | null; photoPage: string | null; status: string; active: boolean;
+}
+
+const statusLabel: Record<string, string> = { pending: "À vérifier", approved: "Validées", rejected: "Refusées", directory: "Annuaire" };
 const kindLabel: Record<string, string> = { pressing: "Pressing", hotel: "Hôtel" };
+const roleLabel: Record<string, string> = { director: "Directeur", owner: "Propriétaire" };
+const categories = ["luxe", "affaires", "standard", "resort"];
 
 /**
- * Well-known businesses claimed by their managers (pressings in NOHIVO WORKERS, hotels later): the administrator
- * checks the company's papers and approves or declines. Approved, the business opens for orders in NOHIVO.
+ * Well-known businesses claimed by their managers (pressings in NOHIVO WORKERS, hotels in NOHIVO PLACE): the
+ * administrator checks the company's information and approves, asks for more or declines; and keeps the list itself.
  */
 export function AdminKnownClaims() {
   const { errorText } = useI18n();
   const [status, setStatus] = useState("pending");
   const [data, setData] = useState<{ claims: Claim[]; counts: { pending: number; known: number; claimed: number } } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [cityFor, setCityFor] = useState<Claim | null>(null);
   const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
   const load = useCallback(() => {
+    if (status === "directory") return;
     setData(null);
     api.get<NonNullable<typeof data>>(`/admin/known/claims?status=${status}`).then(setData).catch((e) => setMsg({ kind: "error", text: errorText(e.code) }));
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(load, [load]);
 
-  const act = async (fn: () => Promise<unknown>, done: string) => {
+  const act = async (fn: () => Promise<unknown>, done: string): Promise<string | true> => {
     setMsg(null);
     try {
       await fn();
       setMsg({ kind: "success", text: done });
+      setCityFor(null);
       load();
+      return true;
     } catch (e) {
-      setMsg({ kind: "error", text: errorText((e as ApiRequestError).code) });
+      const code = (e as ApiRequestError).code ?? "unknown";
+      setMsg({ kind: "error", text: code === "city_required" ? "Ville introuvable : choisissez la ville de l'hôtel." : errorText(code) });
+      return code;
     }
+  };
+  const approve = async (r: Claim, cityId?: string) => {
+    const res = await act(() => api.post(`/admin/known/claims/${r.id}/approve`, cityId ? { cityId } : {}), `${r.name} validé.`);
+    if (res === "city_required") setCityFor(r);
+  };
+  const withNote = (r: Claim, path: "reject" | "ask", done: string) => {
+    if ((notes[r.id] ?? "").trim().length < 3) return setMsg({ kind: "error", text: "Écrivez d'abord le message." });
+    act(() => api.post(`/admin/known/claims/${r.id}/${path}`, { note: notes[r.id].trim() }), done);
   };
 
   return (
     <>
       <PageTitle sub={data ? `${data.counts.known} fiches connues · ${data.counts.claimed} réclamées` : undefined}>Fiches réclamées</PageTitle>
       <div className="mb-4 flex flex-wrap gap-2">
-        {["pending", "approved", "rejected"].map((s) => (
-          <button key={s} className={s === status ? "btn-primary" : "btn-outline"} onClick={() => setStatus(s)}>
+        {["pending", "approved", "rejected", "directory"].map((s) => (
+          <button key={s} className={s === status ? "btn-primary" : "btn-outline"} onClick={() => { setMsg(null); setStatus(s); }}>
             {statusLabel[s]}{s === "pending" && data ? ` · ${data.counts.pending}` : ""}
           </button>
         ))}
       </div>
       {msg && <div className="mb-4"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
-      {!data ? <Spinner /> : data.claims.length === 0 ? <p className="card p-6 text-sm text-slate-500">Aucune demande.</p> : (
+      {cityFor && <CityPicker claim={cityFor} onPick={(cityId) => approve(cityFor, cityId)} onCancel={() => setCityFor(null)} />}
+      {status === "directory" ? <Directory /> : !data ? <Spinner /> : data.claims.length === 0 ? <p className="card p-6 text-sm text-slate-500">Aucune demande.</p> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr><th className="px-4 py-2">Établissement</th><th className="px-4 py-2">Gérant</th><th className="px-4 py-2">Raison sociale</th><th className="px-4 py-2">RCCM / n° fiscal</th><th className="px-4 py-2">Papiers</th><th /></tr>
+              <tr><th className="px-4 py-2">Établissement</th><th className="px-4 py-2">Demandeur</th><th className="px-4 py-2">Raison sociale</th><th className="px-4 py-2">RCCM / n° fiscal</th><th className="px-4 py-2">Papiers</th><th /></tr>
             </thead>
             <tbody>
               {data.claims.map((r) => (
@@ -65,10 +89,12 @@ export function AdminKnownClaims() {
                   <td className="px-4 py-3">
                     <p className="font-semibold">{r.name}</p>
                     <p className="text-xs text-slate-500">{kindLabel[r.kind] ?? r.kind} · {flag(r.countryCode)} {r.city}{r.isNew ? " · nouveau, pas dans la liste" : ""}</p>
+                    {r.establishmentId && <Link className="text-xs font-semibold text-brand-700" to="/admin/place">Fiche PLACE</Link>}
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-mono text-xs font-semibold">{r.memberId}</p>
-                    <p className="text-xs text-slate-500">{r.userName}</p>
+                    <p className="text-xs text-slate-500">{r.userName}{r.role ? ` · ${roleLabel[r.role] ?? r.role}` : ""}</p>
+                    {r.phone && <p className="text-xs text-slate-500">{r.phone}</p>}
                     {r.proId && <Link className="text-xs font-semibold text-brand-700" to={`/admin/verifications/${r.proId}`}>Dossier WORKERS</Link>}
                   </td>
                   <td className="px-4 py-3">{r.legalName}</td>
@@ -76,21 +102,18 @@ export function AdminKnownClaims() {
                   <td className="px-4 py-3 text-xs">
                     {r.registrationDocumentId && <a className="block font-semibold text-brand-700 underline" href={`/api/v1/admin/documents/${r.registrationDocumentId}/file`} target="_blank" rel="noreferrer">Registre</a>}
                     {r.identityDocumentId && <a className="block font-semibold text-brand-700 underline" href={`/api/v1/admin/documents/${r.identityDocumentId}/file`} target="_blank" rel="noreferrer">Pièce d'identité</a>}
+                    {!r.registrationDocumentId && !r.identityDocumentId && <span className="text-slate-400">Informations seules</span>}
                   </td>
                   <td className="px-4 py-3">
                     {r.status === "pending" ? (
-                      <div className="flex min-w-[220px] flex-col gap-2">
-                        <div className="flex gap-2">
-                          <button className="btn-primary px-3 py-1.5" onClick={() => act(() => api.post(`/admin/known/claims/${r.id}/approve`, {}), `${r.name} validé.`)}>Valider</button>
-                          <button
-                            className="btn-outline px-3 py-1.5"
-                            onClick={() => {
-                              if ((notes[r.id] ?? "").trim().length < 3) return setMsg({ kind: "error", text: "Écrivez le motif du refus." });
-                              act(() => api.post(`/admin/known/claims/${r.id}/reject`, { note: notes[r.id].trim() }), `${r.name} refusé.`);
-                            }}
-                          >Refuser</button>
+                      <div className="flex min-w-[260px] flex-col gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          <button className="btn-primary px-3 py-1.5" onClick={() => approve(r)}>Valider</button>
+                          <button className="btn-outline px-3 py-1.5" onClick={() => withNote(r, "ask", `Message envoyé pour ${r.name}.`)}>Demander un complément</button>
+                          <button className="btn-outline px-3 py-1.5 text-red-700" onClick={() => withNote(r, "reject", `${r.name} refusé.`)}>Refuser</button>
                         </div>
-                        <input className="input py-1.5 text-xs" placeholder="Motif du refus" aria-label={`Motif du refus pour ${r.name}`} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+                        <input className="input py-1.5 text-xs" placeholder="Message (complément ou motif du refus)" aria-label={`Message pour ${r.name}`} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+                        {r.reviewNote && <p className="text-xs text-slate-500">Déjà demandé : {r.reviewNote}</p>}
                       </div>
                     ) : r.reviewNote ? <p className="text-xs text-slate-500">{r.reviewNote}</p> : null}
                   </td>
@@ -101,5 +124,147 @@ export function AdminKnownClaims() {
         </div>
       )}
     </>
+  );
+}
+
+/** The hotel's city was not found among NOHIVO's cities: the administrator picks it. */
+function CityPicker({ claim, onPick, onCancel }: { claim: Claim; onPick: (cityId: string) => void; onCancel: () => void }) {
+  const cities = useCities(claim.countryCode);
+  const [cityId, setCityId] = useState("");
+  return (
+    <div className="card mb-4 flex flex-wrap items-end gap-3 p-4">
+      <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-sm">
+        <span className="font-semibold">Ville de {claim.name} ({claim.city})</span>
+        <select className="input" value={cityId} onChange={(e) => setCityId(e.target.value)}>
+          <option value="">Choisir</option>
+          {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      <button className="btn-primary" disabled={!cityId} onClick={() => onPick(cityId)}>Valider avec cette ville</button>
+      <button className="btn-outline" onClick={onCancel}>Annuler</button>
+    </div>
+  );
+}
+
+const emptyForm = { name: "", countryCode: "CM", city: "", districts: "", address: "", category: "", stars: "", sourceUrl: "", photoUrl: "", photoCredit: "", photoLicense: "", photoPage: "" };
+
+/** The list of known businesses: add one, change it, hide it or show it again. */
+function Directory() {
+  const { errorText } = useI18n();
+  const [kind, setKind] = useState("hotel");
+  const [country, setCountry] = useState("");
+  const [q, setQ] = useState("");
+  const [show, setShow] = useState("all");
+  const [data, setData] = useState<{ items: Business[]; counts: { countryCode: string; total: number; visible: number; photos: number; claimed: number }[] } | null>(null);
+  const [edit, setEdit] = useState<{ id: string | null; form: typeof emptyForm } | null>(null);
+  const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+
+  const load = useCallback(() => {
+    api.get<NonNullable<typeof data>>(`/admin/known/businesses${qs({ kind, country: country.length === 2 ? country : undefined, q: q || undefined, show })}`)
+      .then(setData).catch((e) => setMsg({ kind: "error", text: errorText(e.code) }));
+  }, [kind, country, q, show]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+
+  const save = async () => {
+    if (!edit) return;
+    const f = edit.form;
+    const body = {
+      name: f.name.trim(), countryCode: f.countryCode.trim().toUpperCase(), city: f.city.trim(),
+      districts: f.districts.trim() || null, address: f.address.trim() || null, category: f.category || null,
+      stars: f.stars ? Number(f.stars.replace(",", ".")) : null,
+      photoUrl: f.photoUrl.trim() || null, photoCredit: f.photoCredit.trim() || null, photoLicense: f.photoLicense.trim() || null, photoPage: f.photoPage.trim() || null,
+      ...(f.sourceUrl.trim() ? { sourceUrls: f.sourceUrl.split(/\s+/).filter(Boolean) } : {}),
+    };
+    setMsg(null);
+    try {
+      if (edit.id) await api.patch(`/admin/known/businesses/${edit.id}`, body);
+      else await api.post("/admin/known/businesses", { ...body, kind });
+      setMsg({ kind: "success", text: `${body.name} enregistré.` });
+      setEdit(null);
+      load();
+    } catch (e) {
+      setMsg({ kind: "error", text: errorText((e as ApiRequestError).code ?? "unknown") });
+    }
+  };
+  const toggle = async (b: Business) => {
+    try {
+      await api.patch(`/admin/known/businesses/${b.id}`, { active: !b.active });
+      load();
+    } catch (e) {
+      setMsg({ kind: "error", text: errorText((e as ApiRequestError).code ?? "unknown") });
+    }
+  };
+  const field = (k: keyof typeof emptyForm, label: string, wide = false) => (
+    <label className={`flex flex-col gap-1 text-xs font-semibold text-slate-600 ${wide ? "sm:col-span-2" : ""}`}>{label}
+      <input className="input py-1.5 text-sm font-normal" value={edit!.form[k]} onChange={(e) => setEdit({ ...edit!, form: { ...edit!.form, [k]: e.target.value } })} />
+    </label>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <select className="input w-auto" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type">
+          <option value="hotel">Hôtels</option><option value="pressing">Pressings</option>
+        </select>
+        <input className="input w-24 uppercase" maxLength={2} placeholder="Pays" aria-label="Code pays" value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} />
+        <input className="input w-56" placeholder="Nom ou ville" aria-label="Nom ou ville" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input w-auto" value={show} onChange={(e) => setShow(e.target.value)} aria-label="Visibilité">
+          <option value="all">Tous</option><option value="visible">Visibles</option><option value="hidden">Cachés (à confirmer)</option>
+        </select>
+        <button className="btn-primary" onClick={() => setEdit({ id: null, form: { ...emptyForm } })}>Ajouter</button>
+      </div>
+      {data && (
+        <p className="text-sm text-slate-600">{data.counts.map((c) => `${flag(c.countryCode)} ${c.total} (${c.visible} visibles, ${c.photos} photos)`).join(" · ")}</p>
+      )}
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      {edit && (
+        <div className="card grid gap-3 p-4 sm:grid-cols-4">
+          {field("name", "Nom", true)}{field("countryCode", "Pays (code)")}{field("city", "Ville")}
+          {field("address", "Adresse", true)}{field("districts", "Quartier")}
+          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">Catégorie
+            <select className="input py-1.5 text-sm font-normal" value={edit.form.category} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, category: e.target.value } })}>
+              <option value="">—</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          {field("stars", "Étoiles")}{field("sourceUrl", "Sources (liens)", true)}
+          {field("photoUrl", "Photo (lien, licence libre)", true)}{field("photoCredit", "Auteur de la photo")}{field("photoLicense", "Licence")}
+          {field("photoPage", "Page de la photo", true)}
+          <div className="flex items-end gap-2 sm:col-span-2">
+            <button className="btn-primary" onClick={save}>Enregistrer</button>
+            <button className="btn-outline" onClick={() => setEdit(null)}>Annuler</button>
+          </div>
+        </div>
+      )}
+      {!data ? <Spinner /> : (
+        <div className="card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-ivory text-left text-xs uppercase tracking-wide text-slate-500">
+              <tr><th className="px-4 py-2">Nom</th><th className="px-4 py-2">Ville</th><th className="px-4 py-2">Catégorie</th><th className="px-4 py-2">Photo</th><th className="px-4 py-2">Sources</th><th /></tr>
+            </thead>
+            <tbody>
+              {data.items.map((b) => (
+                <tr key={b.id} className={`border-t border-slate-100 align-top ${b.active ? "" : "bg-slate-50 text-slate-500"}`}>
+                  <td className="px-4 py-2"><p className="font-semibold">{b.name}</p>{b.status === "claimed" && <p className="text-xs text-emerald-700">Réclamé</p>}{!b.active && <p className="text-xs">Caché</p>}</td>
+                  <td className="px-4 py-2 text-xs">{flag(b.countryCode)} {b.city}<br />{b.address ?? b.districts}</td>
+                  <td className="px-4 py-2 text-xs">{b.category ?? "—"}{b.stars ? ` · ${b.stars}★` : ""}</td>
+                  <td className="px-4 py-2 text-xs">{b.photoUrl ? (b.photoPage ? <a className="text-brand-700 underline" href={b.photoPage} target="_blank" rel="noreferrer">{b.photoLicense ?? "oui"}</a> : "oui") : "—"}</td>
+                  <td className="px-4 py-2 text-xs">{b.sourceUrls.slice(0, 3).map((u, i) => <a key={u} className="mr-2 text-brand-700 underline" href={u} target="_blank" rel="noreferrer">{i + 1}</a>)}
+                    {b.sourceNote && <p className="mt-1 max-w-xs text-slate-500">{b.sourceNote}</p>}</td>
+                  <td className="px-4 py-2">
+                    <div className="flex gap-2">
+                      <button className="btn-outline px-2 py-1 text-xs" onClick={() => setEdit({ id: b.id, form: {
+                        name: b.name, countryCode: b.countryCode, city: b.city, districts: b.districts ?? "", address: b.address ?? "", category: b.category ?? "",
+                        stars: b.stars ? String(b.stars) : "", sourceUrl: "", photoUrl: b.photoUrl ?? "", photoCredit: b.photoCredit ?? "", photoLicense: b.photoLicense ?? "", photoPage: b.photoPage ?? "",
+                      } })}>Modifier</button>
+                      <button className="btn-outline px-2 py-1 text-xs" onClick={() => toggle(b)}>{b.active ? "Cacher" : "Montrer"}</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

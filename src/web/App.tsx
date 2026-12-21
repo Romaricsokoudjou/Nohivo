@@ -85,6 +85,8 @@ const RideHomePage = lazy(() => import("./pages/ride/RideHome").then((m) => ({ d
 const PlaceSearchPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceSearchPage })));
 const PlaceEstablishmentPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceEstablishmentPage })));
 const PlaceCheckoutPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.PlaceCheckoutPage })));
+const KnownHotelPage = lazy(() => import("./pages/place/KnownHotels").then((m) => ({ default: m.KnownHotelPage })));
+const PlaceClaimPage = lazy(() => import("./pages/place/PlaceClaim").then((m) => ({ default: m.PlaceClaimPage })));
 const MyStaysPage = lazy(() => import("./pages/place/Place").then((m) => ({ default: m.MyStaysPage })));
 const PrivacyPage = lazy(() => import("./pages/info/Privacy").then((m) => ({ default: m.PrivacyPage })));
 const RefundPage = lazy(() => import("./pages/info/Refund").then((m) => ({ default: m.RefundPage })));
@@ -238,6 +240,7 @@ export function App() {
         <Route path="hebergement/sejours" element={<RequireAuth><Lazy><MyStaysPage /></Lazy></RequireAuth>} />
         <Route path="hebergement/sejours/:id" element={<RequireAuth><Lazy><StayWithSupport /></Lazy></RequireAuth>} />
         <Route path="hebergement/signalements/:id" element={<RequireAuth><Lazy><ClientReportPage /></Lazy></RequireAuth>} />
+        <Route path="hebergement/connu/:id" element={<Lazy><KnownHotelPage /></Lazy>} />
         <Route path="hebergement/:code/signaler" element={<RequireAuth><Lazy><ListingReportPage /></Lazy></RequireAuth>} />
         <Route path="hebergement/:code" element={<Lazy><PlaceEstablishmentPage /></Lazy>} />
         <Route path="location" element={<RentalListPage />} />
@@ -331,6 +334,7 @@ export function App() {
         <Route path="finances" element={<RequireAuth><Lazy><PlaceOwnerFinance /></Lazy></RequireAuth>} />
         <Route path="reclamations" element={<RequireAuth><Lazy><OwnerReportsPage /></Lazy></RequireAuth>} />
         <Route path="reclamations/:id" element={<RequireAuth><Lazy><OwnerReportPage /></Lazy></RequireAuth>} />
+        <Route path="inscription" element={<Lazy><PlaceClaimPage /></Lazy>} />
         <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />

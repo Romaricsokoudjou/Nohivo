@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
 import { BadgeCheck, BedDouble, Bell, CalendarCheck, Hotel, LayoutDashboard, Menu, MessageSquareWarning, Phone, Users, Wallet } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
@@ -138,9 +138,12 @@ function Welcome() {
     <div className="mx-auto max-w-lg space-y-4 py-8 text-center">
       <BedDouble className="mx-auto h-12 w-12 text-gold-500" aria-hidden="true" />
       <h1 className="font-display text-3xl font-extrabold">{l("Votre hôtel sur NOHIVO", "Your hotel on NOHIVO")}</h1>
-      <p className="text-slate-600">{l("Hôtels, résidences, appartements meublés, villas : NOHIVO crée votre espace gratuitement, sans abonnement. Vous gérez vos chambres, vos réservations et vos revenus.",
-        "Hotels, residences, furnished flats, villas: NOHIVO sets up your space for free, with no subscription. You manage your rooms, bookings and earnings.")}</p>
-      <Link to="/connexion?next=/place" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link>
+      <p className="text-slate-600">{l("Hôtels, résidences, appartements meublés, villas : votre espace est gratuit, sans abonnement. Vous gérez vos chambres, vos réservations et vos revenus.",
+        "Hotels, residences, furnished flats, villas: your space is free, with no subscription. You manage your rooms, bookings and earnings.")}</p>
+      <div className="flex flex-col items-center gap-3">
+        <Link to="/place/inscription" className="btn-primary inline-flex">{l("Créer mon compte", "Create my account")}</Link>
+        <Link to="/connexion?next=/place" className="font-semibold text-brand-700">{l("Se connecter", "Sign in")}</Link>
+      </div>
     </div>
   );
 }
@@ -159,13 +162,7 @@ export function PlaceOwnerHome() {
   if (loading) return <Spinner />;
   if (!user) return <Welcome />;
   if (!data) return <Spinner />;
-  if (!data.establishments.length) return (
-    <div className="mx-auto max-w-lg space-y-3 py-8 text-center">
-      <h1 className="font-display text-2xl font-extrabold">{l("Pas encore d'établissement", "No property yet")}</h1>
-      <p className="text-slate-600">{l("NOHIVO installe votre établissement pour vous, gratuitement. Contactez l'équipe NOHIVO : votre fiche apparaîtra ici dès qu'elle sera créée.",
-        "NOHIVO sets up your property for you, for free. Contact the NOHIVO team: your listing will show here as soon as it is created.")}</p>
-    </div>
-  );
+  if (!data.establishments.length) return <Navigate to="/place/inscription" replace />;
   const m = data.money[0];
   const w = data.wallet.find((x) => x.currency === (m?.currency ?? data.establishments[0].currency));
   const cur = m?.currency ?? data.establishments[0].currency;

@@ -65,7 +65,7 @@ function useErrors() {
 /* Wizard frame                                                        */
 /* ------------------------------------------------------------------ */
 
-function StepFrame({
+export function StepFrame({
   icon: Icon, title, intro, children, onBack, onNext, nextLabel, busy, error, skip,
 }: {
   icon: typeof Wrench; title: string; intro?: string; children: React.ReactNode;
@@ -105,7 +105,7 @@ function StepFrame({
   );
 }
 
-function Choice({ checked, onClick, children }: { checked: boolean; onClick: () => void; children: React.ReactNode }) {
+export function Choice({ checked, onClick, children }: { checked: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -125,7 +125,7 @@ function Choice({ checked, onClick, children }: { checked: boolean; onClick: () 
 /* Step: account                                                       */
 /* ------------------------------------------------------------------ */
 
-function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+export function AccountStep({ onDone, onBack, accountType = "pro" }: { onDone: () => void; onBack: () => void; accountType?: "pro" | "client" }) {
   const { l, lang } = useL();
   const describe = useErrors();
   const { setUser } = useAuth();
@@ -160,7 +160,7 @@ function AccountStep({ onDone, onBack }: { onDone: () => void; onBack: () => voi
       const r = await api.post<{ email: string; mailSent: boolean; devCode?: string }>("/auth/register", {
         firstName: form.firstName, lastName: form.lastName, email: form.email.trim(),
         intermediary: normalizeMemberId(form.intermediary),
-        password: form.password, countryCode: form.countryCode, cityId: form.cityId || undefined, language: lang, accountType: "pro",
+        password: form.password, countryCode: form.countryCode, cityId: form.cityId || undefined, language: lang, accountType,
       });
       setPending({ identifier: r.email, email: r.email, mailSent: r.mailSent, devCode: r.devCode });
     } catch (e) {
