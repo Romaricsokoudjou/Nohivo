@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ChevronLeft, Hotel } from "lucide-react";
-import { api, qs } from "../../lib/api";
+import { api, formatMoney, qs } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { flag } from "../../lib/ref";
 import { Spinner } from "../../components/ui";
@@ -18,6 +18,13 @@ export interface KnownHotel {
   category: "luxe" | "affaires" | "standard" | "resort" | null; stars: number | null;
   photoUrl: string | null; photoFallbackUrl: string | null; photoCredit: string | null; photoLicense: string | null; photoPage: string | null;
   onNohivo: boolean; placeCode: string | null; countryFr?: string; countryEn?: string;
+  normalPriceMinor: number | null; currency: string;
+}
+
+/** NOHIVO's normal price per night for the hotel (set in ADMIN), not a price announced by the hotel. */
+export function normalPrice(h: KnownHotel, lang: string) {
+  if (h.normalPriceMinor == null) return null;
+  return lang === "en" ? `Normal price ${formatMoney(h.normalPriceMinor, h.currency, lang)} / night` : `Prix normal ${formatMoney(h.normalPriceMinor, h.currency, lang)} / nuit`;
 }
 
 export const HOTEL_CATEGORY: Record<string, { fr: string; en: string }> = {
@@ -77,6 +84,7 @@ export function KnownHotelCard({ hotel }: { hotel: KnownHotel }) {
           {!hotel.onNohivo && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{l("Pas encore sur NOHIVO", "Not on NOHIVO yet")}</span>}
         </div>
         <p className="text-sm text-slate-600">{hotelLine(hotel, lang)}</p>
+        {!hotel.onNohivo && normalPrice(hotel, lang) && <p className="text-sm font-semibold text-brand-700">{normalPrice(hotel, lang)}</p>}
       </div>
     </Link>
   );
@@ -157,6 +165,7 @@ export function KnownHotelPage() {
         <h1 className="font-display text-3xl font-extrabold leading-tight text-ink">{hotel.name}</h1>
         <p className="text-slate-600">{hotelLine({ ...hotel, districts: null }, lang).split(" · ").slice(0, 2).join(" · ")}</p>
         <p className="text-ink">{[hotel.address ?? hotel.districts, `${flag(hotel.countryCode)} ${hotel.city}${country ? `, ${country}` : ""}`].filter(Boolean).join(" — ")}</p>
+        {normalPrice(hotel, lang) && <p className="text-lg font-extrabold text-brand-700">{normalPrice(hotel, lang)}</p>}
         <hr className="border-slate-200" />
         <p className="text-ink">{l("Cet hôtel ne prend pas encore de réservations sur NOHIVO.", "This hotel does not take bookings on NOHIVO yet.")}</p>
         <Link to={`/hebergement${qs({ country: hotel.countryCode })}`} className="btn-primary flex w-full justify-center">

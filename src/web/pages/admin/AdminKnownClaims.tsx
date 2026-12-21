@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
-import { api, ApiRequestError, qs } from "../../lib/api";
+import { api, ApiRequestError, formatMoney, qs, toMinor } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { flag, useCities } from "../../lib/ref";
 
@@ -16,6 +16,7 @@ interface Business {
   id: string; kind: string; name: string; countryCode: string; city: string; districts: string | null; address: string | null;
   category: string | null; stars: number | null; sourceUrls: string[]; sourceNote: string | null; photoUrl: string | null;
   photoCredit: string | null; photoLicense: string | null; photoPage: string | null; status: string; active: boolean;
+  normalPriceMinor: number | null; currency: string | null;
 }
 
 const statusLabel: Record<string, string> = { pending: "À vérifier", approved: "Validées", rejected: "Refusées", directory: "Annuaire" };
@@ -146,7 +147,59 @@ function CityPicker({ claim, onPick, onCancel }: { claim: Claim; onPick: (cityId
   );
 }
 
-const emptyForm = { name: "", countryCode: "CM", city: "", districts: "", address: "", category: "", stars: "", sourceUrl: "", photoUrl: "", photoCredit: "", photoLicense: "", photoPage: "" };
+const emptyForm = { name: "", countryCode: "CM", city: "", districts: "", address: "", category: "", stars: "", sourceUrl: "", photoUrl: "", photoCredit: "", photoLicense: "", photoPage: "", price: "" };
+const CATEGORY_LABEL: Record<string, string> = { luxe: "Luxe", affaires: "Affaires", resort: "Resort", standard: "Standard" };
+
+/** Normal price per night by category and currency (Romaric, 2026-12-21); a hotel's own price replaces it. */
+function HotelPrices() {
+  const { errorText } = useI18n();
+  const [data, setData] = useState<{ prices: Record<string, Record<string, number>>; currencies: string[]; categories: string[] } | null>(null);
+  const [form, setForm] = useState<Record<string, Record<string, string>>>({});
+  const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const minorOf = (cur: string) => toMinor(1, cur);
+  useEffect(() => {
+    api.get<NonNullable<typeof data>>("/admin/known/hotel-prices").then((r) => {
+      setData(r);
+      setForm(Object.fromEntries(r.currencies.map((cur) => [cur, Object.fromEntries(r.categories.map((k) => [k, r.prices[cur]?.[k] != null ? String(r.prices[cur][k] / minorOf(cur)) : ""]))])));
+    }).catch((e) => setMsg({ kind: "error", text: errorText(e.code) }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data) return null;
+  const save = async () => {
+    setMsg(null);
+    const body = Object.fromEntries(Object.entries(form).map(([cur, row]) => [cur, Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v.trim() ? toMinor(Number(v.replace(/\s/g, "").replace(",", ".")), cur) : null]))]));
+    try {
+      await api.put("/admin/known/hotel-prices", body);
+      setMsg({ kind: "success", text: "Prix normaux enregistrés." });
+    } catch (e) {
+      setMsg({ kind: "error", text: errorText((e as ApiRequestError).code ?? "unknown") });
+    }
+  };
+  return (
+    <div className="card space-y-3 p-4">
+      <p className="font-semibold">Prix normal par nuit, par catégorie</p>
+      <div className="overflow-x-auto">
+        <table className="text-sm">
+          <thead><tr><th className="px-2 py-1 text-left text-xs text-slate-500">Monnaie</th>{data.categories.map((k) => <th key={k} className="px-2 py-1 text-left text-xs text-slate-500">{CATEGORY_LABEL[k] ?? k}</th>)}</tr></thead>
+          <tbody>
+            {data.currencies.map((cur) => (
+              <tr key={cur}>
+                <td className="px-2 py-1 font-mono text-xs">{cur}</td>
+                {data.categories.map((k) => (
+                  <td key={k} className="px-2 py-1">
+                    <input className="input w-28 py-1.5 text-sm" inputMode="decimal" aria-label={`${CATEGORY_LABEL[k] ?? k} en ${cur}`} value={form[cur]?.[k] ?? ""}
+                      onChange={(e) => setForm({ ...form, [cur]: { ...form[cur], [k]: e.target.value } })} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <button className="btn-primary" onClick={save}>Enregistrer les prix</button>
+    </div>
+  );
+}
 
 /** The list of known businesses: add one, change it, hide it or show it again. */
 function Directory() {
@@ -156,7 +209,7 @@ function Directory() {
   const [q, setQ] = useState("");
   const [show, setShow] = useState("all");
   const [data, setData] = useState<{ items: Business[]; counts: { countryCode: string; total: number; visible: number; photos: number; claimed: number }[] } | null>(null);
-  const [edit, setEdit] = useState<{ id: string | null; form: typeof emptyForm } | null>(null);
+  const [edit, setEdit] = useState<{ id: string | null; currency?: string | null; form: typeof emptyForm } | null>(null);
   const [msg, setMsg] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
   const load = useCallback(() => {
@@ -173,6 +226,7 @@ function Directory() {
       districts: f.districts.trim() || null, address: f.address.trim() || null, category: f.category || null,
       stars: f.stars ? Number(f.stars.replace(",", ".")) : null,
       photoUrl: f.photoUrl.trim() || null, photoCredit: f.photoCredit.trim() || null, photoLicense: f.photoLicense.trim() || null, photoPage: f.photoPage.trim() || null,
+      normalPriceMinor: f.price.trim() ? toMinor(Number(f.price.replace(/\s/g, "").replace(",", ".")), edit.currency ?? "XAF") : null,
       ...(f.sourceUrl.trim() ? { sourceUrls: f.sourceUrl.split(/\s+/).filter(Boolean) } : {}),
     };
     setMsg(null);
@@ -213,6 +267,7 @@ function Directory() {
         </select>
         <button className="btn-primary" onClick={() => setEdit({ id: null, form: { ...emptyForm } })}>Ajouter</button>
       </div>
+      {kind === "hotel" && <HotelPrices />}
       {data && (
         <p className="text-sm text-slate-600">{data.counts.map((c) => `${flag(c.countryCode)} ${c.total} (${c.visible} visibles, ${c.photos} photos)`).join(" · ")}</p>
       )}
@@ -229,6 +284,7 @@ function Directory() {
           {field("stars", "Étoiles")}{field("sourceUrl", "Sources (liens)", true)}
           {field("photoUrl", "Photo (lien, licence libre)", true)}{field("photoCredit", "Auteur de la photo")}{field("photoLicense", "Licence")}
           {field("photoPage", "Page de la photo", true)}
+          {kind === "hotel" && field("price", `Prix normal / nuit${edit.currency ? ` (${edit.currency})` : ""}, vide = prix de la catégorie`, true)}
           <div className="flex items-end gap-2 sm:col-span-2">
             <button className="btn-primary" onClick={save}>Enregistrer</button>
             <button className="btn-outline" onClick={() => setEdit(null)}>Annuler</button>
@@ -246,15 +302,16 @@ function Directory() {
                 <tr key={b.id} className={`border-t border-slate-100 align-top ${b.active ? "" : "bg-slate-50 text-slate-500"}`}>
                   <td className="px-4 py-2"><p className="font-semibold">{b.name}</p>{b.status === "claimed" && <p className="text-xs text-emerald-700">Réclamé</p>}{!b.active && <p className="text-xs">Caché</p>}</td>
                   <td className="px-4 py-2 text-xs">{flag(b.countryCode)} {b.city}<br />{b.address ?? b.districts}</td>
-                  <td className="px-4 py-2 text-xs">{b.category ?? "—"}{b.stars ? ` · ${b.stars}★` : ""}</td>
+                  <td className="px-4 py-2 text-xs">{b.category ?? "—"}{b.stars ? ` · ${b.stars}★` : ""}{b.normalPriceMinor != null && b.currency ? <><br />{formatMoney(b.normalPriceMinor, b.currency, "fr")}</> : null}</td>
                   <td className="px-4 py-2 text-xs">{b.photoUrl ? (b.photoPage ? <a className="text-brand-700 underline" href={b.photoPage} target="_blank" rel="noreferrer">{b.photoLicense ?? "oui"}</a> : "oui") : "—"}</td>
                   <td className="px-4 py-2 text-xs">{b.sourceUrls.slice(0, 3).map((u, i) => <a key={u} className="mr-2 text-brand-700 underline" href={u} target="_blank" rel="noreferrer">{i + 1}</a>)}
                     {b.sourceNote && <p className="mt-1 max-w-xs text-slate-500">{b.sourceNote}</p>}</td>
                   <td className="px-4 py-2">
                     <div className="flex gap-2">
-                      <button className="btn-outline px-2 py-1 text-xs" onClick={() => setEdit({ id: b.id, form: {
+                      <button className="btn-outline px-2 py-1 text-xs" onClick={() => setEdit({ id: b.id, currency: b.currency, form: {
                         name: b.name, countryCode: b.countryCode, city: b.city, districts: b.districts ?? "", address: b.address ?? "", category: b.category ?? "",
                         stars: b.stars ? String(b.stars) : "", sourceUrl: "", photoUrl: b.photoUrl ?? "", photoCredit: b.photoCredit ?? "", photoLicense: b.photoLicense ?? "", photoPage: b.photoPage ?? "",
+                        price: b.normalPriceMinor != null && b.currency ? String(b.normalPriceMinor / toMinor(1, b.currency)) : "",
                       } })}>Modifier</button>
                       <button className="btn-outline px-2 py-1 text-xs" onClick={() => toggle(b)}>{b.active ? "Cacher" : "Montrer"}</button>
                     </div>

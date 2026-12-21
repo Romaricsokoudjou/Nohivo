@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
-import { getSetting } from "../lib/money";
+import { getSetting, setSetting } from "../lib/money";
 import { requirePermission, requireUser } from "../lib/session";
 import { isClientAppRequest } from "../lib/client";
 import { putObject } from "../lib/storage";
@@ -45,11 +45,14 @@ const PUBLIC_COLUMNS = sql`
   kb.id, kb.kind, kb.name, kb.country_code AS "countryCode", kb.city_name AS "city", kb.districts, kb.address, kb.services,
   kb.category, kb.stars::float8 AS "stars", kb.branches_count AS "branchesCount", kb.photo_url AS "photoUrl",
   kb.photo_fallback_url AS "photoFallbackUrl", kb.photo_credit AS "photoCredit", kb.photo_license AS "photoLicense", kb.photo_page AS "photoPage",
+  CASE WHEN kb.kind = 'hotel' THEN coalesce(kb.normal_price_minor, (SELECT (ps.value -> kc.currency_code ->> kb.category)::bigint FROM platform_settings ps WHERE ps.key = 'known_hotel_prices'))::float8 END AS "normalPriceMinor",
+  kc.currency_code AS "currency",
   CASE WHEN kb.kind = 'hotel' THEN coalesce(${PLACE_OPEN}, false) ELSE coalesce(kb.status = 'claimed' AND pp.published, false) END AS "onNohivo",
   CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.slug END AS "proSlug",
   CASE WHEN ${PLACE_OPEN} THEN le.code END AS "placeCode",
   CASE WHEN kb.status = 'claimed' AND pp.published THEN pp.verification_status = 'approved' ELSE coalesce(${PLACE_OPEN}, false) END AS "verified"`;
 const PUBLIC_FROM = sql`known_businesses kb
+  JOIN countries kc ON kc.code = kb.country_code
   LEFT JOIN pro_profiles pp ON pp.id = kb.claimed_pro_id
   LEFT JOIN lodging_establishments le ON le.id = kb.claimed_establishment_id`;
 
@@ -84,8 +87,8 @@ knownBusinessRoutes.get("/:kind/item/:id", async (c) => {
   const id = z.string().uuid().safeParse(c.req.param("id"));
   if (!id.success) throw new ApiError(404, "business_not_found");
   const [row] = (await c.var.db.execute(sql`
-    SELECT ${PUBLIC_COLUMNS}, co.name_fr AS "countryFr", co.name_en AS "countryEn"
-    FROM ${PUBLIC_FROM} JOIN countries co ON co.code = kb.country_code
+    SELECT ${PUBLIC_COLUMNS}, kc.name_fr AS "countryFr", kc.name_en AS "countryEn"
+    FROM ${PUBLIC_FROM}
     WHERE kb.kind = ${kind} AND kb.id = ${id.data} AND kb.active`)) as unknown as Row[];
   if (!row) throw new ApiError(404, "business_not_found");
   return c.json({ item: row });
@@ -488,7 +491,8 @@ adminKnownBusinessRoutes.get("/businesses", async (c) => {
     c.var.db.execute(sql`
       SELECT id, kind, name, country_code AS "countryCode", city_name AS "city", districts, address, category, stars::float8 AS stars,
              website, source_urls AS "sourceUrls", source_note AS "sourceNote", photo_url AS "photoUrl", photo_credit AS "photoCredit",
-             photo_license AS "photoLicense", photo_page AS "photoPage", status, active
+             photo_license AS "photoLicense", photo_page AS "photoPage", status, active,
+             normal_price_minor::float8 AS "normalPriceMinor", (SELECT currency_code FROM countries co WHERE co.code = known_businesses.country_code) AS currency
       FROM known_businesses
       WHERE kind = ${q.kind}
         ${q.country ? sql`AND country_code = ${q.country}` : sql``}
@@ -518,6 +522,7 @@ const businessFields = z.object({
   photoCredit: z.string().trim().max(200).nullish(),
   photoLicense: z.string().trim().max(80).nullish(),
   photoPage: z.string().trim().url().max(500).nullish(),
+  normalPriceMinor: z.number().int().min(0).max(1_000_000_000_000).nullish(),
   active: z.boolean().default(true),
 });
 
@@ -526,10 +531,10 @@ adminKnownBusinessRoutes.post("/businesses", async (c) => {
   const input = await parseBody(c, businessFields.extend({ kind: kindSchema }));
   const [row] = (await c.var.db.execute(sql`
     INSERT INTO known_businesses (kind, name, country_code, city_name, districts, address, category, stars, website, source_urls, source_note,
-      photo_url, photo_credit, photo_license, photo_page, active)
+      photo_url, photo_credit, photo_license, photo_page, active, normal_price_minor)
     VALUES (${input.kind}, ${input.name}, ${input.countryCode}, ${input.city}, ${input.districts ?? null}, ${input.address ?? null},
       ${input.category ?? null}, ${input.stars ?? null}, ${input.website ?? null}, ${`{${input.sourceUrls.map((u) => `"${u.replace(/"/g, "")}"`).join(",")}}`}::text[],
-      ${input.sourceNote ?? null}, ${input.photoUrl ?? null}, ${input.photoCredit ?? null}, ${input.photoLicense ?? null}, ${input.photoPage ?? null}, ${input.active})
+      ${input.sourceNote ?? null}, ${input.photoUrl ?? null}, ${input.photoCredit ?? null}, ${input.photoLicense ?? null}, ${input.photoPage ?? null}, ${input.active}, ${input.normalPriceMinor ?? null})
     ON CONFLICT (kind, country_code, city_name, name) DO NOTHING RETURNING id`)) as unknown as { id: string }[];
   if (!row) throw new ApiError(409, "business_already_exists");
   await audit(c, "known_business.created", "known_business", row.id, { name: input.name });
@@ -556,6 +561,7 @@ adminKnownBusinessRoutes.patch("/businesses/:id", async (c) => {
   if (input.photoLicense !== undefined) col("photo_license", input.photoLicense);
   if (input.photoPage !== undefined) col("photo_page", input.photoPage);
   if (input.active !== undefined) col("active", input.active);
+  if (input.normalPriceMinor !== undefined) col("normal_price_minor", input.normalPriceMinor);
   if (input.sourceUrls !== undefined) sets.push(sql`source_urls = ${`{${input.sourceUrls.map((u) => `"${u.replace(/"/g, "")}"`).join(",")}}`}::text[]`);
   if (input.photoUrl !== undefined) sets.push(sql`photo_fallback_url = NULL`);
   if (!sets.length) return c.json({ ok: true });
@@ -563,4 +569,39 @@ adminKnownBusinessRoutes.patch("/businesses/:id", async (c) => {
   if (!rows.length) throw new ApiError(404, "business_not_found");
   await audit(c, "known_business.updated", "known_business", id, { fields: Object.keys(input) });
   return c.json({ ok: true });
+});
+
+/* ---------------- ADMIN: normal hotel prices by category ---------------- */
+
+const HOTEL_CATEGORIES = ["luxe", "affaires", "resort", "standard"] as const;
+type HotelPrices = Record<string, Partial<Record<(typeof HOTEL_CATEGORIES)[number], number>>>;
+
+/**
+ * Romaric, 2026-12-21: "Fix des prix normal et l'administrateur doit pouvoir modifier". A normal price per night
+ * for each category and currency; a hotel's own price, when set in the list, replaces it.
+ */
+adminKnownBusinessRoutes.get("/hotel-prices", async (c) => {
+  requirePermission(c, "pros.verify", "place.manage");
+  const [prices, currencies] = await Promise.all([
+    getSetting<HotelPrices>(c.var.db, "known_hotel_prices", {}),
+    c.var.db.execute(sql`SELECT DISTINCT co.currency_code AS code FROM known_businesses kb JOIN countries co ON co.code = kb.country_code
+      WHERE kb.kind = 'hotel' ORDER BY 1`),
+  ]);
+  return c.json({ prices, currencies: (currencies as unknown as { code: string }[]).map((r) => r.code), categories: HOTEL_CATEGORIES });
+});
+
+adminKnownBusinessRoutes.put("/hotel-prices", async (c) => {
+  const actor = requirePermission(c, "place.manage");
+  const amount = z.number().int().min(0).max(1_000_000_000_000).nullable();
+  const input = await parseBody(c, z.record(z.string().trim().length(3).toUpperCase(), z.object({
+    luxe: amount.optional(), affaires: amount.optional(), resort: amount.optional(), standard: amount.optional(),
+  })));
+  const clean: HotelPrices = {};
+  for (const [cur, row] of Object.entries(input)) {
+    const kept = Object.fromEntries(Object.entries(row).filter(([, v]) => v != null && v > 0));
+    if (Object.keys(kept).length) clean[cur] = kept;
+  }
+  await setSetting(c.var.db, "known_hotel_prices", clean, actor.id);
+  await audit(c, "known_business.hotel_prices", "platform_setting", "known_hotel_prices", { prices: clean });
+  return c.json({ prices: clean });
 });
