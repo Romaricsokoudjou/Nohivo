@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Eye, FileUp, Mail, Plus, Send } from "lucide-react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
@@ -10,6 +10,7 @@ import { ESTABLISHMENT_STATUS, LODGING_TYPES, POLICIES, STAY_STATES, tx, usePlac
 import { CalendarManager, ConditionsForm, PhotosManager, UnitsManager, useManaged } from "../../components/place/ManageEstablishment";
 import { EstablishmentView } from "../place/Place";
 import type { PlacePage } from "../../lib/place";
+import { PanelChevron, PanelRow, ProPanel } from "./ProPanel";
 
 /** NOHIVO ADMIN > NOHIVO PLACE: establishments, owners, checks, bookings, stays and finances. */
 
@@ -51,12 +52,15 @@ export function AdminPlace() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [creating, setCreating] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((n) => n + 1);
+  useEffect(() => { setRows(null); setOpenId(null); }, [status, q]);
   useEffect(() => {
-    setRows(null);
     const t = setTimeout(() => api.get<{ establishments: Row[] }>(`/admin/place/establishments?status=${status}${q ? `&q=${encodeURIComponent(q)}` : ""}`)
       .then((r) => setRows(r.establishments)).catch(() => setRows([])), q ? 300 : 0);
     return () => clearTimeout(t);
-  }, [status, q]);
+  }, [status, q, tick]);
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -70,18 +74,28 @@ export function AdminPlace() {
       {!rows ? <Spinner /> : rows.length === 0 ? <p className="card p-8 text-center text-slate-600">Aucun établissement.</p> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th className="p-3">Établissement</th><th className="p-3">Propriétaire</th><th className="p-3">Ville</th><th className="p-3">Statut</th><th className="p-3">Logements</th><th className="p-3">Réservations</th></tr></thead>
+            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th className="p-3">Établissement</th><th className="p-3">Propriétaire</th><th className="p-3">Ville</th><th className="p-3">Statut</th><th className="p-3">Logements</th><th className="p-3">Réservations</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100">
-                  <td className="p-3"><Link to={`/admin/place/${r.id}`} className="font-semibold text-brand-700">{r.name}</Link><div className="text-xs text-slate-500">{r.code} · {tx("fr", LODGING_TYPES[r.type] ?? LODGING_TYPES.other)}</div></td>
-                  <td className="p-3">{r.ownerName}<div className="text-xs text-slate-500">{r.ownerMemberId} · {r.ownerEmail}</div></td>
-                  <td className="p-3">{r.city} ({r.country})</td>
-                  <td className="p-3 space-y-1"><Chip tone={ESTABLISHMENT_STATUS[r.status]?.tone ?? ""}>{tx("fr", ESTABLISHMENT_STATUS[r.status]?.t ?? { fr: r.status, en: r.status })}</Chip>
-                    {(r.needsReview || r.pendingPhotos > 0) && <div className="text-xs font-semibold text-amber-700">{r.pendingPhotos ? `${r.pendingPhotos} photo(s) à valider` : "Changements à revoir"}</div>}</td>
-                  <td className="p-3">{r.units}</td>
-                  <td className="p-3">{r.bookings}</td>
-                </tr>
+                <Fragment key={r.id}>
+                <tr className="cursor-pointer hover:bg-brand-50 border-t border-slate-100" aria-expanded={openId === r.id} onClick={() => setOpenId(openId === r.id ? null : r.id)}>
+                    <td className="p-3"><span className="font-semibold text-brand-700">{r.name}</span><div className="text-xs text-slate-500">{r.code} · {tx("fr", LODGING_TYPES[r.type] ?? LODGING_TYPES.other)}</div></td>
+                    <td className="p-3">{r.ownerName}<div className="text-xs text-slate-500">{r.ownerMemberId} · {r.ownerEmail}</div></td>
+                    <td className="p-3">{r.city} ({r.country})</td>
+                    <td className="p-3 space-y-1"><Chip tone={ESTABLISHMENT_STATUS[r.status]?.tone ?? ""}>{tx("fr", ESTABLISHMENT_STATUS[r.status]?.t ?? { fr: r.status, en: r.status })}</Chip>
+                      {(r.needsReview || r.pendingPhotos > 0) && <div className="text-xs font-semibold text-amber-700">{r.pendingPhotos ? `${r.pendingPhotos} photo(s) à valider` : "Changements à revoir"}</div>}</td>
+                    <td className="p-3">{r.units}</td>
+                    <td className="p-3">{r.bookings}</td>
+                    <td className="px-4 py-2 text-right"><PanelChevron open={openId === r.id} /></td>
+                  </tr>
+                {openId === r.id && (
+                  <PanelRow colSpan={7}>
+                    <ProPanel kind="place" id={r.id} pending={r.status === "pending"} detailTo={`/admin/place/${r.id}`} onChanged={reload}
+                        onApprove={() => api.post(`/admin/place/establishments/${r.id}/status`, { status: "verified" })}
+                        onReject={(note) => api.post(`/admin/place/establishments/${r.id}/status`, { status: "refused", note })} />
+                  </PanelRow>
+                )}
+              </Fragment>
               ))}
             </tbody>
           </table>

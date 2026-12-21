@@ -11,6 +11,7 @@ import {
 } from "../../lib/rideAccount";
 import { reportLabel, urgencyLabel } from "../../lib/reportCatalog";
 import { rideRoute, rideStatusColor, rideStatusLabel, serviceName, vehicleHint, vehicleLabel, VEHICLES, type Ride, type Service, type Vehicle } from "../../lib/mobility";
+import { ProPanel } from "./ProPanel";
 
 interface CourierRow {
   id: string; name: string; email: string | null; phone: string | null; city: string; vehicleType: Vehicle; vehicleLabel: string; plate: string;
@@ -138,7 +139,16 @@ export function AdminCouriers() {
                 </span>
                 <span className="text-sm text-brand-700 underline">{open === c.id ? "Fermer" : "Examiner"}</span>
               </button>
-              {open === c.id && <CourierReview id={c.id} onDone={load} />}
+              {open === c.id && (
+                <>
+                  <div className="mt-3 overflow-hidden rounded-xl border border-slate-100">
+                    <ProPanel kind="courier" id={c.id} pending={c.status === "pending"} onChanged={load}
+                      onApprove={() => api.post(`/admin/mobility/couriers/${c.id}/decision`, { decision: "approved" })}
+                      onReject={(reason) => api.post(`/admin/mobility/couriers/${c.id}/decision`, { decision: "rejected", reason })} />
+                  </div>
+                  <CourierReview id={c.id} onDone={load} />
+                </>
+              )}
             </li>
           ))}
         </ul>

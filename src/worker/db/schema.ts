@@ -232,6 +232,9 @@ export const users = pgTable(
     /** Blue badge, granted or removed by the administration to any account, verified or not. */
     blueBadgeAt: timestamp("blue_badge_at", { withTimezone: true }),
     blueBadgeBy: uuid("blue_badge_by"),
+    /** Gold crown of merit, granted or removed by the administration (Romaric, 2026-12-21). */
+    meritCrownAt: timestamp("merit_crown_at", { withTimezone: true }),
+    meritCrownBy: uuid("merit_crown_by"),
     /** Account deleted by the administration: personal data wiped, history kept without a name. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedBy: uuid("deleted_by"),

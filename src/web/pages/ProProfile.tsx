@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { CalendarPlus, Clock, Flag, House, MapPin, Wrench } from "lucide-react";
 import { Avatar } from "../components/ProCard";
 import { ProfileBanner } from "../components/ProfileBanner";
-import { Alert, Rating, Spinner, Stars, VerifiedBadge, BlueCheck } from "../components/ui";
+import { Alert, Rating, Spinner, Stars, VerifiedBadge, BlueCheck, GoldCrown } from "../components/ui";
 import { api, fileUrl, formatMoney } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -16,7 +16,7 @@ import { useCountries } from "../lib/ref";
 interface ProDetail {
   id: string; slug: string; displayName: string; headline: string | null; bio: string | null; kind: string;
   yearsExperience: number | null; workshopAddress: string | null; neighborhood?: string | null; spokenLanguages?: string[]; travelRadiusKm: number; offersHome: boolean; offersWorkshop: boolean;
-  publicPhone: string | null; verified: boolean; blueBadge: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
+  publicPhone: string | null; verified: boolean; blueBadge: boolean; meritCrown?: boolean; ratingAvg: number; ratingCount: number; completedJobs: number;
   avatarKey: string | null; bannerKey: string | null; memberSince: string; city: string; country: string; lat: number | null; lng: number | null;
   companyName: string | null; published: boolean; isOwner: boolean;
   trades: { id: string; name: string; isPrimary: boolean }[];
@@ -68,6 +68,7 @@ export function ProProfilePage() {
             <div className={`flex flex-wrap items-center gap-2 ${banner ? "justify-center sm:justify-start" : ""}`}>
               <h1 className="font-display font-bold text-3xl text-white sm:text-4xl">{pro.displayName}</h1>
               {pro.blueBadge && <BlueCheck className="h-7 w-7" />}
+              {pro.meritCrown && <GoldCrown className="h-7 w-7" />}
               {pro.verified && <VerifiedBadge />}
             </div>
             {pro.headline && <p className="mt-1 text-brand-100">{pro.headline}</p>}

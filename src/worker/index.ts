@@ -1,3 +1,4 @@
+import { adminProPanelRoutes } from "./routes/proPanel";
 import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
 import { sendSubscriptionNotices } from "./lib/subscriptions";
 import { sendPartnerNotices } from "./lib/partners";
@@ -123,6 +124,7 @@ api.route("/pressing-rates", pressingRateRoutes);
 api.route("/admin/pressing-rates", adminPressingRateRoutes);
 api.route("/known", knownBusinessRoutes);
 api.route("/admin/known", adminKnownBusinessRoutes);
+api.route("/admin/pro-panel", adminProPanelRoutes);
 api.route("/refunds", refundRoutes);
 api.route("/admin/refunds", adminRefundRoutes);
 api.route("/ads", adsRoutes);
