@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CalendarDays, Navigation, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench, GraduationCap, Monitor } from "lucide-react";
 import { Alert, Field, Spinner, Stars } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
@@ -54,6 +54,8 @@ export function RequestDetailPage() {
   const { lang, errorText } = useI18n();
   const l = L(lang);
   const navigate = useNavigate();
+  // In NOHIVO LINGO (the trainers' application) the addresses stay in LINGO.
+  const lingo = useLocation().pathname.startsWith("/lingo");
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const action = useAction();
@@ -75,13 +77,13 @@ export function RequestDetailPage() {
   const openConversation = (call = false) =>
     action.run(async () => {
       const res = await api.post<{ conversation: { id: string } }>("/conversations", { requestId: r.id });
-      navigate(`/messages/${res.conversation.id}${call ? "?appel=audio" : ""}`);
+      navigate(`${lingo ? "/lingo" : ""}/messages/${res.conversation.id}${call ? "?appel=audio" : ""}`);
     });
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">
-      <Link to={role === "pro" ? "/demandes?vue=pro" : "/demandes"} className="mb-4 inline-flex items-center gap-1 text-sm text-brand-700">
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />{role === "pro" ? l("Demandes reçues", "Incoming requests") : l("Mes demandes", "My requests")}
+      <Link to={lingo ? "/lingo/cours" : role === "pro" ? "/demandes?vue=pro" : "/demandes"} className="mb-4 inline-flex items-center gap-1 text-sm text-brand-700">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />{lingo ? l("Cours reçus", "Lessons received") : role === "pro" ? l("Demandes reçues", "Incoming requests") : l("Mes demandes", "My requests")}
       </Link>
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <h1 className="font-display font-bold text-3xl text-ink">{r.title}</h1>

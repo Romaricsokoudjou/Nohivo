@@ -17,11 +17,11 @@ export interface NewsBanner { id: string; photo: string; tag: Pair; title: Pair;
 export const NEWS_BANNER_MS = 4_000;
 
 export const newsBanners: NewsBanner[] = [
-  { id: "lingo", photo: "photo-1604933762021-54a5858c9832", tag: ["NOHIVO LINGO", "NOHIVO LINGO"], title: ["Apprenez une langue avec un prof", "Learn a language with a teacher"], sub: ["Cours en vidéo, du niveau A1 au C2", "Video lessons, from level A1 to C2"], to: "/lingo", where: "web" },
+  { id: "lingo", photo: "photo-1604933762021-54a5858c9832", tag: ["Cours de langue", "Language lessons"], title: ["Apprenez une langue avec un prof", "Learn a language with a teacher"], sub: ["Cours en vidéo, du niveau A1 au C2", "Video lessons, from level A1 to C2"], to: "/langues", where: "web" },
   { id: "refunds", photo: "photo-1758876202400-64edbefc2256", tag: ["REMBOURSEMENTS", "REFUNDS"], title: ["Demandez un remboursement en ligne", "Ask for a refund online"], sub: ["Suivez votre demande étape par étape", "Follow your request step by step"], to: "/mes-remboursements", where: "all" },
   { id: "pros-app", photo: "photo-1572246612281-38567e78054f", tag: ["NOHIVO WORKERS", "NOHIVO WORKERS"], title: ["Vous êtes un professionnel ?", "Are you a professional?"], sub: ["Inscrivez-vous en entier dans l'appli NOHIVO WORKERS", "Sign up entirely in the NOHIVO WORKERS app"], to: "/devenir-pro", where: "all" },
   { id: "two-factor", photo: "photo-1584091377126-3817650725fc", tag: ["SÉCURITÉ", "SECURITY"], title: ["Protégez votre compte", "Protect your account"], sub: ["Double vérification et alerte à chaque nouvel appareil", "Double verification and an alert on each new device"], to: "/parametres#double-verification", where: "all" },
-  { id: "languages", photo: "photo-1662962066559-f9d257775a27", tag: ["NOHIVO LINGO", "NOHIVO LINGO"], title: ["Swahili, sango, lingala, wolof…", "Swahili, Sango, Lingala, Wolof…"], sub: ["Et l'anglais, le français, l'espagnol", "And English, French, Spanish"], to: "/lingo", where: "web" },
+  { id: "languages", photo: "photo-1662962066559-f9d257775a27", tag: ["Cours de langue", "Language lessons"], title: ["Swahili, sango, lingala, wolof…", "Swahili, Sango, Lingala, Wolof…"], sub: ["Et l'anglais, le français, l'espagnol", "And English, French, Spanish"], to: "/langues", where: "web" },
   { id: "auto-update", photo: "photo-1512428559087-560fa5ceab42", tag: ["APPLI ANDROID", "ANDROID APP"], title: ["Votre appli se met à jour seule", "Your app updates itself"], sub: ["Une touche « Mettre à jour » quand c'est prêt", "One « Update » button when it is ready"], where: "android-app" },
 ];
 

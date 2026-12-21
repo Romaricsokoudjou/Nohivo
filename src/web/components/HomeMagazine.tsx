@@ -198,8 +198,10 @@ export function HomeMagazine() {
     { to: "/restaurants", tag: "RESTAURANTS", img: magazinePhotos.restaurants, title: l("Vos plats préférés", "Your favourite dishes"), sub: l("Livrés ou à emporter", "Delivered or to take away") },
     { to: "/location", tag: "CAR RENTAL", img: magazinePhotos.rental, title: l("Une voiture quand il faut", "A car when you need one"), sub: l("À l'heure ou à la journée", "By the hour or by the day") },
     { to: "/immobilier", tag: "REAL ESTATE", img: magazinePhotos.realEstate, title: l("Trouvez votre chez-vous", "Find your place"), sub: l("Location et vente", "Rent and sale") },
+    // Language lessons are bought in NOHIVO; NOHIVO LINGO is the trainers' application (Romaric, 2026-12-21).
+    { to: "/langues", tag: l("COURS DE LANGUE", "LANGUAGE LESSONS"), img: categoryPhoto("formation-langues", 640, 380), title: l("Apprenez une langue avec un prof", "Learn a language with a teacher"), sub: l("En ligne ou en personne", "Online or in person") },
     ...categories
-      // Language lessons have their own application, NOHIVO LINGO: no card for them here.
+      // Language lessons have their own card above (/langues).
       .filter((c) => c.trades.length && c.slug !== "autres-services" && c.slug !== "formation-langues")
       .map((c) => {
         const copy = TRADE_STORIES[c.slug];

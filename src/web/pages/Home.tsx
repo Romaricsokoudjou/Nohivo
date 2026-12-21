@@ -43,7 +43,7 @@ export function HomePage() {
       key: c.trades[0].id, group: c.name, name: c.trades[0].name, img: categoryPhoto(c.slug, 600, 640),
       to: `/recherche?trade=${c.trades[0].slug}&label=${encodeURIComponent(c.trades[0].name)}`,
     }));
-  // Language lessons have their own application, NOHIVO LINGO.
+  // Language lessons have their own page in NOHIVO (/langues).
   const popular = tradeTiles.slice(0, 8);
   const chips = popular.slice(0, 3);
 

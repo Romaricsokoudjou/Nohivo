@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import {
   BadgeCheck, Bell, CalendarDays, CheckCircle2, ChevronRight, Clock, GraduationCap, Home, Menu, Play,
-  Sparkles, Star, Upload, User, Video, Wallet,
+  Sparkles, Star, Upload, Video, Wallet,
 } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { MobileMenu, type MenuItem } from "../../components/MobileMenu";
@@ -21,7 +21,10 @@ import { FormatList, RatePerHour, useViewerCurrency } from "../lessons/Languages
 import { SPECIALTIES, specialtyLabel, TeacherSpacePage, type MyOffer } from "../lessons/TeacherSpace";
 
 /**
- * NOHIVO LINGO (/lingo): language lessons with real teachers, in their own application with its own frame and icon.
+ * NOHIVO LINGO (/lingo): the trainers' application only, with its own frame and icon: their profile, video and prices,
+ * the lessons they receive, their wallet (Romaric, 2026-12-21 : « Nohivo lingo c'est uniquement l'interface des formateurs /
+ * Les utilisateurs doivent acheter les Formation dans Nohivo »). Learners find a trainer and book in NOHIVO (/langues):
+ * LingoHome and LingoTeacherPage are shown there, inside NOHIVO's frame.
  * The account, the wallet and the messages are the NOHIVO ones. No button leads to the other NOHIVO applications.
  */
 
@@ -69,10 +72,9 @@ export function LingoLayout() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   const items: MenuItem[] = [
-    { to: "/lingo", label: l("Trouver un professeur", "Find a teacher"), icon: Home, end: true },
-    { to: "/lingo/cours", label: l("Mes cours", "My lessons"), icon: CalendarDays },
+    { to: "/lingo", label: l("Ma fiche de formateur", "My trainer profile"), icon: Home, end: true },
+    { to: "/lingo/cours", label: l("Cours reçus", "Lessons received"), icon: CalendarDays },
     { to: "/lingo/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
-    { to: "/lingo/enseigner", label: l("Enseigner sur LINGO", "Teach on LINGO"), icon: GraduationCap },
   ];
   const tab = ({ isActive }: { isActive: boolean }) => `flex flex-col items-center gap-0.5 px-3 py-1 text-[0.7rem] font-semibold ${isActive ? "text-gold-300" : "text-white/70"}`;
   return (
@@ -82,9 +84,9 @@ export function LingoLayout() {
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
           <Link to="/lingo" aria-label="NOHIVO LINGO"><Logo light lingo /></Link>
           <nav className="hidden items-center gap-6 text-sm font-semibold md:flex">
-            <NavLink to="/lingo" end className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Professeurs", "Teachers")}</NavLink>
-            <NavLink to="/lingo/cours" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Mes cours", "My lessons")}</NavLink>
-            <NavLink to="/lingo/enseigner" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Enseigner", "Teach")}</NavLink>
+            <NavLink to="/lingo" end className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Ma fiche", "My profile")}</NavLink>
+            <NavLink to="/lingo/cours" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Cours reçus", "Lessons received")}</NavLink>
+            <NavLink to="/lingo/portefeuille" className={({ isActive }) => (isActive ? "text-gold-300" : "text-white/80 hover:text-gold-300")}>{l("Portefeuille", "Wallet")}</NavLink>
           </nav>
           <div className="flex items-center gap-2">
             {user ? (
@@ -102,9 +104,9 @@ export function LingoLayout() {
       <main className="mx-auto max-w-6xl px-4 py-6"><Outlet /></main>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-white/10 bg-[#0a281f] pt-2 sm:hidden"
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }} aria-label="NOHIVO LINGO">
-        <NavLink to="/lingo" end className={tab}><Home className="h-5 w-5" aria-hidden="true" />{l("Accueil", "Home")}</NavLink>
-        <NavLink to="/lingo/cours" className={tab}><CalendarDays className="h-5 w-5" aria-hidden="true" />{l("Mes cours", "Lessons")}</NavLink>
-        <NavLink to="/lingo/enseigner" className={tab}><User className="h-5 w-5" aria-hidden="true" />{l("Enseigner", "Teach")}</NavLink>
+        <NavLink to="/lingo" end className={tab}><Home className="h-5 w-5" aria-hidden="true" />{l("Ma fiche", "Profile")}</NavLink>
+        <NavLink to="/lingo/cours" className={tab}><CalendarDays className="h-5 w-5" aria-hidden="true" />{l("Cours reçus", "Lessons")}</NavLink>
+        <NavLink to="/lingo/portefeuille" className={tab}><Wallet className="h-5 w-5" aria-hidden="true" />{l("Portefeuille", "Wallet")}</NavLink>
       </nav>
       <InstallHint app="lingo" />
     </div>
@@ -120,7 +122,7 @@ function TeacherCard({ offer }: { offer: TeacherOffer }) {
   const l = L(lang);
   const b = offer.badges;
   return (
-    <Link to={`/lingo/prof/${offer.id}`} className="card flex flex-col gap-3 p-4 hover:border-brand-300">
+    <Link to={`/langues/prof/${offer.id}`} className="card flex flex-col gap-3 p-4 hover:border-brand-300">
       <div className="flex gap-3">
         <Avatar name={offer.displayName} src={fileUrl(offer.avatarKey)} size="h-14 w-14" />
         <div className="min-w-0 flex-1">
@@ -192,7 +194,7 @@ export function LingoHome() {
   return (
     <div className="space-y-6">
       <section className="rounded-3xl bg-[#0a281f] px-5 py-6 text-white">
-        <p className="font-display text-sm font-bold tracking-[0.14em] text-gold-300">NOHIVO LINGO</p>
+        <p className="font-display text-sm font-bold tracking-[0.14em] text-gold-300">{l("COURS DE LANGUE", "LANGUAGE LESSONS")}</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold leading-tight">{l("Les langues nous rapprochent.", "Languages bring us closer.")}</h1>
         <p className="mt-2 text-white/80">{l("De vrais professeurs, partout dans le monde.", "Real teachers, all over the world.")}</p>
       </section>
@@ -361,7 +363,7 @@ export function LingoTeacherPage() {
       )}
       {!isOwner && (
         <div className="sticky bottom-20 sm:bottom-4">
-          <Link to={`/lingo/reserver/${offer.id}`} className="btn-primary w-full justify-between">
+          <Link to={`/langues/reserver/${offer.id}`} className="btn-primary w-full justify-between">
             {l("Réserver", "Book")}<span className="inline-flex items-center gap-1"><RatePerHour offer={offer} /><ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
           </Link>
         </div>
@@ -634,7 +636,7 @@ export function LingoTeach() {
         <GraduationCap className="mx-auto h-12 w-12 text-gold-500" aria-hidden="true" />
         <h1 className="font-display text-3xl font-extrabold">{l("Enseignez votre langue", "Teach your language")}</h1>
         <p className="text-slate-600">{l("Natif ou non natif, partout dans le monde. Vous fixez votre tarif, vous gardez 85 %.", "Native or not, anywhere in the world. You set your rate, you keep 85%.")}</p>
-        <Link to="/connexion?next=/lingo/enseigner" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link>
+        <Link to="/connexion?next=/lingo" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link>
       </div>
     );
   }
