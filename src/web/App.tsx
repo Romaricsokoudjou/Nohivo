@@ -23,6 +23,7 @@ import { AdminHostGate } from "./pages/admin/AdminLayout";
 import { AdminHome } from "./pages/admin/AdminHome";
 import { AdminTasks, AdminTaskDetail } from "./pages/admin/AdminTasks";
 import { AdminVerifications, AdminVerificationDetail } from "./pages/admin/AdminVerifications";
+import { AdminKnownClaims } from "./pages/admin/AdminKnownClaims";
 import { AdminCatalog } from "./pages/admin/AdminCatalog";
 import { AdminUsers } from "./pages/admin/AdminUsers";
 import { AdminCountries } from "./pages/admin/AdminCountries";
@@ -40,6 +41,7 @@ import { WalletPage } from "./pages/Wallet";
 import { ActivityPage } from "./pages/Activity";
 import { GlobalSearchPage } from "./pages/GlobalSearch";
 import { ServicesPage } from "./pages/Services";
+import { PressingsPage } from "./pages/Pressings";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminFinances } from "./pages/admin/AdminFinances";
 import { AdminTeam } from "./pages/admin/AdminTeam";
@@ -201,6 +203,7 @@ export function App() {
         <Route index element={<HomeOrProSpace />} />
         <Route path="recherche" element={<SearchPage />} />
         <Route path="services" element={<ServicesPage />} />
+        <Route path="pressings" element={<PressingsPage />} />
         <Route path="devenir-pro" element={<BecomeProPage />} />
         <Route path="devenir-pro/inscription" element={<ProOnboardingPage />} />
         <Route path="application" element={<AppDownloadPage />} />
@@ -353,6 +356,7 @@ export function App() {
         <Route index element={<AdminHome />} />
         <Route path="verifications" element={<AdminVerifications />} />
         <Route path="verifications/:proId" element={<AdminVerificationDetail />} />
+        <Route path="fiches-reclamees" element={<AdminKnownClaims />} />
         <Route path="catalogue" element={<AdminCatalog />} />
         <Route path="recherche" element={<Lazy><AdminSearch /></Lazy>} />
         <Route path="publicites" element={<Lazy><AdminAds /></Lazy>} />
