@@ -475,15 +475,19 @@ adminRoutes.post("/services/:id/unhide", async (c) => {
 /* ---------------- Catalogue ---------------- */
 
 const translationsSchema = z.object({ fr: z.string().trim().min(2).max(120), en: z.string().trim().min(2).max(120) });
+/** Documents an administrator can ask for a trade, on top of the identity papers. */
+const requiredDocumentsSchema = z.array(z.enum(["certificate", "insurance", "business_registration"])).max(3);
 
 adminRoutes.get("/catalog", async (c) => {
   requirePermission(c, "catalog.manage");
   const rows = await c.var.db.execute(sql`
-    SELECT cat.id, cat.slug, cat.icon, cat.sort_order AS "sortOrder", cat.active,
+    SELECT cat.id, cat.slug, cat.icon, cat.sort_order AS "sortOrder", cat.active, cat.module, cat.parent_id AS "parentId",
       (SELECT json_object_agg(language, name) FROM category_translations WHERE category_id = cat.id) AS names,
       coalesce((SELECT json_agg(json_build_object('id', t.id, 'slug', t.slug, 'active', t.active, 'sortOrder', t.sort_order,
-          'regulated', t.regulated,
+          'regulated', t.regulated, 'childCare', t.child_care, 'skills', t.skills, 'requiredDocuments', t.required_documents,
+          'keywords', (SELECT keywords FROM trade_translations WHERE trade_id = t.id AND language = 'fr'),
           'names', (SELECT json_object_agg(language, name) FROM trade_translations WHERE trade_id = t.id),
+          'homeCandidates', (SELECT count(*) FROM care_candidate_trades x WHERE x.trade_slug = t.slug),
           'pros', (SELECT count(*) FROM pro_trades x WHERE x.trade_id = t.id)) ORDER BY t.sort_order)
         FROM trades t WHERE t.category_id = cat.id), '[]'::json) AS trades
     FROM categories cat ORDER BY cat.sort_order`);
@@ -492,12 +496,22 @@ adminRoutes.get("/catalog", async (c) => {
 
 adminRoutes.post("/categories", async (c) => {
   requirePermission(c, "catalog.manage");
-  const input = await parseBody(c, z.object({ names: translationsSchema, icon: z.string().max(40).default("tools") }));
+  const input = await parseBody(c, z.object({
+    names: translationsSchema, icon: z.string().max(40).default("tools"),
+    module: z.enum(["workers", "home"]).default("workers"), parentId: z.string().uuid().nullable().optional(),
+  }));
   const db = c.var.db;
+  // A category placed in a family takes its family's module; a family stays one level deep.
+  let module = input.module;
+  if (input.parentId) {
+    const [fam] = (await db.execute(sql`SELECT module, parent_id AS "parentId" FROM categories WHERE id = ${input.parentId}`)) as unknown as { module: string; parentId: string | null }[];
+    if (!fam || fam.parentId) throw new ApiError(422, "family_invalid");
+    module = fam.module as "workers" | "home";
+  }
   const [{ next }] = (await db.execute(sql`SELECT coalesce(max(sort_order), 0) + 1 AS next FROM categories`)) as unknown as [{ next: number }];
   const [cat] = await db
     .insert(schema.categories)
-    .values({ slug: slugify(input.names.fr), icon: input.icon, sortOrder: Number(next) })
+    .values({ slug: slugify(input.names.fr), icon: input.icon, sortOrder: Number(next), module, parentId: input.parentId ?? null })
     .onConflictDoNothing()
     .returning();
   if (!cat) throw new ApiError(409, "slug_taken");
@@ -514,16 +528,31 @@ adminRoutes.patch("/categories/:id", async (c) => {
   const id = c.req.param("id");
   const input = await parseBody(
     c,
-    z.object({ names: translationsSchema.optional(), icon: z.string().max(40).optional(), active: z.boolean().optional(), sortOrder: z.number().int().optional() }),
+    z.object({
+      names: translationsSchema.optional(), icon: z.string().max(40).optional(), active: z.boolean().optional(), sortOrder: z.number().int().optional(),
+      module: z.enum(["workers", "home"]).optional(), parentId: z.string().uuid().nullable().optional(),
+    }),
   );
   const db = c.var.db;
   const patch: Partial<typeof schema.categories.$inferInsert> = {};
+  if (input.parentId !== undefined) {
+    if (input.parentId) {
+      const [fam] = (await db.execute(sql`SELECT module, parent_id AS "parentId" FROM categories WHERE id = ${input.parentId}`)) as unknown as { module: string; parentId: string | null }[];
+      const [kids] = (await db.execute(sql`SELECT count(*)::int AS n FROM categories WHERE parent_id = ${id}`)) as unknown as { n: number }[];
+      if (!fam || fam.parentId || input.parentId === id || Number(kids.n) > 0) throw new ApiError(422, "family_invalid");
+      patch.module = fam.module;
+    }
+    patch.parentId = input.parentId;
+  }
+  if (input.module !== undefined && patch.module === undefined) patch.module = input.module;
   if (input.icon !== undefined) patch.icon = input.icon;
   if (input.active !== undefined) patch.active = input.active;
   if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder;
   if (Object.keys(patch).length) {
     const [u] = await db.update(schema.categories).set(patch).where(eq(schema.categories.id, id)).returning({ id: schema.categories.id });
     if (!u) throw new ApiError(404, "category_not_found");
+    // A family's categories follow it into WORKERS or HOME SERVICES.
+    if (patch.module) await db.execute(sql`UPDATE categories SET module = ${patch.module} WHERE parent_id = ${id}`);
   }
   if (input.names) {
     for (const [language, name] of Object.entries(input.names)) {
@@ -541,13 +570,23 @@ adminRoutes.post("/trades", async (c) => {
   requirePermission(c, "catalog.manage");
   const input = await parseBody(
     c,
-    z.object({ categoryId: z.string().uuid(), names: translationsSchema, keywords: z.string().max(300).optional(), regulated: z.boolean().default(false) }),
+    z.object({
+      categoryId: z.string().uuid(), names: translationsSchema, keywords: z.string().max(300).optional(), regulated: z.boolean().default(false),
+      childCare: z.boolean().default(false), skills: z.string().trim().max(500).optional(), requiredDocuments: requiredDocumentsSchema.default([]),
+    }),
   );
   const db = c.var.db;
+  // Trades go in a category, never directly in a family.
+  const [kids] = (await db.execute(sql`SELECT count(*)::int AS n FROM categories WHERE parent_id = ${input.categoryId}`)) as unknown as { n: number }[];
+  if (Number(kids.n) > 0) throw new ApiError(422, "family_invalid");
+  // The same trade never under two names (Romaric, 2026-12-22).
+  const same = await db.execute(sql`SELECT 1 FROM trade_translations WHERE language = 'fr' AND lower(unaccent(name)) = lower(unaccent(${input.names.fr}))`);
+  if (same.length) throw new ApiError(409, "trade_name_taken");
   const [{ next }] = (await db.execute(sql`SELECT coalesce(max(sort_order), 0) + 1 AS next FROM trades WHERE category_id = ${input.categoryId}`)) as unknown as [{ next: number }];
   const [trade] = await db
     .insert(schema.trades)
-    .values({ categoryId: input.categoryId, slug: slugify(input.names.fr), sortOrder: Number(next), regulated: input.regulated })
+    .values({ categoryId: input.categoryId, slug: slugify(input.names.fr), sortOrder: Number(next), regulated: input.regulated,
+      childCare: input.childCare, skills: input.skills || null, requiredDocuments: input.requiredDocuments })
     .onConflictDoNothing()
     .returning();
   if (!trade) throw new ApiError(409, "slug_taken");
@@ -570,14 +609,30 @@ adminRoutes.patch("/trades/:id", async (c) => {
       regulated: z.boolean().optional(),
       categoryId: z.string().uuid().optional(),
       sortOrder: z.number().int().optional(),
+      childCare: z.boolean().optional(),
+      skills: z.string().trim().max(500).nullable().optional(),
+      requiredDocuments: requiredDocumentsSchema.optional(),
+      keywords: z.string().trim().max(300).nullable().optional(),
     }),
   );
   const db = c.var.db;
   const patch: Partial<typeof schema.trades.$inferInsert> = {};
+  if (input.categoryId !== undefined) {
+    const [kids] = (await db.execute(sql`SELECT count(*)::int AS n FROM categories WHERE parent_id = ${input.categoryId}`)) as unknown as { n: number }[];
+    if (Number(kids.n) > 0) throw new ApiError(422, "family_invalid");
+    patch.categoryId = input.categoryId;
+  }
+  if (input.names) {
+    const same = await db.execute(sql`SELECT 1 FROM trade_translations WHERE language = 'fr' AND trade_id <> ${id} AND lower(unaccent(name)) = lower(unaccent(${input.names.fr}))`);
+    if (same.length) throw new ApiError(409, "trade_name_taken");
+  }
+  // Deactivating hides the trade from sign-up and search; the professionals who already have it keep it.
   if (input.active !== undefined) patch.active = input.active;
   if (input.regulated !== undefined) patch.regulated = input.regulated;
-  if (input.categoryId !== undefined) patch.categoryId = input.categoryId;
   if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder;
+  if (input.childCare !== undefined) patch.childCare = input.childCare;
+  if (input.skills !== undefined) patch.skills = input.skills || null;
+  if (input.requiredDocuments !== undefined) patch.requiredDocuments = input.requiredDocuments;
   if (Object.keys(patch).length) {
     const [u] = await db.update(schema.trades).set(patch).where(eq(schema.trades.id, id)).returning({ id: schema.trades.id });
     if (!u) throw new ApiError(404, "trade_not_found");
@@ -589,6 +644,14 @@ adminRoutes.patch("/trades/:id", async (c) => {
         .values({ tradeId: id, language, name })
         .onConflictDoUpdate({ target: [schema.tradeTranslations.tradeId, schema.tradeTranslations.language], set: { name } });
     }
+  }
+  if (input.keywords !== undefined) await db.execute(sql`UPDATE trade_translations SET keywords = ${input.keywords || null} WHERE trade_id = ${id} AND language = 'fr'`);
+  // A HOME SERVICES trade that becomes a childcare trade sends its validated professionals back for the reinforced checks.
+  if (input.childCare) {
+    await db.execute(sql`UPDATE care_candidates ca SET status = 'awaiting_validation', status_reason = 'Contrôles renforcés garde d''enfants à faire', updated_at = now()
+      WHERE ca.status = 'validated' AND EXISTS (SELECT 1 FROM care_candidate_trades ct JOIN trades t ON t.slug = ct.trade_slug WHERE ct.candidate_id = ca.id AND t.id = ${id})
+        AND NOT (SELECT bool_and(EXISTS (SELECT 1 FROM care_checks k WHERE k.candidate_id = ca.id AND k.step = s AND k.result = 'passed'))
+                 FROM unnest(ARRAY['criminal_record', 'child_references', 'child_safety_training']) AS s)`);
   }
   await audit(c, "trade.updated", "trade", id, input);
   return c.json({ ok: true });

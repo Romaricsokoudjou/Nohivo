@@ -11,7 +11,7 @@ import { useRideChrome } from "../lib/rideApp";
 export function SiteLinks() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const catalog = useCatalog();
+  const catalog = useCatalog("workers");
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const proChrome = useProChrome();
   const rideChrome = useRideChrome();

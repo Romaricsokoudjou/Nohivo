@@ -423,6 +423,10 @@ export const categories = pgTable("categories", {
   icon: varchar("icon", { length: 40 }).notNull().default("tools"),
   sortOrder: integer("sort_order").notNull().default(0),
   active: boolean("active").notNull().default(true),
+  /** WORKERS or HOME SERVICES: one list of trades feeds both modules (Romaric, 2026-12-22). */
+  module: varchar("module", { length: 12 }).notNull().default("workers"),
+  /** The family of trades this category belongs to; a family has no trades of its own. */
+  parentId: uuid("parent_id"),
   createdAt: createdAt(),
 });
 
@@ -447,6 +451,12 @@ export const trades = pgTable(
     active: boolean("active").notNull().default(true),
     /** Trades that require extra checks (e.g. phone unlocking). */
     regulated: boolean("regulated").notNull().default(false),
+    /** Childcare trades of HOME SERVICES: reinforced checks. */
+    childCare: boolean("child_care").notNull().default(false),
+    /** Skills offered to the professional for this trade, comma-separated. */
+    skills: text("skills"),
+    /** Documents asked on top of the identity papers: certificate, insurance, business_registration. */
+    requiredDocuments: jsonb("required_documents").$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
   },
   (t) => [index("trades_category_idx").on(t.categoryId)],

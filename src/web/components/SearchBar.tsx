@@ -5,7 +5,7 @@ import { api, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { flag, useCities, useCountries, useSearchCountry } from "../lib/ref";
 
-interface Suggestion { id: string; slug: string; name: string }
+interface Suggestion { id: string; slug: string; name: string; module?: "workers" | "home" }
 
 export function SearchBar({ compact = false, initial }: { compact?: boolean; initial?: { trade?: string; tradeLabel?: string; city?: string } }) {
   const { t, lang, errorText } = useI18n();
@@ -68,6 +68,8 @@ export function SearchBar({ compact = false, initial }: { compact?: boolean; ini
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const params: Record<string, string | number | undefined> = { city: cityId || undefined };
+    // A HOME SERVICES trade (ménage, nounou…) is found in HOME SERVICES, not among the WORKERS.
+    if (trade?.module === "home") return navigate(`/care${qs({ metier: trade.slug })}`);
     if (trade) {
       params.trade = trade.slug;
       params.label = trade.name;

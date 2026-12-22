@@ -47,9 +47,22 @@ const idParam = (c: Ctx, name = "id") => {
   return id;
 };
 
+/**
+ * HOME SERVICES trades, read from the one list of trades (Romaric, 2026-12-22: « une base de données centralisée des métiers »):
+ * the trades of categories marked HOME SERVICES, with their French and English names. Same columns as the old care_trades table.
+ */
+export const homeTradesSql = sql`(SELECT t.slug, coalesce(fr.name, t.slug) AS name_fr, coalesce(en.name, fr.name, t.slug) AS name_en,
+    coalesce(kfr.name, '') AS description_fr, coalesce(ken.name, kfr.name, '') AS description_en, t.child_care,
+    k.sort_order * 1000 + t.sort_order AS sort_order, (t.active AND k.active) AS active
+  FROM trades t JOIN categories k ON k.id = t.category_id AND k.module = 'home'
+  LEFT JOIN trade_translations fr ON fr.trade_id = t.id AND fr.language = 'fr'
+  LEFT JOIN trade_translations en ON en.trade_id = t.id AND en.language = 'en'
+  LEFT JOIN category_translations kfr ON kfr.category_id = k.id AND kfr.language = 'fr'
+  LEFT JOIN category_translations ken ON ken.category_id = k.id AND ken.language = 'en')`;
+
 /** Steps that must all be passed before validation. Childcare trades add the reinforced checks. */
 async function requiredSteps(db: Db, candidateId: string): Promise<string[]> {
-  const [row] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM care_candidate_trades ct JOIN care_trades t ON t.slug = ct.trade_slug
+  const [row] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM care_candidate_trades ct JOIN ${homeTradesSql} t ON t.slug = ct.trade_slug
       WHERE ct.candidate_id = ${candidateId} AND t.child_care) AS child`)) as unknown as { child: boolean }[];
   return row?.child ? [...BASE_STEPS, ...CHILD_STEPS] : [...BASE_STEPS];
 }
@@ -63,7 +76,7 @@ const publicFields = sql`
   ca.skills, ca.languages, ca.availability, ca.rating_avg::float8 AS "ratingAvg", ca.rating_count AS "ratingCount",
   ci.name AS city, ci.id AS "cityId",
   coalesce((SELECT json_agg(json_build_object('slug', t.slug, 'nameFr', t.name_fr, 'nameEn', t.name_en, 'childCare', t.child_care) ORDER BY t.sort_order)
-    FROM care_candidate_trades ct JOIN care_trades t ON t.slug = ct.trade_slug WHERE ct.candidate_id = ca.id), '[]') AS trades,
+    FROM care_candidate_trades ct JOIN ${homeTradesSql} t ON t.slug = ct.trade_slug WHERE ct.candidate_id = ca.id), '[]') AS trades,
   EXISTS (SELECT 1 FROM care_checks ck WHERE ck.candidate_id = ca.id AND ck.step = 'child_safety_training' AND ck.result = 'passed')
     AND EXISTS (SELECT 1 FROM care_checks ck WHERE ck.candidate_id = ca.id AND ck.step = 'criminal_record' AND ck.result = 'passed') AS "childCareChecked"`;
 
@@ -73,7 +86,7 @@ const publicFields = sql`
 
 careRoutes.get("/trades", async (c) => {
   const rows = await c.var.db.execute(sql`SELECT slug, name_fr AS "nameFr", name_en AS "nameEn", description_fr AS "descriptionFr",
-      description_en AS "descriptionEn", child_care AS "childCare" FROM care_trades WHERE active ORDER BY sort_order, name_fr`);
+      description_en AS "descriptionEn", child_care AS "childCare" FROM ${homeTradesSql} ht WHERE active ORDER BY sort_order, name_fr`);
   return c.json({ trades: rows });
 });
 
@@ -192,7 +205,7 @@ careRoutes.put("/me/candidate", async (c) => {
   const city = await db.execute(sql`SELECT 1 FROM cities WHERE id = ${input.cityId} AND active`);
   if (!city.length) throw new ApiError(422, "city_invalid");
   const trades = [...new Set(input.trades)];
-  const known = await db.execute(sql`SELECT slug FROM care_trades WHERE active AND slug IN (${sql.join(trades.map((t) => sql`${t}`), sql`, `)})`);
+  const known = await db.execute(sql`SELECT slug FROM ${homeTradesSql} ht WHERE active AND slug IN (${sql.join(trades.map((t) => sql`${t}`), sql`, `)})`);
   if (known.length !== trades.length) throw new ApiError(422, "care_trade_invalid");
   const existing = await ownCandidate(c);
   if (existing?.status === "rejected") throw new ApiError(409, "care_file_closed");
@@ -342,7 +355,7 @@ careRoutes.post("/requests", async (c) => {
   const user = requireUser(c);
   const input = await parseBody(c, requestSchema);
   const db = c.var.db;
-  const [trade] = (await db.execute(sql`SELECT child_care AS "childCare" FROM care_trades WHERE slug = ${input.tradeSlug} AND active`)) as unknown as { childCare: boolean }[];
+  const [trade] = (await db.execute(sql`SELECT child_care AS "childCare" FROM ${homeTradesSql} ht WHERE slug = ${input.tradeSlug} AND active`)) as unknown as { childCare: boolean }[];
   if (!trade) throw new ApiError(422, "care_trade_invalid");
   if (trade.childCare && !input.childrenCount) throw new ApiError(422, "care_children_required");
   const city = await db.execute(sql`SELECT 1 FROM cities WHERE id = ${input.cityId} AND active`);
@@ -366,7 +379,7 @@ careRoutes.get("/requests", async (c) => {
   const db = c.var.db;
   const requests = await db.execute(sql`SELECT r.id, r.trade_slug AS "tradeSlug", t.name_fr AS "tradeFr", t.name_en AS "tradeEn", r.schedule,
       r.start_date AS "startDate", r.tasks, r.details, r.district, ci.name AS city, r.status, r.created_at AS "createdAt"
-    FROM care_requests r JOIN care_trades t ON t.slug = r.trade_slug JOIN cities ci ON ci.id = r.city_id
+    FROM care_requests r JOIN ${homeTradesSql} t ON t.slug = r.trade_slug JOIN cities ci ON ci.id = r.city_id
     WHERE r.client_id = ${user.id} ORDER BY r.created_at DESC LIMIT 50`);
   // The professional's phone is shown only once the placement is confirmed.
   const placements = await db.execute(sql`SELECT p.id, p.request_id AS "requestId", p.status, p.starts_on AS "startsOn", p.ends_on AS "endsOn", p.terms,
@@ -507,9 +520,9 @@ careAdminRoutes.get("/candidates", async (c) => {
   const rows = await c.var.db.execute(sql`
     SELECT ca.id, ca.status, u.first_name || ' ' || u.last_name AS name, u.phone, u.email, ci.name AS city, ca.headline,
            ca.submitted_at AS "submittedAt", ca.updated_at AS "updatedAt",
-           coalesce((SELECT string_agg(t.name_fr, ', ' ORDER BY t.sort_order) FROM care_candidate_trades ct JOIN care_trades t ON t.slug = ct.trade_slug
+           coalesce((SELECT string_agg(t.name_fr, ', ' ORDER BY t.sort_order) FROM care_candidate_trades ct JOIN ${homeTradesSql} t ON t.slug = ct.trade_slug
              WHERE ct.candidate_id = ca.id), '') AS trades,
-           EXISTS (SELECT 1 FROM care_candidate_trades ct JOIN care_trades t ON t.slug = ct.trade_slug WHERE ct.candidate_id = ca.id AND t.child_care) AS "childCare",
+           EXISTS (SELECT 1 FROM care_candidate_trades ct JOIN ${homeTradesSql} t ON t.slug = ct.trade_slug WHERE ct.candidate_id = ca.id AND t.child_care) AS "childCare",
            (SELECT count(*) FROM care_incidents i WHERE i.candidate_id = ca.id AND i.status IN ('open', 'investigating'))::int AS "openIncidents"
     FROM care_candidates ca JOIN users u ON u.id = ca.user_id JOIN cities ci ON ci.id = ca.city_id
     WHERE TRUE ${status ? sql`AND ca.status = ${status}` : sql``}
@@ -527,7 +540,7 @@ careAdminRoutes.get("/candidates/:id", async (c) => {
            ca.skills, ca.languages, ca.availability, ca.photo_key AS "photoKey", ca.submitted_at AS "submittedAt", ca.validated_at AS "validatedAt",
            ca.suspended_at AS "suspendedAt", ca.rating_avg::float8 AS "ratingAvg", ca.rating_count AS "ratingCount", ca.created_at AS "createdAt",
            coalesce((SELECT json_agg(json_build_object('slug', t.slug, 'name', t.name_fr, 'childCare', t.child_care) ORDER BY t.sort_order)
-             FROM care_candidate_trades ct JOIN care_trades t ON t.slug = ct.trade_slug WHERE ct.candidate_id = ca.id), '[]') AS trades
+             FROM care_candidate_trades ct JOIN ${homeTradesSql} t ON t.slug = ct.trade_slug WHERE ct.candidate_id = ca.id), '[]') AS trades
     FROM care_candidates ca JOIN users u ON u.id = ca.user_id JOIN cities ci ON ci.id = ca.city_id WHERE ca.id = ${id}`);
   if (!candidate) throw new ApiError(404, "care_candidate_not_found");
   const [documents, references, interviews, checks, trainings, placements, incidents] = await Promise.all([
@@ -785,39 +798,11 @@ careAdminRoutes.post("/candidates/:id/suspend", async (c) => {
 
 /* ---------------- Trades ---------------- */
 
+/** HOME SERVICES trades, shown read-only: they are managed in ADMIN › Catégories et métiers with every other trade. */
 careAdminRoutes.get("/trades", async (c) => {
   const rows = await c.var.db.execute(sql`SELECT slug, name_fr AS "nameFr", name_en AS "nameEn", description_fr AS "descriptionFr", description_en AS "descriptionEn",
-      child_care AS "childCare", sort_order AS "sortOrder", active FROM care_trades ORDER BY sort_order, name_fr`);
+      child_care AS "childCare", sort_order AS "sortOrder", active FROM ${homeTradesSql} ht ORDER BY sort_order, name_fr`);
   return c.json({ trades: rows });
-});
-
-const tradeSchema = z.object({
-  slug: z.string().trim().regex(/^[a-z0-9-]{2,60}$/),
-  nameFr: z.string().trim().min(2).max(120),
-  nameEn: z.string().trim().min(2).max(120),
-  descriptionFr: z.string().trim().max(500).optional().nullable(),
-  descriptionEn: z.string().trim().max(500).optional().nullable(),
-  childCare: z.boolean(),
-  sortOrder: z.number().int().min(0).max(10000).default(100),
-  active: z.boolean().default(true),
-});
-
-/** Adds or updates a trade. A trade that becomes a childcare trade sends its validated professionals back for the reinforced checks. */
-careAdminRoutes.put("/trades", async (c) => {
-  const t = await parseBody(c, tradeSchema);
-  const db = c.var.db;
-  await db.execute(sql`INSERT INTO care_trades (slug, name_fr, name_en, description_fr, description_en, child_care, sort_order, active)
-    VALUES (${t.slug}, ${t.nameFr}, ${t.nameEn}, ${t.descriptionFr ?? null}, ${t.descriptionEn ?? null}, ${t.childCare}, ${t.sortOrder}, ${t.active})
-    ON CONFLICT (slug) DO UPDATE SET name_fr = EXCLUDED.name_fr, name_en = EXCLUDED.name_en, description_fr = EXCLUDED.description_fr,
-      description_en = EXCLUDED.description_en, child_care = EXCLUDED.child_care, sort_order = EXCLUDED.sort_order, active = EXCLUDED.active`);
-  if (t.childCare) {
-    await db.execute(sql`UPDATE care_candidates ca SET status = 'awaiting_validation', status_reason = 'Contrôles renforcés garde d''enfants à faire', updated_at = now()
-      WHERE ca.status = 'validated' AND EXISTS (SELECT 1 FROM care_candidate_trades ct WHERE ct.candidate_id = ca.id AND ct.trade_slug = ${t.slug})
-        AND NOT (SELECT bool_and(EXISTS (SELECT 1 FROM care_checks k WHERE k.candidate_id = ca.id AND k.step = s AND k.result = 'passed'))
-                 FROM unnest(ARRAY['criminal_record', 'child_references', 'child_safety_training']) AS s)`);
-  }
-  await audit(c, "care_trade.saved", "care_trade", null, t);
-  return c.json({ ok: true });
 });
 
 /* ---------------- Requests and placements ---------------- */
@@ -827,7 +812,7 @@ careAdminRoutes.get("/requests", async (c) => {
   const rows = await c.var.db.execute(sql`SELECT r.id, r.status, t.name_fr AS trade, t.child_care AS "childCare", r.schedule, r.start_date AS "startDate",
       ci.name AS city, r.district, u.first_name || ' ' || u.last_name AS client, u.phone, r.created_at AS "createdAt",
       (SELECT count(*) FROM care_placements p WHERE p.request_id = r.id AND p.status <> 'declined')::int AS placements
-    FROM care_requests r JOIN care_trades t ON t.slug = r.trade_slug JOIN cities ci ON ci.id = r.city_id JOIN users u ON u.id = r.client_id
+    FROM care_requests r JOIN ${homeTradesSql} t ON t.slug = r.trade_slug JOIN cities ci ON ci.id = r.city_id JOIN users u ON u.id = r.client_id
     WHERE TRUE ${status ? sql`AND r.status = ${status}` : sql`AND r.status IN ('new', 'in_review', 'proposed')`}
     ORDER BY r.created_at ASC LIMIT 200`);
   return c.json({ requests: rows });
@@ -840,7 +825,7 @@ careAdminRoutes.get("/requests/:id", async (c) => {
       r.start_date AS "startDate", r.tasks, r.details, r.children_count AS "childrenCount", r.children_ages AS "childrenAges", r.city_id AS "cityId",
       ci.name AS city, r.district, r.address, r.admin_note AS "adminNote", r.preferred_candidate_id AS "preferredCandidateId", r.created_at AS "createdAt",
       u.first_name || ' ' || u.last_name AS client, u.phone, u.email
-    FROM care_requests r JOIN care_trades t ON t.slug = r.trade_slug JOIN cities ci ON ci.id = r.city_id JOIN users u ON u.id = r.client_id WHERE r.id = ${id}`);
+    FROM care_requests r JOIN ${homeTradesSql} t ON t.slug = r.trade_slug JOIN cities ci ON ci.id = r.city_id JOIN users u ON u.id = r.client_id WHERE r.id = ${id}`);
   if (!request) throw new ApiError(404, "care_request_not_found");
   const req = request as { tradeSlug: string; cityId: string };
   const [placements, matches, incidents] = await Promise.all([
@@ -928,7 +913,7 @@ careAdminRoutes.get("/placements", async (c) => {
   const rows = await c.var.db.execute(sql`SELECT p.id, p.status, p.starts_on AS "startsOn", p.ends_on AS "endsOn", r.id AS "requestId", t.name_fr AS trade,
       uc.first_name || ' ' || uc.last_name AS client, up.first_name || ' ' || up.last_name AS professional, ca.id AS "candidateId", ca.status AS "candidateStatus",
       ci.name AS city
-    FROM care_placements p JOIN care_requests r ON r.id = p.request_id JOIN care_trades t ON t.slug = r.trade_slug JOIN users uc ON uc.id = r.client_id
+    FROM care_placements p JOIN care_requests r ON r.id = p.request_id JOIN ${homeTradesSql} t ON t.slug = r.trade_slug JOIN users uc ON uc.id = r.client_id
       JOIN care_candidates ca ON ca.id = p.candidate_id JOIN users up ON up.id = ca.user_id JOIN cities ci ON ci.id = r.city_id
     WHERE p.status IN ('proposed', 'trial', 'active') ORDER BY p.updated_at DESC LIMIT 200`);
   return c.json({ placements: rows });

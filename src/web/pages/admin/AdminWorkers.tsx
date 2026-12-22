@@ -157,7 +157,7 @@ export function AdminTradeProposals() {
       .catch((e) => setMsg({ kind: "error", text: errorText(e.code) }));
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(load, [load]);
-  useEffect(() => { api.get<{ categories: { id: string; name: string }[] }>("/ref/catalog?lang=fr").then((r) => setCats(r.categories)).catch(() => null); }, []);
+  useEffect(() => { api.get<{ categories: { id: string; name: string }[] }>("/ref/catalog?lang=fr&module=workers").then((r) => setCats(r.categories)).catch(() => null); }, []);
 
   return (
     <>

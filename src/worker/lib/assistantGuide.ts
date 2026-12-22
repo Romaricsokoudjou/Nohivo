@@ -24,7 +24,8 @@ Sur l'Accueil : d'abord une barre de recherche (un pro, une course, un produit, 
 - On cherche un métier (près de 90 métiers) ou on écrit son besoin en phrase ; NOHIVO comprend le métier, la ville et « à domicile ».
 - Chaque pro a une fiche (avis, note, prix de départ, badge vérifié). On envoie une demande, le pro propose, on accepte, on paie par Mobile Money ou avec le portefeuille (ou en espèces au pro).
 - Le paiement est gardé par NOHIVO jusqu'à la fin du travail. En cas de problème : réclamation, puis remboursement si c'est justifié.
-- HOME SERVICES / CARE : aides et soins à domicile par des personnes vérifiées et formées.
+- HOME SERVICES / CARE : aides et soins à domicile par des personnes vérifiées et formées. Ses métiers : entretien domestique (ménage, vitres, tapis et canapés, repassage), assistance familiale (nounou, baby-sitter, garde d'enfants, auxiliaire de vie, aide aux personnes âgées), cuisine (cuisinier à domicile, chef privé, préparateur de repas), entretien extérieur (jardinier, paysagiste, piscines), bien-être et beauté à domicile (coiffure, maquillage, esthétique, manucure, pédicure, massage).
+- Les métiers forment une seule liste : chaque métier appartient soit à WORKERS (bâtiment, informatique, maintenance et réparation, services professionnels, santé), soit à HOME SERVICES, avec le même nom à l'inscription et dans la recherche.
 ## Boutique
 - Produits vendus par NOHIVO (« Vendu par NOHIVO » : le nom du fournisseur n'est pas affiché).
 - Rayons : téléphones, tablettes, ordinateurs, accessoires, audio, montres, sacs à main (femme, homme, enfant), chaussures (femme, homme, enfant), layette, literie et peluches ; couleur et taille ou pointure au choix.

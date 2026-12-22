@@ -21,12 +21,13 @@ export function useCities(countryCode: string | null | undefined) {
   return cities;
 }
 
-export function useCatalog() {
+/** The trades, by category. `module` keeps WORKERS or HOME SERVICES only (one list feeds both, Romaric 2026-12-22). */
+export function useCatalog(module?: "workers" | "home") {
   const { lang } = useI18n();
   const [categories, setCategories] = useState<Category[] | null>(null);
   useEffect(() => {
-    api.get<{ categories: Category[] }>(`/ref/catalog?lang=${lang}`).then((r) => setCategories(r.categories)).catch(() => setCategories([]));
-  }, [lang]);
+    api.get<{ categories: Category[] }>(`/ref/catalog?lang=${lang}${module ? `&module=${module}` : ""}`).then((r) => setCategories(r.categories)).catch(() => setCategories([]));
+  }, [lang, module]);
   return categories;
 }
 

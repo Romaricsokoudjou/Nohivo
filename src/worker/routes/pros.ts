@@ -394,7 +394,10 @@ myProRoutes.put("/trades", async (c) => {
   );
   const ids = [...new Set(trades.map((t) => t.tradeId))];
   const db = c.var.db;
-  const found = await db.execute(sql`SELECT id FROM trades WHERE active AND id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
+  // WORKERS trades only: HOME SERVICES trades are for HOME SERVICES (Romaric, 2026-12-22). A trade the pro already had stays allowed.
+  const found = await db.execute(sql`SELECT t.id FROM trades t JOIN categories k ON k.id = t.category_id
+    WHERE t.id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+      AND ((t.active AND k.module = 'workers') OR EXISTS (SELECT 1 FROM pro_trades x WHERE x.pro_id = ${profile.id} AND x.trade_id = t.id))`);
   if (found.length !== ids.length) throw new ApiError(422, "trade_invalid");
   // 2 services at most, a service proposed and waiting for the administrator included (Romaric, 2026-12-22).
   const [pending] = (await db.execute(sql`SELECT count(*)::int AS n FROM trade_proposals WHERE pro_id = ${profile.id} AND status = 'pending'`)) as unknown as { n: number }[];
