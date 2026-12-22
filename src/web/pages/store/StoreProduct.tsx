@@ -16,7 +16,7 @@ export interface PublicProduct {
   returnDays: number; returnPolicy: string; deliveryDaysMin: number; deliveryDaysMax: number; publishedAt: string | null;
   freeDelivery?: boolean | null;
   shopId: string; shopName: string; shopSlug: string; shopCity: string | null; shopCountry: string | null; shopLogoKey: string | null;
-  photos: { id: string; objectKey: string }[]; variants: Variant[];
+  photos: { id: string; objectKey: string; color?: string | null }[]; variants: Variant[];
   promoBp: number; promoEndsAt: string | null; rating: number | null; reviewsCount: number; shopRating: number | null;
 }
 
@@ -77,6 +77,9 @@ export function StoreProductPage() {
     setWish(!wish);
   };
   const available = v?.available ?? 0;
+  // « Plusieurs couleurs par exposition » (Romaric, 2026-12-22) : the chosen colour's photos, and the photos of every colour.
+  const ofColor = v?.color ? p.photos.filter((ph) => ph.color && ph.color.toLowerCase() === v.color!.toLowerCase()) : [];
+  const photos = ofColor.length ? [...ofColor, ...p.photos.filter((ph) => !ph.color)] : p.photos.filter((ph) => !ph.color).length ? p.photos.filter((ph) => !ph.color) : p.photos;
   return (
     <div className="space-y-6">
       <nav className="flex flex-wrap gap-1 text-xs text-slate-500">
@@ -87,11 +90,11 @@ export function StoreProductPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
           <div className="aspect-square overflow-hidden rounded-3xl border border-slate-200 bg-white">
-            {p.photos[photoIdx] && <img src={fileUrl(p.photos[photoIdx].objectKey)!} alt={p.name} className="h-full w-full object-contain p-4" />}
+            {(photos[photoIdx] ?? photos[0]) && <img src={fileUrl((photos[photoIdx] ?? photos[0]).objectKey)!} alt={p.name} className="h-full w-full object-contain p-4" />}
           </div>
-          {p.photos.length > 1 && (
+          {photos.length > 1 && (
             <div className="flex gap-2 overflow-x-auto">
-              {p.photos.map((ph, i) => (
+              {photos.map((ph, i) => (
                 <button key={ph.id} onClick={() => setPhotoIdx(i)} className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-white ${i === photoIdx ? "border-gold-500" : "border-slate-200"}`}>
                   <img src={fileUrl(ph.objectKey)!} alt="" className="h-full w-full object-contain p-1" />
                 </button>
@@ -121,7 +124,7 @@ export function StoreProductPage() {
           {p.variants.length > 1 && (
             <div className="flex flex-wrap gap-2">
               {p.variants.map((x) => (
-                <button key={x.id} onClick={() => setVariantId(x.id)}
+                <button key={x.id} onClick={() => { setVariantId(x.id); setPhotoIdx(0); }}
                   className={`rounded-xl border px-3 py-2 text-left text-sm ${x.id === v?.id ? "border-ink bg-ink text-white" : "border-slate-200 bg-white text-ink"} ${(x.available ?? 0) <= 0 ? "opacity-50" : ""}`}>
                   {variantLabel(x, lang)}
                 </button>

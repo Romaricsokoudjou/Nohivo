@@ -162,13 +162,14 @@ adminSupplierRoutes.get("/", async (c) => {
 adminSupplierRoutes.get("/products", async (c) => {
   const rows = await c.var.db.execute(sql`SELECT p.id, p.name, p.status, b.name AS brand, c.name_fr AS category,
       p.currency_code AS currency,
-      coalesce((SELECT json_agg(json_build_object('id', v.id, 'storage', v.storage, 'ram', v.ram, 'config', v.config, 'priceMinor', v.price_minor)
-        ORDER BY v.price_minor) FROM store_product_variants v WHERE v.product_id = p.id AND v.active), '[]'::json) AS variants,
+      p.description, p.brand_code AS "brandCode", coalesce(p.subcategory_code, p.category_code) AS "categoryCode", p.warranty_months AS "warrantyMonths",
+      coalesce((SELECT json_agg(json_build_object('id', v.id, 'color', v.color, 'size', v.size, 'storage', v.storage, 'ram', v.ram, 'config', v.config,
+        'priceMinor', v.price_minor) ORDER BY v.color NULLS FIRST, v.price_minor) FROM store_product_variants v WHERE v.product_id = p.id AND v.active), '[]'::json) AS variants,
       coalesce((SELECT json_agg(json_build_object('userId', sp.user_id, 'name', trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')),
         'memberId', u.member_id, 'phone', u.phone) ORDER BY u.first_name)
         FROM store_supplier_offers so JOIN store_suppliers sp ON sp.user_id = so.supplier_id JOIN users u ON u.id = sp.user_id
         WHERE so.product_id = p.id AND sp.status = 'active'), '[]'::json) AS suppliers,
-      coalesce((SELECT json_agg(json_build_object('id', ph.id, 'objectKey', ph.object_key) ORDER BY ph.sort_order, ph.created_at)
+      coalesce((SELECT json_agg(json_build_object('id', ph.id, 'objectKey', ph.object_key, 'color', ph.color) ORDER BY ph.sort_order, ph.created_at)
         FROM store_product_photos ph WHERE ph.product_id = p.id), '[]'::json) AS photos
     FROM store_products p JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code JOIN store_categories c ON c.code = p.category_code
     WHERE s.is_house AND p.status <> 'archived' ORDER BY c.sort_order, b.name, p.name`);
@@ -232,6 +233,8 @@ async function houseProduct(c: Ctx, id: string) {
 }
 
 const variantInput = z.object({
+  color: z.string().trim().max(40).optional().transform((v) => v || null),
+  size: z.string().trim().max(20).optional().transform((v) => v || null),
   storage: z.string().trim().max(12).optional().transform((v) => v || null),
   ram: z.string().trim().max(12).optional().transform((v) => v || null),
   config: z.string().trim().max(120).optional().transform((v) => v || null),
@@ -278,8 +281,8 @@ adminSupplierRoutes.post("/products", async (c) => {
         ${"Produit neuf livré scellé. Le client vérifie le produit à la remise ; la garantie constructeur s'applique ensuite."}, 0, 1,
         true, 'approved', now(), now(), now()) RETURNING id`)) as unknown as { id: string }[];
     for (const v of input.variants) {
-      await tx.execute(sql`INSERT INTO store_product_variants (product_id, storage, ram, config, price_minor, stock_on_hand)
-        VALUES (${row.id}, ${v.storage}, ${v.ram}, ${v.config}, ${v.priceMinor}, 999)`);
+      await tx.execute(sql`INSERT INTO store_product_variants (product_id, color, size, storage, ram, config, price_minor, stock_on_hand)
+        VALUES (${row.id}, ${v.color}, ${v.size}, ${v.storage}, ${v.ram}, ${v.config}, ${v.priceMinor}, 999)`);
     }
     await tx.execute(sql`INSERT INTO store_product_events (product_id, from_status, to_status, actor_id, note)
       VALUES (${row.id}, NULL, 'approved', ${actor.id}, 'Publié par NOHIVO')`);
@@ -305,8 +308,8 @@ adminSupplierRoutes.post("/products/:id/variants", async (c) => {
   requirePermission(c, "store.products");
   const p = await houseProduct(c, c.req.param("id"));
   const v = await parseBody(c, variantInput);
-  const [row] = (await c.var.db.execute(sql`INSERT INTO store_product_variants (product_id, storage, ram, config, price_minor, stock_on_hand)
-    VALUES (${p.id}, ${v.storage}, ${v.ram}, ${v.config}, ${v.priceMinor}, 999) RETURNING id`)) as unknown as { id: string }[];
+  const [row] = (await c.var.db.execute(sql`INSERT INTO store_product_variants (product_id, color, size, storage, ram, config, price_minor, stock_on_hand)
+    VALUES (${p.id}, ${v.color}, ${v.size}, ${v.storage}, ${v.ram}, ${v.config}, ${v.priceMinor}, 999) RETURNING id`)) as unknown as { id: string }[];
   await audit(c, "store_house.variant_added", "store_product", p.id, v);
   return c.json({ id: row.id }, 201);
 });
@@ -334,12 +337,16 @@ adminSupplierRoutes.post("/products/:id/photos", async (c) => {
   const [count] = (await db.execute(sql`SELECT count(*)::int AS n, coalesce(max(sort_order), 0)::int AS last FROM store_product_photos WHERE product_id = ${p.id}`)) as unknown as
     { n: number; last: number }[];
   if (count.n >= 10) throw new ApiError(422, "too_many_photos");
+  const color = (c.req.query("color") ?? "").trim().slice(0, 40) || null;
   const { file, ext } = await readImage(c, 8 * 1024 * 1024);
   const key = `public/store/nohivo/${p.id}/${randomToken(12)}.${ext}`;
   await putObject(c.env, db, key, file);
-  // A photo sent by NOHIVO goes first: it replaces the stock photo on the product's card.
-  const [row] = (await db.execute(sql`INSERT INTO store_product_photos (product_id, object_key, sort_order)
-    VALUES (${p.id}, ${key}, (SELECT coalesce(min(sort_order), 0) - 1 FROM store_product_photos WHERE product_id = ${p.id})) RETURNING id`)) as unknown as { id: string }[];
+  // A photo sent by NOHIVO goes first: it replaces the stock photo on the product's card. A photo of one colour goes last.
+  const [row] = (await db.execute(sql`INSERT INTO store_product_photos (product_id, object_key, color, sort_order)
+    VALUES (${p.id}, ${key}, ${color}, ${color
+      ? sql`(SELECT coalesce(max(sort_order), 0) + 1 FROM store_product_photos WHERE product_id = ${p.id})`
+      : sql`(SELECT coalesce(min(sort_order), 0) - 1 FROM store_product_photos WHERE product_id = ${p.id})`}) RETURNING id`)) as unknown as { id: string }[];
+  await audit(c, "store_house.photo_added", "store_product", p.id, { color });
   return c.json({ id: row.id, objectKey: key }, 201);
 });
 
@@ -352,5 +359,78 @@ adminSupplierRoutes.delete("/products/:id/photos/:photoId", async (c) => {
   const key = rows[0]?.key;
   if (!key) throw new ApiError(404, "not_found");
   if (!key.startsWith("unsplash:")) await deleteObject(c.env, db, key).catch(() => undefined);
+  return c.json({ ok: true });
+});
+
+/* ---------- Full control of NOHIVO's products (Romaric, 2026-12-22 : « Cette personne dois avoir le contrôle total de la gestion
+   les produits sur store / Description / Changement de prix et tout » ; « Plusieurs couleurs par exposition »). ---------- */
+
+/** Name, description, brand, category, warranty, and on sale or hidden. */
+adminSupplierRoutes.put("/products/:id", async (c) => {
+  const actor = requirePermission(c, "store.products");
+  const p = await houseProduct(c, c.req.param("id"));
+  const input = await parseBody(c, z.object({
+    name: z.string().trim().min(2).max(160),
+    description: z.string().trim().max(6000),
+    brandCode: z.string().max(40),
+    categoryCode: z.string().max(40),
+    warrantyMonths: z.number().int().min(0).max(120),
+    visible: z.boolean(),
+  }));
+  const db = c.var.db;
+  const [cat] = (await db.execute(sql`SELECT code, parent_code AS parent FROM store_categories WHERE code = ${input.categoryCode} AND active`)) as unknown as
+    { code: string; parent: string | null }[];
+  if (!cat) throw new ApiError(422, "store_category_invalid");
+  const [brand] = (await db.execute(sql`SELECT name FROM store_brands WHERE code = ${input.brandCode} AND active`)) as unknown as { name: string }[];
+  if (!brand) throw new ApiError(422, "store_brand_invalid");
+  const status = input.visible ? "approved" : "hidden";
+  // A warranty of less than 12 months is kept at the lowest the table allows; the terms say what NOHIVO promises.
+  const months = Math.max(12, input.warrantyMonths);
+  const terms = input.warrantyMonths > 0
+    ? `Garantie ${brand.name} de ${input.warrantyMonths} mois à compter de la livraison. Produit neuf, scellé.`
+    : "Produit neuf, scellé. Vérifiez-le à la remise.";
+  await db.execute(sql`UPDATE store_products SET name = ${input.name}, model = ${input.name}, description = ${input.description || input.name},
+      brand_code = ${input.brandCode}, category_code = ${cat.parent ?? cat.code}, subcategory_code = ${cat.parent ? cat.code : null},
+      warranty_months = ${months}, warranty_provider = ${brand.name}, warranty_terms = ${terms},
+      status = ${status}, published_at = CASE WHEN ${status} = 'approved' THEN coalesce(published_at, now()) ELSE published_at END, updated_at = now()
+    WHERE id = ${p.id}`);
+  if (status !== p.status) {
+    await db.execute(sql`INSERT INTO store_product_events (product_id, from_status, to_status, actor_id, note)
+      VALUES (${p.id}, ${p.status}, ${status}, ${actor.id}, ${status === "hidden" ? "Masqué par NOHIVO" : "Remis en vente par NOHIVO"})`);
+  }
+  await audit(c, "store_house.product_updated", "store_product", p.id, { name: input.name, visible: input.visible });
+  return c.json({ ok: true });
+});
+
+/** One version: colour, size, storage, memory, model and price. */
+adminSupplierRoutes.put("/variants/:id", async (c) => {
+  requirePermission(c, "store.products");
+  const id = z.string().uuid().parse(c.req.param("id"));
+  const v = await parseBody(c, variantInput);
+  const rows = await c.var.db.execute(sql`UPDATE store_product_variants x SET color = ${v.color}, size = ${v.size}, storage = ${v.storage}, ram = ${v.ram},
+      config = ${v.config}, price_minor = ${v.priceMinor}, updated_at = now()
+    FROM store_products p JOIN store_shops s ON s.id = p.shop_id
+    WHERE x.id = ${id} AND x.active AND p.id = x.product_id AND s.is_house RETURNING x.id`);
+  if (!rows[0]) throw new ApiError(404, "product_not_found");
+  await audit(c, "store_house.variant_updated", "store_product_variant", id, v);
+  return c.json({ ok: true });
+});
+
+/** A photo: the colour it shows (or every colour), or first on the product's card. */
+adminSupplierRoutes.put("/products/:id/photos/:photoId", async (c) => {
+  requirePermission(c, "store.products");
+  const p = await houseProduct(c, c.req.param("id"));
+  const photoId = z.string().uuid().parse(c.req.param("photoId"));
+  const input = await parseBody(c, z.object({
+    color: z.string().trim().max(40).nullable().optional(),
+    first: z.boolean().optional(),
+  }));
+  const db = c.var.db;
+  const rows = await db.execute(sql`UPDATE store_product_photos SET
+      color = ${input.color === undefined ? sql`color` : input.color || null},
+      sort_order = ${input.first ? sql`(SELECT coalesce(min(sort_order), 0) - 1 FROM store_product_photos WHERE product_id = ${p.id})` : sql`sort_order`}
+    WHERE id = ${photoId} AND product_id = ${p.id} RETURNING id`);
+  if (!rows[0]) throw new ApiError(404, "not_found");
+  await audit(c, "store_house.photo_updated", "store_product", p.id, { photoId, ...input });
   return c.json({ ok: true });
 });

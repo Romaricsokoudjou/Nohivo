@@ -242,7 +242,7 @@ storeCatalogRoutes.get("/products/:id", async (c) => {
       p.delivery_days_max AS "deliveryDaysMax", p.published_at AS "publishedAt",
       s.id AS "shopId", s.trade_name AS "shopName", s.slug AS "shopSlug", s.city AS "shopCity", co.name_fr AS "shopCountry",
       s.logo_key AS "shopLogoKey",
-      (SELECT coalesce(json_agg(json_build_object('id', ph.id, 'objectKey', ph.object_key) ORDER BY ph.sort_order, ph.created_at), '[]'::json)
+      (SELECT coalesce(json_agg(json_build_object('id', ph.id, 'objectKey', ph.object_key, 'color', ph.color) ORDER BY ph.sort_order, ph.created_at), '[]'::json)
         FROM store_product_photos ph WHERE ph.product_id = p.id) AS photos,
       (SELECT coalesce(json_agg(json_build_object('id', v.id, 'color', v.color, 'storage', v.storage, 'ram', v.ram, 'size', v.size,
           'config', v.config, 'priceMinor', store_promo_price(v.price_minor, store_promo_bp(p.id)), 'basePriceMinor', v.price_minor,
