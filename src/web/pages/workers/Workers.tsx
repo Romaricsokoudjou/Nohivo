@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, ChevronRight, House, MapPin, Search, Wallet, Wrench, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, FilePen, House, MapPin, Search, Wallet, Wrench, X } from "lucide-react";
 import { Alert, Spinner } from "../../components/ui";
 import { api, ApiRequestError, formatMoney } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
@@ -178,6 +178,7 @@ export function WorkersOrderPage() {
                   {mode === "at_home" && <> · {l("Déplacement", "Travel")} {money(quote.travelMinor)}{quote.travelKm != null && ` (${quote.travelKm.toLocaleString(lang === "en" ? "en-US" : "fr-FR")} km)`}</>}
                 </p>
                 <p className="mt-3 flex items-center gap-2 text-xs text-white/60"><Wallet className="h-4 w-4" aria-hidden="true" />{l("Payé à la fin : Mobile Money ou portefeuille", "Paid at the end: Mobile Money or wallet")}</p>
+                <p className="mt-1 flex items-center gap-2 text-xs text-white/60"><FilePen className="h-4 w-4 shrink-0" aria-hidden="true" />{l("Le Workers peut refaire le devis sur place : le nouveau prix s'applique seulement si vous l'acceptez tous les deux.", "The Workers may redo the quote on site: a new price applies only if you both agree.")}</p>
               </>
             )}
           </section>

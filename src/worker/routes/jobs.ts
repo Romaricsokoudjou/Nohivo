@@ -9,7 +9,8 @@ import { randomToken } from "../lib/crypto";
 import { notify } from "../lib/notify";
 import { getObject, putObject } from "../lib/storage";
 import { createCommission } from "../lib/commissions";
-import { payBooking, refundBooking, releaseBooking } from "../lib/wallet";
+import { move, refundBooking, releaseBooking, payBooking, walletId } from "../lib/wallet";
+import { sendPushToUser } from "../lib/webpush";
 import { lessonForRequest } from "./lessons";
 import { conversationOpen } from "./messages";
 import { requireLaunchedCity } from "../lib/launch";
@@ -214,6 +215,7 @@ jobsRoutes.get("/requests/:id", async (c) => {
       paid_minor::float8 AS "paidMinor", payment_state AS "paymentState", assigned_member_id AS "assignedMemberId",
       location, address, completed_at AS "completedAt", confirmed_at AS "confirmedAt", cancel_reason AS "cancelReason",
       eta_minutes AS "etaMinutes", on_the_way_at AS "onTheWayAt", arrived_at AS "arrivedAt",
+      proposed_price_minor::float8 AS "proposedPriceMinor", proposed_note AS "proposedNote", tip_minor::float8 AS "tipMinor",
       created_at AS "createdAt" FROM bookings WHERE request_id = ${req.id}`),
   ]);
   const booking = bookingRows[0] as { id: string } | undefined;
@@ -447,13 +449,14 @@ interface BookingRow {
   status: string;
   priceMinor: number | null;
   paymentState: string;
+  proposedPriceMinor: number | null;
 }
 
 async function loadBooking(c: Ctx) {
   const id = c.req.param("id") ?? "";
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "booking_not_found");
   const rows = await c.var.db.execute(sql`SELECT id, request_id AS "requestId", status, price_minor::float8 AS "priceMinor",
-    payment_state AS "paymentState" FROM bookings WHERE id = ${id}`);
+    payment_state AS "paymentState", proposed_price_minor::float8 AS "proposedPriceMinor" FROM bookings WHERE id = ${id}`);
   const booking = rows[0] as unknown as BookingRow | undefined;
   if (!booking?.requestId) throw new ApiError(404, "booking_not_found");
   const { req, role } = await loadRequest(c, booking.requestId);
@@ -512,11 +515,21 @@ jobsRoutes.post("/bookings/:id/complete", async (c) => {
   const input = await parseBody(c, z.object({ priceMinor: z.number().int().positive().max(1e12).optional() }));
   const price = input.priceMinor ?? booking.priceMinor;
   if (!price) throw new ApiError(422, "price_required");
-  // A WORKERS mission keeps the price the client saw when ordering.
+  // A WORKERS mission keeps the price agreed: the one seen when ordering, or a new quote the client accepted.
   if (req.dispatch && price !== Number(booking.priceMinor)) throw new ApiError(409, "price_locked_mission");
+  if (req.dispatch && booking.proposedPriceMinor) throw new ApiError(409, "requote_pending");
   // Once the client has paid from the wallet, the agreed price can no longer change.
   if (booking.paymentState === "held" && price !== Number(booking.priceMinor)) throw new ApiError(409, "price_locked_paid");
   await transition(c, booking, ["accepted", "on_the_way", "arrived", "in_progress"], "completed", sql`, completed_at = now(), price_minor = ${price}`);
+  if (req.dispatch) {
+    // « Tâche terminée » rings loudly on the client's phone with « Payer le Workers » (Romaric, 2026-12-22).
+    const amount = `${Number(price).toLocaleString("fr-FR")} ${req.currencyCode === "XAF" || req.currencyCode === "XOF" ? "FCFA" : req.currencyCode}`;
+    await notify(c.var.db, req.clientId, "mission.pay", { fr: "Payer le Workers", en: "Pay the Workers" },
+      { fr: `${req.proName} a terminé : ${amount}`, en: `${req.proName} has finished: ${amount}` }, link(req.id));
+    await sendPushToUser(c.env, c.var.db, req.clientId, { kind: "pay", title: "Payer le Workers", body: `${req.proName} a terminé : ${amount}`, tag: `pay-${booking.id}`, url: link(req.id) },
+      { ttl: 600, urgency: "high" }).catch(() => 0);
+    return c.json({ ok: true });
+  }
   await notify(c.var.db, req.clientId, "booking.completed",
     { fr: "Intervention terminée : merci de confirmer", en: "Job finished: please confirm" },
     { fr: req.title, en: req.title }, link(req.id));
@@ -561,15 +574,76 @@ jobsRoutes.post("/bookings/:id/pay", async (c) => {
   // and the Workers is paid at once.
   if (req.dispatch) {
     if (booking.status !== "completed") throw new ApiError(409, "mission_not_finished");
-    const paid = await payBooking(c.var.db, booking.id, req.clientId);
+    // An optional tip, chosen by the client, goes entirely to the Workers (no commission).
+    const { tipMinor } = await parseBody(c, z.object({ tipMinor: z.number().int().min(0).max(1_000_000_000).optional() }));
+    const tip = tipMinor ?? 0;
+    const paid = await c.var.db.transaction(async (tx) => {
+      const rows = await tx.execute(sql`UPDATE bookings SET payment_state = 'held', paid_minor = price_minor, tip_minor = ${tip || null}, updated_at = now()
+        WHERE id = ${booking.id} AND client_id = ${req.clientId} AND payment_state = 'unpaid' AND price_minor > 0 AND status = 'completed'
+        RETURNING paid_minor::float8 AS "paidMinor", currency_code AS currency`);
+      const b = rows[0] as { paidMinor: number; currency: string } | undefined;
+      if (!b) throw new ApiError(409, "booking_not_payable");
+      const clientWallet = await walletId(tx, req.clientId, b.currency);
+      await move(tx, clientWallet, -Number(b.paidMinor), "booking_payment", { bookingId: booking.id, actorId: req.clientId });
+      if (tip > 0) {
+        await move(tx, clientWallet, -tip, "booking_payment", { bookingId: booking.id, actorId: req.clientId, note: "Pourboire" });
+        const proWallet = await walletId(tx, req.proUserId, b.currency);
+        await move(tx, proWallet, tip, "booking_earning", { bookingId: booking.id, actorId: req.clientId, note: "Pourboire" });
+      }
+      return b;
+    });
     await confirmBooking(c, booking, req);
-    return c.json({ ok: true, paidMinor: paid.paidMinor });
+    return c.json({ ok: true, paidMinor: paid.paidMinor, tipMinor: tip });
   }
   const paid = await payBooking(c.var.db, booking.id, req.clientId);
   await notify(c.var.db, req.proUserId, "booking.paid", { fr: "Intervention payée par le client", en: "Job paid by the client" },
     { fr: "Le paiement est conservé par NOHIVO et vous sera versé dès que le client confirmera la fin de l'intervention.",
       en: "NOHIVO holds the payment and sends it to you as soon as the client confirms the job is finished." }, link(req.id));
   return c.json({ ok: true, paidMinor: paid.paidMinor });
+});
+
+/**
+ * « Devis à refaire » (Romaric, 2026-12-22): on a large job the Workers talks with the client, then enters the price they
+ * agreed; it replaces the mission's price only once the client accepts it in NOHIVO.
+ */
+jobsRoutes.post("/bookings/:id/requote", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "pro");
+  if (!req.dispatch) throw new ApiError(409, "booking_status_conflict");
+  const input = await parseBody(c, z.object({ priceMinor: z.number().int().positive().max(1e12), note: z.string().trim().max(500).optional() }));
+  if (input.priceMinor === Number(booking.priceMinor)) throw new ApiError(422, "requote_same_price");
+  const rows = await c.var.db.execute(sql`UPDATE bookings SET proposed_price_minor = ${input.priceMinor}, proposed_note = ${input.note || null},
+      proposed_at = now(), updated_at = now()
+    WHERE id = ${booking.id} AND payment_state = 'unpaid' AND status IN ('accepted', 'on_the_way', 'arrived', 'in_progress') RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "booking_status_conflict");
+  const amount = `${input.priceMinor.toLocaleString("fr-FR")} ${req.currencyCode === "XAF" || req.currencyCode === "XOF" ? "FCFA" : req.currencyCode}`;
+  await notify(c.var.db, req.clientId, "mission.requote", { fr: `Nouveau devis : ${amount}`, en: `New quote: ${amount}` },
+    { fr: `${req.proName} propose ce prix. Il s'applique seulement si vous l'acceptez.`, en: `${req.proName} offers this price. It applies only if you accept it.` }, link(req.id));
+  await sendPushToUser(c.env, c.var.db, req.clientId, { kind: "notice", title: `Nouveau devis : ${amount}`, body: req.title, tag: `requote-${booking.id}`, url: link(req.id) },
+    { ttl: 600, urgency: "high" }).catch(() => 0);
+  return c.json({ ok: true });
+});
+
+jobsRoutes.post("/bookings/:id/requote/:answer", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "client");
+  const answer = c.req.param("answer");
+  if (answer !== "accept" && answer !== "decline") throw new ApiError(404, "not_found");
+  if (!booking.proposedPriceMinor) throw new ApiError(409, "no_requote");
+  const user = requireUser(c);
+  const price = Number(booking.proposedPriceMinor);
+  const rows = await c.var.db.execute(sql`UPDATE bookings SET
+      ${answer === "accept" ? sql`price_minor = proposed_price_minor,` : sql``}
+      proposed_price_minor = NULL, proposed_note = NULL, proposed_at = NULL, updated_at = now()
+    WHERE id = ${booking.id} AND proposed_price_minor = ${price} AND payment_state = 'unpaid' RETURNING id`);
+  if (!rows.length) throw new ApiError(409, "no_requote");
+  await c.var.db.execute(sql`INSERT INTO booking_status_history (booking_id, from_status, to_status, actor_id, note)
+    VALUES (${booking.id}, ${booking.status}::booking_status, ${booking.status}::booking_status, ${user.id}, ${`requote-${answer}:${price}`})`);
+  await notify(c.var.db, req.proUserId, `mission.requote_${answer}`,
+    answer === "accept" ? { fr: "Nouveau devis accepté", en: "New quote accepted" } : { fr: "Nouveau devis refusé", en: "New quote declined" },
+    answer === "accept" ? { fr: "Le nouveau prix s'applique à la mission.", en: "The new price applies to the job." }
+      : { fr: "La mission garde son prix.", en: "The job keeps its price." }, link(req.id));
+  return c.json({ ok: true });
 });
 
 jobsRoutes.post("/bookings/:id/reschedule", async (c) => {
