@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CalendarDays, Navigation, CheckCircle2, House, MapPin, MessageCircle, Phone, ShieldCheck, Star, Wallet as WalletIcon, Wrench, GraduationCap, Monitor } from "lucide-react";
 import { Alert, Field, Spinner, Stars } from "../../components/ui";
 import { RideMap } from "../../components/RideMap";
 import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
 import { api, formatMoney, toMinor } from "../../lib/api";
+import { startOfferRing } from "../../lib/calls";
 import { useI18n } from "../../lib/i18n";
 import { lessonLabel } from "../../lib/lessons";
 import { defaultLocalInput, formatDate, formatDateTime, L, localInputToIso, statusColor, statusLabel, useAction } from "../../lib/jobs";
@@ -35,6 +36,8 @@ interface Detail {
     id: string; status: string; scheduledAt: string; priceMinor: number | null; currency: string; cancelReason: string | null; assignedMemberId: string | null;
     completedAt: string | null; confirmedAt: string | null; paidMinor: number | null;
     etaMinutes: number | null; onTheWayAt: string | null; arrivedAt: string | null; paymentState: "unpaid" | "held" | "released" | "refunded";
+    /** WORKERS « Devis à refaire »: a new price waiting for the client's answer, and the client's tip. */
+    proposedPriceMinor?: number | null; proposedNote?: string | null; tipMinor?: number | null;
     history: { from: string | null; to: string; note: string | null; createdAt: string }[];
     review: { id: string; rating: number; comment: string | null; proReply: string | null } | null;
     dispute: { id: string; reason: string; description: string; status: string; resolution: string | null } | null;
@@ -435,6 +438,9 @@ function PaymentBlock({ data, busy, act }: { data: Detail; busy: boolean; act: A
       </p>
     );
   }
+  if (b.paymentState === "released" && b.tipMinor) {
+    return <p className="text-sm text-brand-700">{client ? l(`Payé ${money(b.paidMinor)} et ${money(b.tipMinor)} de pourboire.`, `Paid ${money(b.paidMinor)} and a ${money(b.tipMinor)} tip.`) : l(`${money(b.paidMinor)} et ${money(b.tipMinor)} de pourboire versés sur votre portefeuille.`, `${money(b.paidMinor)} and a ${money(b.tipMinor)} tip sent to your wallet.`)} <Link className="underline" to="/portefeuille">{l("Voir le portefeuille", "View wallet")}</Link></p>;
+  }
   if (b.paymentState === "released") {
     return <p className="text-sm text-brand-700">{client ? l(`Payé ${money(b.paidMinor)}, versé au professionnel.`, `Paid ${money(b.paidMinor)}, sent to the professional.`) : l(`${money(b.paidMinor)} versés sur votre portefeuille.`, `${money(b.paidMinor)} sent to your wallet.`)} <Link className="underline" to="/portefeuille">{l("Voir le portefeuille", "View wallet")}</Link></p>;
   }
@@ -443,9 +449,8 @@ function PaymentBlock({ data, busy, act }: { data: Detail; busy: boolean; act: A
   }
   // A WORKERS mission is paid at the end, once the Workers has finished; paying also confirms the job.
   if (data.request.dispatch) {
-    if (client && b.priceMinor && b.status === "completed") {
-      return <BookingPay bookingId={b.id} amountMinor={b.priceMinor} label={l(`Payer ${money(b.priceMinor)}`, `Pay ${money(b.priceMinor)}`)} busy={busy} act={act} />;
-    }
+    if (client && b.priceMinor && b.status === "completed") return <MissionPay bookingId={b.id} priceMinor={b.priceMinor} currency={b.currency} busy={busy} act={act} />;
+    if (b.proposedPriceMinor) return <Requote data={data} busy={busy} act={act} />;
     return null;
   }
   if (client && b.priceMinor && ["accepted", "on_the_way", "arrived", "in_progress", "completed"].includes(b.status)) {
@@ -458,7 +463,7 @@ function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act:
   const { lang } = useI18n();
   const l = L(lang);
   const b = data.booking!;
-  const [panel, setPanel] = useState<"" | "complete" | "reschedule" | "cancel" | "dispute" | "leave">("");
+  const [panel, setPanel] = useState<"" | "complete" | "requote" | "reschedule" | "cancel" | "dispute" | "leave">("");
   const [eta, setEta] = useState("");
   const [price, setPrice] = useState(b.priceMinor != null ? String(b.priceMinor / (["XAF", "XOF", "GNF", "RWF"].includes(b.currency) ? 1 : 100)) : "");
   const [at, setAt] = useState(defaultLocalInput());
@@ -486,10 +491,13 @@ function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act:
             {l("Commencer l'intervention", "Start the job")}
           </button>
         )}
+        {pro && data.request.dispatch && ["accepted", "on_the_way", "arrived", "in_progress"].includes(b.status) && !b.proposedPriceMinor && (
+          <button className="btn-outline" disabled={busy} onClick={() => setPanel("requote")}>{l("Devis à refaire", "Redo the quote")}</button>
+        )}
         {pro && ["accepted", "on_the_way", "arrived", "in_progress"].includes(b.status) && (
-          <button className="btn-gold" disabled={busy} onClick={() => (data.request.dispatch
-            ? act(() => api.post(`/bookings/${b.id}/complete`, {}), l("Mission terminée : le client peut payer.", "Job finished: the client can pay."))
-            : setPanel("complete"))}>{l("Marquer comme terminée", "Mark as finished")}</button>
+          <button className="btn-gold" disabled={busy || (data.request.dispatch && !!b.proposedPriceMinor)} onClick={() => (data.request.dispatch
+            ? act(() => api.post(`/bookings/${b.id}/complete`, {}), l("Le client a reçu « Payer le Workers ».", "The client got « Pay the Workers »."))
+            : setPanel("complete"))}>{data.request.dispatch ? l("Tâche terminée", "Task finished") : l("Marquer comme terminée", "Mark as finished")}</button>
         )}
         {!pro && b.status === "completed" && !data.request.dispatch && (
           <button className="btn-primary" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/confirm`), l("Merci ! Vous pouvez maintenant laisser un avis.", "Thank you! You can now leave a review."))}>
@@ -508,6 +516,18 @@ function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act:
           </Field>
           <button className="btn-primary" disabled={busy}>{l("Prévenir le client", "Tell the client")}</button>
         </form>
+      )}
+      {panel === "requote" && (
+        <form className="space-y-3 rounded-xl bg-slate-50 p-4" onSubmit={(e) => { e.preventDefault(); act(() => api.post(`/bookings/${b.id}/requote`, { priceMinor: toMinor(Number(price.replace(",", ".")), b.currency), note: text.trim() || undefined }), l("Nouveau devis envoyé au client.", "New quote sent to the client.")).then(() => setPanel("")); }}>
+          <Field label={`${l("Prix arrêté avec le client", "Price agreed with the client")} · ${b.currency === "XAF" || b.currency === "XOF" ? "FCFA" : b.currency}`}>
+            <input type="number" min="1" step="any" className="input" value={price} onChange={(e) => setPrice(e.target.value)} required />
+          </Field>
+          <textarea className="input min-h-16" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder={l("Détail (facultatif)", "Details (optional)")} />
+          <button className="btn-primary w-full" disabled={busy}>{l("Valider", "Confirm")}</button>
+        </form>
+      )}
+      {pro && b.proposedPriceMinor && (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{l(`Nouveau devis envoyé : ${formatMoney(b.proposedPriceMinor, b.currency, lang)}, en attente du client.`, `New quote sent: ${formatMoney(b.proposedPriceMinor, b.currency, lang)}, waiting for the client.`)}</p>
       )}
       {panel === "complete" && (
         <form className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4" onSubmit={(e) => { e.preventDefault(); act(() => api.post(`/bookings/${b.id}/complete`, { priceMinor: toMinor(Number(price), b.currency) }), l("Intervention terminée : le client doit confirmer.", "Job finished: the client must confirm.")).then(() => setPanel("")); }}>
@@ -614,6 +634,61 @@ function BookingPay({ bookingId, amountMinor, label, busy, act }: { bookingId: s
       <button className="btn-gold w-full" disabled={busy || momo.waiting || !payReady(pay.method, pay.momo, amountMinor, info)}
         onClick={() => act(async () => { if (pay.method === "momo") await momo.run(amountMinor, pay.momo, payNow); else await payNow(); reload(); }, l("Paiement effectué.", "Payment done."))}>
         <WalletIcon className="h-4 w-4" aria-hidden="true" />{label}
+      </button>
+    </div>
+  );
+}
+
+/** « Devis à refaire »: the client accepts or declines the price the Workers entered after talking with them. */
+function Requote({ data, busy, act }: { data: Detail; busy: boolean; act: Act }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const b = data.booking!;
+  if (data.role !== "client" || !b.proposedPriceMinor) return null;
+  return (
+    <div className="space-y-3 rounded-xl border-2 border-gold-400 bg-gold-50 p-4 text-sm">
+      <p className="font-display text-lg font-bold text-brand-900">{l("Nouveau devis", "New quote")} : {formatMoney(b.proposedPriceMinor, b.currency, lang)}</p>
+      {b.proposedNote && <p className="whitespace-pre-line text-slate-700">{b.proposedNote}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <button className="btn-gold" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/requote/accept`), l("Nouveau prix accepté.", "New price accepted."))}>{l("Accepter", "Accept")}</button>
+        <button className="btn-outline" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/requote/decline`), l("Nouveau prix refusé.", "New price declined."))}>{l("Refuser", "Decline")}</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * « Payer le Workers » (Romaric, 2026-12-22): once the Workers taps « Tâche terminée » it rings loudly until the client
+ * touches it; Mobile Money or wallet (no cash), and an optional tip below, entirely for the Workers.
+ */
+function MissionPay({ bookingId, priceMinor, currency, busy, act }: { bookingId: string; priceMinor: number; currency: string; busy: boolean; act: Act }) {
+  const { lang } = useI18n();
+  const l = L(lang);
+  const pay = usePayState("momo");
+  const { info, reload } = useWalletInfo();
+  const momo = useMomoPay();
+  const [tip, setTip] = useState("");
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    stop.current = startOfferRing(60);
+    return () => stop.current?.();
+  }, []);
+  const silence = () => { stop.current?.(); stop.current = null; };
+  const tipMinor = Math.max(0, toMinor(Number(tip.replace(",", ".")) || 0, currency));
+  const total = priceMinor + tipMinor;
+  const payNow = async () => { await api.post(`/bookings/${bookingId}/pay`, { tipMinor }); };
+  return (
+    <div className="space-y-3 rounded-2xl border-2 border-gold-400 bg-amber-50 p-4 text-sm" onClick={silence}>
+      {momo.element}
+      <p className="font-display text-xl font-extrabold text-brand-900">{l("Payer le Workers", "Pay the Workers")}</p>
+      <PayChoice methods={["momo", "wallet"]} method={pay.method} onMethod={pay.setMethod} momo={pay.momo} onMomo={pay.setMomo} amountMinor={total} wallet={info} />
+      <label className="block">
+        <span className="label">{l("Pourboire (facultatif)", "Tip (optional)")}</span>
+        <input className="input" inputMode="decimal" value={tip} onChange={(e) => setTip(e.target.value)} placeholder="0" />
+      </label>
+      <button className="btn-gold w-full py-3 text-base" disabled={busy || momo.waiting || !payReady(pay.method, pay.momo, total, info)}
+        onClick={() => act(async () => { silence(); if (pay.method === "momo") await momo.run(total, pay.momo, payNow); else await payNow(); reload(); }, l("Paiement effectué. Merci !", "Payment done. Thank you!"))}>
+        <WalletIcon className="h-4 w-4" aria-hidden="true" />{l(`Payer ${formatMoney(total, currency, lang)}`, `Pay ${formatMoney(total, currency, lang)}`)}
       </button>
     </div>
   );
