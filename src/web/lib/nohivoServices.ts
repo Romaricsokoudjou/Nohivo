@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { BedDouble, Building2, Car, HandHeart, KeyRound, Languages, ShoppingBag, UtensilsCrossed, Zap } from "lucide-react";
+import { BedDouble, Building2, Car, HandHeart, KeyRound, Languages, Shirt, ShoppingBag, UtensilsCrossed, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { WorkerIcon } from "../components/WorkerIcon";
 import { magazinePhotos } from "./photos";
@@ -23,4 +23,15 @@ export function nohivoServices(l: (fr: string, en: string) => string): { to: str
     { to: "/boutique", name: "STORE", icon: ShoppingBag, img: "photo-1583573636246-18cb2246697f" },
     { to: "/langues", name: l("Cours de langue", "Language lessons"), icon: Languages, img: "photo-1523240795612-9a054b0db644" },
   ];
+}
+
+/**
+ * Tiles of the home page (Romaric, 2026-12-22: « Suprime ride et delivery / Ajoute Pressing »): RIDE and DELIVERY
+ * stay in GO's bubbles and the menu; the known pressings get their own tile, next to HOME SERVICES.
+ */
+export function homeServiceTiles(l: (fr: string, en: string) => string) {
+  const list = nohivoServices(l).filter((s) => s.to !== "/go" && s.to !== "/flash");
+  const at = list.findIndex((s) => s.to === "/care") + 1;
+  list.splice(at, 0, { to: "/pressings", name: "PRESSING", icon: Shirt, img: "photo-1714321960831-c8753b534400" });
+  return list;
 }
