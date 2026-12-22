@@ -52,6 +52,7 @@ import { PressingsPage } from "./pages/Pressings";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminFinances } from "./pages/admin/AdminFinances";
 import { AdminTeam } from "./pages/admin/AdminTeam";
+import { WelcomePage } from "./pages/Welcome";
 import { AdminApprovals } from "./pages/admin/AdminApprovals";
 import { AdminZoneMessages } from "./pages/admin/AdminZoneMessages";
 import { AdminRideCancellations } from "./pages/admin/AdminRideCancellations";
@@ -64,7 +65,7 @@ import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
 import { isProApp } from "./lib/platform";
-import { isAdminApp, isLingoApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
+import { isAdminApp, isClientApp, isLingoApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
 import { StoreLayout } from "./pages/store/StoreLayout";
 import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
@@ -157,7 +158,7 @@ function CareApplyMoved() {
 
 /** Professionals land on their professional space; clients and visitors on the consumer home page. */
 function HomeOrProSpace() {
-  const { loading } = useAuth();
+  const { loading, user } = useAuth();
   if (loading) return <Spinner />;
   // The NOHIVO RIDE app opens on the drivers' dashboard.
   if (isRideApp()) return <Navigate to="/ride" replace />;
@@ -175,7 +176,17 @@ function HomeOrProSpace() {
   if (isProApp()) return <Navigate to="/pro" replace />;
   // Back on the client home page: shared pages show NOHIVO again in this tab.
   rememberSpace("nohivo");
+  // The NOHIVO app opens on its welcome screen for someone not signed in (Romaric, 2026-12-22). The website keeps its home page.
+  if (!user && isClientApp()) return <Navigate to="/bienvenue" replace />;
   return <HomePage />;
+}
+
+/** Welcome screen: someone already signed in goes straight to NOHIVO. */
+function WelcomeOrHome() {
+  const { loading, user } = useAuth();
+  if (loading) return <Spinner />;
+  if (user) return <Navigate to="/" replace />;
+  return <WelcomePage />;
 }
 
 /** The former partner space now lives in NOHIVO RIDE; links and referral codes keep working. */
@@ -281,6 +292,7 @@ export function App() {
         <Route path="rejoindre/partenaire" element={<PartnerRequestPage />} />
         <Route path="rejoindre/emplois" element={<JobsPage />} />
         <Route path="rejoindre/emplois/:id" element={<JobPage />} />
+        <Route path="bienvenue" element={<WelcomeOrHome />} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="inscription" element={<RegisterPage />} />
