@@ -3,7 +3,6 @@ import { ArrowLeft } from "lucide-react";
 import { isClientApp } from "../lib/space";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { storedReferral } from "../lib/referral";
-import { LogoMark } from "../components/Logo";
 import { Alert, Field, PasswordInput } from "../components/ui";
 import { Turnstile } from "../components/Turnstile";
 import { api, ApiRequestError } from "../lib/api";
@@ -13,6 +12,7 @@ import { useCities, useCountries, flag } from "../lib/ref";
 import type { User } from "../lib/types";
 import { photo, photoIds } from "../lib/photos";
 import { useProChrome } from "../lib/proApp";
+import { CodeBadge, CodeBoxes, maskEmail, ResendCountdown, SpamHint } from "../components/CodeBoxes";
 
 const MEMBER_ID = /^(AD|PR|UL)\d{5,7}$/;
 export const normalizeMemberId = (v: string) => v.toUpperCase().replace(/\s+/g, "");
@@ -46,23 +46,18 @@ export function useIntermediary(value: string): Lookup {
   return lookup;
 }
 
-function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
+/**
+ * Sign-in, account creation and codes (Romaric, 2026-12-22 : « Dois unique, evolue et garde notre esprit »): a clear page in the
+ * NOHIVO colours, the wordmark on top, the title on the left. Large screens keep a photo beside it.
+ */
+function AuthShell({ title, sub, center = false, children }: { title: string; sub?: string; center?: boolean; children: React.ReactNode }) {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const pro = useProChrome();
   // Back to the previous page of the site, or to the home page when the page was opened directly.
   const back = () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate(pro ? "/pro" : "/"));
   return (
-    <div className="relative grid min-h-[100dvh] md:min-h-[calc(100vh-72px)] md:bg-ivory lg:grid-cols-[1fr_1.05fr]">
-      {/* Phones: the photo fills the screen behind a see-through frame. */}
-      <div className="fixed inset-0 z-0 md:hidden" aria-hidden="true">
-        <img src={photo(photoIds.signIn, 900)} alt="" className="h-full w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-b from-brand-950/75 via-brand-950/30 to-brand-950/85" />
-      </div>
-      <button type="button" onClick={back} aria-label={lang === "en" ? "Back" : "Retour"}
-        className="absolute left-4 top-[calc(env(safe-area-inset-top)+14px)] z-20 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/30 text-white backdrop-blur-md md:hidden">
-        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-      </button>
+    <div className="relative grid min-h-[100dvh] bg-ivory md:min-h-[calc(100vh-72px)] lg:grid-cols-[1fr_1.05fr]">
       <div className="relative hidden overflow-hidden lg:block">
         <img src={photo(photoIds.hero, 1200)} alt="" className="absolute inset-0 h-full w-full object-cover object-[65%_30%]" />
         <div className="absolute inset-0 bg-gradient-to-t from-brand-950/90 via-brand-900/45 to-brand-900/20" aria-hidden="true" />
@@ -70,11 +65,23 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
           <p className="max-w-md text-3xl font-bold leading-tight text-white">{t("slogan")}</p>
         </div>
       </div>
-      <div className="relative z-10 flex items-center justify-center px-4 pb-10 pt-[calc(env(safe-area-inset-top)+72px)] md:items-start md:py-12">
-        <div className="card auth-glass w-full max-w-lg p-7 md:p-8">
-          <LogoMark className="mx-auto h-12 w-12" />
+      <div className="relative flex justify-center px-5 pb-10 pt-[calc(env(safe-area-inset-top)+14px)] md:items-start md:py-12">
+        <div className="w-full max-w-md">
+          <div className="flex items-center justify-between md:hidden">
+            <button type="button" onClick={back} aria-label={lang === "en" ? "Back" : "Retour"}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-800">
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <span className="font-display text-2xl font-extrabold tracking-tight text-brand-800">
+              nohivo<span className="text-gold-500">.</span>
+            </span>
+            <span className="h-10 w-10" aria-hidden="true" />
+          </div>
           {pro && <p className="mt-2 text-center font-display text-sm font-extrabold tracking-[0.2em] text-gold-600">NOHIVO WORKERS</p>}
-          <h1 className="mt-4 text-center font-display font-bold text-3xl text-ink">{title}</h1>
+          <div className={`mt-8 md:mt-2 ${center ? "text-center" : ""}`}>
+            <h1 className="font-display text-3xl font-bold text-ink">{title}</h1>
+            {sub && <p className="mt-1 text-slate-600">{sub}</p>}
+          </div>
           <div className="mt-6">{children}</div>
         </div>
       </div>
@@ -102,6 +109,7 @@ export function EmailCodeStep({ pending, onVerified, onCancel }: { pending: Pend
   const [error, setError] = useState(pending.mailSent === false && !pending.devCode ? errorText("mail_unavailable") : "");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(0);
 
   const confirm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,6 +132,7 @@ export function EmailCodeStep({ pending, onVerified, onCancel }: { pending: Pend
     try {
       const r = await api.post<{ devCode?: string }>("/auth/verify-email/send", { identifier: pending.identifier });
       setDevCode(r.devCode);
+      setSent((n) => n + 1);
       setNote(en ? "A new code is on its way." : "Un nouveau code est en route.");
     } catch (err) {
       setError(describeError(err, errorText));
@@ -133,24 +142,20 @@ export function EmailCodeStep({ pending, onVerified, onCancel }: { pending: Pend
   };
 
   return (
-    <form onSubmit={confirm} className="space-y-4">
-      <p className="text-center text-slate-700">
-        {en ? "Enter the 6-digit code sent to " : "Entrez le code à 6 chiffres envoyé à "}<strong className="break-all">{pending.email}</strong>.
+    <form onSubmit={confirm} className="space-y-4 text-center">
+      <CodeBadge />
+      <p className="text-slate-700">
+        {en ? "6 digits sent to " : "6 chiffres envoyés à "}<strong className="break-all font-semibold text-ink">{maskEmail(pending.email)}</strong>
       </p>
+      <SpamHint />
       {error && <Alert>{error}</Alert>}
-      {note && <p className="rounded-xl bg-brand-50 p-3 text-center text-sm font-medium text-brand-800" role="status">{note}</p>}
-      {devCode && <p className="rounded-xl bg-gold-50 p-3 text-center text-sm text-slate-700">{en ? "Test code: " : "Code de test : "}<span className="font-mono font-semibold">{devCode}</span></p>}
-      <Field label="Code">
-        <input className="input text-center font-mono text-lg tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required autoFocus
-          value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-      </Field>
-      <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{en ? "Confirm" : "Confirmer"}</button>
-      <p className="text-center text-sm text-slate-600">
-        {en ? "Nothing received? Check your spam folder, or " : "Rien reçu ? Regardez dans les spams, ou "}
-        <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={resend}>{en ? "send a new code" : "renvoyez un code"}</button>.
-      </p>
+      {note && <p className="rounded-xl bg-brand-50 p-3 text-sm font-medium text-brand-800" role="status">{note}</p>}
+      {devCode && <p className="rounded-xl bg-gold-50 p-3 text-sm text-slate-700">{en ? "Test code: " : "Code de test : "}<span className="font-mono font-semibold">{devCode}</span></p>}
+      <CodeBoxes value={code} onChange={setCode} />
+      <ResendCountdown onResend={resend} busy={busy} restartKey={sent} />
+      <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{en ? "Confirm" : "Valider"}</button>
       {onCancel && (
-        <p className="text-center text-sm">
+        <p className="text-sm">
           <button type="button" className="font-semibold text-slate-500" disabled={busy} onClick={onCancel}>{en ? "Back" : "Retour"}</button>
         </p>
       )}
@@ -194,29 +199,34 @@ export function LoginPage() {
 
   if (pending) {
     return (
-      <AuthShell title={lang === "en" ? "Confirm your e-mail" : "Confirmez votre e-mail"}>
+      <AuthShell center title={lang === "en" ? "Your NOHIVO code" : "Votre code NOHIVO"}>
         <EmailCodeStep pending={pending} onVerified={enter} onCancel={() => setPending(null)} />
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title={t("auth.loginTitle")}>
+    <AuthShell title={t("auth.loginTitle")} sub={lang === "en" ? "Good to see you again." : "Heureux de vous revoir."}>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert>{error}</Alert>}
         <Field label={t("auth.identifier")}>
-          <input className="input" autoComplete="username" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+          <input className="input" autoComplete="username" autoCapitalize="none" required placeholder={lang === "en" ? "e.g. awa@gmail.com or UL12345678" : "ex. awa@gmail.com ou UL12345678"}
+            value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
         </Field>
         <Field label={t("auth.password")}>
           <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <p className="-mt-2 text-right text-sm">
-          <Link to="/mot-de-passe-oublie" className="font-semibold text-brand-700">{lang === "en" ? "Forgot password?" : "Mot de passe oublié ?"}</Link>
+          <Link to="/mot-de-passe-oublie" className="font-semibold text-gold-700">{lang === "en" ? "Forgot password?" : "Mot de passe oublié ?"}</Link>
         </p>
         <Turnstile />
         <button className="btn-primary w-full" disabled={busy}>{t("auth.submitLogin")}</button>
         <p className="text-center text-sm text-slate-600">
-          {t("auth.noAccount")} <Link to="/inscription" className="font-semibold text-brand-700">{t("nav.register")}</Link>
+          {t("auth.noAccount")} <Link to="/inscription" className="font-semibold text-gold-700">{t("nav.register")}</Link>
+        </p>
+        <p className="text-center text-sm text-slate-600">
+          {lang === "en" ? "Trouble logging in? " : "Un souci pour vous connecter ? "}
+          <a href="mailto:Contact@nohivo.space" className="font-semibold text-gold-700">{lang === "en" ? "Contact us" : "Nous contacter"}</a>
         </p>
       </form>
     </AuthShell>
@@ -240,6 +250,7 @@ export function ForgotPasswordPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(0);
 
   const sendCode = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -285,19 +296,19 @@ export function ForgotPasswordPage() {
         </form>
       ) : (
         <form onSubmit={reset} className="space-y-4">
+          <CodeBadge />
+          <p className="text-center text-slate-700">
+            {en ? "6 digits sent to " : "6 chiffres envoyés à "}<strong className="break-all font-semibold text-ink">{maskEmail(email)}</strong>
+            {en ? " if it has an account." : " s'il a un compte."}
+          </p>
+          <SpamHint />
           {error && <Alert>{error}</Alert>}
-          <p className="text-center text-sm text-slate-600">{en ? `Code sent to ${email} if it has an account.` : `Code envoyé à ${email} s'il a un compte.`}</p>
-          <Field label="Code">
-            <input className="input text-center font-mono text-lg tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required
-              value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-          </Field>
+          <CodeBoxes value={code} onChange={setCode} autoFocus={!code} />
+          <ResendCountdown onResend={() => { sendCode(); setSent((n) => n + 1); }} busy={busy} restartKey={sent} />
           <Field label={en ? "New password" : "Nouveau mot de passe"} hint={en ? "8 characters minimum" : "8 caractères minimum"}>
             <PasswordInput autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           <button className="btn-primary w-full" disabled={busy || code.length !== 6}>{en ? "Change my password" : "Changer mon mot de passe"}</button>
-          <p className="text-center text-sm">
-            <button type="button" className="font-semibold text-brand-700" disabled={busy} onClick={() => sendCode()}>{en ? "Send a new code" : "Renvoyer un code"}</button>
-          </p>
         </form>
       )}
     </AuthShell>
@@ -361,7 +372,7 @@ export function RegisterPage() {
 
   if (pending) {
     return (
-      <AuthShell title={lang === "en" ? "Confirm your e-mail" : "Confirmez votre e-mail"}>
+      <AuthShell center title={lang === "en" ? "Your NOHIVO code" : "Votre code NOHIVO"}>
         <EmailCodeStep pending={pending} onVerified={(user) => { setUser(user); navigate(form.accountType === "pro" ? "/pro" : form.accountType === "driver" ? "/ride" : "/compte"); }} />
       </AuthShell>
     );
