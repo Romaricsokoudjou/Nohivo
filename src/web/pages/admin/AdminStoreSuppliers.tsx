@@ -11,14 +11,15 @@ interface SupplierRow {
   userId: string; nif: string; status: "active" | "suspended"; createdAt: string; name: string; memberId: string | null; phone: string | null; email: string | null;
   products: number; orders: number;
 }
-interface Variant { id: string; storage: string | null; ram: string | null; config: string | null; priceMinor: number }
+interface Variant { id: string; color: string | null; size: string | null; storage: string | null; ram: string | null; config: string | null; priceMinor: number }
 interface HouseProduct {
   id: string; name: string; status: string; brand: string; category: string; currency: string; variants: Variant[];
+  description: string; brandCode: string; categoryCode: string; warrantyMonths: number;
   suppliers: { userId: string; name: string; memberId: string | null; phone: string | null }[];
-  photos: { id: string; objectKey: string }[];
+  photos: { id: string; objectKey: string; color: string | null }[];
 }
 
-const variantLabel = (v: Variant) => [v.storage, v.ram ? `${v.ram} RAM` : null, v.config].filter(Boolean).join(" · ") || "Modèle unique";
+const variantLabel = (v: Variant) => [v.color, v.size, v.storage, v.ram ? `${v.ram} RAM` : null, v.config].filter(Boolean).join(" · ") || "Modèle unique";
 
 /** NOHIVO ADMIN > NOHIVO STORE > Fournisseurs : les fournisseurs et le catalogue que NOHIVO publie lui-même. */
 export function AdminStoreSuppliers() {
@@ -81,20 +82,24 @@ function SuppliersTab() {
 const STORAGES = ["", "32GB", "64GB", "128GB", "256GB", "512GB", "1TB", "2TB"];
 const RAMS = ["", "4GB", "6GB", "8GB", "12GB", "16GB", "24GB", "32GB"];
 interface Options { categories: { code: string; name: string; parent: string | null }[]; brands: { code: string; name: string }[] }
-interface VariantDraft { storage: string; ram: string; config: string; price: string }
-const emptyVariant = (): VariantDraft => ({ storage: "", ram: "", config: "", price: "" });
+interface VariantDraft { color: string; size: string; storage: string; ram: string; config: string; price: string }
+const emptyVariant = (): VariantDraft => ({ color: "", size: "", storage: "", ram: "", config: "", price: "" });
+const draftOf = (v: Variant, currency: string): VariantDraft => ({ color: v.color ?? "", size: v.size ?? "", storage: v.storage ?? "", ram: v.ram ?? "", config: v.config ?? "", price: String(["XAF", "XOF", "GNF", "RWF"].includes(currency) ? v.priceMinor : v.priceMinor / 100) });
+const bodyOf = (v: VariantDraft, currency: string) => ({ color: v.color.trim(), size: v.size.trim(), storage: v.storage, ram: v.ram, config: v.config.trim(), priceMinor: toMinor(amountOf(v.price), currency) });
 const amountOf = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
 
 function VariantFields({ v, onChange }: { v: VariantDraft; onChange: (v: VariantDraft) => void }) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <input className="input" placeholder="Couleur (ex. : Noir)" maxLength={40} value={v.color} onChange={(e) => onChange({ ...v, color: e.target.value })} aria-label="Couleur" />
+      <input className="input" placeholder="Taille ou pointure" maxLength={20} value={v.size} onChange={(e) => onChange({ ...v, size: e.target.value })} aria-label="Taille ou pointure" />
       <select className="input" value={v.storage} onChange={(e) => onChange({ ...v, storage: e.target.value })} aria-label="Stockage">
         {STORAGES.map((x) => <option key={x} value={x}>{x || "Stockage"}</option>)}
       </select>
       <select className="input" value={v.ram} onChange={(e) => onChange({ ...v, ram: e.target.value })} aria-label="RAM">
         {RAMS.map((x) => <option key={x} value={x}>{x ? `${x} RAM` : "RAM"}</option>)}
       </select>
-      <input className="input" placeholder="Couleur, modèle…" maxLength={120} value={v.config} onChange={(e) => onChange({ ...v, config: e.target.value })} />
+      <input className="input" placeholder="Modèle, autre précision" maxLength={120} value={v.config} onChange={(e) => onChange({ ...v, config: e.target.value })} />
       <input className="input" placeholder="Prix (FCFA)" inputMode="numeric" value={v.price} onChange={(e) => onChange({ ...v, price: e.target.value })} />
     </div>
   );
@@ -114,7 +119,7 @@ function AddProduct({ onDone }: { onDone: () => void }) {
   const submit = () => action.run(async () => {
     const r = await api.post<{ id: string }>("/admin/store/suppliers/products", {
       categoryCode: f.categoryCode, brandCode: f.brandCode, name: f.name.trim(), description: f.description.trim(), warrantyMonths: Number(f.warrantyMonths) || 0,
-      variants: variants.map((v) => ({ storage: v.storage, ram: v.ram, config: v.config.trim(), priceMinor: toMinor(amountOf(v.price), "XAF") })),
+      variants: variants.map((v) => bodyOf(v, "XAF")),
     });
     if (photo) { const form = new FormData(); form.set("file", photo); await api.post(`/admin/store/suppliers/products/${r.id}/photos`, form); }
     setOpen(false); setF({ categoryCode: "", brandCode: "", name: "", description: "", warrantyMonths: "12" }); setVariants([emptyVariant()]); setPhoto(null);
@@ -177,6 +182,9 @@ function CatalogueTab() {
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState<{ id: string; value: string } | null>(null);
   const [adding, setAdding] = useState<{ productId: string; v: VariantDraft } | null>(null);
+  const [editVariant, setEditVariant] = useState<{ id: string; v: VariantDraft } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [photoColor, setPhotoColor] = useState<Record<string, string>>({});
   const load = useCallback(() => api.get<{ products: HouseProduct[] }>("/admin/store/suppliers/products").then((d) => setRows(d.products)).catch(() => setRows([])), []);
   useEffect(() => { load(); }, [load]);
   if (!rows) return <Spinner />;
@@ -200,16 +208,23 @@ function CatalogueTab() {
     if (!adding) return;
     const amount = amountOf(adding.v.price);
     if (!amount || amount <= 0) return;
-    action.run(() => api.post(`/admin/store/suppliers/products/${p.id}/variants`, {
-      storage: adding.v.storage, ram: adding.v.ram, config: adding.v.config.trim(), priceMinor: toMinor(amount, p.currency),
-    }).then(() => { setAdding(null); return load(); }), "Version ajoutée.");
+    action.run(() => api.post(`/admin/store/suppliers/products/${p.id}/variants`, bodyOf(adding.v, p.currency))
+      .then(() => { setAdding(null); return load(); }), "Version ajoutée.");
   };
   const addPhoto = (p: HouseProduct, file: File | undefined) => {
     if (!file) return;
     const form = new FormData();
     form.set("file", file);
-    action.run(() => api.post(`/admin/store/suppliers/products/${p.id}/photos`, form).then(load), "Photo ajoutée.");
+    const color = photoColor[p.id] ?? "";
+    action.run(() => api.post(`/admin/store/suppliers/products/${p.id}/photos${color ? `?color=${encodeURIComponent(color)}` : ""}`, form).then(load), "Photo ajoutée.");
   };
+  const saveVariant = (p: HouseProduct) => {
+    if (!editVariant || !(amountOf(editVariant.v.price) > 0)) return;
+    action.run(() => api.put(`/admin/store/suppliers/variants/${editVariant.id}`, bodyOf(editVariant.v, p.currency))
+      .then(() => { setEditVariant(null); return load(); }), "Version modifiée.");
+  };
+  const setPhoto = (p: HouseProduct, photoId: string, body: { color?: string | null; first?: boolean }) =>
+    action.run(() => api.put(`/admin/store/suppliers/products/${p.id}/photos/${photoId}`, body).then(load), body.first ? "Photo mise en premier." : "Couleur de la photo enregistrée.");
   const removePhoto = (p: HouseProduct, photoId: string) => {
     if (!window.confirm("Supprimer cette photo ?")) return;
     action.run(() => api.del(`/admin/store/suppliers/products/${p.id}/photos/${photoId}`).then(load), "Photo supprimée.");
@@ -225,28 +240,59 @@ function CatalogueTab() {
           <li key={p.id} className="card space-y-2 p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <Link to={`/admin/store/produits/${p.id}`} className="font-semibold text-ink">{p.name}</Link>
-              <span className="text-xs text-slate-500">{p.category} · {p.brand}</span>
+              <span className="text-xs text-slate-500">{p.category} · {p.brand}{p.status === "hidden" ? " · masqué" : ""}</span>
             </div>
+            {editing === p.id && <EditProduct p={p} onDone={() => { setEditing(null); load(); }} />}
             <div className="flex flex-wrap items-center gap-2">
-              {p.photos.map((ph) => (
-                <span key={ph.id} className="relative">
-                  <img src={fileUrl(ph.objectKey) ?? ""} alt="" className="h-14 w-14 rounded-lg object-cover" loading="lazy" />
-                  {canEdit && p.photos.length > 1 && (
-                    <button className="absolute -right-1 -top-1 rounded-full bg-white px-1.5 text-xs font-bold text-red-700 shadow" aria-label="Supprimer la photo" onClick={() => removePhoto(p, ph.id)}>×</button>
+              {p.photos.map((ph, i) => {
+                const colors = [...new Set(p.variants.map((v) => v.color).filter((c): c is string => !!c))];
+                return (
+                  <span key={ph.id} className="flex w-20 flex-col items-center gap-1">
+                    <span className="relative">
+                      <img src={fileUrl(ph.objectKey) ?? ""} alt="" className="h-16 w-16 rounded-lg object-cover" loading="lazy" />
+                      {canEdit && p.photos.length > 1 && (
+                        <button className="absolute -right-1 -top-1 rounded-full bg-white px-1.5 text-xs font-bold text-red-700 shadow" aria-label="Supprimer la photo" onClick={() => removePhoto(p, ph.id)}>×</button>
+                      )}
+                    </span>
+                    {canEdit && colors.length > 0 ? (
+                      <select className="w-full rounded border border-slate-200 bg-white px-1 py-0.5 text-[11px]" aria-label="Couleur de la photo" value={ph.color ?? ""}
+                        onChange={(e) => setPhoto(p, ph.id, { color: e.target.value || null })}>
+                        <option value="">Toutes</option>
+                        {colors.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    ) : ph.color ? <span className="text-[11px] text-slate-600">{ph.color}</span> : null}
+                    {canEdit && i > 0 && <button className="text-[11px] font-semibold text-brand-700" onClick={() => setPhoto(p, ph.id, { first: true })}>En premier</button>}
+                  </span>
+                );
+              })}
+              {canEdit && (
+                <span className="flex flex-col items-center gap-1">
+                  <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-lg border border-dashed border-slate-300 text-xl text-slate-400" aria-label="Ajouter une photo">
+                    +<input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => addPhoto(p, e.target.files?.[0])} />
+                  </label>
+                  {p.variants.some((v) => v.color) && (
+                    <select className="w-20 rounded border border-slate-200 bg-white px-1 py-0.5 text-[11px]" aria-label="Couleur de la nouvelle photo" value={photoColor[p.id] ?? ""}
+                      onChange={(e) => setPhotoColor({ ...photoColor, [p.id]: e.target.value })}>
+                      <option value="">Toutes</option>
+                      {[...new Set(p.variants.map((v) => v.color).filter((c): c is string => !!c))].map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
                   )}
                 </span>
-              ))}
-              {canEdit && (
-                <label className="flex h-14 w-14 cursor-pointer items-center justify-center rounded-lg border border-dashed border-slate-300 text-xl text-slate-400" aria-label="Ajouter une photo">
-                  +<input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => addPhoto(p, e.target.files?.[0])} />
-                </label>
               )}
             </div>
             <ul className="divide-y divide-slate-100 text-sm">
               {p.variants.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                  <span className="text-slate-700">{variantLabel(v)}</span>
-                  {edit?.id === v.id ? (
+                  {editVariant?.id === v.id ? (
+                    <div className="w-full space-y-2">
+                      <VariantFields v={editVariant.v} onChange={(nv) => setEditVariant({ id: v.id, v: nv })} />
+                      <div className="flex gap-2">
+                        <button className="btn-primary" disabled={action.busy || !(amountOf(editVariant.v.price) > 0)} onClick={() => saveVariant(p)}>Enregistrer</button>
+                        <button className="btn-outline" onClick={() => setEditVariant(null)}>Annuler</button>
+                      </div>
+                    </div>
+                  ) : <span className="text-slate-700">{variantLabel(v)}</span>}
+                  {editVariant?.id === v.id ? null : edit?.id === v.id ? (
                     <span className="flex items-center gap-2">
                       <input className="input w-36" inputMode="numeric" value={edit.value} onChange={(e) => setEdit({ id: v.id, value: e.target.value })} autoFocus />
                       <button className="btn-primary" disabled={action.busy} onClick={() => savePrice(p)}>Enregistrer</button>
@@ -256,6 +302,7 @@ function CatalogueTab() {
                     <span className="flex items-center gap-3">
                       <span className="font-semibold">{formatMoney(v.priceMinor, p.currency, "fr")}</span>
                       {canEdit && <button className="text-sm font-semibold text-brand-700" onClick={() => setEdit({ id: v.id, value: String(v.priceMinor) })}>Prix</button>}
+                      {canEdit && <button className="text-sm font-semibold text-brand-700" onClick={() => setEditVariant({ id: v.id, v: draftOf(v, p.currency) })}>Modifier</button>}
                       {canEdit && p.variants.length > 1 && <button className="text-sm text-red-700" onClick={() => removeVariant(v)}>Supprimer</button>}
                     </span>
                   )}
@@ -277,12 +324,57 @@ function CatalogueTab() {
             {canEdit && (
               <div className="flex flex-wrap gap-3 text-sm">
                 {adding?.productId !== p.id && <button className="font-semibold text-brand-700" onClick={() => setAdding({ productId: p.id, v: emptyVariant() })}>+ Une version</button>}
+                {editing !== p.id && <button className="font-semibold text-brand-700" onClick={() => setEditing(p.id)}>Modifier le produit</button>}
                 <button className="text-red-700" onClick={() => removeProduct(p)}>Supprimer le produit</button>
               </div>
             )}
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Name, description, brand, category, warranty, on sale or hidden (Romaric, 2026-12-22 : « contrôle total … Description, changement de prix et tout »). */
+function EditProduct({ p, onDone }: { p: HouseProduct; onDone: () => void }) {
+  const action = useStoreAction();
+  const [opts, setOpts] = useState<Options | null>(null);
+  const [f, setF] = useState({ name: p.name, description: p.description, brandCode: p.brandCode, categoryCode: p.categoryCode, warrantyMonths: String(p.warrantyMonths), visible: p.status !== "hidden" });
+  useEffect(() => { api.get<Options>("/admin/store/suppliers/options").then(setOpts).catch(() => undefined); }, []);
+  if (!opts) return <Spinner />;
+  const parents = opts.categories.filter((c) => !c.parent);
+  const save = () => action.run(() => api.put(`/admin/store/suppliers/products/${p.id}`, {
+    name: f.name.trim(), description: f.description.trim(), brandCode: f.brandCode, categoryCode: f.categoryCode,
+    warrantyMonths: Number(f.warrantyMonths) || 0, visible: f.visible,
+  }).then(onDone), "Produit modifié.");
+  return (
+    <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      <input className="input" aria-label="Nom" maxLength={160} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <div className="grid grid-cols-2 gap-2">
+        <select className="input" aria-label="Catégorie" value={f.categoryCode} onChange={(e) => setF({ ...f, categoryCode: e.target.value })}>
+          {parents.map((c) => (
+            <optgroup key={c.code} label={c.name}>
+              <option value={c.code}>{c.name}</option>
+              {opts.categories.filter((x) => x.parent === c.code).map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <select className="input" aria-label="Marque" value={f.brandCode} onChange={(e) => setF({ ...f, brandCode: e.target.value })}>
+          {opts.brands.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
+        </select>
+      </div>
+      <textarea className="input min-h-24" aria-label="Description" maxLength={6000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      <div className="flex flex-wrap items-center gap-4 text-sm text-slate-700">
+        <label className="flex items-center gap-2">Garantie (mois)
+          <input className="input w-20" inputMode="numeric" value={f.warrantyMonths} onChange={(e) => setF({ ...f, warrantyMonths: e.target.value.replace(/\D/g, "") })} />
+        </label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} />En vente</label>
+      </div>
+      <div className="flex gap-2">
+        <button className="btn-primary" disabled={action.busy || f.name.trim().length < 2} onClick={save}>Enregistrer</button>
+        <button className="btn-outline" onClick={onDone}>Annuler</button>
+      </div>
     </div>
   );
 }
