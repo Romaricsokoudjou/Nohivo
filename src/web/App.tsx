@@ -53,6 +53,7 @@ import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminFinances } from "./pages/admin/AdminFinances";
 import { AdminTeam } from "./pages/admin/AdminTeam";
 import { AdminApprovals } from "./pages/admin/AdminApprovals";
+import { AdminZoneMessages } from "./pages/admin/AdminZoneMessages";
 import { AdminRideCancellations } from "./pages/admin/AdminRideCancellations";
 import { AdminAssistant } from "./pages/admin/AdminAssistant";
 import { AssistantNohivo } from "./components/Assistant";
@@ -442,6 +443,7 @@ export function App() {
         <Route path="finances" element={<AdminFinances />} />
         <Route path="equipe" element={<AdminTeam />} />
         <Route path="a-valider" element={<AdminApprovals />} />
+        <Route path="notifier" element={<AdminZoneMessages />} />
         <Route path="annulations-courses" element={<AdminRideCancellations />} />
         <Route path="assistant" element={<AdminAssistant />} />
         <Route path="store/livraisons" element={<AdminStoreDeliveries />} />
