@@ -47,6 +47,7 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
            (pp.device_imei IS NOT NULL AND pp.device_serial IS NOT NULL) AS device,
            (SELECT count(*) FROM pro_trades t WHERE t.pro_id = pp.id)::int AS trades,
            (SELECT count(*) FROM teacher_offers o WHERE o.pro_id = pp.id)::int AS offers,
+           (SELECT count(*) FROM trade_proposals tp WHERE tp.pro_id = pp.id AND tp.status = 'pending')::int AS proposals,
            (SELECT count(*) FROM pro_availability a WHERE a.pro_id = pp.id)::int AS slots,
            (SELECT count(*) FROM pro_photos p WHERE p.pro_id = pp.id)::int AS photos,
            (SELECT count(*) FROM pro_prices pr WHERE pr.pro_id = pp.id)::int AS prices,
@@ -63,7 +64,7 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
     kind: string; headline: string | null; bio: string | null; yearsExperience: number | null;
     home: boolean; workshop: boolean; workshopAddress: string | null; avatarKey: string | null;
     birthDate: boolean; phoneVerified: boolean; neighborhood: string | null; languages: number; device: boolean;
-    trades: number; offers: number; slots: number; photos: number; prices: number; identity: boolean; registration: boolean; recommendation: boolean;
+    trades: number; offers: number; proposals: number; slots: number; photos: number; prices: number; identity: boolean; registration: boolean; recommendation: boolean;
   }[];
   if (!row) return { items: [], complete: false, missing: [] };
 
@@ -71,7 +72,7 @@ export async function proFileStatus(db: Db, proId: string): Promise<ProFileStatu
     { key: "profile", required: true, done: !!row.headline?.trim() && (row.bio?.trim().length ?? 0) >= MIN_BIO && row.yearsExperience != null },
     // Date of birth of the account holder, the languages spoken with clients, and the IMEI and serial number of the phone.
     { key: "personal", required: true, done: row.birthDate && row.languages > 0 && row.device },
-    { key: "trades", required: !BUSINESS_KINDS.includes(row.kind), done: row.trades + row.offers > 0 || BUSINESS_KINDS.includes(row.kind) },
+    { key: "trades", required: !BUSINESS_KINDS.includes(row.kind), done: row.trades + row.offers + row.proposals > 0 || BUSINESS_KINDS.includes(row.kind) },
     { key: "location", required: true, done: !!row.neighborhood?.trim() && (row.home || (row.workshop && !!row.workshopAddress?.trim())) },
     { key: "hours", required: true, done: row.slots > 0 },
     { key: "avatar", required: true, done: !!row.avatarKey },

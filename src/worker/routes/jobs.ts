@@ -45,6 +45,8 @@ interface RequestRow {
   address: string | null;
   title: string;
   status: string;
+  /** A WORKERS mission: price fixed when ordered, paid at the end (Romaric, 2026-12-22). */
+  dispatch: boolean;
 }
 
 async function loadRequest(c: Ctx, id: string): Promise<{ req: RequestRow; role: Role }> {
@@ -54,7 +56,7 @@ async function loadRequest(c: Ctx, id: string): Promise<{ req: RequestRow; role:
     SELECT r.id, r.client_id AS "clientId", r.pro_id AS "proId", pp.user_id AS "proUserId", pp.display_name AS "proName",
            cu.first_name || ' ' || cu.last_name AS "clientName",
            r.trade_id AS "tradeId", t.category_id AS "categoryId", r.city_id AS "cityId", ci.country_code AS "countryCode",
-           co.currency_code AS "currencyCode", r.location, r.address, r.title, r.status
+           co.currency_code AS "currencyCode", r.location, r.address, r.title, r.status, r.dispatch
     FROM service_requests r
     JOIN pro_profiles pp ON pp.id = r.pro_id
     JOIN users cu ON cu.id = r.client_id
@@ -193,6 +195,7 @@ jobsRoutes.get("/requests/:id", async (c) => {
            cu.first_name || ' ' || cu.last_name AS "clientName", NULL::text AS "clientPhone",
            r.decline_reason AS "declineReason", r.declined_at AS "declinedAt",
            r.client_lat AS "clientLat", r.client_lng AS "clientLng",
+           r.dispatch, r.base_minor::float8 AS "baseMinor", r.travel_minor::float8 AS "travelMinor", r.travel_km::float8 AS "travelKm",
            CASE WHEN pp.location IS NOT NULL THEN ST_Y(pp.location::geometry) END AS "proLat",
            CASE WHEN pp.location IS NOT NULL THEN ST_X(pp.location::geometry) END AS "proLng",
            CASE WHEN r.client_lat IS NOT NULL AND pp.location IS NOT NULL
@@ -509,6 +512,8 @@ jobsRoutes.post("/bookings/:id/complete", async (c) => {
   const input = await parseBody(c, z.object({ priceMinor: z.number().int().positive().max(1e12).optional() }));
   const price = input.priceMinor ?? booking.priceMinor;
   if (!price) throw new ApiError(422, "price_required");
+  // A WORKERS mission keeps the price the client saw when ordering.
+  if (req.dispatch && price !== Number(booking.priceMinor)) throw new ApiError(409, "price_locked_mission");
   // Once the client has paid from the wallet, the agreed price can no longer change.
   if (booking.paymentState === "held" && price !== Number(booking.priceMinor)) throw new ApiError(409, "price_locked_paid");
   await transition(c, booking, ["accepted", "on_the_way", "arrived", "in_progress"], "completed", sql`, completed_at = now(), price_minor = ${price}`);
@@ -518,15 +523,20 @@ jobsRoutes.post("/bookings/:id/complete", async (c) => {
   return c.json({ ok: true });
 });
 
-jobsRoutes.post("/bookings/:id/confirm", async (c) => {
-  const { booking, req, role } = await loadBooking(c);
-  requireRole(role, "client");
+/** The client confirms the end of the job: commission recorded, payment held by NOHIVO sent to the professional. */
+async function confirmBooking(c: Ctx, booking: BookingRow, req: RequestRow) {
   await transition(c, booking, ["completed"], "confirmed", sql`, confirmed_at = now()`);
   await c.var.db.execute(sql`UPDATE pro_profiles SET completed_jobs = completed_jobs + 1, updated_at = now() WHERE id = ${req.proId}`);
   await createCommission(c.var.db, booking.id);
   await releaseBooking(c.var.db, booking.id, requireUser(c).id);
   await notify(c.var.db, req.proUserId, "booking.confirmed", { fr: "Intervention confirmée par le client", en: "Job confirmed by the client" },
     { fr: req.title, en: req.title }, link(req.id));
+}
+
+jobsRoutes.post("/bookings/:id/confirm", async (c) => {
+  const { booking, req, role } = await loadBooking(c);
+  requireRole(role, "client");
+  await confirmBooking(c, booking, req);
   return c.json({ ok: true });
 });
 
@@ -547,6 +557,14 @@ jobsRoutes.post("/bookings/:id/pay", async (c) => {
   const { booking, req, role } = await loadBooking(c);
   requireRole(role, "client");
   if (!booking.priceMinor) throw new ApiError(409, "price_required");
+  // A WORKERS mission is paid at the end, like a ride: paying once the Workers has finished also confirms the job,
+  // and the Workers is paid at once.
+  if (req.dispatch) {
+    if (booking.status !== "completed") throw new ApiError(409, "mission_not_finished");
+    const paid = await payBooking(c.var.db, booking.id, req.clientId);
+    await confirmBooking(c, booking, req);
+    return c.json({ ok: true, paidMinor: paid.paidMinor });
+  }
   const paid = await payBooking(c.var.db, booking.id, req.clientId);
   await notify(c.var.db, req.proUserId, "booking.paid", { fr: "Intervention payée par le client", en: "Job paid by the client" },
     { fr: "Le paiement est conservé par NOHIVO et vous sera versé dès que le client confirmera la fin de l'intervention.",

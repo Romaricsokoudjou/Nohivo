@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { businessSpace, isBusinessKind } from "../../lib/business";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import {
-  ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Building2, Camera, Check, Circle, Clock, FileText, Hammer, MapPin,
-  Search, ShieldCheck, Trash2, Upload, UserRound, Wrench,
+  ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Building2, Camera, Check, Circle, Clock, FileText, Hammer, Hourglass, MapPin,
+  Plus, Search, ShieldCheck, Trash2, Upload, UserRound, Wrench,
 } from "lucide-react";
 import { Turnstile } from "../../components/Turnstile";
 import { DocumentSheet } from "../../components/DocumentSheet";
@@ -14,7 +14,7 @@ import { isClientApp } from "../../lib/space";
 import { PRO_SIGNUP_PATH } from "../../lib/platform";
 import { EmailCodeStep, normalizeMemberId, useIntermediary, type PendingCheck } from "../Auth";
 import { storedReferral } from "../../lib/referral";
-import { api, ApiRequestError, fileUrl } from "../../lib/api";
+import { api, ApiRequestError, fileUrl, toMinor } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { nameHint, useNameRules } from "../../lib/names";
@@ -499,7 +499,9 @@ function Wizard() {
               busy={busy}
               error={error}
               onBack={() => go(pressingMode ? "pressing" : "activite")}
-              onSave={(ids) => {
+              onSave={(ids, pending) => {
+                // A service proposed and waiting for the administrator counts as one (Romaric, 2026-12-22).
+                if (!ids.length && pending) return go("experience");
                 if (!ids.length) return setError(l("Choisissez au moins un métier.", "Choose at least one trade."));
                 run(() => api.put("/me/pro/trades", { trades: ids.map((id, i) => ({ tradeId: id, isPrimary: i === 0 })) }), "experience");
               }}
@@ -703,17 +705,28 @@ function FileButton({ accept, label, onFile, disabled, primary }: { accept: stri
 /* Step: trades                                                        */
 /* ------------------------------------------------------------------ */
 
+type Proposal = { id: string; name: string; description: string; amountMinor: number; currency: string; status: "pending" | "approved" | "rejected"; reason: string | null };
+
 function TradesStep({ initial, catalog, busy, error, onBack, onSave }: {
   initial: { tradeId: string; isPrimary: boolean }[];
   catalog: { id: string; name: string; trades: { id: string; name: string }[] }[];
-  busy: boolean; error: string; onBack: () => void; onSave: (ids: string[]) => void;
+  busy: boolean; error: string; onBack: () => void; onSave: (ids: string[], pending: number) => void;
 }) {
   const { l } = useL();
   const [selected, setSelected] = useState<string[]>(() => [...initial].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)).map((x) => x.tradeId));
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const names = useMemo(() => new Map(catalog.flatMap((c) => c.trades.map((t) => [t.id, t.name] as const))), [catalog]);
-  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= MAX_TRADES ? s : [...s, id]));
+  // Services proposed by this Workers: a waiting one takes one of the 2 places.
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [currency, setCurrency] = useState("XAF");
+  const loadProposals = useCallback(() => {
+    api.get<{ proposals: Proposal[]; currency: string }>("/me/pro/trade-proposals").then((r) => { setProposals(r.proposals); setCurrency(r.currency); }).catch(() => null);
+  }, []);
+  useEffect(loadProposals, [loadProposals]);
+  const pending = proposals.filter((p) => p.status === "pending");
+  const max = MAX_TRADES - pending.length;
+  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= max ? s : [...s, id]));
   const q = query.trim().toLowerCase();
   const matches = q ? catalog.flatMap((c) => c.trades.filter((t) => t.name.toLowerCase().includes(q))).slice(0, 30) : [];
 
@@ -723,20 +736,30 @@ function TradesStep({ initial, catalog, busy, error, onBack, onSave }: {
       title={l("Quels métiers exercez-vous ?", "Which trades do you practise?")}
       intro={l("Choisissez 1 ou 2 métiers (2 au maximum). Le premier choisi est votre métier principal.", "Choose 1 or 2 trades (2 at most). The first one is your main trade.")}
       onBack={onBack}
-      onNext={() => onSave(selected)}
+      onNext={() => onSave(selected, pending.length)}
       busy={busy}
       error={error}
     >
-      {selected.length > 0 && (
+      {(selected.length > 0 || pending.length > 0) && (
         <div className="flex flex-wrap gap-2">
           {selected.map((id, i) => (
             <button key={id} type="button" onClick={() => toggle(id)} className={`badge gap-1.5 py-1.5 ${i === 0 ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800"}`}>
               {names.get(id) ?? "..."}<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           ))}
+          {pending.map((p) => (
+            <button key={p.id} type="button" title={l("En attente de validation", "Waiting for approval")}
+              onClick={() => api.del(`/me/pro/trade-proposals/${p.id}`).then(loadProposals).catch(() => null)}
+              className="badge gap-1.5 bg-gold-100 py-1.5 text-gold-800">
+              <Hourglass className="h-3.5 w-3.5" aria-hidden="true" />{p.name}<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ))}
         </div>
       )}
-      {selected.length >= MAX_TRADES && (
+      {proposals.filter((p) => p.status === "rejected").slice(0, 1).map((p) => (
+        <Alert key={p.id}>{l(`« ${p.name} » refusé : ${p.reason ?? ""}`, `"${p.name}" declined: ${p.reason ?? ""}`)}</Alert>
+      ))}
+      {selected.length + pending.length >= MAX_TRADES && (
         <p className="text-xs text-slate-500">{l("2 métiers au maximum : retirez-en un pour en choisir un autre.", "2 trades at most: remove one to choose another.")}</p>
       )}
       <label className="relative block">
@@ -768,7 +791,65 @@ function TradesStep({ initial, catalog, busy, error, onBack, onSave }: {
           })}
         </ul>
       )}
+      {selected.length + pending.length < MAX_TRADES && <ProposeService currency={currency} onSent={loadProposals} />}
     </StepFrame>
+  );
+}
+
+/**
+ * « Ajouter votre service » (Romaric, 2026-12-22): a Workers who does not find their service proposes it, with an
+ * explanation and an amount, both required; NOHIVO's administrator validates it (it becomes a service for everyone,
+ * the amount its starting price) or rejects it with a reason.
+ */
+function ProposeService({ currency, onSent }: { currency: string; onSent: () => void }) {
+  const { l } = useL();
+  const { errorText } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(amount.replace(",", ".").replace(/\s/g, ""));
+    if (!Number.isFinite(n) || n <= 0) return setError(errorText("amount_required"));
+    setBusy(true);
+    setError("");
+    try {
+      await api.post("/me/pro/trade-proposals", { name: name.trim(), description: description.trim(), amountMinor: toMinor(n, currency) });
+      setName(""); setDescription(""); setAmount(""); setOpen(false);
+      onSent();
+    } catch (err) {
+      setError(errorText((err as ApiRequestError).code));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!open) {
+    return (
+      <button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gold-400 p-4 text-sm font-semibold text-brand-800 hover:bg-gold-50" onClick={() => setOpen(true)}>
+        <Plus className="h-4 w-4" aria-hidden="true" />{l("Ajouter votre service", "Add your service")}
+      </button>
+    );
+  }
+  return (
+    <form className="space-y-3 rounded-xl border border-gold-300 bg-gold-50/50 p-4" onSubmit={send}>
+      <Field label={l("Votre service", "Your service")}>
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} minLength={3} maxLength={120} required />
+      </Field>
+      <Field label={l("Expliquez ce service", "Explain this service")}>
+        <textarea className="input min-h-24" value={description} onChange={(e) => setDescription(e.target.value)} minLength={10} maxLength={2000} required />
+      </Field>
+      <Field label={`${l("Montant proposé", "Proposed amount")} · ${currency === "XAF" || currency === "XOF" ? "FCFA" : currency}`}>
+        <input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+      </Field>
+      {error && <Alert>{error}</Alert>}
+      <div className="flex gap-2">
+        <button type="submit" className="btn-gold flex-1" disabled={busy}>{l("Envoyer", "Send")}</button>
+        <button type="button" className="btn-outline" onClick={() => setOpen(false)}>{l("Annuler", "Cancel")}</button>
+      </div>
+    </form>
   );
 }
 

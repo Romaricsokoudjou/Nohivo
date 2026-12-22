@@ -17,7 +17,7 @@ type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?:
 const FAN: { to: string; label: string; icon: LucideIcon | ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; x: number; y: number }[] = [
   { to: "/flash", label: "DELIVERY", icon: Zap, x: -118, y: -50 },
   { to: "/go", label: "RIDE", icon: Car, x: -42, y: -114 },
-  { to: "/recherche", label: "WORKERS", icon: WorkerIcon, x: 42, y: -114 },
+  { to: "/workers", label: "WORKERS", icon: WorkerIcon, x: 42, y: -114 },
   { to: "/care", label: "HOME SERVICES", icon: HandHeart, x: 118, y: -50 },
 ];
 

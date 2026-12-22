@@ -21,6 +21,8 @@ interface Detail {
     wantsQuote: boolean; preferredDate: string | null; preferredTime: string | null; createdAt: string; trade: string; city: string;
     proSlug: string; proName: string; proPhone: string | null; workshopAddress: string | null; clientName: string; clientPhone: string | null;
     declineReason: string | null; clientLat: number | null; clientLng: number | null; proLat: number | null; proLng: number | null; distanceKm: number | null;
+    /** A WORKERS mission (2026-12-22): price fixed when ordered, travel included, paid at the end. */
+    dispatch?: boolean; baseMinor?: number | null; travelMinor?: number | null; travelKm?: number | null;
   };
   photos: { id: string }[];
   lesson: null | {
@@ -189,7 +191,8 @@ export function RequestDetailPage() {
           {b && (
             <Box title={l("Rendez-vous", "Appointment")}>
               <p className="flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 text-gold-600" aria-hidden="true" />{formatDateTime(b.scheduledAt, lang)}</p>
-              {b.priceMinor != null && <p className="text-sm">{l("Prix : ", "Price: ")}<strong>{money(b.priceMinor, b.currency)}</strong></p>}
+              {b.priceMinor != null && <p className="text-sm">{l("Prix : ", "Price: ")}<strong>{money(b.priceMinor, b.currency)}</strong>
+                {r.dispatch && !!r.travelMinor && <span className="text-slate-500"> · {l("dont déplacement", "travel included")} {money(r.travelMinor, b.currency)}</span>}</p>}
               <PaymentBlock data={data} busy={action.busy} act={act} />
               {b.status === "on_the_way" && b.onTheWayAt && (
                 <p className="flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -283,6 +286,21 @@ function PlaceBox({ data }: { data: Detail }) {
   const { lang } = useI18n();
   const l = L(lang);
   const r = data.request;
+  // At the workshop, once the job is accepted: the client sees the way to the Workers' workshop.
+  if (r.location === "at_workshop" && data.role === "client" && data.booking && r.proLat != null && r.proLng != null) {
+    const shop = { lat: r.proLat, lng: r.proLng };
+    return (
+      <Box title={l("Lieu de l'intervention", "Job location")}>
+        <RideMap center={shop} pickup={r.clientLat != null && r.clientLng != null ? { lat: r.clientLat, lng: r.clientLng } : null} dropoff={shop} className="h-64" />
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-700">
+          <span>{r.workshopAddress}</span>
+          <a className="btn-outline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}`}>
+            <Navigation className="h-4 w-4" aria-hidden="true" />{l("Itinéraire", "Directions")}
+          </a>
+        </div>
+      </Box>
+    );
+  }
   if (r.location !== "at_home" || r.clientLat == null || r.clientLng == null) return null;
   const client = { lat: r.clientLat, lng: r.clientLng };
   const pro = data.role === "pro" && r.proLat != null && r.proLng != null ? { lat: r.proLat, lng: r.proLng } : null;
@@ -423,6 +441,13 @@ function PaymentBlock({ data, busy, act }: { data: Detail; busy: boolean; act: A
   if (b.paymentState === "refunded") {
     return <p className="text-sm text-slate-600">{l(`${money(b.paidMinor)} remboursés sur le portefeuille du client.`, `${money(b.paidMinor)} refunded to the client's wallet.`)}</p>;
   }
+  // A WORKERS mission is paid at the end, once the Workers has finished; paying also confirms the job.
+  if (data.request.dispatch) {
+    if (client && b.priceMinor && b.status === "completed") {
+      return <BookingPay bookingId={b.id} amountMinor={b.priceMinor} label={l(`Payer ${money(b.priceMinor)}`, `Pay ${money(b.priceMinor)}`)} busy={busy} act={act} />;
+    }
+    return null;
+  }
   if (client && b.priceMinor && ["accepted", "on_the_way", "arrived", "in_progress", "completed"].includes(b.status)) {
     return <BookingPay bookingId={b.id} amountMinor={b.priceMinor} label={l(`Payer ${money(b.priceMinor)}`, `Pay ${money(b.priceMinor)}`)} busy={busy} act={act} />;
   }
@@ -462,9 +487,11 @@ function BookingActions({ data, busy, act }: { data: Detail; busy: boolean; act:
           </button>
         )}
         {pro && ["accepted", "on_the_way", "arrived", "in_progress"].includes(b.status) && (
-          <button className="btn-gold" disabled={busy} onClick={() => setPanel("complete")}>{l("Marquer comme terminée", "Mark as finished")}</button>
+          <button className="btn-gold" disabled={busy} onClick={() => (data.request.dispatch
+            ? act(() => api.post(`/bookings/${b.id}/complete`, {}), l("Mission terminée : le client peut payer.", "Job finished: the client can pay."))
+            : setPanel("complete"))}>{l("Marquer comme terminée", "Mark as finished")}</button>
         )}
-        {!pro && b.status === "completed" && (
+        {!pro && b.status === "completed" && !data.request.dispatch && (
           <button className="btn-primary" disabled={busy} onClick={() => act(() => api.post(`/bookings/${b.id}/confirm`), l("Merci ! Vous pouvez maintenant laisser un avis.", "Thank you! You can now leave a review."))}>
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />{l("Confirmer que c'est terminé", "Confirm it is finished")}
           </button>

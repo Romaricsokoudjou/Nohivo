@@ -396,6 +396,9 @@ myProRoutes.put("/trades", async (c) => {
   const db = c.var.db;
   const found = await db.execute(sql`SELECT id FROM trades WHERE active AND id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
   if (found.length !== ids.length) throw new ApiError(422, "trade_invalid");
+  // 2 services at most, a service proposed and waiting for the administrator included (Romaric, 2026-12-22).
+  const [pending] = (await db.execute(sql`SELECT count(*)::int AS n FROM trade_proposals WHERE pro_id = ${profile.id} AND status = 'pending'`)) as unknown as { n: number }[];
+  if (ids.length + Number(pending.n) > 2) throw new ApiError(422, "too_many_trades");
   const primary = trades.find((t) => t.isPrimary)?.tradeId ?? ids[0];
   await db.transaction(async (tx) => {
     await tx.delete(schema.proTrades).where(eq(schema.proTrades.proId, profile.id));
