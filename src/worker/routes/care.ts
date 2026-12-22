@@ -488,7 +488,7 @@ async function suspend(db: Db, candidateId: string, actorId: string | null, reas
   const row = rows[0] as { userId: string } | undefined;
   if (row) {
     await notify(db, row.userId, "care.suspended", { fr: "Votre profil NOHIVO HOME SERVICES est suspendu", en: "Your NOHIVO HOME SERVICES profile is suspended" },
-      { fr: "Notre équipe va vous contacter.", en: "Our team will contact you." }, "/care/candidater");
+      { fr: "Notre équipe va vous contacter.", en: "Our team will contact you." }, "/pro/home-services");
   }
   return !!row;
 }
@@ -626,7 +626,7 @@ careAdminRoutes.post("/candidates/:id/status", async (c) => {
     training: { fr: "Votre formation NOHIVO HOME SERVICES commence", en: "Your NOHIVO HOME SERVICES training is starting" },
     awaiting_validation: { fr: "Votre dossier NOHIVO HOME SERVICES attend la validation finale", en: "Your NOHIVO HOME SERVICES file awaits final validation" },
   }[status];
-  await notify(db, row.userId, "care.status", text, null, "/care/candidater");
+  await notify(db, row.userId, "care.status", text, null, "/pro/home-services");
   return c.json({ ok: true });
 });
 
@@ -691,7 +691,7 @@ careAdminRoutes.post("/candidates/:id/interviews", async (c) => {
   const [row] = await db.execute(sql`INSERT INTO care_interviews (candidate_id, scheduled_at, mode, place, interviewer_id)
     VALUES (${id}, ${input.scheduledAt}, ${input.mode}, ${input.place ?? null}, ${actor.id}) RETURNING id`);
   await notify(db, cand.userId, "care.interview", { fr: "Entretien NOHIVO HOME SERVICES programmé", en: "NOHIVO HOME SERVICES interview scheduled" },
-    { fr: "Consultez la date et le lieu dans votre dossier.", en: "See the date and place in your file." }, "/care/candidater");
+    { fr: "Consultez la date et le lieu dans votre dossier.", en: "See the date and place in your file." }, "/pro/home-services");
   await audit(c, "care_interview.scheduled", "care_candidate", id, input);
   return c.json({ interview: row }, 201);
 });
@@ -768,7 +768,7 @@ careAdminRoutes.post("/candidates/:id/validate", async (c) => {
   });
   await audit(c, "care_candidate.validated", "care_candidate", id);
   await notify(db, cand.userId, "care.validated", { fr: "Vous êtes validé NOHIVO HOME SERVICES", en: "You are a validated NOHIVO HOME SERVICES professional" },
-    { fr: "Votre profil est maintenant visible des clients.", en: "Your profile is now visible to clients." }, "/care/candidater");
+    { fr: "Votre profil est maintenant visible des clients.", en: "Your profile is now visible to clients." }, "/pro/home-services");
   return c.json({ ok: true });
 });
 
@@ -781,7 +781,7 @@ careAdminRoutes.post("/candidates/:id/reject", async (c) => {
   if (!row) throw new ApiError(409, "care_status_invalid");
   await audit(c, "care_candidate.rejected", "care_candidate", id, { reason });
   await notify(c.var.db, row.userId, "care.rejected", { fr: "Votre candidature NOHIVO HOME SERVICES n'a pas été retenue", en: "Your NOHIVO HOME SERVICES application was not accepted" },
-    { fr: reason, en: reason }, "/care/candidater");
+    { fr: reason, en: reason }, "/pro/home-services");
   return c.json({ ok: true });
 });
 

@@ -54,13 +54,13 @@ function MemberIdCard({ user }: { user: User }) {
           </button>
         ) : (
           <button type="button" className="btn-gold" aria-expanded={open} aria-controls="partner-steps" onClick={() => setOpen((o) => !o)}>
-            <HandCoins className="h-4 w-4" aria-hidden="true" />{l("Devenir partenaire", "Become a partner")}
+            <HandCoins className="h-4 w-4" aria-hidden="true" />{l("Parrainer", "Refer")}
           </button>
         )}
       </div>
       {active && (
         <p className="mt-3 text-sm text-slate-600">
-          {l("Partenaire : vous gagnez 3,5 % sur chaque course GO et livraison des chauffeurs et livreurs que vous avez invités, et sur les paiements des professionnels WORKERS que vous avez recommandés.", "Partner: you earn 3.5% on every GO ride and delivery made by the drivers and couriers you invited, and on the payments of the WORKERS professionals you recommended.")}
+          {l("Parrain : vous gagnez 3,5 % sur chaque course GO et livraison des chauffeurs et livreurs que vous avez invités, et sur les paiements des professionnels WORKERS que vous avez recommandés.", "Referrer: you earn 3.5% on every GO ride and delivery made by the drivers and couriers you invited, and on the payments of the WORKERS professionals you recommended.")}
         </p>
       )}
       {active && !user.partnerExempt && until && (
@@ -291,8 +291,8 @@ export function AccountPage() {
             <span className="block font-mono text-lg font-bold tracking-wider">{u.memberId}</span>
             {until && !u.partnerExempt && !lingo && (
               <span className="block text-xs">{until > new Date()
-                ? l(`Partenaire actif jusqu'au ${until.toLocaleDateString("fr-FR")}`, `Partner until ${until.toLocaleDateString("en-GB")}`)
-                : l("Partenariat en pause", "Partnership on hold")}</span>
+                ? l(`Parrain actif jusqu'au ${until.toLocaleDateString("fr-FR")}`, `Referrer until ${until.toLocaleDateString("en-GB")}`)
+                : l("Parrainage en pause", "Referrals on hold")}</span>
             )}
           </span>
           <span className="shrink-0 text-right">

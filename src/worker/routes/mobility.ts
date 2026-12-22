@@ -711,7 +711,7 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
       await tx.execute(sql`UPDATE rides SET status = 'requested', courier_id = NULL, accepted_at = NULL, ${resetApproachSql}, updated_at = now()
         WHERE id = ${r.id}`);
       return sanctionCourier(tx, { rideId: r.id, kind: "courier", courierId: r.courierId!, clientId: r.clientId, service: r.service, country,
-        approachM: Number(rows[0].approachM), currency: r.currencyCode, sanctions, reason: reason ?? "Course rendue par le partenaire" });
+        approachM: Number(rows[0].approachM), currency: r.currencyCode, sanctions, reason: reason ?? "Course rendue par le chauffeur ou le livreur" });
     });
     if (!out) throw new ApiError(409, "ride_status_invalid");
     if (out.userId && out.sanction) {
@@ -721,7 +721,7 @@ mobilityRoutes.post("/rides/:id/cancel", async (c) => {
     }
     await onDeliveryRide(db, r.id, "released");
     await notify(db, r.clientId, "ride.released",
-      { fr: `${serviceName(r.service)} : recherche d'un autre partenaire`, en: `${serviceName(r.service)}: looking for another partner` },
+      { fr: `${serviceName(r.service)} : recherche de quelqu'un d'autre`, en: `${serviceName(r.service)}: looking for someone else` },
       { fr: "Vous ne payez rien pour ce changement.", en: "You pay nothing for this change." }, rideLink(r.id));
     await realert(db, c.env, r.id);
     return c.json({ ok: true, sanction: out.sanction, until: out.until });
@@ -1444,7 +1444,7 @@ mobilityRoutes.post("/rides/:id/complete", async (c) => {
   } else {
     await notify(c.var.db, ride.clientId, "ride.completed",
       ride.service === "flash" ? { fr: "Colis livré", en: "Parcel delivered" } : { fr: "Course terminée", en: "Ride completed" },
-      { fr: "Vous pouvez noter votre partenaire.", en: "You can now rate your partner." }, rideLink(ride.id));
+      { fr: "Vous pouvez noter votre chauffeur ou livreur.", en: "You can now rate your driver or courier." }, rideLink(ride.id));
   }
   return c.json({ ok: true });
 });

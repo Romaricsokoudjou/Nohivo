@@ -433,7 +433,7 @@ function ReferralCard({ data }: { data: WalletData }) {
       </Link>
       {data.isPartner && (
         <p className="text-xs text-slate-500">{l(`Chauffeur ou livreur : vos chauffeurs parrainés (${r.driverRateBp / 100} %) se trouvent dans `, `Driver or rider: your referred drivers (${r.driverRateBp / 100} %) are in `)}
-          <Link to="/ride#parrainage" className="text-brand-700 underline">{l("votre espace partenaire", "your partner space")}</Link>.
+          <Link to="/ride#parrainage" className="text-brand-700 underline">{l("votre espace parrainage", "your referral space")}</Link>.
         </p>
       )}
     </section>

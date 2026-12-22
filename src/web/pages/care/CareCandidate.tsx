@@ -125,7 +125,8 @@ export function CareCandidatePage() {
           </ul>
         </section>
       )}
-      <p className="mt-8 text-sm text-slate-600"><Link className="text-brand-700 underline" to="/care">← NOHIVO HOME SERVICES</Link></p>
+      {/* Inside NOHIVO WORKERS, no link leads to the clients' pages (his rule, 2026-12-16). */}
+      {!window.location.pathname.startsWith("/pro") && <p className="mt-8 text-sm text-slate-600"><Link className="text-brand-700 underline" to="/care">← NOHIVO HOME SERVICES</Link></p>}
     </div>
   );
 }

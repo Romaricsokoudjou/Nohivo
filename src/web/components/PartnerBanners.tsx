@@ -8,7 +8,7 @@ const ICONS: Record<PartnerIcon, LucideIcon> = { trend: TrendingUp, team: Users,
 
 /**
  * « Gagnez avec NOHIVO » (Romaric, 2026-12-16): 20 banners that change every 5 seconds, sliding towards the right (each new one comes in from the left), each over its own photo
- * veiled in green so the words stay readable, each with the « Devenir partenaire » button.
+ * veiled in green so the words stay readable, each with the « Parrainer » button (renamed from « Devenir partenaire » on 2026-12-22: « partenaire » now means a company working with NOHIVO).
  * A swipe or a tap pauses the turning for a few seconds; it does not turn when the phone asks for less motion.
  */
 export function PartnerBanners({ signedIn, pick }: { signedIn: boolean; pick: (fr: string, en: string) => string }) {
@@ -49,7 +49,7 @@ export function PartnerBanners({ signedIn, pick }: { signedIn: boolean; pick: (f
                 <div className="relative">
                   <h3 className="font-display text-[23px] font-bold leading-tight text-white">{pick(b.title[0], b.title[1])}</h3>
                   <p className="mt-2 text-[15px] leading-snug text-brand-50">{pick(b.text[0], b.text[1])}</p>
-                  <Link to={signedIn ? "/compte" : "/inscription"} className="btn-gold mt-4 rounded-xl px-4">{pick("Devenir partenaire", "Become a partner")}</Link>
+                  <Link to={signedIn ? "/compte" : "/inscription"} className="btn-gold mt-4 rounded-xl px-4">{pick("Parrainer", "Refer")}</Link>
                 </div>
                 <span className="relative flex h-[76px] w-[76px] items-center justify-center rounded-full bg-brand-700/90 text-gold-300">
                   <Icon className="h-10 w-10" strokeWidth={2.4} aria-hidden="true" />
