@@ -22,7 +22,7 @@ const GROUPS: [string, string[]][] = [
   ["Argent", ["finance.read", "cash.manage", "refunds.manage", "rates.manage", "finance.manage"]],
   ["Clients et litiges", ["users.read", "users.manage", "bookings.read", "disputes.manage", "moderation.manage"]],
   ["STORE et PLACE", ["store.read", "store.products", "store.sellers", "store.orders", "store.finance", "store.logistics", "store.support", "place.read", "place.manage", "place.finance", "place.support"]],
-  ["Contenu et publicités", ["catalog.manage", "geo.manage", "ads.manage"]],
+  ["Contenu", ["catalog.manage", "geo.manage"]],
   ["Contrôle", ["stats.read", "audit.read", "security.read", "tasks.assign"]],
 ];
 

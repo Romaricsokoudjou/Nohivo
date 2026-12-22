@@ -16,6 +16,8 @@ export const adminTeamRoutes = new Hono<AppEnv>();
 
 /** Never in a role « sur mesure »: managing the team and the security settings stays with the super administrator. */
 const RESERVED = ["admins.manage", "security.manage"];
+/** NOHIVO ADS was removed (Romaric, 2026-12-22 : « ça ne doit plus exister ») : its permission is no longer offered. */
+const RETIRED = ["ads.manage"];
 
 adminTeamRoutes.get("/team", async (c) => {
   requirePermission(c, "admins.manage");
@@ -34,8 +36,8 @@ adminTeamRoutes.get("/team", async (c) => {
     db.execute(sql`SELECT r.key, r.name, r.description, r.custom,
         coalesce((SELECT array_agg(p.permission ORDER BY p.permission) FROM admin_role_permissions p WHERE p.role_id = r.id), '{}') AS permissions,
         (SELECT count(*) FROM users u WHERE u.admin_role_id = r.id)::int AS members
-      FROM admin_roles r ORDER BY r.key = 'super_admin' DESC, r.key = 'delegate_admin' DESC, r.custom, r.name`),
-    db.execute(sql`SELECT key, description FROM admin_permissions WHERE key <> ALL(${`{${RESERVED.join(",")}}`}::text[]) ORDER BY key`),
+      FROM admin_roles r WHERE r.key <> 'ads_manager' ORDER BY r.key = 'super_admin' DESC, r.key = 'delegate_admin' DESC, r.custom, r.name`),
+    db.execute(sql`SELECT key, description FROM admin_permissions WHERE key <> ALL(${`{${[...RESERVED, ...RETIRED].join(",")}}`}::text[]) ORDER BY key`),
   ]);
   return c.json({ members, roles, permissions });
 });

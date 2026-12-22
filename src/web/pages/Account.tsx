@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import {
   ArrowLeft, BadgeCheck, BarChart3, BedDouble, Box, Car, CheckCircle2, ChevronRight, Clock, CreditCard, GraduationCap, HandCoins, Landmark,
-  Megaphone, MessageSquareWarning, Settings, Share2, ShieldCheck, Star, Store, Truck, Undo2, UserRound, Users, Wallet,
+  MessageSquareWarning, Settings, Share2, ShieldCheck, Star, Store, Truck, Undo2, UserRound, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { BlueCheck, GoldCrown, VerifiedBadge } from "../components/ui";
@@ -263,7 +263,6 @@ export function AccountPage() {
       { to: "/mes-remboursements", label: l("Remboursements", "Refunds"), icon: Undo2 },
       { to: "/courses", label: l("Courses et livraisons", "Rides and deliveries"), icon: Car },
       { to: "/mes-plaintes", label: l("Avis et réclamations", "Reviews and complaints"), icon: MessageSquareWarning },
-      { to: "/ads", label: "NOHIVO ADS", icon: Megaphone },
     ] : []),
   ];
   const extra = appTiles[app];
@@ -300,7 +299,8 @@ export function AccountPage() {
             <span className="block text-lg font-bold">{wallet ? formatMoney(wallet.totalMinor ?? wallet.balanceMinor, wallet.currency, lang) : "…"}</span>
           </span>
         </Link>
-        {u.roles.includes("pro") && isPro && <ProVerificationStatus />}
+        {/* NOHIVO is the clients' interface only: the pro file lives in NOHIVO WORKERS (Romaric, 2026-12-22). */}
+        {app === "pro" && u.roles.includes("pro") && isPro && <ProVerificationStatus />}
         {app === "nohivo" && (
           <Block title={l("Mes commandes", "My orders")} link={{ to: "/boutique/commandes", label: l("Toutes les commandes", "All orders") }} cols={4}>
             {orders.map((t) => <TileLink key={t.label} tile={t} plain />)}
