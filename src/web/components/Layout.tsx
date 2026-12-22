@@ -22,7 +22,7 @@ import { playMessageSound } from "../lib/sounds";
 import { realtime } from "../lib/realtime";
 import { NOTIFICATIONS_READ_EVENT } from "../pages/Notifications";
 
-const AUTH_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie", "/bienvenue"];
+const AUTH_PATHS = ["/connexion", "/inscription", "/mot-de-passe-oublie"];
 
 export function Layout() {
   const { t, lang } = useI18n();
