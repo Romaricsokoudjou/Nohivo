@@ -82,7 +82,7 @@ async function handlePush(data) {
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const visible = windows.some((w) => w.visibilityState === "visible");
   // The open app already rings and shows the call screen (or the new order). Apple devices must still show every push.
-  if ((kind === "call" || kind === "ride" || kind === "store") && visible && !isApple) return;
+  if ((kind === "call" || kind === "ride" || kind === "store" || kind === "mission") && visible && !isApple) return;
 
   const options = {
     body: data.body || "",
@@ -105,6 +105,11 @@ async function handlePush(data) {
     options.requireInteraction = true;
     options.vibrate = RING_VIBRATION;
     options.actions = [{ action: "open", title: "Voir la course / See the ride" }];
+  } else if (kind === "mission") {
+    // A WORKERS mission for the nearest Workers of the service: rings like a call until opened; the first to accept takes it.
+    options.requireInteraction = true;
+    options.vibrate = RING_VIBRATION;
+    options.actions = [{ action: "open", title: "Voir la mission / See the job" }];
   } else if (kind === "store") {
     // A client's order for the NOHIVO STORE suppliers who ticked the product: rings like a call until opened.
     options.requireInteraction = true;

@@ -17,7 +17,7 @@ export function ServicesPage() {
   const popular: { to: string; name: string; sub: string; icon: Icon; img: string }[] = [
     { to: "/go", name: "RIDE", sub: l("Une course, prix affiché", "A ride, price shown"), icon: Car, img: magazinePhotos.go },
     { to: "/flash", name: "DELIVERY", sub: l("Colis, repas, courses", "Parcels, meals, shopping"), icon: Zap, img: magazinePhotos.flash },
-    { to: "/recherche", name: "WORKERS", sub: l("Le bon pro, vérifié", "The right pro, checked"), icon: WorkerIcon, img: magazinePhotos.pros },
+    { to: "/workers", name: "WORKERS", sub: l("Le bon pro, vérifié", "The right pro, checked"), icon: WorkerIcon, img: magazinePhotos.pros },
     { to: "/care", name: "HOME SERVICES", sub: l("Ménage, garde, aide", "Cleaning, care, help"), icon: HandHeart, img: magazinePhotos.care },
   ];
 

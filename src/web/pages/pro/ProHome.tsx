@@ -5,6 +5,7 @@ import { Alert, Spinner, VerifiedBadge } from "../../components/ui";
 import { LogoMark } from "../../components/Logo";
 import { ProSignupOnWeb } from "../../components/ProSignupOnWeb";
 import { CallRingingCard } from "../../components/CallRingingCard";
+import { MissionAlerts } from "../../components/MissionAlerts";
 import { TrainingVideo } from "../../components/TrainingVideo";
 import { CaseExplanation } from "../../components/CaseExplanation";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
@@ -227,6 +228,7 @@ export function ProHomePage() {
       </section>
 
       <CallRingingCard compact />
+      {!isBusinessKind(p.kind) && <MissionAlerts />}
       <AccountCard data={data} onChanged={load} />
       <CaseExplanation subject="pro" />
       {data.accountStatus === "approved" && <TrainingVideo kind="pro" />}

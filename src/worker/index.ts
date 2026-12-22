@@ -30,6 +30,8 @@ import { hostDecision } from "./lib/hosts";
 import { appUpdateRoutes, appVersionRoutes } from "./routes/appUpdate";
 import { myPasskeyRoutes, passkeyAuthRoutes } from "./routes/passkeys";
 import { jobsRoutes } from "./routes/jobs";
+import { adminMissionRoutes, missionRoutes } from "./routes/missions";
+import { runDueMissions } from "./lib/missions";
 import { messageRoutes } from "./routes/messages";
 import { pushRoutes } from "./routes/push";
 import { companyRoutes } from "./routes/company";
@@ -199,6 +201,8 @@ api.route("/mobility", mobilityRoutes);
 api.route("/search", searchRoutes);
 api.route("/places", placesRoutes);
 api.route("/webhooks", walletWebhookRoutes);
+api.route("/admin/workers", adminMissionRoutes);
+api.route("/", missionRoutes);
 api.route("/", jobsRoutes);
 api.route("/", messageRoutes);
 // An unknown API address answers 404 instead of falling through to the web application.
@@ -343,6 +347,9 @@ export default {
         // Every 10 minutes: rides finished and still not paid after 30 minutes are reported to the administrators.
         .then(() => alertUnpaidRides(db))
         .catch((e) => console.error("unpaid rides alert failed", e))
+        // Every 10 minutes: WORKERS missions nobody looks at still call their next Workers, or close after 30 minutes.
+        .then(() => runDueMissions(db, env))
+        .catch((e) => console.error("workers missions failed", e))
         // Every 10 minutes: NOHIVO SMART SEARCH index of the shop (new or changed products).
         .then(() => indexShop(env, db, 60))
         .catch((e) => console.error("smart search index failed", e))

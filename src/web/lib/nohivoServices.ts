@@ -14,7 +14,7 @@ export function nohivoServices(l: (fr: string, en: string) => string): { to: str
   return [
     { to: "/go", name: "RIDE", icon: Car, img: magazinePhotos.go },
     { to: "/flash", name: "DELIVERY", icon: Zap, img: magazinePhotos.flash },
-    { to: "/recherche", name: "WORKERS", icon: WorkerIcon, img: magazinePhotos.pros },
+    { to: "/workers", name: "WORKERS", icon: WorkerIcon, img: magazinePhotos.pros },
     { to: "/care", name: "HOME SERVICES", icon: HandHeart, img: magazinePhotos.care },
     { to: "/restaurants", name: "RESTAURANTS", icon: UtensilsCrossed, img: magazinePhotos.restaurants },
     { to: "/location", name: "CAR RENTAL", icon: KeyRound, img: magazinePhotos.rental },
