@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import type { Database } from "../db/client";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { adminCountry, assertAdminCountry, requirePermission, requireUser } from "../lib/session";
+import { adminWholeCountries, adminZoneCountries, assertAdminCountry, inAdminZone, requirePermission, requireUser } from "../lib/session";
 import { notify } from "../lib/notify";
 import { getObject, putObject } from "../lib/storage";
 import { randomToken } from "../lib/crypto";
@@ -1719,7 +1719,7 @@ mobilityAdminRoutes.get("/couriers", async (c) => {
   if (wanted === "vehicles") filters.push(sql`EXISTS (SELECT 1 FROM courier_vehicles v WHERE v.courier_id = co.id AND ${vehicleToCheck})`);
   else if (wanted === "flagged") filters.push(sql`${reportsInAlertSql} >= ${REPORTS_BEFORE_ALERT}`);
   else if (wanted !== "all") filters.push(sql`${rideAccountStatusSql} = ${wanted}`);
-  if (adminCountry(c)) filters.push(sql`u.country_code = ${adminCountry(c)}`);
+  filters.push(inAdminZone(c, sql`u.country_code`, sql`u.city_id`));
   if (q) {
     const term = `%${q}%`;
     filters.push(sql`(u.member_id ILIKE ${term} OR u.email ILIKE ${term} OR u.phone ILIKE ${term} OR co.plate ILIKE ${term}
@@ -2563,9 +2563,9 @@ const sanctionsSchema = z.object({
 /** Rules of each country: courses (GO) and livraisons (FLASH), and the partners' sanctions. */
 mobilityAdminRoutes.get("/cancellations/settings", async (c) => {
   requirePermission(c, "ride.manage", "rates.manage", "finance.read");
-  const only = adminCountry(c);
+  const only = adminZoneCountries(c);
   const countries = (await c.var.db.execute(sql`SELECT code, name_fr AS name, currency_code AS currency FROM countries
-    WHERE (active OR launched) ${only ? sql`AND code = ${only}` : sql``} ORDER BY launched DESC, name_fr`)) as unknown as { code: string; name: string; currency: string }[];
+    WHERE (active OR launched) ${only ? sql`AND code = ANY(${`{${only.join(",")}}`}::text[])` : sql``} ORDER BY launched DESC, name_fr`)) as unknown as { code: string; name: string; currency: string }[];
   const s = await cancellationSettings(c.var.db);
   const out = countries.map((k) => ({ ...k, go: rulesFrom(s, k.code, "go", k.currency), flash: rulesFrom(s, k.code, "flash", k.currency),
     sanctions: sanctionsFrom(s, k.code) }));
@@ -2575,8 +2575,8 @@ mobilityAdminRoutes.get("/cancellations/settings", async (c) => {
 mobilityAdminRoutes.put("/cancellations/settings/:country", async (c) => {
   const admin = requirePermission(c, "ride.manage", "rates.manage");
   const code = c.req.param("country").toUpperCase();
-  const only = adminCountry(c);
-  if (only && only !== code) throw new ApiError(403, "admin_other_country");
+  const only = adminWholeCountries(c);
+  if (only && !only.includes(code)) throw new ApiError(403, "admin_other_country");
   const input = await parseBody(c, z.object({ go: cancelRulesSchema, flash: cancelRulesSchema, sanctions: sanctionsSchema }));
   const [k] = await c.var.db.execute(sql`SELECT code FROM countries WHERE code = ${code}`);
   if (!k) throw new ApiError(404, "country_not_found");
@@ -2597,10 +2597,11 @@ mobilityAdminRoutes.get("/cancellations", async (c) => {
     service: z.enum(["go", "flash"]).optional(),
     days: z.coerce.number().int().min(1).max(365).default(30),
   }));
-  const only = adminCountry(c);
-  const country = only ?? q.country ?? null;
+  const only = adminZoneCountries(c);
+  const country = q.country ?? null;
+  if (only && country && !only.includes(country)) throw new ApiError(403, "admin_other_country");
   const where = sql`x.created_at > now() - make_interval(days => ${q.days}::int)
-    ${country ? sql`AND x.country_code = ${country}` : sql``} ${q.kind ? sql`AND x.kind = ${q.kind}` : sql``} ${q.service ? sql`AND x.service = ${q.service}` : sql``}`;
+    ${country ? sql`AND x.country_code = ${country}` : sql``} ${only ? sql`AND x.country_code = ANY(${`{${only.join(",")}}`}::text[])` : sql``} ${q.kind ? sql`AND x.kind = ${q.kind}` : sql``} ${q.service ? sql`AND x.service = ${q.service}` : sql``}`;
   const rows = await c.var.db.execute(sql`SELECT x.id, x.ride_id AS "rideId", x.kind, x.service, x.country_code AS country,
       x.approach_m AS "approachM", x.fee_minor::float8 AS "feeMinor", x.currency_code AS currency, x.sanction, x.sanction_until AS "sanctionUntil",
       x.reason, x.created_at AS "createdAt",

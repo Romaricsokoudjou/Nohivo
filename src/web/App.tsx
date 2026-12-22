@@ -52,6 +52,7 @@ import { PressingsPage } from "./pages/Pressings";
 import { AdminWallet } from "./pages/admin/AdminWallet";
 import { AdminFinances } from "./pages/admin/AdminFinances";
 import { AdminTeam } from "./pages/admin/AdminTeam";
+import { AdminApprovals } from "./pages/admin/AdminApprovals";
 import { AdminRideCancellations } from "./pages/admin/AdminRideCancellations";
 import { AdminAssistant } from "./pages/admin/AdminAssistant";
 import { AssistantNohivo } from "./components/Assistant";
@@ -448,6 +449,7 @@ export function App() {
         <Route path="portefeuilles" element={<AdminWallet />} />
         <Route path="finances" element={<AdminFinances />} />
         <Route path="equipe" element={<AdminTeam />} />
+        <Route path="a-valider" element={<AdminApprovals />} />
         <Route path="annulations-courses" element={<AdminRideCancellations />} />
         <Route path="assistant" element={<AdminAssistant />} />
         <Route path="store/livraisons" element={<AdminStoreDeliveries />} />

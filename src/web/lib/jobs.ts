@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { ApiRequestError } from "./api";
 import { useI18n } from "./i18n";
 
-export type Msg = { kind: "error" | "success"; text: string } | null;
+export type Msg = { kind: "error" | "success" | "info"; text: string } | null;
 
 /** Runs an action and keeps a success or error message for display. */
 export function useAction() {
@@ -20,6 +20,10 @@ export function useAction() {
         return true;
       } catch (e) {
         const err = e as ApiRequestError;
+        if (err.code === "sent_for_approval") {
+          setMsg({ kind: "info", text: errorText(err.code) });
+          return false;
+        }
         setMsg({ kind: "error", text: err.issues?.length ? errorText("validation_failed") : errorText(err.code) });
         return false;
       } finally {

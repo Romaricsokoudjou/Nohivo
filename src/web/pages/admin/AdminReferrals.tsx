@@ -1,3 +1,4 @@
+import { isSuperAdmin } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Download } from "lucide-react";
@@ -40,21 +41,23 @@ const kindLabel = (k: string) => {
 };
 
 export function AdminReferrals() {
-  const [tab, setTab] = useState<Tab>("overview");
   const { user } = useAuth();
+  // The overview and the financial journal show the company account: the super administrator alone (2026-12-22).
+  const own = isSuperAdmin(user);
+  const [tab, setTab] = useState<Tab>(own ? "overview" : "referrals");
   const canManage = !!user?.permissions.includes("finance.manage");
   return (
     <>
       <PageTitle sub="Codes de parrainage, parrains et filleuls directs, bonus et commissions, journal financier, fraude et rapports.">Parrainage et contrôle financier</PageTitle>
       <div className="mb-4 flex flex-wrap gap-2">
-        {([["overview", "Vue d'ensemble"], ["referrals", "Parrains et filleuls"], ["rewards", "Bonus et commissions"], ["ledger", "Journal financier"], ["alerts", "Alertes fraude"], ["settings", "Frais de retrait"]] as const).map(([k, label]) => (
+        {([["overview", "Vue d'ensemble"], ["referrals", "Parrains et filleuls"], ["rewards", "Bonus et commissions"], ["ledger", "Journal financier"], ["alerts", "Alertes fraude"], ["settings", "Frais de retrait"]] as const).filter(([k]) => own || (k !== "overview" && k !== "ledger")).map(([k, label]) => (
           <button key={k} className={`badge px-3 py-1.5 ${tab === k ? "bg-brand-700 text-white" : "bg-white ring-1 ring-slate-200"}`} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      {tab === "overview" && <Overview go={setTab} />}
+      {tab === "overview" && own && <Overview go={setTab} />}
       {tab === "referrals" && <Referrals canManage={canManage} />}
       {tab === "rewards" && <Rewards canManage={canManage} />}
-      {tab === "ledger" && <Ledger canManage={canManage} />}
+      {tab === "ledger" && own && <Ledger canManage={canManage} />}
       {tab === "alerts" && <Alerts />}
       {tab === "settings" && <Fees canManage={canManage} />}
     </>

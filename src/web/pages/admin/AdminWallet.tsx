@@ -1,4 +1,4 @@
-import { hasAny } from "../../lib/perms";
+import { hasAny, isSuperAdmin } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Plus, Trash2 } from "lucide-react";
@@ -65,14 +65,14 @@ export function AdminWallet() {
         </div>
       )}
       <div className="mb-4 flex flex-wrap gap-2">
-        {([["withdrawals", "Retraits"], ["topups", "Recharges"], ["accounts", "Comptes de réception"], ["nohivo", "Compte NOHIVO et mon compte"]] as const).map(([k, label]) => (
+        {([["withdrawals", "Retraits"], ["topups", "Recharges"], ["accounts", "Comptes de réception"], ["nohivo", "Compte NOHIVO et mon compte"]] as const).filter(([k]) => k !== "nohivo" || isSuperAdmin(user)).map(([k, label]) => (
           <button key={k} className={`badge px-3 py-1.5 ${tab === k ? "bg-brand-700 text-white" : "bg-white ring-1 ring-slate-200"}`} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
       {tab === "withdrawals" && <Withdrawals canManage={canManage} onChange={loadSummary} />}
       {tab === "topups" && <Topups canManage={canManage} onChange={loadSummary} />}
       {tab === "accounts" && <Accounts canManage={canManage} />}
-      {tab === "nohivo" && <NohivoAccounts canManage={canManage} onChange={loadSummary} />}
+      {tab === "nohivo" && isSuperAdmin(user) && <NohivoAccounts canManage={canManage} onChange={loadSummary} />}
     </>
   );
 }

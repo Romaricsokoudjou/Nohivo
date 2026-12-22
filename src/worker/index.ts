@@ -1,3 +1,4 @@
+import { adminApprovalRoutes, moneyGate } from "./routes/adminApprovals";
 import { adminProPanelRoutes } from "./routes/proPanel";
 import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
 import { sendSubscriptionNotices } from "./lib/subscriptions";
@@ -97,6 +98,8 @@ api.use(async (c, next) => {
 
 api.use(sessionMiddleware);
 api.use(rateLimitMiddleware);
+// Money leaving NOHIVO, asked by anyone but the super administrator, waits for his « Valider » (2026-12-22).
+api.use("/admin/*", moneyGate);
 
 /**
  * Journal (Romaric, 2026-12-20: « Le système, doit pouvoir retracer tous les actions »): every change a signed-in person
@@ -127,6 +130,7 @@ api.route("/pressing-rates", pressingRateRoutes);
 api.route("/admin/pressing-rates", adminPressingRateRoutes);
 api.route("/join", joinRoutes);
 api.route("/admin/join", joinAdminRoutes);
+api.route("/admin/approvals", adminApprovalRoutes(api));
 api.route("/known", knownBusinessRoutes);
 api.route("/admin/known", adminKnownBusinessRoutes);
 api.route("/admin/pro-panel", adminProPanelRoutes);

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import type { Database } from "../db/client";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { adminCountry, requirePermission, requireUser } from "../lib/session";
+import { inAdminZone, requirePermission, requireUser } from "../lib/session";
 import { randomDigits, randomToken } from "../lib/crypto";
 import { getObject, putObject } from "../lib/storage";
 import { notify } from "../lib/notify";
@@ -349,7 +349,8 @@ storeOrderRoutes.post("/delivery-quotes", async (c) => {
     VALUES (${user.id}, ${variantId}, ${quantity}, ${JSON.stringify(delivery)}::jsonb, ${v.currency}) RETURNING id`)) as unknown as { id: string }[];
   const admins = (await db.execute(sql`SELECT DISTINCT u.id FROM users u JOIN admin_role_permissions p ON p.role_id = u.admin_role_id
     WHERE p.permission IN ('store.orders', 'rates.manage') AND u.status = 'active'
-      AND (u.admin_country_code IS NULL OR u.admin_country_code = ${input.deliveryCountry.toUpperCase()})`)) as unknown as { id: string }[];
+      AND (NOT EXISTS (SELECT 1 FROM admin_zones z WHERE z.user_id = u.id)
+        OR EXISTS (SELECT 1 FROM admin_zones z WHERE z.user_id = u.id AND z.country_code = ${input.deliveryCountry.toUpperCase()}))`)) as unknown as { id: string }[];
   for (const a of admins) {
     await notify(db, a.id, "store.delivery_quote_asked", { fr: "Prix de livraison à fixer", en: "Delivery price to set" },
       { fr: `${v.productName} vers ${input.deliveryCity}, ${input.deliveryCountry}`, en: `${v.productName} to ${input.deliveryCity}, ${input.deliveryCountry}` },
@@ -1047,7 +1048,6 @@ async function paySupplierAtReception(db: Database, o: OrderCore) {
 adminStoreOrderRoutes.get("/delivery-quotes", async (c) => {
   requirePermission(c, "store.orders", "rates.manage");
   const { status } = parseQuery(c, z.object({ status: z.enum(["pending", "quoted", "ordered", "cancelled", "all"]).default("pending") }));
-  const country = adminCountry(c);
   const rows = await c.var.db.execute(sql`SELECT ${quoteSelect}, u.member_id AS "memberId", trim(u.first_name || ' ' || u.last_name) AS "clientName",
       (SELECT string_agg(DISTINCT sp.country_code, ', ') FROM store_supplier_offers so JOIN store_suppliers sp ON sp.user_id = so.supplier_id
         WHERE so.product_id = p.id AND sp.country_code IS NOT NULL) AS "supplierCountries",
@@ -1055,7 +1055,7 @@ adminStoreOrderRoutes.get("/delivery-quotes", async (c) => {
     FROM store_delivery_quotes q JOIN store_product_variants v ON v.id = q.variant_id JOIN store_products p ON p.id = v.product_id
     JOIN users u ON u.id = q.client_id LEFT JOIN users qb ON qb.id = q.quoted_by
     WHERE (${status} = 'all' OR q.status = ${status})
-      AND (${country}::text IS NULL OR q.delivery->>'deliveryCountry' = ${country})
+      AND ${inAdminZone(c, sql`(q.delivery->>'deliveryCountry')`)}
     ORDER BY q.created_at ${status === "pending" ? sql`ASC` : sql`DESC`} LIMIT 200`);
   return c.json({ quotes: rows });
 });
@@ -1070,7 +1070,7 @@ adminStoreOrderRoutes.post("/delivery-quotes/:id", async (c) => {
   const [q] = (await db.execute(sql`UPDATE store_delivery_quotes SET status = 'quoted', fee_minor = ${input.feeMinor}, admin_note = ${input.note ?? null},
       quoted_by = ${actor.id}, quoted_at = now(), expires_at = now() + interval '48 hours', updated_at = now()
     WHERE id = ${id} AND status IN ('pending', 'quoted')
-      AND (${adminCountry(c)}::text IS NULL OR delivery->>'deliveryCountry' = ${adminCountry(c)})
+      AND ${inAdminZone(c, sql`(delivery->>'deliveryCountry')`)}
     RETURNING client_id AS "clientId", currency_code AS currency`)) as unknown as { clientId: string; currency: string }[];
   if (!q) throw new ApiError(409, "delivery_quote_not_ready");
   const [cur] = (await db.execute(sql`SELECT minor_units AS units FROM currencies WHERE code = ${q.currency}`)) as unknown as { units: number }[];

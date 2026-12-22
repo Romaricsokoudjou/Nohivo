@@ -71,6 +71,8 @@ export interface SessionUser {
   adminRole: string | null;
   /** Country an administrator works for; null = every country. */
   adminCountry: string | null;
+  /** Countries and cities an administrator works for (empty = every country). A zone with a city covers that city only. */
+  adminZones: { country: string; city: string | null }[];
   permissions: string[];
   /** Approved rider or driver (NOHIVO RIDE): higher request limit. */
   courier: boolean;

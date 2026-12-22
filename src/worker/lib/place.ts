@@ -76,8 +76,9 @@ export async function tell(env: Env, db: Database, userId: string, type: string,
 }
 
 export async function adminsWith(db: Executor, permission: string) {
-  return (await db.execute(sql`SELECT DISTINCT u.id FROM users u JOIN admin_role_permissions p ON p.role_id = u.admin_role_id
-    WHERE p.permission = ${permission} AND u.status = 'active'`)) as unknown as { id: string }[];
+  return (await db.execute(sql`SELECT DISTINCT u.id FROM users u JOIN admin_roles ar ON ar.id = u.admin_role_id
+    WHERE u.status = 'active' AND (EXISTS (SELECT 1 FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id AND p.permission = ${permission})
+      OR (ar.key = 'delegate_admin' AND ${permission} NOT IN ('admins.manage', 'security.manage')))`)) as unknown as { id: string }[];
 }
 
 /* ------------------------------------------------------------------ */

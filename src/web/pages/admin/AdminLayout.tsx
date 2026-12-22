@@ -91,7 +91,8 @@ const groups: { title: string; items: Item[] }[] = [
   {
     title: "Finances",
     items: [
-      { to: "/admin/finances", label: "Tableau des finances", icon: BarChart3, perm: "finance.read" },
+      { to: "/admin/a-valider", label: "Argent à valider", icon: ShieldCheck, perm: ["super_admin", "finance.read", "cash.manage", "refunds.manage", "place.finance", "finance.manage"] },
+      { to: "/admin/finances", label: "Tableau des finances", icon: BarChart3, perm: "super_admin" },
       { to: "/admin/commissions", label: "Grille de commissions", icon: Coins, perm: "finance.read" },
       { to: "/admin/abonnements-partenaires", label: "Abonnements des professionnels", icon: CalendarClock, perm: "finance.read" },
       { to: "/admin/repartition", label: "Répartition des paiements", icon: PieChart, perm: "finance.read" },
@@ -115,6 +116,7 @@ const groups: { title: string; items: Item[] }[] = [
 
 const ROLE_LABELS: Record<string, string> = {
   super_admin: "Super administrateur",
+  delegate_admin: "Administrateur délégué",
   moderator: "Modérateur",
   finance: "Finance",
   support: "Support",
@@ -195,6 +197,8 @@ export function AdminLayout() {
   if (user.security?.admin === "setup" || user.security?.admin === "verify") return <AdminTwoFactorGate state={user.security.admin} />;
 
   const role = ROLE_LABELS[user.adminRole] ?? (user.adminRole.startsWith("custom_") ? "Rôle sur mesure" : user.adminRole);
+  // « super_admin » is not a permission: it opens the entries only the super administrator sees (company account, 2026-12-22).
+  const sidebarPerms = user.adminRole === "super_admin" ? [...user.permissions, "super_admin"] : user.permissions;
   const signOut = async () => { await logout(); };
 
   return (
@@ -203,7 +207,7 @@ export function AdminLayout() {
       {/* Computers: the menu stays on the left. */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col overflow-y-auto bg-brand-950 lg:flex">
         <Link to="/admin" className="px-6 pb-6 pt-6" aria-label="NOHIVO ADMIN"><Logo light admin /></Link>
-        <Sidebar permissions={user.permissions} />
+        <Sidebar permissions={sidebarPerms} />
       </aside>
 
       {/* Phones and tablets: the same menu slides in from the left. */}
@@ -217,7 +221,7 @@ export function AdminLayout() {
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <Sidebar permissions={user.permissions} onNavigate={() => setOpen(false)} />
+            <Sidebar permissions={sidebarPerms} onNavigate={() => setOpen(false)} />
           </aside>
         </div>
       )}

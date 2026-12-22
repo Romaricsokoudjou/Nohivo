@@ -1,4 +1,4 @@
-import { hasAny } from "../../lib/perms";
+import { isSuperAdmin, hasAny } from "../../lib/perms";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, PageTitle, Spinner } from "../../components/ui";
 import { api, formatMoney } from "../../lib/api";
@@ -35,11 +35,12 @@ export function AdminRepartition() {
       const m = r.settings.withdrawal_minimums.value as Minimums;
       setMins({ earnings: String(m.earnings.amountMinor / 100), commission: String(m.commission.amountMinor / 100), currency: m.earnings.currency });
     });
-    api.get<{ wallets: { currency: string; balanceMinor: number }[] }>("/admin/finance/platform-wallet").then(setPlatform);
-  }, []);
+    if (isSuperAdmin(user)) api.get<{ wallets: { currency: string; balanceMinor: number }[] }>("/admin/finance/platform-wallet").then(setPlatform).catch(() => setPlatform(null));
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(load, [load]);
   useEffect(() => {
-    const t = setTimeout(() => api.get<{ settlements: SettlementRow[] }>(`/admin/finance/settlements${q ? `?q=${encodeURIComponent(q)}` : ""}`).then((r) => setRows(r.settlements)), 250);
+    if (!isSuperAdmin(user)) { setRows([]); return; }
+    const t = setTimeout(() => api.get<{ settlements: SettlementRow[] }>(`/admin/finance/settlements${q ? `?q=${encodeURIComponent(q)}` : ""}`).then((r) => setRows(r.settlements)).catch(() => setRows([])), 250);
     return () => clearTimeout(t);
   }, [q]);
 
