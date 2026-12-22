@@ -39,7 +39,7 @@ export function GlobalSearchPage() {
   const [term, setTerm] = useState("");
   const [group, setGroup] = useState<Group>("all");
   const [country] = useSearchCountry();
-  const catalog = useCatalog();
+  const catalog = useCatalog("workers");
   const careTrades = useCareTrades();
   const keyboard = useKeyboardOffset();
   const input = useRef<HTMLInputElement>(null);

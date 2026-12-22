@@ -60,6 +60,9 @@ export interface Trade {
   id: string;
   slug: string;
   name: string;
+  childCare?: boolean;
+  skills?: string | null;
+  requiredDocuments?: string[];
 }
 
 export interface Category {
@@ -67,6 +70,9 @@ export interface Category {
   slug: string;
   icon: string;
   name: string;
+  module?: "workers" | "home";
+  familySlug?: string | null;
+  familyName?: string | null;
   trades: Trade[];
 }
 

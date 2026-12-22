@@ -33,7 +33,7 @@ function searchLink(c: Category) {
 
 export function HomePage() {
   const { t, lang } = useI18n();
-  const categories = useCatalog() ?? [];
+  const categories = useCatalog("workers") ?? [];
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
 
   type Tile = { key: string; to: string; name: string; group: string; img: string };

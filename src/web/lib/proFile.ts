@@ -10,6 +10,7 @@ export type ProFileItemKey =
   | "identity"
   | "business_registration"
   | "recommendation"
+  | "trade_documents"
   | "work_photos"
   | "prices";
 
@@ -54,6 +55,7 @@ export const ITEM_STEP: Record<ProFileItemKey, OnboardingStep> = {
   identity: "documents",
   business_registration: "documents",
   recommendation: "documents",
+  trade_documents: "documents",
   work_photos: "photos",
   prices: "tarifs",
 };
@@ -68,6 +70,7 @@ const LABELS: Record<ProFileItemKey, [string, string]> = {
   identity: ["CNI recto et verso, et photo avec votre CNI", "ID card front and back, and photo with your ID card"],
   business_registration: ["Registre de commerce ou patente", "Business registration"],
   recommendation: ["Preuve ou lettre de recommandation, avec un contact", "Proof or letter of recommendation, with a contact"],
+  trade_documents: ["Documents demandés pour votre métier", "Papers asked for your trade"],
   work_photos: ["Photos de vos réalisations", "Photos of your work"],
   prices: ["Tarifs", "Prices"],
 };

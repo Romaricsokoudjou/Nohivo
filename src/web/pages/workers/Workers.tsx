@@ -20,7 +20,7 @@ function useCatalog() {
   const { lang } = useI18n();
   const [cats, setCats] = useState<Category[] | null>(null);
   useEffect(() => {
-    api.get<{ categories: Category[] }>(`/ref/catalog?lang=${lang}`).then((r) => setCats(r.categories.filter((c) => c.trades.length))).catch(() => setCats([]));
+    api.get<{ categories: Category[] }>(`/ref/catalog?lang=${lang}&module=workers`).then((r) => setCats(r.categories.filter((c) => c.trades.length))).catch(() => setCats([]));
   }, [lang]);
   return cats;
 }

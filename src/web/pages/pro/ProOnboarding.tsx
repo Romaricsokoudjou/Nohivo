@@ -258,7 +258,7 @@ function Wizard() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const countries = useCountries();
-  const catalog = useCatalog();
+  const catalog = useCatalog("workers");
 
   const [data, setData] = useState<ProData | null>(null);
   const [checklist, setChecklist] = useState<ProFileChecklist | null>(null);
@@ -665,6 +665,7 @@ function Wizard() {
           {step === "documents" && data && (
             <DocumentsStep
               kind={data.profile?.kind ?? "independent"}
+              tradeDocuments={[...new Set((catalog ?? []).flatMap((cat) => cat.trades).filter((tr) => data.trades?.some((x) => x.tradeId === tr.id)).flatMap((tr) => tr.requiredDocuments ?? []))]}
               referee={data.profile}
               onRefereeSaved={() => void load()}
               documents={data.documents ?? []}
@@ -928,8 +929,8 @@ function PricesStep({ initial, currency, trades, busy, error, onBack, onSkip, on
 /* Step: documents                                                     */
 /* ------------------------------------------------------------------ */
 
-function DocumentsStep({ kind, referee, onRefereeSaved, documents, busy, error, onBack, onUpload, onNext }: {
-  kind: string; referee: ProData["profile"]; onRefereeSaved: () => void; documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
+function DocumentsStep({ kind, tradeDocuments, referee, onRefereeSaved, documents, busy, error, onBack, onUpload, onNext }: {
+  kind: string; tradeDocuments: string[]; referee: ProData["profile"]; onRefereeSaved: () => void; documents: { id: string; kind: string; fileName: string; status: string; reviewNote: string | null }[];
   busy: boolean; error: string; onBack: () => void; onUpload: (kind: string, f: File) => void; onNext: () => void;
 }) {
   const { l } = useL();
@@ -942,6 +943,13 @@ function DocumentsStep({ kind, referee, onRefereeSaved, documents, busy, error, 
       ? [{ kind: "business_registration", required: true, title: l("Registre de commerce ou patente", "Business registration"), hint: l("Document officiel de votre entreprise.", "Official document of your company.") }]
       : [{ kind: "recommendation", required: true, title: l("Preuve ou lettre de recommandation", "Proof or letter of recommendation"), hint: l("Avec le contact de la personne qui vous recommande.", "With the contact of the person recommending you.") }]),
   ];
+  // Papers the administrator asks for the chosen trades (ADMIN › Catégories et métiers).
+  const tradeDocTitles: Record<string, string> = {
+    certificate: l("Diplôme ou certificat de votre métier", "Diploma or certificate for your trade"),
+    insurance: l("Assurance professionnelle", "Professional insurance"),
+    business_registration: l("Registre de commerce ou patente", "Business registration"),
+  };
+  for (const k of tradeDocuments) if (tradeDocTitles[k] && !wanted.some((w) => w.kind === k)) wanted.push({ kind: k, required: true, title: tradeDocTitles[k], hint: "" });
   const needsReferee = !(kind === "company" || isBusinessKind(kind));
   const refereeOk = !!referee?.refereeName && (!!referee.refereePhone || !!referee.refereeEmail);
   const status: Record<string, [string, string]> = { pending: [l("Envoyé, en attente de contrôle", "Sent, awaiting review"), "bg-amber-50 text-amber-800"], approved: [l("Validé", "Approved"), "bg-emerald-50 text-emerald-700"], rejected: [l("Refusé", "Rejected"), "bg-red-50 text-red-700"] };

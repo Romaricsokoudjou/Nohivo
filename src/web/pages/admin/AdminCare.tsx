@@ -528,30 +528,22 @@ function SettingsTab() {
   }, [country]);
   useEffect(load, [load]);
   const { action, act } = useAct(load);
-  const [nt, setNt] = useState({ slug: "", nameFr: "", nameEn: "", childCare: false });
   if (!trades) return <Spinner />;
-  const save = (t: TradeRow) => act(() => api.put("/admin/care/trades", t), "Métier enregistré.");
   return (
     <>
       {action.msg && <div className="mb-3"><Alert kind={action.msg.kind}>{action.msg.text}</Alert></div>}
       <Section title="Métiers HOME SERVICES">
-        <p className="mb-2 text-xs text-slate-500">Un métier « garde d'enfants » impose les 3 contrôles renforcés. Le cocher renvoie en validation les professionnels déjà validés qui ne les ont pas.</p>
-        <ul className="space-y-2 text-sm">
+        <p className="mb-2 text-xs text-slate-500">Les métiers HOME SERVICES font partie de la liste unique des métiers : ajoutez, renommez ou désactivez-les dans <Link to="/admin/catalogue" className="font-semibold text-brand-700 underline">Catégories et métiers</Link>.</p>
+        <ul className="space-y-1 text-sm">
           {trades.map((t) => (
-            <li key={t.slug} className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2">
+            <li key={t.slug} className={`flex flex-wrap items-center gap-2 border-t border-slate-100 pt-1 ${t.active ? "" : "text-slate-400"}`}>
               <b className="min-w-48">{t.nameFr}</b>
-              <label className="inline-flex items-center gap-1"><input type="checkbox" checked={t.childCare} onChange={(e) => { if (!e.target.checked || window.confirm("Activer les contrôles renforcés pour ce métier ?")) save({ ...t, childCare: e.target.checked }); }} />Garde d'enfants</label>
-              <label className="inline-flex items-center gap-1"><input type="checkbox" checked={t.active} onChange={(e) => save({ ...t, active: e.target.checked })} />Proposé</label>
+              <span className="text-xs text-slate-500">{t.descriptionFr}</span>
+              {t.childCare && <span className="badge bg-amber-50 text-amber-800">Garde d'enfants</span>}
+              {!t.active && <span className="text-xs">désactivé</span>}
             </li>
           ))}
         </ul>
-        <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); act(() => api.put("/admin/care/trades", { ...nt, sortOrder: 100, active: true }), "Métier ajouté.").then((ok) => { if (ok) setNt({ slug: "", nameFr: "", nameEn: "", childCare: false }); }); }}>
-          <input className="input w-40" placeholder="identifiant (ex. jardinier)" value={nt.slug} onChange={(e) => setNt({ ...nt, slug: e.target.value.toLowerCase() })} pattern="[a-z0-9-]{2,60}" required />
-          <input className="input flex-1" placeholder="Nom en français" value={nt.nameFr} onChange={(e) => setNt({ ...nt, nameFr: e.target.value })} required />
-          <input className="input flex-1" placeholder="Nom en anglais" value={nt.nameEn} onChange={(e) => setNt({ ...nt, nameEn: e.target.value })} required />
-          <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={nt.childCare} onChange={(e) => setNt({ ...nt, childCare: e.target.checked })} />Garde d'enfants</label>
-          <button className="btn-outline">Ajouter le métier</button>
-        </form>
       </Section>
       <Section title="Conditions tarifaires et conditions de service">
         <Alert kind="info">Les conditions de service et la responsabilité de NOHIVO sont un brouillon à faire relire par un juriste. Tant que le texte commence par « BROUILLON », il n'est pas affiché aux clients.</Alert>

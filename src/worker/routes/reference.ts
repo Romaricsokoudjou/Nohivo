@@ -71,24 +71,35 @@ referenceRoutes.get("/currencies", async (c) => {
   return c.json({ currencies: rows });
 });
 
-/** Full catalogue: active categories with their active trades. */
+/**
+ * Full catalogue: active categories with their active trades. One list feeds WORKERS and HOME SERVICES (Romaric, 2026-12-22):
+ * `module` keeps one of the two. Families (parent categories) carry no trades; each category gives its family's name.
+ */
 referenceRoutes.get("/catalog", async (c) => {
-  const { lang } = parseQuery(c, langQuery);
+  const { lang, module } = parseQuery(c, langQuery.extend({ module: z.enum(["workers", "home"]).optional() }));
   const l = pickLang(c, lang);
   const rows = await c.var.db.execute(sql`
-    SELECT cat.id, cat.slug, cat.icon, coalesce(ct.name, ctf.name) AS name,
+    SELECT cat.id, cat.slug, cat.icon, coalesce(ct.name, ctf.name) AS name, cat.module,
+      fam.slug AS "familySlug", coalesce(ft.name, ftf.name) AS "familyName",
       coalesce((
-        SELECT json_agg(json_build_object('id', t.id, 'slug', t.slug, 'name', coalesce(tt.name, ttf.name)) ORDER BY t.sort_order)
+        SELECT json_agg(json_build_object('id', t.id, 'slug', t.slug, 'name', coalesce(tt.name, ttf.name), 'childCare', t.child_care,
+            'skills', t.skills, 'requiredDocuments', t.required_documents) ORDER BY t.sort_order)
         FROM trades t
         LEFT JOIN trade_translations tt ON tt.trade_id = t.id AND tt.language = ${l}
         LEFT JOIN trade_translations ttf ON ttf.trade_id = t.id AND ttf.language = 'fr'
         WHERE t.category_id = cat.id AND t.active
       ), '[]'::json) AS trades
     FROM categories cat
+    LEFT JOIN categories fam ON fam.id = cat.parent_id
     LEFT JOIN category_translations ct ON ct.category_id = cat.id AND ct.language = ${l}
     LEFT JOIN category_translations ctf ON ctf.category_id = cat.id AND ctf.language = 'fr'
-    WHERE cat.active
-    ORDER BY cat.sort_order`);
+    LEFT JOIN category_translations ft ON ft.category_id = fam.id AND ft.language = ${l}
+    LEFT JOIN category_translations ftf ON ftf.category_id = fam.id AND ftf.language = 'fr'
+    WHERE cat.active AND (fam.id IS NULL OR fam.active)
+      AND NOT EXISTS (SELECT 1 FROM categories ch WHERE ch.parent_id = cat.id)
+      AND EXISTS (SELECT 1 FROM trades t WHERE t.category_id = cat.id AND t.active)
+      ${module ? sql`AND cat.module = ${module}` : sql``}
+    ORDER BY coalesce(fam.sort_order, cat.sort_order), cat.sort_order`);
   c.header("Cache-Control", "public, max-age=120");
   return c.json({ categories: rows });
 });
@@ -99,7 +110,7 @@ referenceRoutes.get("/trades/suggest", async (c) => {
   const l = pickLang(c, lang);
   const term = `%${q}%`;
   const rows = await c.var.db.execute(sql`
-    SELECT t.id, t.slug, tt.name, cat.slug AS "categorySlug"
+    SELECT t.id, t.slug, tt.name, cat.slug AS "categorySlug", cat.module
     FROM trade_translations tt
     JOIN trades t ON t.id = tt.trade_id AND t.active
     JOIN categories cat ON cat.id = t.category_id AND cat.active

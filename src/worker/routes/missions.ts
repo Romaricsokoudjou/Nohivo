@@ -275,7 +275,7 @@ adminMissionRoutes.get("/rates/:country/trades", async (c) => {
     LEFT JOIN trade_translations tt ON tt.trade_id = t.id AND tt.language = 'fr'
     LEFT JOIN category_translations ct ON ct.category_id = cat.id AND ct.language = 'fr'
     LEFT JOIN trade_base_prices p ON p.trade_id = t.id AND p.country_code = ${country}
-    WHERE t.active ORDER BY cat.sort_order, t.sort_order`);
+    WHERE t.active AND cat.module = 'workers' ORDER BY cat.sort_order, t.sort_order`);
   return c.json({ trades: rows });
 });
 
@@ -332,7 +332,9 @@ adminMissionRoutes.post("/proposals/:id/approve", async (c) => {
   }));
   const db = c.var.db;
   const tradeId = await db.transaction(async (tx) => {
-    const [cat] = await tx.execute(sql`SELECT 1 FROM categories WHERE id = ${input.categoryId}`);
+    // A WORKERS category (not a family): the service is a WORKERS trade (one list of trades, Romaric 2026-12-22).
+    const [cat] = await tx.execute(sql`SELECT 1 FROM categories k WHERE k.id = ${input.categoryId} AND k.module = 'workers'
+      AND NOT EXISTS (SELECT 1 FROM categories ch WHERE ch.parent_id = k.id)`);
     if (!cat) throw new ApiError(422, "category_invalid");
     const [same] = (await tx.execute(sql`SELECT trade_id AS id FROM trade_translations WHERE language = 'fr' AND lower(name) = lower(${input.nameFr}) LIMIT 1`)) as unknown as { id: string }[];
     let id = same?.id;
