@@ -4,7 +4,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { magazinePhotos, photo } from "../lib/photos";
-import { nohivoServices } from "../lib/nohivoServices";
+import { homeServiceTiles } from "../lib/nohivoServices";
 import { homeBanners } from "../lib/banners";
 import { PartnerBanners } from "./PartnerBanners";
 import { BabyHomeBanner, FashionBanner, NewsBanners, ServicesBanner, SplitBanners } from "./HomeExtraBanners";
@@ -140,7 +140,7 @@ export function HomeMagazine() {
   const hello = hour < 12 ? l("Bonjour", "Good morning") : hour < 18 ? l("Bon après-midi", "Good afternoon") : l("Bonsoir", "Good evening");
   const { cover, previous } = useRotatingCover(magazinePhotos.covers);
 
-  const services = nohivoServices(l);
+  const services = homeServiceTiles(l);
 
   return (
     <div className="bg-ivory pb-4 pt-4 md:hidden">
@@ -154,18 +154,18 @@ export function HomeMagazine() {
         <span className="truncate">{l("Un pro, une course, un produit, un hôtel…", "A pro, a ride, a product, a hotel…")}</span>
       </Link>
 
-      {/* The ten services, in the order of « Nos services », each under the one name it has everywhere. */}
-      <nav aria-label={l("Nos services", "Our services")} className="mx-3 mt-4 grid grid-cols-4 gap-x-2 gap-y-3">
+      {/* Nine tiles: the services of « Nos services » without RIDE and DELIVERY (in GO), and Pressing (Romaric, 2026-12-22). */}
+      <nav aria-label={l("Nos services", "Our services")} className="mx-3 mt-4 grid grid-cols-3 gap-x-2.5 gap-y-3">
         {services.map((s) => (
           <Link key={s.to} to={s.to} className="group flex flex-col items-center gap-1.5 text-center">
             <span className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-brand-100 shadow-[0_10px_20px_-14px_rgba(6,26,20,0.6)]">
-              <img src={photo(s.img, 220, 220)} alt="" loading="lazy" className="h-full w-full object-cover transition group-active:scale-105" />
+              <img src={photo(s.img, 300, 300)} alt="" loading="lazy" className="h-full w-full object-cover transition group-active:scale-105" />
               <span className="absolute inset-0 bg-gradient-to-b from-transparent to-brand-950/45" aria-hidden="true" />
               <span className="absolute bottom-1.5 left-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900">
                 <s.icon className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
               </span>
             </span>
-            <span className="line-clamp-2 text-[11px] font-bold leading-tight text-ink">{s.name}</span>
+            <span className="line-clamp-2 text-[12px] font-bold leading-tight text-ink">{s.name}</span>
           </Link>
         ))}
       </nav>
