@@ -34,6 +34,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const res = await fetch(`/api/v1${path}`, init);
   const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
+  // Money that leaves NOHIVO, asked by anyone but the super administrator: kept until he validates it (nothing changed yet).
+  if (res.status === 202 && data?.pendingApproval) throw new ApiRequestError(202, "sent_for_approval", undefined, data);
   if (!res.ok) {
     if (data?.error === "mfa_required" && typeof window !== "undefined") window.dispatchEvent(new Event(MFA_EVENT));
     throw new ApiRequestError(res.status, data?.error ?? "request_failed", data?.issues, data ?? undefined);

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { confirmPayoutDetails } from "../lib/payoutCode";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { adminCountry, requirePermission, requireUser } from "../lib/session";
+import { assertAdminZone, inAdminZone, requirePermission, requireUser } from "../lib/session";
 import { secondApprovalChecker } from "../lib/secondApproval";
 import { audit } from "../lib/audit";
 import { notify } from "../lib/notify";
@@ -517,7 +517,7 @@ walletAdminRoutes.get("/topups", async (c) => {
            t.provider_ref AS reference, t.status, t.note, t.created_at AS "createdAt", t.reviewed_at AS "reviewedAt",
            u.first_name || ' ' || u.last_name AS "userName", u.email, u.phone, u.country_code AS country
     FROM wallet_topups t JOIN users u ON u.id = t.user_id
-    WHERE t.status = ${p.status} AND (${adminCountry(c)}::text IS NULL OR u.country_code = ${adminCountry(c)})
+    WHERE t.status = ${p.status} AND ${inAdminZone(c, sql`u.country_code`, sql`u.city_id`)}
     ORDER BY t.created_at ${p.status === "pending" ? sql`ASC` : sql`DESC`} LIMIT 200`);
   return c.json({ topups: rows });
 });
@@ -531,7 +531,7 @@ walletAdminRoutes.post("/topups/:id", async (c) => {
     FROM wallet_topups t JOIN users u ON u.id = t.user_id WHERE t.id = ${id} AND t.status = 'pending' AND t.provider = 'manual'`);
   const t = rows[0] as { userId: string; amountMinor: number; currency: string; country: string } | undefined;
   if (!t) throw new ApiError(409, "topup_not_pending");
-  if (adminCountry(c) && t.country !== adminCountry(c)) throw new ApiError(403, "admin_other_country");
+  await assertAdminZone(c, sql`${t.userId}::uuid`);
   if (input.action === "approve") {
     if (input.note) await c.var.db.execute(sql`UPDATE wallet_topups SET note = ${input.note} WHERE id = ${id}`);
     const done = await creditTopup(c.var.db, id, actor.id);
@@ -561,7 +561,7 @@ walletAdminRoutes.get("/withdrawals", async (c) => {
            pp.display_name AS "proName", pp.slug AS "proSlug", pp.verification_status AS "verification",
            w.approved_by AS "approvedById", ap.first_name || ' ' || ap.last_name AS "approvedByName", w.approved_at AS "approvedAt"
     FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN pro_profiles pp ON pp.user_id = u.id LEFT JOIN users ap ON ap.id = w.approved_by
-    WHERE w.status = ${p.status} AND (${adminCountry(c)}::text IS NULL OR u.country_code = ${adminCountry(c)})
+    WHERE w.status = ${p.status} AND ${inAdminZone(c, sql`u.country_code`, sql`u.city_id`)}
     ORDER BY w.created_at ${p.status === "pending" ? sql`ASC` : sql`DESC`} LIMIT 200`);
   const big = await secondApprovalChecker(c.var.db, "withdrawal");
   return c.json({ withdrawals: (rows as unknown as { amountMinor: number; currency: string }[]).map((w) => ({ ...w, needsSecond: big(Number(w.amountMinor), w.currency) })) });
@@ -581,7 +581,7 @@ walletAdminRoutes.post("/withdrawals/:id", async (c) => {
       w.status, u.country_code AS country FROM withdrawals w JOIN users u ON u.id = w.user_id WHERE w.id = ${id}`)) as unknown as
     { amountMinor: number; currency: string; approvedBy: string | null; status: string; country: string }[];
   if (!cur) throw new ApiError(404, "withdrawal_not_found");
-  if (adminCountry(c) && cur.country !== adminCountry(c)) throw new ApiError(403, "admin_other_country");
+  await assertAdminZone(c, sql`SELECT user_id FROM withdrawals WHERE id = ${id}`);
   if (cur.status !== "pending") throw new ApiError(409, "withdrawal_not_pending");
   if (input.action === "approve") {
     const done = await c.var.db.execute(sql`UPDATE withdrawals SET approved_by = ${actor.id}, approved_at = now()

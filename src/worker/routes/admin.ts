@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { schema } from "../db/client";
 import { ApiError, parseBody, parseQuery, slugify } from "../lib/http";
-import { adminCountry, assertAdminCountry, requirePermission, requireUser } from "../lib/session";
+import { assertAdminCountry, inAdminZone, requirePermission, requireUser } from "../lib/session";
 import { audit } from "../lib/audit";
 import { eraseAccount } from "../lib/accountDeletion";
 import { refundBooking, releaseBooking } from "../lib/wallet";
@@ -79,7 +79,7 @@ adminRoutes.get("/users", async (c) => {
   }
   if (p.role) filters.push(sql`EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = ${p.role})`);
   if (p.status) filters.push(sql`u.status = ${p.status}`);
-  if (adminCountry(c)) filters.push(sql`u.country_code = ${adminCountry(c)}`);
+  filters.push(inAdminZone(c, sql`u.country_code`, sql`u.city_id`));
   const rows = await c.var.db.execute(sql`
     SELECT u.id, u.member_id AS "memberId", u.activated_at IS NOT NULL AS activated,
            u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.phone, u.whatsapp, u.status,
@@ -253,7 +253,7 @@ adminRoutes.get("/verifications", async (c) => {
     filters.push(sql`pp.verification_status = ${p.status}`);
   }
   if (p.account) filters.push(sql`${proAccountStatusSql} = ${p.account}`);
-  if (adminCountry(c)) filters.push(sql`u.country_code = ${adminCountry(c)}`);
+  filters.push(inAdminZone(c, sql`u.country_code`, sql`u.city_id`));
   if (!filters.length) filters.push(sql`true`);
   const rows = await c.var.db.execute(sql`
     SELECT pp.id, pp.slug, pp.display_name AS "displayName", pp.kind, pp.verification_status AS status,

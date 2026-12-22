@@ -126,6 +126,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     roles: string[] | null;
     admin_role: string | null;
     admin_country: string | null;
+    admin_zones: { country: string; city: string | null }[] | null;
     permissions: string[] | null;
     courier: boolean;
     two_factor: boolean;
@@ -136,7 +137,11 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
            (SELECT pp.banner_key FROM pro_profiles pp WHERE pp.user_id = u.id) AS banner_key,
            (SELECT array_agg(r.role::text) FROM user_roles r WHERE r.user_id = u.id) AS roles,
            ar.key AS admin_role, CASE WHEN ar.key IS NULL THEN NULL ELSE u.admin_country_code END AS admin_country,
-           (SELECT array_agg(p.permission) FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id) AS permissions,
+           CASE WHEN ar.key IS NULL THEN NULL ELSE (SELECT json_agg(json_build_object('country', z.country_code, 'city', z.city_id) ORDER BY z.created_at)
+             FROM admin_zones z WHERE z.user_id = u.id) END AS admin_zones,
+           CASE WHEN ar.key = 'delegate_admin'
+             THEN (SELECT array_agg(ap.key) FROM admin_permissions ap WHERE ap.key NOT IN ('admins.manage', 'security.manage'))
+             ELSE (SELECT array_agg(p.permission) FROM admin_role_permissions p WHERE p.role_id = u.admin_role_id) END AS permissions,
            EXISTS (SELECT 1 FROM couriers co WHERE co.user_id = u.id AND co.verification_status = 'approved') AS courier,
            EXISTS (SELECT 1 FROM user_totp t WHERE t.user_id = u.id AND t.enabled_at IS NOT NULL) AS two_factor
     FROM users u
@@ -168,6 +173,7 @@ export async function loadUser(c: Context<AppEnv>, userId: string): Promise<Sess
     roles: r.roles ?? [],
     adminRole: r.admin_role,
     adminCountry: r.admin_country,
+    adminZones: r.admin_zones ?? (r.admin_country ? [{ country: r.admin_country, city: null }] : []),
     permissions: r.permissions ?? [],
     courier: r.courier,
     security: { twoFactor: r.two_factor, admin: r.admin_role ? "ok" : null },
@@ -243,13 +249,47 @@ export function requirePermission(c: Context<AppEnv>, ...permissions: [string, .
   return user;
 }
 
-/** Country an administrator works for (null = every country). */
-export const adminCountry = (c: Context<AppEnv>) => c.var.user?.adminCountry ?? null;
+/** Zones an administrator works for: countries and cities; empty = every country (the super administrator, most roles). */
+export const adminZones = (c: Context<AppEnv>) => c.var.user?.adminZones ?? [];
 
-/** An administrator of one country acts only on accounts of that country. `whose` is SQL returning the account's user id. */
-export async function assertAdminCountry(c: Context<AppEnv>, whose: SQL) {
-  const country = adminCountry(c);
-  if (!country) return;
-  const [u] = (await c.var.db.execute(sql`SELECT country_code AS country FROM users WHERE id = (${whose})`)) as unknown as { country: string }[];
-  if (u && u.country !== country) throw new ApiError(403, "admin_other_country");
+/** The super administrator: « Le super administrateur détient la gestion totale » (Romaric, 2026-12-22). */
+export const isSuperAdmin = (c: Context<AppEnv>) => c.var.user?.adminRole === "super_admin" && (c.var.user?.permissions.length ?? 0) > 0;
+
+/** Only the super administrator: the company account, the salaries, validating money that leaves NOHIVO. */
+export function requireSuperAdmin(c: Context<AppEnv>): SessionUser {
+  const user = requireUser(c);
+  if (!isSuperAdmin(c)) throw new ApiError(403, "super_admin_only");
+  return user;
 }
+
+/**
+ * SQL condition: the row (its country, and its city when known) is inside the administrator's zones. A whole country covers
+ * every city of it; a city zone covers that city only, so a row with no city is outside it.
+ */
+export function inAdminZone(c: Context<AppEnv>, country: SQL, city?: SQL): SQL {
+  const zones = adminZones(c);
+  if (!zones.length) return sql`true`;
+  const parts = zones.map((z) => (z.city ? (city ? sql`(${country} = ${z.country} AND ${city} = ${z.city}::uuid)` : sql`false`) : sql`${country} = ${z.country}`));
+  return sql`(${sql.join(parts, sql` OR `)})`;
+}
+
+/** Countries the administrator may change as a whole (country-wide settings); null = every country. */
+export function adminWholeCountries(c: Context<AppEnv>): string[] | null {
+  const zones = adminZones(c);
+  return zones.length ? zones.filter((z) => !z.city).map((z) => z.country) : null;
+}
+
+/** Countries where the administrator has at least one zone; null = every country. */
+export function adminZoneCountries(c: Context<AppEnv>): string[] | null {
+  const zones = adminZones(c);
+  return zones.length ? [...new Set(zones.map((z) => z.country))] : null;
+}
+
+/** An administrator of some zones acts only on accounts living there. `whose` is SQL returning the account's user id. */
+export async function assertAdminZone(c: Context<AppEnv>, whose: SQL) {
+  if (!adminZones(c).length) return;
+  const [u] = (await c.var.db.execute(sql`SELECT ${inAdminZone(c, sql`u.country_code`, sql`u.city_id`)} AS ok FROM users u WHERE u.id = (${whose})`)) as unknown as { ok: boolean }[];
+  if (u && !u.ok) throw new ApiError(403, "admin_other_country");
+}
+/** Former name, kept for the routes written before the zones. */
+export const assertAdminCountry = assertAdminZone;

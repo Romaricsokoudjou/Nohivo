@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { confirmPayoutDetails } from "../lib/payoutCode";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { requirePermission } from "../lib/session";
+import { requirePermission, requireSuperAdmin } from "../lib/session";
 import { audit } from "../lib/audit";
 import { move, walletId } from "../lib/wallet";
 import { RATES_BP, releaseReward } from "../lib/referrals";
@@ -23,7 +23,7 @@ export const financeAdminRoutes = new Hono<AppEnv>();
 const uuid = z.string().uuid();
 
 financeAdminRoutes.get("/overview", async (c) => {
-  requirePermission(c, "finance.read");
+  requireSuperAdmin(c);
   const db = c.var.db;
   const [rewards, referrals, ledger, alerts] = await Promise.all([
     db.execute(sql`SELECT currency_code AS currency, kind, status, count(*)::int AS count, sum(amount_minor)::float8 AS "amountMinor"
@@ -170,14 +170,14 @@ function ledgerSql(q: z.infer<typeof ledgerQuery>, limit: number) {
 }
 
 financeAdminRoutes.get("/ledger", async (c) => {
-  requirePermission(c, "finance.read");
+  requireSuperAdmin(c);
   const q = parseQuery(c, ledgerQuery);
   return c.json({ entries: await c.var.db.execute(ledgerSql(q, 300)) });
 });
 
 /** Financial report as a CSV file (opens in Excel), with the same filters as the ledger. */
 financeAdminRoutes.get("/ledger.csv", async (c) => {
-  requirePermission(c, "finance.read");
+  requireSuperAdmin(c);
   const q = parseQuery(c, ledgerQuery);
   const rows = (await c.var.db.execute(ledgerSql(q, 50_000))) as unknown as Record<string, unknown>[];
   const cols = ["id", "createdAt", "kind", "bucket", "amountMinor", "currency", "balanceBeforeMinor", "balanceAfterMinor", "status",
@@ -196,7 +196,7 @@ financeAdminRoutes.get("/ledger.csv", async (c) => {
 
 /** Correction of a balance: always a new ledger line, never a change to an existing one. */
 financeAdminRoutes.post("/adjustments", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requireSuperAdmin(c);
   const input = await parseBody(c, z.object({
     userId: uuid,
     currency: z.string().length(3).toUpperCase(),
@@ -366,7 +366,7 @@ financeAdminRoutes.put("/settings/:key", async (c) => {
 
 /** Balance of the NOHIVO wallet in each currency, and its latest entries (13 % shares of wallet payments). */
 financeAdminRoutes.get("/platform-wallet", async (c) => {
-  const actor = requirePermission(c, "finance.read");
+  const actor = requireSuperAdmin(c);
   const db = c.var.db;
   const [wallets, entries, own] = await Promise.all([
     db.execute(sql`SELECT id, currency_code AS currency, balance_minor::float8 AS "balanceMinor" FROM wallets WHERE owner = 'platform' ORDER BY currency_code`),
@@ -395,7 +395,7 @@ async function sourceWallet(tx: Parameters<typeof move>[0], from: "platform" | "
  * it is recorded as sent.
  */
 financeAdminRoutes.post("/withdrawals", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requireSuperAdmin(c);
   const input = await parseBody(c, z.object({
     from: z.enum(["platform", "own"]),
     currency: z.string().length(3).toUpperCase(),
@@ -440,7 +440,7 @@ financeAdminRoutes.post("/withdrawals", async (c) => {
  * found by its identifier (AD, PR, UL...). Both ledger lines are written in one database transaction; the recipient is notified.
  */
 financeAdminRoutes.post("/transfers", async (c) => {
-  const actor = requirePermission(c, "finance.manage");
+  const actor = requireSuperAdmin(c);
   const input = await parseBody(c, z.object({
     from: z.enum(["platform", "own"]),
     toMemberId: z.string().trim().toUpperCase().min(3).max(12),
@@ -466,7 +466,7 @@ financeAdminRoutes.post("/transfers", async (c) => {
 
 /** History of every split of a wallet payment, newest first, with its unique reference and the four shares. */
 financeAdminRoutes.get("/settlements", async (c) => {
-  requirePermission(c, "finance.read");
+  requireSuperAdmin(c);
   const { q } = parseQuery(c, z.object({ q: z.string().trim().max(60).optional() }));
   const rows = await c.var.db.execute(sql`SELECT s.reference, s.ride_id AS "rideId", s.currency_code AS currency, s.total_minor::float8 AS "totalMinor",
       s.client_minor::float8 AS "clientMinor", s.referrer_minor::float8 AS "referrerMinor", s.platform_minor::float8 AS "platformMinor",

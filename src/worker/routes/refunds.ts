@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { ApiError, parseBody, parseQuery } from "../lib/http";
-import { adminCountry, requirePermission, requireUser } from "../lib/session";
+import { assertAdminZone, inAdminZone, requirePermission, requireUser } from "../lib/session";
 import { secondApprovalChecker } from "../lib/secondApproval";
 import { getObject, putObject } from "../lib/storage";
 import { randomToken } from "../lib/crypto";
@@ -242,7 +242,7 @@ adminRefundRoutes.get("/", async (c) => {
   const where = [
     q.status === "all" ? sql`true` : q.status === "open" ? sql`rr.status IN ('pending', 'reviewing', 'info_requested', 'approved', 'processing')` : sql`rr.status = ${q.status}`,
     q.service ? sql`rr.service = ${q.service}` : sql`true`,
-    adminCountry(c) ? sql`u.country_code = ${adminCountry(c)}` : sql`true`,
+    inAdminZone(c, sql`u.country_code`, sql`u.city_id`),
     q.search ? sql`(rr.number ILIKE ${"%" + q.search + "%"} OR rr.source_ref ILIKE ${"%" + q.search + "%"} OR u.member_id ILIKE ${"%" + q.search + "%"}
       OR (u.first_name || ' ' || u.last_name) ILIKE ${"%" + q.search + "%"})` : sql`true`,
   ];
@@ -284,11 +284,7 @@ adminRefundRoutes.get("/:id/files/:fileId", async (c) => {
 /** No one decides or pays a refund on their own request, or on an operation they were paid for. */
 async function assertNotConcerned(c: Ctx, r: { userId: string; sourceType: string; sourceId: string }, actorId: string) {
   if (r.userId === actorId) throw new ApiError(403, "refund_own_request");
-  const country = adminCountry(c);
-  if (country) {
-    const [u] = (await c.var.db.execute(sql`SELECT country_code AS country FROM users WHERE id = ${r.userId}`)) as unknown as { country: string }[];
-    if (u?.country !== country) throw new ApiError(403, "admin_other_country");
-  }
+  await assertAdminZone(c, sql`${r.userId}::uuid`);
   const s = await loadSource(c.var.db, r.sourceType as never, r.sourceId);
   if (s?.providerUserId === actorId) throw new ApiError(403, "refund_own_request");
 }
