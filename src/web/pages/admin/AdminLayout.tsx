@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { BarChart3, BedDouble, UsersRound,
   BadgeCheck, Bike, CalendarCheck, Route as RouteIcon, Tags, Coins, Flag, Globe, LayoutDashboard, ListTree, LogOut, Menu,
   ScrollText, ShieldCheck, ShieldAlert, Users, Wallet, ClipboardList, Languages, CalendarClock, Smartphone, Gift, HeartHandshake,
-  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Megaphone, Undo2, type LucideIcon, Handshake } from "lucide-react";
+  PieChart, Scale, Gauge, Trophy, MapPinned, KeyRound, Video, X, Store, Truck, Search, Settings, Undo2, type LucideIcon, Handshake } from "lucide-react";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useAppInstallMetadata } from "../../lib/proApp";
@@ -28,7 +28,6 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/modele", label: "Tableau de bord du modèle", icon: Gauge, perm: "finance.read" },
       { to: "/admin/performances", label: "Performances et récompenses", icon: Trophy, perm: "finance.read" },
       { to: "/admin/recherche", label: "NOHIVO SMART SEARCH", icon: Search, perm: "stats.read" },
-      { to: "/admin/publicites", label: "Régie publicitaire", icon: Megaphone, perm: "ads.manage" },
     ],
   },
   {
@@ -134,7 +133,6 @@ const ROLE_LABELS: Record<string, string> = {
   refunds_manager: "Remboursements",
   rates_manager: "Tarifs et commissions",
   lingo_manager: "NOHIVO LINGO",
-  ads_manager: "NOHIVO ADS",
   content_manager: "Contenu de l'accueil",
   auditor: "Auditeur général",
 };

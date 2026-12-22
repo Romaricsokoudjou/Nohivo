@@ -552,7 +552,6 @@ export function categoryLabel(category: string, lang: string) {
     place_payment: l("Réservation NOHIVO PLACE", "NOHIVO PLACE booking"),
     place_commission: l("Commission NOHIVO PLACE", "NOHIVO PLACE commission"),
     place_reversal: l("Reprise NOHIVO PLACE", "NOHIVO PLACE reversal"),
-    ad_payment: l("Publicité NOHIVO ADS", "NOHIVO ADS advertising"),
   };
   return map[category] ?? category;
 }

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import {
   ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, FileText, Fingerprint, Globe, ImagePlus, KeyRound, LogOut, Mail,
-  MapPin, Megaphone, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
+  MapPin, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { DocumentSheet, type DocumentKey } from "../components/DocumentSheet";
@@ -16,7 +16,6 @@ import { PhoneInput } from "../components/PhoneInput";
 import { LANGUAGES } from "../components/LanguageMenu";
 import { CallRingingCard } from "../components/CallRingingCard";
 import { SoundSettings } from "../components/SoundSettings";
-import { AdsSettings } from "../components/AdsSettings";
 import { TwoFactorSettings } from "../components/TwoFactor";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
@@ -27,8 +26,8 @@ import type { User } from "../lib/types";
 import { appBase } from "../lib/appBase";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
-type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "publicites" | "filleuls" | "supprimer";
-const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "double-verification", "langue", "apparence", "notifications", "sonnerie", "publicites", "filleuls", "supprimer"];
+type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "filleuls" | "supprimer";
+const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "double-verification", "langue", "apparence", "notifications", "sonnerie", "filleuls", "supprimer"];
 
 function useSave() {
   const { errorText } = useI18n();
@@ -601,7 +600,6 @@ export function SettingsPage() {
     apparence: l("Apparence", "Appearance"),
     notifications: "Notifications",
     sonnerie: l("Sonnerie", "Ringtone"),
-    publicites: l("Publicités", "Ads"),
     filleuls: l("Mes filleuls", "My referees"),
     supprimer: l("Supprimer le compte", "Delete the account"),
   };
@@ -629,7 +627,6 @@ export function SettingsPage() {
           {screen === "apparence" && <AppearanceSettings />}
           {screen === "notifications" && <CallRingingCard />}
           {screen === "sonnerie" && <SoundSettings />}
-          {screen === "publicites" && <AdsSettings />}
           {screen === "supprimer" && base !== "/admin" && <DeleteSettings user={u} />}
         </div>
       </div>
@@ -655,7 +652,6 @@ export function SettingsPage() {
         <Row to="#apparence" icon={Sun} label={titles.apparence} value={themeLabels(l)[choice]} />
         <Row to="#notifications" icon={Bell} label="Notifications" />
         <Row to="#sonnerie" icon={Music} label={titles.sonnerie} />
-        {base === "" && !inLingo && <Row to="#publicites" icon={Megaphone} label={titles.publicites} />}
         <Row onClick={() => setDoc("confidentialite")} icon={ShieldCheck} label={l("Confidentialité", "Privacy")} />
         <Row onClick={() => setDoc("remboursement")} icon={RotateCcw} label={l("Remboursement et annulation", "Refunds and cancellation")} />
         <Row onClick={() => setDoc("conditions")} icon={FileText} label={l("Conditions générales", "Terms and conditions")} />

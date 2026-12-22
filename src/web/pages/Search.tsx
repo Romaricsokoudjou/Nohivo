@@ -8,8 +8,6 @@ import { api, qs } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import type { ProCard as Pro } from "../lib/types";
 import { recordClick } from "../lib/smartSearch";
-import { useAds } from "../lib/ads";
-import { SponsoredResult } from "../components/SponsoredResult";
 import { KnownPressings } from "../components/KnownPressings";
 
 export function SearchPage() {
@@ -52,8 +50,6 @@ export function SearchPage() {
 
   const label = params.get("label") ?? params.get("q") ?? "";
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  // NOHIVO ADS: one sponsored result at the top of the first page, for the words searched.
-  const [ads] = useAds("search", 1, label || null, page === 1);
 
   // NOHIVO SMART SEARCH: what was understood from the phrase, as filters the client can remove.
   const u = data?.understood;
@@ -117,7 +113,6 @@ export function SearchPage() {
           {data && (
             <>
               <p className="mb-4 text-sm text-slate-600">{t("search.results", { n: data.total })}</p>
-              {ads[0] && <SponsoredResult ad={ads[0]} />}
               {data.results.length === 0 ? (
                 <div className="card p-8 text-center text-slate-600">{t("search.none")}</div>
               ) : (

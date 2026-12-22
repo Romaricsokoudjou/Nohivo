@@ -55,7 +55,6 @@ Sur l'Accueil : d'abord une barre de recherche (un pro, une course, un produit, 
 - Restaurants : commander un repas livré.
 - Location et immobilier : annonces de location et de vente.
 - Langues (LINGO côté élève) : réserver des cours avec des professeurs.
-- NOHIVO ADS : faire de la publicité dans NOHIVO (budget payé avec le portefeuille).
 ## Portefeuille
 - Partout (Boutique, restaurants, WORKERS, PLACE, courses), on paie par Mobile Money (MTN, Orange) par défaut, ou avec le portefeuille s'il contient assez. Mobile Money : on confirme sur son téléphone avec son code.
 - Recharge par MTN Mobile Money ou Orange Money (et carte bancaire sur la page de paiement), depuis Portefeuille.

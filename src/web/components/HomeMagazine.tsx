@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { ArrowRight, Search } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
@@ -8,8 +8,6 @@ import { homeServiceTiles } from "../lib/nohivoServices";
 import { homeBanners } from "../lib/banners";
 import { PartnerBanners } from "./PartnerBanners";
 import { BabyHomeBanner, FashionBanner, NewsBanners, ServicesBanner, SplitBanners } from "./HomeExtraBanners";
-import { api, fileUrl } from "../lib/api";
-import { openAd, useAds, type Ad } from "../lib/ads";
 
 const COVER_MS = 120_000;
 
@@ -82,19 +80,14 @@ function RotatingTile({ imgs, ms }: { imgs: string[]; ms: number }) {
 
 const BANNER_MS = 3_000;
 
-/** One slide of the banner row: an ad paid on NOHIVO ADS, or one of NOHIVO's own banners. */
-type Slide = { key: string; img: string; tag: string; title: string; sub: string; to?: string; ad?: Ad; sponsored: boolean };
+/** One slide of the banner row: one of NOHIVO's own banners (NOHIVO ADS was removed on 2026-12-22). */
+type Slide = { key: string; img: string; tag: string; title: string; sub: string; to: string };
 
-/** Full-width advertising banners that move on by themselves every three seconds and loop; a touch pauses them for a while.
- * Ads bought on NOHIVO ADS come first, marked « Sponsorisé », then NOHIVO's own banners. */
-function PromoBanners({ title, pick, ads }: { title: string; pick: (fr: string, en: string) => string; ads: Ad[] }) {
+/** Full-width banners that move on by themselves every three seconds and loop; a touch pauses them for a while. */
+function PromoBanners({ title, pick }: { title: string; pick: (fr: string, en: string) => string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
   const [index, setIndex] = useState(0);
-  const slides: Slide[] = [
-    ...ads.map((a) => ({ key: `ad-${a.id}`, img: fileUrl(a.imageKey) ?? "", tag: pick("Sponsorisé", "Sponsored"), title: a.title, sub: a.body ?? a.advertiser.name, ad: a, sponsored: true })),
-    ...homeBanners.map((b) => ({ key: b.id, img: photo(b.photo, 900, 400), tag: pick(b.tag[0], b.tag[1]), title: pick(b.title[0], b.title[1]), sub: pick(b.sub[0], b.sub[1]), to: b.to, sponsored: false })),
-  ];
+  const slides: Slide[] = homeBanners.map((b) => ({ key: b.id, img: photo(b.photo, 900, 400), tag: pick(b.tag[0], b.tag[1]), title: pick(b.title[0], b.title[1]), sub: pick(b.sub[0], b.sub[1]), to: b.to }));
   const count = useRef(slides.length);
   count.current = slides.length;
   useEffect(() => {
@@ -123,7 +116,7 @@ function PromoBanners({ title, pick, ads }: { title: string; pick: (fr: string, 
       {s.img && <img src={s.img} alt="" loading={i < 2 ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />}
       <span className="absolute inset-0 bg-gradient-to-r from-brand-950/90 via-brand-950/55 to-transparent" aria-hidden="true" />
       <span className="absolute inset-y-0 left-0 flex max-w-[72%] flex-col justify-center gap-1.5 px-5 text-left">
-        <span className={`w-fit rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide ${s.sponsored ? "bg-white/90 text-brand-800" : "bg-gold-300 text-brand-950"}`}>{s.tag}</span>
+        <span className="w-fit rounded-full bg-gold-300 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-brand-950">{s.tag}</span>
         <span className="line-clamp-2 font-display text-[22px] font-extrabold leading-tight text-white">{s.title}</span>
         <span className="line-clamp-2 text-sm leading-snug text-brand-50/90">{s.sub}</span>
         <span className="mt-1 inline-flex w-fit items-center gap-1 text-sm font-bold text-gold-200">{pick("Découvrir", "Discover")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
@@ -134,9 +127,7 @@ function PromoBanners({ title, pick, ads }: { title: string; pick: (fr: string, 
     <section className="mt-8">
       <h2 className="mx-4 font-display text-[23px] font-bold">{title}</h2>
       <div ref={ref} className="no-scrollbar mt-3 flex snap-x snap-mandatory overflow-x-auto">
-        {slides.map((s, i) => s.ad
-          ? <button key={s.key} type="button" onClick={() => openAd(s.ad!, navigate)} className="w-full shrink-0 snap-center px-3">{inner(s, i)}</button>
-          : <Link key={s.key} to={s.to!} className="w-full shrink-0 snap-center px-3">{inner(s, i)}</Link>)}
+        {slides.map((s, i) => <Link key={s.key} to={s.to} className="w-full shrink-0 snap-center px-3">{inner(s, i)}</Link>)}
       </div>
       <div className="mt-3 flex justify-center gap-1.5" aria-hidden="true">
         {slides.map((s, i) => (
@@ -147,37 +138,11 @@ function PromoBanners({ title, pick, ads }: { title: string; pick: (fr: string, 
   );
 }
 
-/** Asked once to a signed-in person: ads after their interests, yes or no. The answer can change in Paramètres › Publicités. */
-function AdsConsentCard({ pick }: { pick: (fr: string, en: string) => string }) {
-  const { user } = useAuth();
-  const [ask, setAsk] = useState(false);
-  useEffect(() => {
-    if (!user) return;
-    api.get<{ consent: boolean | null }>("/me/ads/settings").then((r) => setAsk(r.consent === null)).catch(() => setAsk(false));
-  }, [user]);
-  if (!ask) return null;
-  const answer = (consent: boolean) => { setAsk(false); void api.put("/me/ads/consent", { consent }).catch(() => undefined); };
-  return (
-    <section className="mx-3 mt-8 rounded-[22px] border border-slate-200/80 bg-white p-4">
-      <p className="font-display text-lg font-bold leading-snug text-ink">{pick("Des pubs selon ce qui vous intéresse ?", "Ads based on what interests you?")}</p>
-      <p className="mt-1 text-sm text-slate-500">
-        {pick("Vos recherches et vos commandes sur NOHIVO, jamais vendues.", "Your searches and orders on NOHIVO, never sold.")}{" "}
-        <Link to="/confidentialite" className="font-semibold text-brand-700 underline">{pick("Confidentialité", "Privacy")}</Link>
-      </p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => answer(true)} className="btn-primary h-11 rounded-xl">{pick("Oui", "Yes")}</button>
-        <button type="button" onClick={() => answer(false)} className="btn-outline h-11 rounded-xl">{pick("Non merci", "No thanks")}</button>
-      </div>
-    </section>
-  );
-}
-
 /** Phone home page: search, the ten services, then the cover and the banners (made simpler on 2026-12-21). */
 export function HomeMagazine() {
   const { lang } = useI18n();
   const { user } = useAuth();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const [homeAds] = useAds("home", 3);
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? l("Bonjour", "Good morning") : hour < 18 ? l("Bon après-midi", "Good afternoon") : l("Bonsoir", "Good evening");
@@ -229,8 +194,7 @@ export function HomeMagazine() {
       </section>
 
       {/* Advertising banners */}
-      <AdsConsentCard pick={l} />
-      <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} ads={homeAds} />
+      <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} />
 
       {/* What went online lately, then one row in two halves: Boutique (6) and professionals (8) */}
       <NewsBanners pick={l} />
