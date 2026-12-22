@@ -51,6 +51,37 @@ function TabLink({ tab, pathname, dark = false, ride = false }: { tab: Tab; path
   );
 }
 
+/**
+ * A tab of the NOHIVO bar (Romaric, 2026-12-22: « Inspire toi de ça, juste du visuel… NOHIVO doit être unique »):
+ * the open tab grows into a green pill with its gold icon and its name, the others are icons alone.
+ */
+function PillTab({ tab, pathname }: { tab: Tab; pathname: string }) {
+  const { to, label, icon: Icon, end, badge, alsoActive } = tab;
+  return (
+    <NavLink to={to} end={end} aria-label={label} title={label}
+      className={({ isActive }) => `nv-pill-tab flex h-12 min-w-0 items-center justify-center rounded-full transition-[background-color,padding,color] duration-300 ${isActive || alsoActive?.includes(pathname)
+        ? "nv-pill-on gap-1.5 bg-brand-700 px-3.5 text-white"
+        : "w-12 shrink-0 text-slate-500 hover:text-brand-700"}`}>
+      {({ isActive: linkActive }) => {
+        const isActive = linkActive || !!alsoActive?.includes(pathname);
+        return (
+          <>
+            <span className="relative shrink-0">
+              <Icon className={`h-[22px] w-[22px] ${isActive ? "text-gold-300" : ""}`} strokeWidth={isActive ? 2.3 : 1.8} aria-hidden="true" />
+              {!!badge && badge > 0 && (
+                <span className="absolute -right-2 -top-1.5 min-w-[16px] rounded-full bg-gold-400 px-1 text-center text-[10px] font-bold leading-4 text-brand-950 ring-2 ring-white">
+                  {badge > 99 ? "99+" : badge}
+                </span>
+              )}
+            </span>
+            {isActive && <span className="min-w-0 truncate text-[13px] font-semibold">{label}</span>}
+          </>
+        );
+      }}
+    </NavLink>
+  );
+}
+
 /** Bottom navigation shown on phones, as in a native app. */
 export function MobileTabBar({ ride = false }: { unread?: number; ride?: boolean }) {
   const { lang } = useI18n();
@@ -141,14 +172,17 @@ export function MobileTabBar({ ride = false }: { unread?: number; ride?: boolean
       />
       <nav
         aria-label={l("Navigation principale", "Main navigation")}
-        className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden ${open ? "go-open" : ""}`}
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        className={`fixed inset-x-0 bottom-0 z-40 px-2.5 md:hidden ${open ? "go-open" : ""}`}
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 8px)" }}
       >
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
-          {left.map((t) => <li key={t.to} className="min-w-0"><TabLink tab={t} pathname={pathname} /></li>)}
-          <li className="relative h-14 min-w-0">
-            {/* The three options, hidden behind GO until it is tapped. */}
-            <div className="absolute left-1/2 top-0 h-0 w-0">
+        {/* A white pill floating above the page, GO standing in its middle. */}
+        <div className="nv-pill-bar relative mx-auto flex h-16 max-w-lg items-center rounded-full border border-slate-200 bg-white px-2 shadow-[0_10px_30px_-12px_rgba(6,26,20,0.45)]">
+          <ul className="flex min-w-0 flex-1 items-center justify-around gap-1">
+            {left.map((t) => <li key={t.to} className="min-w-0"><PillTab tab={t} pathname={pathname} /></li>)}
+          </ul>
+          <div className="relative h-16 w-[76px] shrink-0">
+            {/* The four options, hidden behind GO until it is tapped. */}
+            <div className="absolute left-1/2 top-1 h-0 w-0">
               {FAN.map((o, i) => (
                 <NavLink
                   key={o.to}
@@ -168,21 +202,23 @@ export function MobileTabBar({ ride = false }: { unread?: number; ride?: boolean
                 </NavLink>
               ))}
             </div>
-            <span className="absolute left-1/2 -top-6 -translate-x-1/2">
+            <span className="absolute left-1/2 -top-5 -translate-x-1/2">
               <button
                 key={boing}
                 type="button"
                 onClick={tapGo}
                 aria-label="GO"
                 aria-expanded={open}
-                className={`go-btn flex h-[66px] w-[66px] items-center justify-center rounded-full font-display text-xl font-extrabold tracking-wide text-gold-300 ${boing ? "go-boing" : ""}`}
+                className={`go-btn flex h-[64px] w-[64px] items-center justify-center rounded-full font-display text-xl font-extrabold tracking-wide text-gold-300 ${boing ? "go-boing" : ""}`}
               >
                 GO
               </button>
             </span>
-          </li>
-          {right.map((t) => <li key={t.to} className="min-w-0"><TabLink tab={t} pathname={pathname} /></li>)}
-        </ul>
+          </div>
+          <ul className="flex min-w-0 flex-1 items-center justify-around gap-1">
+            {right.map((t) => <li key={t.to} className="min-w-0"><PillTab tab={t} pathname={pathname} /></li>)}
+          </ul>
+        </div>
       </nav>
     </>
   );
