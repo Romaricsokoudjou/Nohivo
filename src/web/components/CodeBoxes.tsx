@@ -65,7 +65,7 @@ export function ResendCountdown({ onResend, busy, restartKey }: { onResend: () =
     return (
       <p className="text-center text-sm text-slate-600">
         {lang === "en" ? "New code in " : "Nouveau code dans "}
-        <span className="font-semibold text-gold-700">0:{String(left).padStart(2, "0")}</span>
+        <span className="font-semibold text-gold-700">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span>
       </p>
     );
   }
