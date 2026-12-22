@@ -1,4 +1,5 @@
 import { adminApprovalRoutes, moneyGate } from "./routes/adminApprovals";
+import { adminZoneMessageRoutes } from "./routes/adminZoneMessages";
 import { adminProPanelRoutes } from "./routes/proPanel";
 import { performanceAdminRoutes, performanceRoutes } from "./routes/performance";
 import { sendSubscriptionNotices } from "./lib/subscriptions";
@@ -127,6 +128,7 @@ api.route("/admin/pressing-rates", adminPressingRateRoutes);
 api.route("/join", joinRoutes);
 api.route("/admin/join", joinAdminRoutes);
 api.route("/admin/approvals", adminApprovalRoutes(api));
+api.route("/admin/zone-messages", adminZoneMessageRoutes);
 api.route("/known", knownBusinessRoutes);
 api.route("/admin/known", adminKnownBusinessRoutes);
 api.route("/admin/pro-panel", adminProPanelRoutes);

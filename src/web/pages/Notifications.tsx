@@ -57,6 +57,8 @@ export function NotificationsPage() {
               <li key={n.id}>
                 {n.link?.startsWith("/") ? (
                   <Link to={n.link} className="flex gap-3 px-4 py-4 transition hover:bg-brand-50">{inner}</Link>
+                ) : n.link?.startsWith("https://") ? (
+                  <a href={n.link} target="_blank" rel="noopener noreferrer" className="flex gap-3 px-4 py-4 transition hover:bg-brand-50">{inner}</a>
                 ) : (
                   <div className="flex gap-3 px-4 py-4">{inner}</div>
                 )}
