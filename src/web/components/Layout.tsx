@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, Building2, ChartLine, Info, ClipboardList, LayoutDashboard, LogOut, Menu, Search, Smartphone, Star, UserRound, Wallet } from "lucide-react";
+import { Activity, Bell, Building2, ChartLine, Info, ClipboardList, LayoutDashboard, LogOut, Menu, Search, Smartphone, Star, UserRound, Wallet, Handshake } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileTabBar } from "./MobileTabBar";
 import { SiteLinks } from "./SiteLinks";
@@ -133,6 +133,7 @@ export function Layout() {
         user && { to: "/portefeuille", label: l("Portefeuille", "Wallet"), icon: Wallet },
         user?.roles.includes("company_member") && { to: "/entreprise", label: l("Entreprise", "Company"), icon: Building2 },
         !isMobileApp() && { to: "/application", label: l("Application", "App"), icon: Smartphone },
+        { to: "/rejoindre", label: l("Rejoindre NOHIVO", "Join NOHIVO"), icon: Handshake },
         { to: "/a-propos", label: l("À propos", "About"), icon: Info },
       ] as MaybeItem[])
   ).filter((x): x is MenuItem => !!x);

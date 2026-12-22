@@ -69,6 +69,9 @@ Sur l'Accueil : d'abord une barre de recherche (un pro, une course, un produit, 
 - Mon compte : portefeuille, carte de membre, commandes, activité, réseau et gains.
 - Paramètres : nom, photo de profil, mot de passe, double vérification, langue, notifications, Mes filleuls.
 - Parrainage : chaque membre a un code (son numéro de membre) ; il devient actif une fois le compte vérifié ; « Mes filleuls » montre les personnes parrainées et les gains.
+- Le bouton « Parrainer » (Mon compte, bannières « Gagnez avec NOHIVO ») concerne le parrainage. Un « partenaire » NOHIVO est une entreprise ou une organisation qui collabore avec NOHIVO ; on n'appelle jamais un chauffeur, un livreur ou un professionnel « partenaire ».
+- Rejoindre NOHIVO (menu ☰ › Rejoindre NOHIVO, nohivo.space/rejoindre) : chauffeur ou livreur → installer NOHIVO RIDE ; professionnel WORKERS → installer NOHIVO WORKERS ; HOME SERVICES (ménage, garde d'enfants, cuisine, jardin) → la candidature se fait dans NOHIVO WORKERS ; une entreprise → formulaire « Devenir partenaire », l'équipe répond par e-mail ou téléphone. L'inscription des pros se fait toujours dans leur application.
+- Contacts de NOHIVO : Contact@nohivo.space et Nohivopro@gmail.com, plus le WhatsApp, le téléphone, le bureau et les réseaux sociaux affichés sur la page Rejoindre NOHIVO quand l'administration les a renseignés. Ne jamais inventer un numéro ou une adresse.
 
 # NOHIVO WORKERS (professionnels)
 - Côté client (case WORKERS, /workers) : une barre de recherche et la liste des services. On touche un service, puis « À domicile » ou « À l'atelier ». NOHIVO prend la position du téléphone et affiche un seul prix : prix de départ du service (5 000 FCFA par défaut, fixé par l'administrateur) plus, à domicile, le déplacement du Workers (150 FCFA le km depuis le Workers le plus proche, 2 000 FCFA au plus ; rien à l'atelier). On donne l'adresse (à domicile) et, si on veut, le besoin, puis « Commander ».

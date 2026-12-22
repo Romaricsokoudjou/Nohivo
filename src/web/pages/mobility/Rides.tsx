@@ -234,9 +234,9 @@ export function RideDetailPage() {
               <p className="text-sm font-semibold text-brand-900">
                 {flash ? l("Votre livreur a beaucoup de retard.", "Your rider is very late.") : l("Votre chauffeur a beaucoup de retard.", "Your driver is very late.")}
               </p>
-              <p className="text-xs text-slate-600">{l("Vous pouvez annuler sans frais. Nous cherchons aussitôt un autre partenaire.", "You can cancel without fees. We look for another partner at once.")}</p>
+              <p className="text-xs text-slate-600">{l("Vous pouvez annuler sans frais. Nous cherchons aussitôt quelqu'un d'autre.", "You can cancel without fees. We look for someone else at once.")}</p>
               <button className="btn-gold w-full" disabled={action.busy}
-                onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/release-late`, {}), l("Recherche d'un autre partenaire.", "Looking for another partner."))}>
+                onClick={() => act(() => api.post(`/mobility/rides/${ride.id}/release-late`, {}), l("Recherche de quelqu'un d'autre.", "Looking for someone else."))}>
                 {flash ? l("ANNULER SANS FRAIS ET RECHERCHER UN AUTRE LIVREUR", "CANCEL WITHOUT FEES AND FIND ANOTHER RIDER") : l("ANNULER SANS FRAIS ET RECHERCHER UN AUTRE CHAUFFEUR", "CANCEL WITHOUT FEES AND FIND ANOTHER DRIVER")}
               </button>
             </section>

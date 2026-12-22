@@ -61,6 +61,8 @@ function ProWelcome() {
         <div className="mt-10 flex w-full flex-col gap-3">
           <Link to={PRO_SIGNUP_PATH} className="btn-gold w-full py-3 text-base">{l("Créer mon compte professionnel", "Create my professional account")}</Link>
           <Link to="/connexion?next=/pro" className="btn w-full border border-white/25 py-3 text-base text-white hover:bg-white/10">{l("J'ai déjà un compte", "I already have an account")}</Link>
+          {/* HOME SERVICES applications are made in NOHIVO WORKERS (Romaric, 2026-12-22). */}
+          <Link to="/pro/home-services" className="mt-2 text-sm font-semibold text-gold-300 hover:underline">{l("Travailler à domicile avec HOME SERVICES", "Work in homes with HOME SERVICES")}</Link>
         </div>
       </div>
     </div>
@@ -182,6 +184,35 @@ function Figure({ icon: Icon, label, value }: { icon: typeof Star; label: string
   );
 }
 
+/**
+ * A signed-in account with no professional profile: a HOME SERVICES candidate goes back to their file; anyone else
+ * chooses between the WORKERS sign-up and the HOME SERVICES application (both in NOHIVO WORKERS, Romaric 2026-12-22).
+ */
+function ChooseProPath() {
+  const { lang } = useI18n();
+  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
+  const [candidate, setCandidate] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.get<{ candidate: unknown }>("/care/me/candidate").then((r) => setCandidate(!!r.candidate)).catch(() => setCandidate(false));
+  }, []);
+  if (candidate === null) return <Spinner />;
+  if (candidate) return <Navigate to="/pro/home-services" replace />;
+  return (
+    <div className="mx-auto flex max-w-xl flex-col gap-3 px-4 py-10">
+      <Link to={PRO_SIGNUP_PATH} className="card flex items-center justify-between gap-3 p-5 hover:border-brand-700">
+        <span><span className="block font-display text-lg font-bold text-ink">{l("Professionnel WORKERS", "WORKERS professional")}</span>
+          <span className="block text-sm text-slate-600">{l("Artisans, techniciens, indépendants", "Craftspeople, technicians, freelancers")}</span></span>
+        <ArrowRight className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
+      </Link>
+      <Link to="/pro/home-services" className="card flex items-center justify-between gap-3 p-5 hover:border-brand-700">
+        <span><span className="block font-display text-lg font-bold text-ink">HOME SERVICES</span>
+          <span className="block text-sm text-slate-600">{l("Ménage, garde d'enfants, cuisine, jardin", "Housekeeping, childcare, cooking, garden")}</span></span>
+        <ArrowRight className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
+
 /** Home screen of NOHIVO PRO. */
 export function ProHomePage() {
   const { user, loading } = useAuth();
@@ -197,7 +228,7 @@ export function ProHomePage() {
   if (!data.profile) {
     // The clients' app never creates professional accounts; everywhere else, NOHIVO WORKERS included, the guided sign-up opens.
     if (isClientApp()) return <div className="mx-auto max-w-2xl px-4 py-10"><ProSignupOnWeb /></div>;
-    return <Navigate to={PRO_SIGNUP_PATH} replace />;
+    return <ChooseProPath />;
   }
 
   const p = data.profile;

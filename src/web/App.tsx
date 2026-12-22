@@ -29,6 +29,8 @@ import { AdminKnownClaims } from "./pages/admin/AdminKnownClaims";
 import { AdminPressingRates } from "./pages/admin/AdminPressingRates";
 import { AdminTradeProposals, AdminWorkersRates } from "./pages/admin/AdminWorkers";
 import { AdminCatalog } from "./pages/admin/AdminCatalog";
+import { AdminJoin } from "./pages/admin/AdminJoin";
+import { JoinPage, PartnerRequestPage } from "./pages/join/Join";
 import { AdminUsers } from "./pages/admin/AdminUsers";
 import { AdminCountries } from "./pages/admin/AdminCountries";
 import { AdminCommissions } from "./pages/admin/AdminCommissions";
@@ -149,6 +151,11 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** The HOME SERVICES application lives in NOHIVO WORKERS; elsewhere its former address opens REJOINDRE NOHIVO. */
+function CareApplyMoved() {
+  return <Navigate to={isProApp() ? "/pro/home-services" : "/rejoindre#home-services"} replace />;
+}
+
 /** Professionals land on their professional space; clients and visitors on the consumer home page. */
 function HomeOrProSpace() {
   const { loading } = useAuth();
@@ -267,7 +274,12 @@ export function App() {
         <Route path="care/conditions" element={<CareTermsPage />} />
         <Route path="care/demande" element={<RequireAuth><CareRequestPage /></RequireAuth>} />
         <Route path="care/demandes" element={<RequireAuth><MyCareRequestsPage /></RequireAuth>} />
-        <Route path="care/candidater" element={<RequireAuth><CareCandidatePage /></RequireAuth>} />
+        {/* HOME SERVICES applications moved into NOHIVO WORKERS (Romaric, 2026-12-22): the former address leads there or to REJOINDRE NOHIVO. */}
+        <Route path="care/candidater" element={<CareApplyMoved />} />
+        <Route path="pro/home-services" element={<RequireAuth><CareCandidatePage /></RequireAuth>} />
+        {/* REJOINDRE NOHIVO: drivers, couriers, WORKERS, HOME SERVICES and companies' partnerships (2026-12-22). */}
+        <Route path="rejoindre" element={<JoinPage />} />
+        <Route path="rejoindre/partenaire" element={<PartnerRequestPage />} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="inscription" element={<RegisterPage />} />
@@ -374,6 +386,7 @@ export function App() {
         <Route path="workers-prix" element={<AdminWorkersRates />} />
         <Route path="workers-services" element={<AdminTradeProposals />} />
         <Route path="catalogue" element={<AdminCatalog />} />
+        <Route path="rejoindre" element={<AdminJoin />} />
         <Route path="recherche" element={<Lazy><AdminSearch /></Lazy>} />
         <Route path="publicites" element={<Lazy><AdminAds /></Lazy>} />
         <Route path="langues" element={<AdminLessons />} />

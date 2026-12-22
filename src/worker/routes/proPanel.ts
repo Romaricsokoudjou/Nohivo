@@ -157,7 +157,7 @@ adminProPanelRoutes.post("/:kind/:id/remove", async (c) => {
       case "care":
         await tx.execute(sql`UPDATE care_candidates SET status = 'suspended', status_reason = ${reason}, suspended_at = now(), suspended_by = ${actor.id},
           updated_at = now() WHERE id = ${id}`);
-        link = "/care/candidater";
+        link = "/pro/home-services";
         break;
     }
   });

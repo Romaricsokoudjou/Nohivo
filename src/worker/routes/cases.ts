@@ -32,7 +32,7 @@ const SUSPENSION_DAYS = 30;
 const BONUS_THRESHOLD_KEY = "monthly_bonus_threshold";
 const DEFAULT_BONUS_THRESHOLD = 150;
 const LABEL: Record<Subject, string> = { pro: "NOHIVO WORKERS", care: "NOHIVO HOME SERVICES" };
-const HOME: Record<Subject, string> = { pro: "/pro", care: "/care/candidater" };
+const HOME: Record<Subject, string> = { pro: "/pro", care: "/pro/home-services" };
 
 /** Reports made by clients against a professional (alias pp): reports on the profile and complaints on its jobs. */
 const proReportsSql = sql`(

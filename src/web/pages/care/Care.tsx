@@ -103,7 +103,7 @@ export function CarePage() {
             <Link to="/care/demandes" className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">
               {l("Mes demandes HOME SERVICES", "My HOME SERVICES requests")}
             </Link>
-            <Link to="/care/candidater" className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">
+            <Link to="/rejoindre#home-services" className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">
               {l("Travailler à domicile avec NOHIVO", "Work in homes with NOHIVO")}
             </Link>
           </div>

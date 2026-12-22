@@ -23,6 +23,7 @@ import { referenceRoutes } from "./routes/reference";
 import { myProRoutes, proRoutes } from "./routes/pros";
 import { adminKnownBusinessRoutes, knownBusinessRoutes, myClaimRoutes, placeClaimRoutes } from "./routes/knownBusinesses";
 import { adminPressingRateRoutes, pressingRateRoutes } from "./routes/pressingRates";
+import { joinAdminRoutes, joinRoutes } from "./routes/join";
 import { adminRoutes } from "./routes/admin";
 import { adminSearchRoutes } from "./routes/searchAdmin";
 import { meRoutes } from "./routes/me";
@@ -124,6 +125,8 @@ api.route("/ref", referenceRoutes);
 api.route("/pros", proRoutes);
 api.route("/pressing-rates", pressingRateRoutes);
 api.route("/admin/pressing-rates", adminPressingRateRoutes);
+api.route("/join", joinRoutes);
+api.route("/admin/join", joinAdminRoutes);
 api.route("/known", knownBusinessRoutes);
 api.route("/admin/known", adminKnownBusinessRoutes);
 api.route("/admin/pro-panel", adminProPanelRoutes);
@@ -308,6 +311,16 @@ for (const path of ["/place", "/place/*"]) app.get(path, placePage);
 // so the icon added from /lingo opened NOHIVO.
 const lingoPage = appPage({ manifest: "/lingo.webmanifest", icon: "/icons/lingo-apple-touch-icon.png", name: "NOHIVO LINGO", title: "NOHIVO LINGO - Les langues nous rapprochent." });
 for (const path of ["/lingo", "/lingo/*"]) app.get(path, lingoPage);
+
+// REJOINDRE NOHIVO: its own title and description for search engines and shared links, in the NOHIVO frame.
+app.get("/rejoindre", async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  if (!(res.headers.get("Content-Type") ?? "").includes("text/html")) return res;
+  return new HTMLRewriter()
+    .on("title", { element: (el) => { el.setInnerContent("Rejoindre NOHIVO - Chauffeurs, livreurs, WORKERS, HOME SERVICES et partenaires"); } })
+    .on('meta[name="description"]', { element: (el) => { el.setAttribute("content", "Devenez chauffeur, livreur, professionnel WORKERS ou HOME SERVICES avec NOHIVO, ou proposez un partenariat à votre entreprise. Contact : Contact@nohivo.space."); } })
+    .transform(res);
+});
 
 // Everything else is the web application.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
