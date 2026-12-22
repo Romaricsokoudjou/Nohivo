@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { BriefcaseBusiness } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { photo } from "../lib/photos";
 
 /**
  * Welcome screen of the NOHIVO app for someone not signed in (Romaric, 2026-12-22 : « La première afiche doit être du genre,
  * inspire toi juste de ceci … Dois unique, evolue et garde notre esprit »): real photos of people of every origin in turn,
- * then « Se connecter » and « Créer un compte ».
+ * then « Se connecter » and « Créer un compte ». Clients only: no line for pros here (« ceux qui veulent travailler avec NOHIVO
+ * doivent écouter de bouche à oreille », 2026-12-22).
  */
 const SLIDES = [
   "photo-1542278881-48c06d8c8286", // woman, Lagos
@@ -55,7 +55,7 @@ export function WelcomePage() {
       </div>
 
       <h1 className="mt-6 text-center font-display text-[1.7rem] font-bold leading-tight text-ink">
-        {en ? "All of NOHIVO, in one app" : "Tout NOHIVO, dans une seule appli"}
+        {en ? "Your everyday life, one tap away" : "Votre quotidien, à portée de main"}
       </h1>
       <p className="mt-2 text-center text-slate-600">
         {en ? "A pro, a ride, a meal, a purchase: wherever you are." : "Un pro, une course, un repas, un achat : partout où vous êtes."}
@@ -65,12 +65,7 @@ export function WelcomePage() {
         <Link to="/connexion" className="btn-primary w-full">{en ? "Log in" : "Se connecter"}</Link>
         <Link to="/inscription" className="btn w-full border-2 border-gold-400 bg-white font-semibold text-brand-800">{en ? "Create an account" : "Créer un compte"}</Link>
       </div>
-      <p className="mt-4 flex items-center justify-center gap-1.5 text-sm text-slate-700">
-        <BriefcaseBusiness className="h-4 w-4" aria-hidden="true" />
-        {en ? "I am a pro: " : "Je suis un pro : "}
-        <Link to="/rejoindre" className="font-semibold text-gold-700">{en ? "Join NOHIVO" : "Rejoindre NOHIVO"}</Link>
-      </p>
-      <p className="mt-3 text-center text-xs text-slate-500">
+      <p className="mt-5 text-center text-xs text-slate-500">
         <Link to="/a-propos">{en ? "About" : "À propos"}</Link> · <Link to="/confidentialite">{en ? "Privacy" : "Confidentialité"}</Link> · <Link to="/conditions">{en ? "Terms" : "Conditions"}</Link>
       </p>
     </div>
