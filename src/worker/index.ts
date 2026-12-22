@@ -30,7 +30,6 @@ import { adminSearchRoutes } from "./routes/searchAdmin";
 import { meRoutes } from "./routes/me";
 import { hostDecision } from "./lib/hosts";
 import { appUpdateRoutes, appVersionRoutes } from "./routes/appUpdate";
-import { myPasskeyRoutes, passkeyAuthRoutes } from "./routes/passkeys";
 import { jobsRoutes } from "./routes/jobs";
 import { adminMissionRoutes, missionRoutes } from "./routes/missions";
 import { runDueMissions } from "./lib/missions";
@@ -119,7 +118,6 @@ api.use(async (c, next) => {
 });
 
 api.get("/health", (c) => c.json({ ok: true }));
-api.route("/auth/passkey", passkeyAuthRoutes);
 api.route("/auth/2fa", twoFactorRoutes);
 api.route("/auth", authRoutes);
 api.route("/ref", referenceRoutes);
@@ -182,7 +180,6 @@ api.route("/food", foodRoutes);
 api.route("/care", careRoutes);
 api.route("/admin/care", careAdminRoutes);
 api.route("/me/push", pushRoutes);
-api.route("/me/passkeys", myPasskeyRoutes);
 api.route("/me/performance", performanceRoutes);
 api.route("/me/app-update", appUpdateRoutes);
 api.route("/me", meRoutes);

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import {
-  ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, FileText, Fingerprint, Globe, ImagePlus, KeyRound, LogOut, Mail,
+  ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, FileText, Globe, ImagePlus, KeyRound, LogOut, Mail,
   MapPin, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -21,13 +21,12 @@ import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme, type ThemeChoice } from "../lib/theme";
 import { useCities, useCountries, flag } from "../lib/ref";
-import { addPasskey, passkeyCancelled, passkeysAvailable } from "../lib/passkeys";
 import type { User } from "../lib/types";
 import { appBase } from "../lib/appBase";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
-type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "biometrie" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "filleuls" | "supprimer";
-const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "biometrie", "double-verification", "langue", "apparence", "notifications", "sonnerie", "filleuls", "supprimer"];
+type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "filleuls" | "supprimer";
+const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "double-verification", "langue", "apparence", "notifications", "sonnerie", "filleuls", "supprimer"];
 
 function useSave() {
   const { errorText } = useI18n();
@@ -379,77 +378,6 @@ function PasswordSettings() {
   );
 }
 
-interface PasskeyRow { id: string; deviceName: string | null; createdAt: string; lastUsedAt: string | null }
-
-/** Fingerprint or face sign-in on this device (passkeys), and the list of devices that have it. */
-function BiometricSettings() {
-  const { lang, errorText } = useI18n();
-  const l = (fr: string, en: string) => (lang === "en" ? en : fr);
-  const [available, setAvailable] = useState<boolean | null>(null);
-  const [keys, setKeys] = useState<PasskeyRow[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
-  const load = () => api.get<{ passkeys: PasskeyRow[] }>("/me/passkeys").then((r) => setKeys(r.passkeys)).catch(() => setKeys([]));
-  useEffect(() => { void passkeysAvailable().then(setAvailable); void load(); }, []);
-
-  const add = async () => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      await addPasskey();
-      await load();
-      setMsg({ kind: "success", text: l("Activée sur cet appareil.", "Turned on for this device.") });
-    } catch (e) {
-      if (!passkeyCancelled(e)) setMsg({ kind: "error", text: e instanceof ApiRequestError ? errorText(e.code) : l("L'appareil a refusé. Réessayez.", "The device refused. Try again.") });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async (id: string) => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      await api.del(`/me/passkeys/${id}`);
-      await load();
-    } catch (e) {
-      setMsg({ kind: "error", text: errorText((e as ApiRequestError).code) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "short", year: "numeric" });
-
-  return (
-    <div className="space-y-4">
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      <div className="flex items-center gap-3 rounded-xl bg-brand-50 p-4">
-        <Fingerprint className="h-7 w-7 shrink-0 text-brand-700" aria-hidden="true" />
-        <p className="text-sm text-slate-700">{l("Connectez-vous avec votre empreinte ou votre visage, sans mot de passe.", "Sign in with your fingerprint or face, without a password.")}</p>
-      </div>
-      {available === false ? (
-        <p className="text-sm text-slate-600">{l("Pas disponible sur cet appareil. Ouvrez nohivo.space dans le navigateur de votre téléphone.", "Not available on this device. Open nohivo.space in your phone's browser.")}</p>
-      ) : (
-        <button type="button" className="btn-primary w-full" disabled={busy || available === null} onClick={add}>
-          <Fingerprint className="h-4 w-4" aria-hidden="true" />{l("Activer sur cet appareil", "Turn on for this device")}
-        </button>
-      )}
-      {!!keys?.length && (
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-          {keys.map((k) => (
-            <li key={k.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-              <span>
-                <span className="block font-medium text-slate-800">{k.deviceName ?? l("Appareil", "Device")}</span>
-                <span className="text-xs text-slate-500">{date(k.lastUsedAt ?? k.createdAt)}</span>
-              </span>
-              <button type="button" className="text-sm font-medium text-red-700" disabled={busy} onClick={() => remove(k.id)}>{l("Retirer", "Remove")}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 function ChoiceList<T extends string>({ items, value, onPick }: { items: { id: T; label: string; icon?: LucideIcon }[]; value: T; onPick: (id: T) => void }) {
   return (
     <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -594,7 +522,6 @@ export function SettingsPage() {
     whatsapp: "WhatsApp",
     pays: l("Pays et ville", "Country and city"),
     "mot-de-passe": l("Mot de passe", "Password"),
-    biometrie: l("Empreinte ou visage", "Fingerprint or face"),
     "double-verification": l("Double vérification", "Double verification"),
     langue: l("Langue", "Language"),
     apparence: l("Apparence", "Appearance"),
@@ -621,7 +548,6 @@ export function SettingsPage() {
           {screen === "whatsapp" && <WhatsAppSettings user={u} />}
           {screen === "pays" && <PlaceSettings user={u} />}
           {screen === "mot-de-passe" && <PasswordSettings />}
-          {screen === "biometrie" && <BiometricSettings />}
           {screen === "double-verification" && <TwoFactorSettings />}
           {screen === "langue" && <LanguageSettings />}
           {screen === "apparence" && <AppearanceSettings />}
@@ -644,7 +570,6 @@ export function SettingsPage() {
       </Group>
       <Group title={l("Sécurité", "Security")}>
         <Row to="#mot-de-passe" icon={KeyRound} label={titles["mot-de-passe"]} />
-        <Row to="#biometrie" icon={Fingerprint} label={titles.biometrie} />
         <Row to="#double-verification" icon={ShieldCheck} label={titles["double-verification"]} value={u.security?.twoFactor ? l("Activée", "On") : undefined} />
       </Group>
       <Group title={l("Préférences", "Preferences")}>

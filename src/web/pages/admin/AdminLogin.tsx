@@ -69,7 +69,7 @@ export function AdminLoginPage() {
       <p className="mt-1 text-sm text-slate-600">{en ? "Reserved for NOHIVO administrators." : "Réservée aux administrateurs NOHIVO."}</p>
       <form onSubmit={submit} className="mt-6 space-y-4">
         {error && <Alert>{error}</Alert>}
-        <Field label={en ? "E-mail or phone" : "E-mail ou téléphone"}>
+        <Field label={en ? "E-mail or identifier" : "E-mail ou identifiant"}>
           <input className="input" autoComplete="username" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
         </Field>
         <Field label={en ? "Password" : "Mot de passe"}>

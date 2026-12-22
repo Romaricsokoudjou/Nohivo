@@ -203,11 +203,12 @@ authRoutes.post("/login", async (c) => {
   }
   await requireTurnstile(c);
 
+  // « Une personne peut se connecter uniquement avec son adresse e-mail ou son identifiant, jamais son numéro de téléphone » (Romaric, 2026-12-22).
   const isEmail = identifier.includes("@");
   const rows = await db.execute<AccountRow & { password_hash: string }>(
     isEmail
       ? sql`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM users WHERE lower(email) = ${identifier.toLowerCase()}`
-      : sql`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM users WHERE phone = ${identifier.replace(/\s+/g, "")}`,
+      : sql`SELECT ${ACCOUNT_COLUMNS}, password_hash FROM users WHERE member_id = ${identifier.replace(/\s+/g, "").toUpperCase()}`,
   );
   const row = rows[0];
   // Same answer for unknown account and wrong password.
@@ -254,13 +255,13 @@ const maskEmail = (email: string) => {
   return `${name.slice(0, 2)}***@${domain}`;
 };
 
-/** Account found by e-mail address or login phone. */
+/** Account found by e-mail address or identifier (member number); never by phone. */
 async function accountByIdentifier(db: AppEnv["Variables"]["db"], identifier: string) {
   const id = identifier.trim();
   const rows = await db.execute<AccountRow>(
     id.includes("@")
       ? sql`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE lower(email) = ${id.toLowerCase()}`
-      : sql`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE phone = ${id.replace(/\s+/g, "")}`,
+      : sql`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE member_id = ${id.replace(/\s+/g, "").toUpperCase()}`,
   );
   return rows[0] ?? null;
 }
