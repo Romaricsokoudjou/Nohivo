@@ -31,6 +31,7 @@ import { AdminTradeProposals, AdminWorkersRates } from "./pages/admin/AdminWorke
 import { AdminCatalog } from "./pages/admin/AdminCatalog";
 import { AdminJoin } from "./pages/admin/AdminJoin";
 import { JoinPage, PartnerRequestPage } from "./pages/join/Join";
+import { JobPage, JobsPage } from "./pages/join/Jobs";
 import { AdminUsers } from "./pages/admin/AdminUsers";
 import { AdminCountries } from "./pages/admin/AdminCountries";
 import { AdminCommissions } from "./pages/admin/AdminCommissions";
@@ -280,6 +281,8 @@ export function App() {
         {/* REJOINDRE NOHIVO: drivers, couriers, WORKERS, HOME SERVICES and companies' partnerships (2026-12-22). */}
         <Route path="rejoindre" element={<JoinPage />} />
         <Route path="rejoindre/partenaire" element={<PartnerRequestPage />} />
+        <Route path="rejoindre/emplois" element={<JobsPage />} />
+        <Route path="rejoindre/emplois/:id" element={<JobPage />} />
         <Route path="connexion" element={<LoginPage />} />
         <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
         <Route path="inscription" element={<RegisterPage />} />

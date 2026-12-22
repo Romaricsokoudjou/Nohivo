@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { ArrowRight, Bike, Building2, Car, Download, HeartHandshake, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bike, Briefcase, Building2, Car, Download, HeartHandshake, Wrench, type LucideIcon } from "lucide-react";
 import { ContactBlock } from "../../components/ContactBlock";
 import { Alert, Field } from "../../components/ui";
 import { api } from "../../lib/api";
@@ -10,6 +10,7 @@ import { useAction } from "../../lib/jobs";
 import { photo } from "../../lib/photos";
 import { androidApkUrl, WEBSITE_URL, type InstallableApp } from "../../lib/platform";
 import { useCountries } from "../../lib/ref";
+import { useJobOffers } from "./Jobs";
 
 type Pair = [fr: string, en: string];
 interface Path { id: string; icon: LucideIcon; title: Pair; text: Pair; photo: string; app?: { key: InstallableApp; name: string; path: string }; to?: string; cta?: Pair }
@@ -32,6 +33,11 @@ const PATHS: Path[] = [
   { id: "partenaire", icon: Building2, title: ["Devenir partenaire", "Become a partner"], text: ["Entreprises et organisations : proposez une collaboration à NOHIVO.", "Companies and organisations: propose a collaboration to NOHIVO."],
     photo: "photo-1594098882270-66ce9399b040", to: "/rejoindre/partenaire", cta: ["Proposer un partenariat", "Propose a partnership"] },
 ];
+
+/** Shown only while NOHIVO has at least one open position (his brief: only real openings). */
+const JOBS_PATH: Path = { id: "emplois", icon: Briefcase, title: ["Travailler chez NOHIVO", "Work at NOHIVO"],
+  text: ["Les postes ouverts dans l'équipe NOHIVO.", "Open positions in the NOHIVO team."],
+  photo: "photo-1573164574572-cb89e39749b4", to: "/rejoindre/emplois", cta: ["Voir les offres", "See the offers"] };
 
 const isAndroid = () => /Android/i.test(navigator.userAgent);
 const isIos = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -58,9 +64,11 @@ export function JoinPage() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const pick = (p: Pair) => (lang === "en" ? p[1] : p[0]);
+  const offers = useJobOffers();
+  const paths = offers?.length ? [...PATHS, JOBS_PATH] : PATHS;
   useEffect(() => {
     if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-  }, []);
+  }, [offers]);
   return (
     <div className="pb-14">
       <section className="bg-brand-950 text-white">
@@ -71,7 +79,7 @@ export function JoinPage() {
       </section>
 
       <section className="mx-auto mt-6 grid max-w-5xl gap-4 px-4 sm:grid-cols-2">
-        {PATHS.map((p) => (
+        {paths.map((p) => (
           <article key={p.id} id={p.id} className="relative flex min-h-[260px] scroll-mt-24 flex-col justify-end overflow-hidden rounded-[26px] bg-brand-900 p-5 text-white">
             <img src={photo(p.photo, 900, 600)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
             <span className="absolute inset-0 bg-gradient-to-t from-brand-950/95 via-brand-950/70 to-brand-950/20" aria-hidden="true" />
