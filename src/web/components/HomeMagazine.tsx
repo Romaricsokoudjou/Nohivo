@@ -37,6 +37,49 @@ function useRotatingCover(list: string[]) {
   return state;
 }
 
+/** Each home tile changes photo at its own pace (Romaric: « chacun deux secondes, cinq, 3, d'autres 6 »). */
+const TILE_MS = [2_000, 5_000, 3_000, 6_000];
+
+/** The photos of one home tile, in turn: the next one is loaded first, then comes in with a soft zoom and fade over the
+ * last one, while the shown photo drifts slowly. Stops while the page is hidden; still for people who ask for less motion. */
+function RotatingTile({ imgs, ms }: { imgs: string[]; ms: number }) {
+  const [at, setAt] = useState(0);
+  const [prev, setPrev] = useState<number | null>(null);
+  const current = useRef(0);
+  useEffect(() => {
+    if (imgs.length < 2 || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let alive = true;
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      const from = current.current;
+      const next = (from + 1) % imgs.length;
+      const img = new Image();
+      img.onload = () => {
+        if (!alive || current.current !== from) return;
+        current.current = next;
+        setPrev(from);
+        setAt(next);
+      };
+      img.src = photo(imgs[next], 300, 300);
+    }, ms);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [imgs, ms]);
+  return (
+    <>
+      {prev !== null && <img src={photo(imgs[prev], 300, 300)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+      <span key={at} className={`absolute inset-0 overflow-hidden ${prev !== null ? "tile-in" : ""}`}>
+        <img
+          src={photo(imgs[at], 300, 300)}
+          alt=""
+          loading={prev === null ? "lazy" : undefined}
+          className="tile-drift h-full w-full object-cover transition group-active:scale-105"
+          style={{ animationDuration: `${ms + 900}ms` }}
+        />
+      </span>
+    </>
+  );
+}
+
 const BANNER_MS = 3_000;
 
 /** One slide of the banner row: an ad paid on NOHIVO ADS, or one of NOHIVO's own banners. */
@@ -156,10 +199,10 @@ export function HomeMagazine() {
 
       {/* Nine tiles: the services of « Nos services » without RIDE and DELIVERY (in GO), and Pressing (Romaric, 2026-12-22). */}
       <nav aria-label={l("Nos services", "Our services")} className="mx-3 mt-4 grid grid-cols-3 gap-x-2.5 gap-y-3">
-        {services.map((s) => (
+        {services.map((s, i) => (
           <Link key={s.to} to={s.to} className="group flex flex-col items-center gap-1.5 text-center">
             <span className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-brand-100 shadow-[0_10px_20px_-14px_rgba(6,26,20,0.6)]">
-              <img src={photo(s.img, 300, 300)} alt="" loading="lazy" className="h-full w-full object-cover transition group-active:scale-105" />
+              <RotatingTile imgs={s.imgs} ms={TILE_MS[i % TILE_MS.length]} />
               <span className="absolute inset-0 bg-gradient-to-b from-transparent to-brand-950/45" aria-hidden="true" />
               <span className="absolute bottom-1.5 left-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-b from-gold-300 to-gold-500 text-brand-900">
                 <s.icon className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
