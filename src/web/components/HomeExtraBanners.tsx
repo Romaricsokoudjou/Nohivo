@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
 import { photo } from "../lib/photos";
-import { isClientApp } from "../lib/space";
-import { installedApp } from "../lib/platform";
-import { BABY_HOME_BANNER_MS, FASHION_BANNER_MS, HALF_LEFT_MS, HALF_RIGHT_MS, NEWS_BANNER_MS, SERVICES_BANNER_MS, babyHomeSlides, fashionSlides, newsBanners, prosHalf, serviceSlides, shopHalf, type HalfCard, type NewsWhere, type PhotoSlide } from "../lib/newsBanners";
+import { BABY_HOME_BANNER_MS, FASHION_BANNER_MS, HALF_LEFT_MS, HALF_RIGHT_MS, SERVICES_BANNER_MS, babyHomeSlides, fashionSlides, prosHalf, serviceSlides, shopHalf, type HalfCard, type PhotoSlide } from "../lib/newsBanners";
 
 type Pick = (fr: string, en: string) => string;
 
@@ -44,50 +42,6 @@ function Dots({ count, index, light }: { count: number; index: number; light?: b
         <span key={i} className={`h-1.5 rounded-full transition-all ${i === index ? "w-4 bg-brand-700" : `w-1.5 ${light ? "bg-slate-300" : "bg-brand-200"}`}`} />
       ))}
     </div>
-  );
-}
-
-/** A slide that opens a page, or a plain card when there is nothing to open. */
-function Card({ to, className, children }: { to?: string; className: string; children: ReactNode }) {
-  return to ? <Link to={to} className={className}>{children}</Link> : <div className={className}>{children}</div>;
-}
-
-function shown(where: NewsWhere): boolean {
-  if (where === "web") return !isClientApp();
-  if (where === "android-app") return installedApp() === "nohivo";
-  return true;
-}
-
-/** Row 3 « Nouveau sur NOHIVO »: what went online lately, a new slide every 4 seconds. Text on a deep green
- * panel, the photo beside it, so the row does not look like the advertising row above. */
-export function NewsBanners({ pick }: { pick: Pick }) {
-  const slides = newsBanners.filter((b) => shown(b.where));
-  const ref = useRef<HTMLDivElement>(null);
-  const index = useAutoRow(ref, slides.length, NEWS_BANNER_MS);
-  if (!slides.length) return null;
-  return (
-    <section className="mt-8" aria-label={pick("Nouveau sur NOHIVO", "New on NOHIVO")}>
-      <h2 className="mx-4 font-display text-[23px] font-bold">{pick("Nouveau sur NOHIVO", "New on NOHIVO")}</h2>
-      <div ref={ref} className="no-scrollbar mt-3 flex snap-x snap-mandatory overflow-x-auto">
-        {slides.map((b, i) => (
-          <div key={b.id} className="w-full shrink-0 snap-center px-3">
-            <Card to={b.to} className="grid h-[180px] grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] overflow-hidden rounded-[24px] bg-brand-950 text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)]">
-              <span className="flex flex-col justify-center gap-1.5 py-4 pl-5 pr-3">
-                <span className="w-fit rounded-full border border-gold-300/70 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide text-gold-200">{pick(b.tag[0], b.tag[1])}</span>
-                <span className="line-clamp-2 font-display text-[19px] font-extrabold leading-tight text-white">{pick(b.title[0], b.title[1])}</span>
-                <span className="line-clamp-2 text-[13px] leading-snug text-brand-50/85">{pick(b.sub[0], b.sub[1])}</span>
-                {b.to && <span className="mt-0.5 inline-flex w-fit items-center gap-1 text-[13px] font-bold text-gold-200">{pick("Découvrir", "Discover")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>}
-              </span>
-              <span className="relative block">
-                <img src={photo(b.photo, 420, 360)} alt="" loading={i < 2 ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />
-                <span className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-brand-950 to-transparent" aria-hidden="true" />
-              </span>
-            </Card>
-          </div>
-        ))}
-      </div>
-      <Dots count={slides.length} index={index} />
-    </section>
   );
 }
 

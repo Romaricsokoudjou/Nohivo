@@ -7,7 +7,7 @@ import { magazinePhotos, photo } from "../lib/photos";
 import { homeServiceTiles } from "../lib/nohivoServices";
 import { homeBanners } from "../lib/banners";
 import { PartnerBanners } from "./PartnerBanners";
-import { BabyHomeBanner, FashionBanner, NewsBanners, ServicesBanner, SplitBanners } from "./HomeExtraBanners";
+import { BabyHomeBanner, FashionBanner, ServicesBanner, SplitBanners } from "./HomeExtraBanners";
 
 const COVER_MS = 120_000;
 
@@ -197,7 +197,6 @@ export function HomeMagazine() {
       <PromoBanners title={l("À découvrir sur NOHIVO", "Discover on NOHIVO")} pick={l} />
 
       {/* What went online lately, then one row in two halves: Boutique (6) and professionals (8) */}
-      <NewsBanners pick={l} />
       <SplitBanners pick={l} />
 
       {/* Bags and shoes (15 photos), then services at home (carpets, cars, lawns, painting) */}

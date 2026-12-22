@@ -1,29 +1,10 @@
 /**
  * Home page rows 3 and 4 (Romaric, 2026-12-20).
- * Row 3 « Nouveau sur NOHIVO »: what went online on 20 December that a client can use. Only real features:
- * the Mobile Money top-up waits until a first payment has gone through, and the new STORE supplier categories
- * are not sold to clients yet, so neither is shown here.
+ * The row « Nouveau sur NOHIVO » was removed (Romaric, 2026-12-22 : « le nouveau ajouts jour su nohivo, il faut les retirer »).
  * Row 4: one row split in two halves that turn on their own, 6 Boutique categories that hold products today and
  * 8 kinds of NOHIVO WORKERS professionals. Photos are Unsplash ids, like the other home banners.
  */
 type Pair = [fr: string, en: string];
-
-/** Where a slide may show: everywhere, only on the website (never inside the NOHIVO app, which has no link to
- * another application), or only inside the NOHIVO Android application. */
-export type NewsWhere = "all" | "web" | "android-app";
-
-export interface NewsBanner { id: string; photo: string; tag: Pair; title: Pair; sub: Pair; to?: string; where: NewsWhere }
-
-export const NEWS_BANNER_MS = 4_000;
-
-export const newsBanners: NewsBanner[] = [
-  { id: "lingo", photo: "photo-1604933762021-54a5858c9832", tag: ["Cours de langue", "Language lessons"], title: ["Apprenez une langue avec un prof", "Learn a language with a teacher"], sub: ["Cours en vidéo, du niveau A1 au C2", "Video lessons, from level A1 to C2"], to: "/langues", where: "web" },
-  { id: "refunds", photo: "photo-1758876202400-64edbefc2256", tag: ["REMBOURSEMENTS", "REFUNDS"], title: ["Demandez un remboursement en ligne", "Ask for a refund online"], sub: ["Suivez votre demande étape par étape", "Follow your request step by step"], to: "/mes-remboursements", where: "all" },
-  { id: "pros-app", photo: "photo-1572246612281-38567e78054f", tag: ["NOHIVO WORKERS", "NOHIVO WORKERS"], title: ["Vous êtes un professionnel ?", "Are you a professional?"], sub: ["Inscrivez-vous en entier dans l'appli NOHIVO WORKERS", "Sign up entirely in the NOHIVO WORKERS app"], to: "/devenir-pro", where: "all" },
-  { id: "two-factor", photo: "photo-1584091377126-3817650725fc", tag: ["SÉCURITÉ", "SECURITY"], title: ["Protégez votre compte", "Protect your account"], sub: ["Double vérification et alerte à chaque nouvel appareil", "Double verification and an alert on each new device"], to: "/parametres#double-verification", where: "all" },
-  { id: "languages", photo: "photo-1662962066559-f9d257775a27", tag: ["Cours de langue", "Language lessons"], title: ["Swahili, sango, lingala, wolof…", "Swahili, Sango, Lingala, Wolof…"], sub: ["Et l'anglais, le français, l'espagnol", "And English, French, Spanish"], to: "/langues", where: "web" },
-  { id: "auto-update", photo: "photo-1512428559087-560fa5ceab42", tag: ["APPLI ANDROID", "ANDROID APP"], title: ["Votre appli se met à jour seule", "Your app updates itself"], sub: ["Une touche « Mettre à jour » quand c'est prêt", "One « Update » button when it is ready"], where: "android-app" },
-];
 
 export interface HalfCard { id: string; photo: string; title: Pair; to: string }
 
