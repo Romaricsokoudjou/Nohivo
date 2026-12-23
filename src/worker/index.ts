@@ -44,6 +44,9 @@ import { walletAdminRoutes, walletRoutes, walletWebhookRoutes } from "./routes/w
 export { SignalHub } from "./realtime";
 import { adminLessonRoutes, lessonRoutes, myLessonRoutes } from "./routes/lessons";
 import { adminLingoRoutes, lingoRoutes, myLingoRoutes } from "./routes/lingo";
+import { adminLingerieRoutes, lingerieRoutes, lingerieSupplierRoutes, myLingerieRoutes } from "./routes/lingerie";
+import { adminBasketRoutes, basketRoutes } from "./routes/lingerieBasket";
+import { adminPromotionRoutes, promotionRoutes, runBlackFriday } from "./routes/promotions";
 import { adminShopRoutes, myShopRoutes, shopRoutes } from "./routes/shop";
 import { adminStoreRoutes, myStoreRoutes, storeRoutes } from "./routes/store";
 import { adminStoreCatalogRoutes, myStoreCatalogRoutes, storeCatalogRoutes } from "./routes/storeCatalog";
@@ -144,6 +147,14 @@ api.route("/admin/lessons", adminLessonRoutes);
 api.route("/me/lingo", myLingoRoutes);
 api.route("/lingo", lingoRoutes);
 api.route("/admin/lingo", adminLingoRoutes);
+// NOHIVO LINGERIE: the Lingerie department of the Boutique, its suppliers' application and its settings in ADMIN.
+api.route("/me/lingerie/supplier", lingerieSupplierRoutes);
+api.route("/me/lingerie", myLingerieRoutes);
+api.route("/lingerie", lingerieRoutes);
+api.route("/admin/lingerie", adminLingerieRoutes);
+// Promotions banner of NOHIVO, ADMIN › Promotions and the Friday Black Friday.
+api.route("/store/promotions", promotionRoutes);
+api.route("/admin/promotions", adminPromotionRoutes);
 api.route("/me/shop", myShopRoutes);
 api.route("/shop", shopRoutes);
 api.route("/admin/shop", adminShopRoutes);
@@ -156,6 +167,8 @@ api.route("/store/claims", storeClaimRoutes);
 api.route("/admin/store/after-sales", adminStoreAfterSalesRoutes);
 api.route("/me/store", myStoreRoutes);
 api.route("/store/catalog", storeCatalogRoutes);
+api.route("/store/basket", basketRoutes);
+api.route("/admin/store/baskets", adminBasketRoutes);
 api.route("/store/orders", storeOrderRoutes);
 api.route("/store/installments", storeInstallmentRoutes);
 api.route("/admin/store/catalog", adminStoreCatalogRoutes);
@@ -309,6 +322,8 @@ for (const path of ["/place", "/place/*"]) app.get(path, placePage);
 // so the icon added from /lingo opened NOHIVO.
 const lingoPage = appPage({ manifest: "/lingo.webmanifest", icon: "/icons/lingo-apple-touch-icon.png", name: "NOHIVO LINGO", title: "NOHIVO LINGO - Les langues nous rapprochent." });
 for (const path of ["/lingo", "/lingo/*"]) app.get(path, lingoPage);
+const lingeriePage = appPage({ manifest: "/lingerie.webmanifest", icon: "/icons/lingerie-apple-touch-icon.png", name: "NOHIVO LINGERIE", title: "NOHIVO LINGERIE - Espace fournisseurs" });
+for (const path of ["/lingerie", "/lingerie/*"]) app.get(path, lingeriePage);
 
 // REJOINDRE NOHIVO: its own title and description for search engines and shared links, in the NOHIVO frame.
 app.get("/rejoindre", async (c) => {
@@ -361,6 +376,9 @@ export default {
         // Every 10 minutes: WORKERS missions nobody looks at still call their next Workers, or close after 30 minutes.
         .then(() => runDueMissions(db, env))
         .catch((e) => console.error("workers missions failed", e))
+        // Every Friday in Douala, once: Black Friday on NOHIVO's articles hardly sold in the week (Romaric, 2026-12-23).
+        .then(() => runBlackFriday(db))
+        .catch((e) => console.error("black friday failed", e))
         // Every 10 minutes: NOHIVO SMART SEARCH index of the shop (new or changed products).
         .then(() => indexShop(env, db, 60))
         .catch((e) => console.error("smart search index failed", e))

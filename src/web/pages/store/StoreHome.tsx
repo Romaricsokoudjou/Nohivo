@@ -9,6 +9,7 @@ import { useI18n } from "../../lib/i18n";
 import { photo } from "../../lib/photos";
 import { catName, useStoreMeta, type ProductCard } from "../../lib/storeCatalog";
 import { ProductRow, StoreSearchBar } from "./StoreParts";
+import { LingerieBanner } from "../lingerie/Lingerie";
 
 interface Home {
   newest: ProductCard[];
@@ -55,6 +56,11 @@ export function StoreHomePage() {
         <section className="space-y-3">
           <h2 className="font-display text-xl font-bold text-ink">{l("Catégories", "Categories")}</h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
+            {/* NOHIVO LINGERIE: its own department, by category (not mixed with the rest of the Boutique). */}
+            <Link to="/boutique/lingerie" className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-brand-950">
+              <div className="flex aspect-square items-center justify-center font-display text-lg font-bold text-gold-300">Lingerie</div>
+              <p className="line-clamp-2 bg-white px-2 py-2 text-center text-xs font-semibold text-ink">{l("Lingerie", "Lingerie")}</p>
+            </Link>
             {mains.map((c) => (
               <Link key={c.code} to={`/boutique/recherche?category=${c.code}`} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="aspect-square overflow-hidden bg-slate-100">
@@ -66,6 +72,8 @@ export function StoreHomePage() {
           </div>
         </section>
       )}
+
+      <div className="-mx-3"><LingerieBanner pick={l} /></div>
 
       {home && (
         <>

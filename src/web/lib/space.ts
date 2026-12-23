@@ -111,3 +111,17 @@ export function isLingoApp(): boolean {
     return false;
   }
 }
+
+const LINGERIE_APP_KEY = "nohivo-lingerie-app";
+
+/** True inside NOHIVO LINGERIE (suppliers): its Android app (user agent NohivoLingerieApp) or the icon installed on the home screen (/lingerie?source=lingerie-app). */
+export function isLingerieApp(): boolean {
+  if (typeof window === "undefined") return false;
+  if (/NohivoLingerieApp/.test(navigator.userAgent)) return true;
+  try {
+    if (new URLSearchParams(window.location.search).get("source") === "lingerie-app") sessionStorage.setItem(LINGERIE_APP_KEY, "lingerie");
+    return sessionStorage.getItem(LINGERIE_APP_KEY) === "lingerie";
+  } catch {
+    return false;
+  }
+}

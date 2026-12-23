@@ -64,7 +64,11 @@ import { AdminReferrals } from "./pages/admin/AdminReferrals";
 import { captureReferral } from "./lib/referral";
 import { isRideApp } from "./lib/rideApp";
 import { isProApp } from "./lib/platform";
-import { isAdminApp, isLingoApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
+import { isAdminApp, isLingerieApp, isLingoApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
+import { LingeriePage } from "./pages/lingerie/Lingerie";
+import { BasketPage } from "./pages/lingerie/Basket";
+import { LingerieLayout, LingeriePublishPage } from "./pages/lingerie/LingerieSupplier";
+import { AdminBasketsPage, AdminLingerieArticlesPage, AdminLingeriePage, AdminPromotionsPage } from "./pages/admin/AdminLingerie";
 import { StoreLayout } from "./pages/store/StoreLayout";
 import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
@@ -170,6 +174,8 @@ function HomeOrProSpace() {
   if (isPlaceApp()) return <Navigate to="/place" replace />;
   // NOHIVO LINGO installed on the phone opens on the language lessons.
   if (isLingoApp()) return <Navigate to="/lingo" replace />;
+  // NOHIVO LINGERIE (suppliers) installed on the phone opens on its requests.
+  if (isLingerieApp()) return <Navigate to="/lingerie" replace />;
   // The NOHIVO PRO app opens on the professionals' space. Anywhere else, the home page is the clients' one,
   // even for a professional: NOHIVO PRO has its own icon and address (/pro).
   if (isProApp()) return <Navigate to="/pro" replace />;
@@ -233,6 +239,9 @@ export function App() {
         {/* STORE for clients: buying new devices happens in the NOHIVO application. Sellers run their shop in NOHIVO STORE (/store). */}
         <Route path="boutique" element={<StoreHomePage />} />
         <Route path="boutique/recherche" element={<StoreSearchPage />} />
+        {/* NOHIVO LINGERIE: the Lingerie department, by category, adult categories after the 18+ door. */}
+        <Route path="boutique/lingerie" element={<LingeriePage />} />
+        <Route path="boutique/corbeille" element={<RequireAuth><BasketPage /></RequireAuth>} />
         <Route path="boutique/produit/:id" element={<StoreProductPage />} />
         {/* Romaric, 2026-12-20: shop names are not shown to clients, so no shop page. */}
         <Route path="boutique/magasin/:slug" element={<Navigate to="/boutique" replace />} />
@@ -374,6 +383,16 @@ export function App() {
         <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/lingo" replace />} />
       </Route>
+      {/* NOHIVO LINGERIE: the suppliers' application of the Lingerie department; the account, wallet and settings are the NOHIVO ones. */}
+      <Route path="lingerie" element={<LingerieLayout />}>
+        <Route index element={<StoreSupplierPage />} />
+        <Route path="produits" element={<StoreSupplierProductsPage />} />
+        <Route path="publier" element={<LingeriePublishPage />} />
+        <Route path="parametres" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+        <Route path="portefeuille" element={<RequireAuth><WalletPage /></RequireAuth>} />
+        <Route path="compte" element={<RequireAuth><AccountPage /></RequireAuth>} />
+        <Route path="*" element={<Navigate to="/lingerie" replace />} />
+      </Route>
       {/* NOHIVO ADMIN: its own application, sign-in and frame, outside the NOHIVO, PRO and RIDE frames. */}
       <Route path="admin" element={<AdminHostGate />}>
         <Route index element={<AdminHome />} />
@@ -404,6 +423,10 @@ export function App() {
         <Route path="store/sav/:claimId" element={<AdminStoreClaimDetail />} />
         <Route path="store/avis" element={<AdminStoreReviews />} />
         <Route path="store/promotions" element={<AdminStorePromotions />} />
+        <Route path="lingerie" element={<AdminLingeriePage />} />
+        <Route path="promotions" element={<AdminPromotionsPage />} />
+        <Route path="lingerie/articles" element={<AdminLingerieArticlesPage />} />
+        <Route path="boutique/corbeilles" element={<AdminBasketsPage />} />
         <Route path="store/fournisseurs" element={<AdminStoreSuppliers />} />
         <Route path="store/echelonne" element={<AdminStoreInstallments />} />
         <Route path="store/echelonne/:planId" element={<AdminStoreInstallmentDetail />} />

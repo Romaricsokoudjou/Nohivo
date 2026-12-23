@@ -172,6 +172,18 @@ export interface StoreEvent {
 }
 
 const ERRORS: Record<string, T> = {
+  // NOHIVO LINGERIE: the corbeille and the rule « aucun article pour enfants ».
+  basket_lingerie_only: { fr: "La corbeille sert aux articles de la Lingerie.", en: "The basket is for Lingerie articles." },
+  basket_currency_mixed: { fr: "Votre corbeille contient déjà des articles dans une autre monnaie.", en: "Your basket already holds articles in another currency." },
+  basket_empty: { fr: "Votre corbeille est vide.", en: "Your basket is empty." },
+  basket_delivery_not_due: { fr: "Aucun frais de livraison à payer pour l'instant.", en: "No delivery fee to pay for now." },
+  basket_nothing_to_deliver: { fr: "Plus aucun article de cette corbeille n'est à livrer.", en: "No article of this basket is left to deliver." },
+  basket_delivery_settled: { fr: "Les frais de livraison de cette corbeille sont déjà réglés.", en: "This basket's delivery fee is already settled." },
+  basket_delivery_fee_pending: { fr: "Frais de livraison pas encore réglés avec le client.", en: "Delivery fee not settled with the client yet." },
+  lingerie_no_minors: { fr: "NOHIVO LINGERIE n'accepte aucun article ni catégorie pour enfants.", en: "NOHIVO LINGERIE accepts no article or category for children." },
+  lingerie_adult_required: { fr: "Confirmez d'abord avoir 18 ans ou plus.", en: "First confirm you are 18 or over." },
+  lingerie_closed_here: { fr: "Cet article n'est pas vendu dans votre pays.", en: "This article is not sold in your country." },
+  lingerie_authorization_missing: { fr: "Le numéro d'autorisation est obligatoire pour les cafés et bonbons.", en: "The authorization number is required for coffees and sweets." },
   ...planErrors,
   store_request_taken: { fr: "Un autre fournisseur a déjà confirmé cette commande.", en: "Another supplier already confirmed this order." },
   store_supplier_not_found: { fr: "Inscrivez-vous d'abord comme fournisseur.", en: "Sign up as a supplier first." },

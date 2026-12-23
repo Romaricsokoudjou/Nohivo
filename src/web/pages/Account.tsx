@@ -117,7 +117,7 @@ function ProVerificationStatus() {
 }
 
 
-type AppKind = "nohivo" | "pro" | "ride" | "store" | "place" | "lingo";
+type AppKind = "nohivo" | "pro" | "ride" | "store" | "place" | "lingo" | "lingerie";
 type Tile = { to: string; label: string; icon: LucideIcon; badge?: number };
 
 /** One round icon with its name under it (Mon compte, Romaric 2026-12-20, in NOHIVO's green and gold). */
@@ -182,7 +182,7 @@ export function AccountPage() {
   const base = appBase(pathname);
   const ride = useRideChrome();
   const pro = useProChrome() && !ride;
-  const app: AppKind = base === "/store" ? "store" : base === "/place" ? "place" : pathname.startsWith("/lingo") ? "lingo" : ride ? "ride" : pro ? "pro" : "nohivo";
+  const app: AppKind = base === "/lingerie" ? "lingerie" : base === "/store" ? "store" : base === "/place" ? "place" : pathname.startsWith("/lingo") ? "lingo" : ride ? "ride" : pro ? "pro" : "nohivo";
   const root = app === "lingo" ? "/lingo" : base;
   const u = user!;
   const isPro = rules?.rule === "pro";
@@ -234,6 +234,10 @@ export function AccountPage() {
     store: { title: l("Mon activité", "My work"), tiles: [
       { to: "/store", label: l("Commandes à fournir", "Orders to supply"), icon: Store },
       { to: "/store/produits", label: l("Mes produits", "My products"), icon: Box },
+    ] },
+    lingerie: { title: l("Mon activité", "My work"), tiles: [
+      { to: "/lingerie", label: l("Commandes à fournir", "Orders to supply"), icon: Store },
+      { to: "/lingerie/publier", label: l("Mes articles", "My articles"), icon: Box },
     ] },
     place: { title: l("Mon activité", "My work"), tiles: [
       { to: "/place/reservations", label: l("Réservations", "Bookings"), icon: BedDouble },

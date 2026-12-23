@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { CheckCircle2, Clock, MapPin, Package } from "lucide-react";
 import { Alert, Field, Spinner } from "../../components/ui";
 import { api, fileUrl, formatMoney } from "../../lib/api";
@@ -28,10 +28,20 @@ interface SuppliedOrder {
 }
 export interface SupplierData { supplier: Supplier | null; products: HouseProduct[]; requests: Request[]; orders: SuppliedOrder[] }
 
+/** The suppliers' application this page is in: NOHIVO STORE (/store) or NOHIVO LINGERIE (/lingerie). */
+export function useSupplierApp() {
+  const { pathname } = useLocation();
+  const lingerie = pathname === "/lingerie" || pathname.startsWith("/lingerie/");
+  return lingerie
+    ? { app: "lingerie" as const, base: "/lingerie", query: "?app=lingerie" }
+    : { app: "store" as const, base: "/store", query: "" };
+}
+
 export function useSupplier() {
   const { user } = useAuth();
+  const { query } = useSupplierApp();
   const [data, setData] = useState<SupplierData | null>(null);
-  const load = useCallback(() => api.get<SupplierData>("/me/store/supplier").then(setData).catch(() => setData({ supplier: null, products: [], requests: [], orders: [] })), []);
+  const load = useCallback(() => api.get<SupplierData>(`/me/store/supplier${query}`).then(setData).catch(() => setData({ supplier: null, products: [], requests: [], orders: [] })), [query]);
   useEffect(() => { if (user) load(); else setData(null); }, [user, load]);
   return { data, load };
 }
@@ -49,14 +59,15 @@ const ORDER_STATUS: Record<string, { fr: string; en: string }> = {
 };
 
 function SignIn() {
+  const { base } = useSupplierApp();
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   return (
     <div className="card mx-auto max-w-md space-y-4 p-6 text-center">
       <h1 className="font-display text-2xl font-bold text-ink">{l("Espace fournisseurs", "Suppliers' space")}</h1>
       <p className="text-slate-600">{l("Proposez vos produits à NOHIVO avec votre compte NOHIVO. NOHIVO vend et livre, vous êtes payé à la livraison.", "Offer your products to NOHIVO with your NOHIVO account. NOHIVO sells and delivers, you are paid at delivery.")}</p>
-      <Link to="/connexion?next=/store" className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link>
-      <p className="text-sm"><Link to="/inscription?next=/store" className="font-semibold text-brand-700">{l("Créer un compte NOHIVO", "Create a NOHIVO account")}</Link></p>
+      <Link to={`/connexion?next=${base}`} className="btn-primary inline-flex">{l("Se connecter", "Sign in")}</Link>
+      <p className="text-sm"><Link to={`/inscription?next=${base}`} className="font-semibold text-brand-700">{l("Créer un compte NOHIVO", "Create a NOHIVO account")}</Link></p>
     </div>
   );
 }
@@ -87,12 +98,13 @@ function BecomeSupplier({ onDone, initial }: { onDone: () => void; initial?: str
 
 /** Supplier home: requests to confirm and orders taken. */
 export function StoreSupplierPage() {
+  const { base } = useSupplierApp();
   const { user, loading } = useAuth();
   const { data, load } = useSupplier();
   if (loading) return <Spinner />;
   if (!user) return <SignIn />;
   if (!data) return <Spinner />;
-  if (!data.supplier) return <BecomeSupplier onDone={() => window.location.assign("/store/produits")} />;
+  if (!data.supplier) return <BecomeSupplier onDone={() => window.location.assign(`${base}/produits`)} />;
   const ticked = data.products.filter((p) => p.offered).length;
   return (
     <SupplierHome data={data as SupplierData & { supplier: Supplier }} load={load} ticked={ticked} />
@@ -123,6 +135,7 @@ function useRequestRing(ids: string[], load: () => unknown) {
 }
 
 function SupplierHome({ data, load, ticked }: { data: SupplierData & { supplier: Supplier }; load: () => unknown; ticked: number }) {
+  const { base } = useSupplierApp();
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const action = useStoreAction();
@@ -136,7 +149,7 @@ function SupplierHome({ data, load, ticked }: { data: SupplierData & { supplier:
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {data.supplier.status === "suspended" && <Alert>{l("Votre compte fournisseur est suspendu : vous ne recevez plus de demandes.", "Your supplier account is suspended: you no longer receive requests.")}</Alert>}
-      <Link to="/store/produits" className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
+      <Link to={`${base}/produits`} className="card flex items-center justify-between gap-4 p-5 transition hover:shadow-md">
         <span>
           <span className="block font-display text-lg font-bold text-ink">{l("Mes produits", "My products")}</span>
           <span className="block text-sm text-slate-600">{ticked
@@ -212,6 +225,7 @@ export function StoreSupplierProductsPage() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const { data, load } = useSupplier();
+  const { query } = useSupplierApp();
   const action = useStoreAction();
   const [picked, setPicked] = useState<Set<string> | null>(null);
   useEffect(() => { if (data) setPicked(new Set(data.products.filter((p) => p.offered).map((p) => p.id))); }, [data]);
@@ -229,7 +243,7 @@ export function StoreSupplierProductsPage() {
   if (!data.supplier) return <BecomeSupplier onDone={load} />;
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleGroup = (items: HouseProduct[], on: boolean) => setPicked((s) => { const n = new Set(s); for (const p of items) { if (on) n.add(p.id); else n.delete(p.id); } return n; });
-  const save = () => action.run(() => api.put("/me/store/supplier/offers", { productIds: [...picked] }).then(load), l("Enregistré.", "Saved."));
+  const save = () => action.run(() => api.put(`/me/store/supplier/offers${query}`, { productIds: [...picked] }).then(load), l("Enregistré.", "Saved."));
   return (
     <div className="mx-auto max-w-3xl space-y-5 pb-24">
       <div>

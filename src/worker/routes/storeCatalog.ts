@@ -11,6 +11,7 @@ import { readImage } from "../lib/images";
 import { notify } from "../lib/notify";
 import { audit } from "../lib/audit";
 import { type Executor } from "../lib/wallet";
+import { lingerieBlock } from "../lib/intimate";
 import { cleanSpecs, missingSpecs, RAM_OPTIONS, SPEC_FIELDS, STORAGE_OPTIONS, validImei, type ProductKind } from "../lib/storeCatalog";
 
 /**
@@ -56,7 +57,10 @@ export const cardSelect = sql`p.id, p.code, p.name, p.model, p.category_code AS 
   (SELECT count(*)::int FROM store_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS reviews,
   (SELECT coalesce(sum(v.stock_on_hand - v.stock_reserved), 0)::int FROM store_product_variants v WHERE v.product_id = p.id AND v.active) AS available,
   (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = p.id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "photoKey"`;
-export const visible = sql`p.status = 'approved' AND s.status = 'active'`;
+/** On sale anywhere (Boutique or Lingerie). */
+export const visibleAny = sql`p.status = 'approved' AND s.status = 'active'`;
+/** The Boutique outside its Lingerie department: lingerie only shows in its own department, by category (Romaric, 2026-12-23). */
+export const visible = sql`p.status = 'approved' AND s.status = 'active' AND p.category_code <> 'lingerie'`;
 
 /**
  * The client's zone (Romaric, 2026-12-20): everything, their country, or 10, 25 or 50 km around them. NOHIVO's own products
@@ -117,7 +121,7 @@ storeCatalogRoutes.get("/meta", async (c) => {
   const db = c.var.db;
   const [categories, brands] = await Promise.all([
     db.execute(sql`SELECT code, parent_code AS "parent", kind, name_fr AS "nameFr", name_en AS "nameEn", photo, sort_order AS "sortOrder"
-      FROM store_categories WHERE active ORDER BY sort_order, name_fr`),
+      FROM store_categories WHERE active AND app <> 'lingerie' ORDER BY sort_order, name_fr`),
     db.execute(sql`SELECT code, name FROM store_brands WHERE active ORDER BY sort_order, name`),
   ]);
   return c.json({ categories, brands, specFields: SPEC_FIELDS, storageOptions: STORAGE_OPTIONS, ramOptions: RAM_OPTIONS });
@@ -224,7 +228,7 @@ storeCatalogRoutes.get("/suggest", async (c) => {
       ORDER BY p.views DESC LIMIT 6`),
     db.execute(sql`SELECT code, name FROM store_brands WHERE active AND lower(name) LIKE ${like} ORDER BY sort_order LIMIT 4`),
     db.execute(sql`SELECT code, ${l === "en" ? sql`name_en` : sql`name_fr`} AS name FROM store_categories
-      WHERE active AND lower(name_fr || ' ' || name_en) LIKE ${like} ORDER BY sort_order LIMIT 4`),
+      WHERE active AND app <> 'lingerie' AND lower(name_fr || ' ' || name_en) LIKE ${like} ORDER BY sort_order LIMIT 4`),
   ]);
   return c.json({ products, brands, categories });
 });
@@ -256,10 +260,14 @@ storeCatalogRoutes.get("/products/:id", async (c) => {
       (SELECT round(avg(r.shop_rating), 1)::float8 FROM store_reviews r WHERE r.shop_id = s.id AND r.status = 'visible') AS "shopRating",
       ${country ? fromCountrySql(country) : sql`NULL::boolean`} AS "freeDelivery"
     ${cardFrom} LEFT JOIN countries co ON co.code = s.country_code
-    WHERE p.id = ${id} AND ${visible}`);
+    WHERE p.id = ${id} AND ${visibleAny}`);
   const product = rows[0];
   if (!product) throw new ApiError(404, "product_not_found");
   const user = c.var.user;
+  // A Lingerie article: adult ones after the 18+ door and where they are open; coffees and sweets with an authorization number.
+  const blocked = await lingerieBlock(db, id, user?.id ?? null, country);
+  if (blocked === "lingerie_authorization_missing") throw new ApiError(404, "product_not_found");
+  if (blocked) throw new ApiError(403, blocked);
   c.executionCtx.waitUntil((async () => {
     await db.execute(sql`UPDATE store_products SET views = views + 1 WHERE id = ${id}`);
     if (user) {
@@ -404,6 +412,8 @@ async function checkProductInput(db: Database, input: z.infer<typeof productSche
   const [cat] = (await db.execute(sql`SELECT code, kind, parent_code AS "parent" FROM store_categories WHERE code = ${input.categoryCode} AND active`)) as unknown as
     { code: string; kind: ProductKind; parent: string | null }[];
   if (!cat || cat.parent) throw new ApiError(422, "store_category_invalid");
+  // The Lingerie department is filled by NOHIVO LINGERIE suppliers only.
+  if (cat.code === "lingerie") throw new ApiError(422, "store_category_invalid");
   if (input.subcategoryCode) {
     const sub = await db.execute(sql`SELECT 1 FROM store_categories WHERE code = ${input.subcategoryCode} AND parent_code = ${cat.code} AND active`);
     if (!sub.length) throw new ApiError(422, "store_category_invalid");
