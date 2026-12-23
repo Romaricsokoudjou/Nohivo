@@ -3,13 +3,15 @@ import { Search } from "lucide-react";
 import { Alert, Spinner } from "../../components/ui";
 import { api, fileUrl, formatMoney } from "../../lib/api";
 import { useStoreAction } from "../../lib/store";
+import { LingerieCatalogEditor } from "../lingerie/LingerieSupplier";
+import { formatDateTime } from "../../lib/jobs";
 
 /**
  * ADMIN › Lingerie (Romaric, 2026-12-23): the adult categories of the Lingerie department, country by country, and the
  * categories themselves (a supplier's category too: hide it, rename it, or mark it for adults).
  */
 interface Rule { adult: boolean; closed: string[] }
-interface Cat { code: string; nameFr: string; adult: boolean; active: boolean; bySupplier: boolean; products: number }
+interface Cat { code: string; parent: string; family: string | null; audience: string | null; nameFr: string; adult: boolean; active: boolean; bySupplier: boolean; products: number }
 
 export function AdminLingeriePage() {
   const action = useStoreAction();
@@ -19,7 +21,14 @@ export function AdminLingeriePage() {
     .then((r) => { setData(r); setRules(r.rules ?? {}); }), []);
   useEffect(() => { void load(); }, [load]);
   if (!data) return <Spinner />;
-  const adultCats = data.categories.filter((c) => c.adult);
+  // Closed per country by family (2nd level); its sub-categories and rayons follow.
+  const adultCats = data.categories.filter((c) => c.adult && !c.family);
+  const byCode = new Map(data.categories.map((c) => [c.code, c]));
+  const depth = (c: Cat) => { let d = 0; for (let k = byCode.get(c.parent); k; k = byCode.get(k.parent)) d++; return d; };
+  // Tree order: each family followed by what is below it.
+  const ordered: Cat[] = [];
+  const walk = (parent: string) => data.categories.filter((c) => c.parent === parent).forEach((c) => { ordered.push(c); walk(c.code); });
+  walk("lingerie");
   const rule = (cc: string): Rule => rules[cc] ?? { adult: false, closed: [] };
   const setRule = (cc: string, r: Rule) => setRules({ ...rules, [cc]: r });
   const save = () => action.run(() => api.put("/admin/lingerie/rules", { rules }).then(load), "Enregistré.");
@@ -61,20 +70,21 @@ export function AdminLingeriePage() {
       <section className="card space-y-3 p-5">
         <h2 className="font-display text-lg font-bold text-ink">Catégories du rayon Lingerie</h2>
         <ul className="divide-y divide-slate-100">
-          {data.categories.map((c) => (
-            <li key={c.code} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+          {ordered.map((c) => (
+            <li key={c.code} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm" style={{ paddingLeft: `${depth(c) * 16}px` }}>
               <span>
-                <span className="font-semibold text-ink">{c.nameFr}</span>
+                <span className={depth(c) ? "text-ink" : "font-semibold text-ink"}>{c.nameFr}</span>
+                {!depth(c) && c.audience && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">{c.audience === "femme" ? "Femme" : "Homme"}</span>}
                 <span className="ml-2 text-xs text-slate-500">{c.products} article{c.products > 1 ? "s" : ""}{c.bySupplier ? " · ajoutée par un fournisseur" : ""}</span>
               </span>
               <span className="flex gap-2">
-                <button className="btn-outline px-3 py-1 text-xs" disabled={action.busy} onClick={() => cat(c.code, { adult: !c.adult })}>{c.adult ? "18+ : oui" : "18+ : non"}</button>
+                {!depth(c) && <button className="btn-outline px-3 py-1 text-xs" disabled={action.busy} onClick={() => cat(c.code, { adult: !c.adult })}>{c.adult ? "18+ : oui" : "18+ : non"}</button>}
                 <button className="btn-outline px-3 py-1 text-xs" disabled={action.busy} onClick={() => cat(c.code, { active: !c.active })}>{c.active ? "Masquer" : "Remettre"}</button>
               </span>
             </li>
           ))}
         </ul>
-        <p className="text-xs text-slate-500">Pour retirer ou modifier un article, utilisez NOHIVO STORE · Fournisseurs (produits de NOHIVO).</p>
+        <p className="text-xs text-slate-500">Articles, photos, prix et nouvelles catégories : ADMIN › NOHIVO LINGERIE · Articles.</p>
       </section>
     </div>
   );
@@ -171,6 +181,74 @@ export function AdminPromotionsPage() {
           <p className="text-xs text-slate-500">Remise partagée : le fournisseur reçoit 90 % du prix réduit.</p>
           <button className="btn-primary" disabled={action.busy} onClick={() => action.run(() => api.put("/admin/promotions/black-friday", { enabled: bf.enabled, percent: Math.round(bf.percentBp / 100), maxSold: bf.maxSold }).then(loadLive), "Enregistré.")}>Enregistrer</button>
         </section>
+      )}
+    </div>
+  );
+}
+
+/** ADMIN › NOHIVO LINGERIE · Articles: the same tools as a supplier, on every article (Romaric, 16:25). */
+export function AdminLingerieArticlesPage() {
+  return <LingerieCatalogEditor base="/admin/lingerie" admin />;
+}
+
+interface AdminBasket {
+  id: string; number: string; deliveryState: "free" | "discuss" | "due" | "paid"; feeMinor: number | null; itemsMinor: number; freeFromMinor: number | null;
+  currency: string; note: string | null; createdAt: string; clientName: string; clientMemberId: string; deliveryName: string; deliveryPhone: string;
+  deliveryCity: string; deliveryCountry: string; deliveryAddress: string; orders: { id: string; number: string; status: string; productName: string; quantity: number }[];
+}
+
+const BASKET_STATES: Record<AdminBasket["deliveryState"], string> = { discuss: "À appeler", due: "Frais à payer par le client", paid: "Frais payés", free: "Livraison gratuite" };
+
+/**
+ * ADMIN › Corbeilles LINGERIE (Romaric, 2026-12-23 : « Nohivo entrera en contact avec le client après la commande validée pour
+ * discuter les frais de livraison si l'achat est moins de 150 000 FCFA »): call the client, enter the agreed fee (0 = offered).
+ */
+export function AdminBasketsPage() {
+  const action = useStoreAction();
+  const [state, setState] = useState<"discuss" | "due" | "paid" | "free" | "all">("discuss");
+  const [rows, setRows] = useState<AdminBasket[] | null>(null);
+  const [fee, setFee] = useState<Record<string, { amount: string; note: string }>>({});
+  const load = useCallback(() => api.get<{ baskets: AdminBasket[] }>(`/admin/store/baskets?state=${state}`).then((r) => setRows(r.baskets)).catch(() => setRows([])), [state]);
+  useEffect(() => { void load(); }, [load]);
+  const save = (b: AdminBasket) => {
+    const f = fee[b.id] ?? { amount: "", note: "" };
+    const amount = Number(f.amount.replace(/\s/g, ""));
+    if (!(amount >= 0) || f.amount.trim() === "") return;
+    void action.run(() => api.post(`/admin/store/baskets/${b.id}/fee`, { feeMinor: Math.round(amount), note: f.note || undefined }).then(load), "Frais enregistrés, client prévenu.");
+  };
+  return (
+    <div className="space-y-5">
+      <h1 className="font-display text-2xl font-bold text-ink">Corbeilles NOHIVO LINGERIE</h1>
+      <p className="text-sm text-slate-600">Sous le seuil de livraison gratuite, appelez le client, puis indiquez les frais convenus (0 = livraison offerte). La commande part une fois les frais réglés.</p>
+      <div className="flex flex-wrap gap-2">
+        {(["discuss", "due", "paid", "free", "all"] as const).map((s) => (
+          <button key={s} onClick={() => setState(s)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${state === s ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-slate-200"}`}>
+            {s === "all" ? "Toutes" : BASKET_STATES[s]}
+          </button>
+        ))}
+      </div>
+      {action.msg && <Alert kind={action.msg.kind}>{action.msg.text}</Alert>}
+      {!rows ? <Spinner /> : rows.length === 0 ? <p className="card p-6 text-center text-slate-600">Aucune corbeille ici.</p> : (
+        <ul className="space-y-3">
+          {rows.map((b) => (
+            <li key={b.id} className="card space-y-2 p-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-ink">{b.number} · {formatMoney(b.itemsMinor, b.currency, "fr")}</span>
+                <span className="rounded-full bg-gold-50 px-2 py-0.5 text-xs font-semibold text-ink">{BASKET_STATES[b.deliveryState]}{b.feeMinor != null && b.deliveryState !== "free" ? ` · ${formatMoney(b.feeMinor, b.currency, "fr")}` : ""}</span>
+              </div>
+              <p className="text-slate-700">{b.deliveryName} · <a className="font-semibold text-brand-700" href={`tel:${b.deliveryPhone}`}>{b.deliveryPhone}</a> · {b.deliveryAddress}, {b.deliveryCity} ({b.deliveryCountry})</p>
+              <p className="text-xs text-slate-500">{b.clientName} · {b.clientMemberId} · {formatDateTime(b.createdAt, "fr")}</p>
+              <ul className="text-xs text-slate-600">{b.orders.map((o) => <li key={o.id}>{o.number} · {o.productName} × {o.quantity} · {o.status}</li>)}</ul>
+              {(b.deliveryState === "discuss" || b.deliveryState === "due") && (
+                <div className="flex flex-wrap gap-2">
+                  <input className="input w-36" inputMode="numeric" placeholder="Frais (FCFA)" value={fee[b.id]?.amount ?? ""} onChange={(e) => setFee({ ...fee, [b.id]: { amount: e.target.value, note: fee[b.id]?.note ?? "" } })} />
+                  <input className="input min-w-0 flex-1" placeholder="Note pour le client (facultatif)" maxLength={300} value={fee[b.id]?.note ?? ""} onChange={(e) => setFee({ ...fee, [b.id]: { amount: fee[b.id]?.amount ?? "", note: e.target.value } })} />
+                  <button className="btn-primary" disabled={action.busy} onClick={() => save(b)}>Enregistrer</button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

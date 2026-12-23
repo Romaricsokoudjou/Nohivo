@@ -49,6 +49,8 @@ const groups: { title: string; items: Item[] }[] = [
       { to: "/admin/store/sav", label: "NOHIVO STORE · SAV, avis, promotions", icon: HeartHandshake, perm: "store.read" },
       { to: "/admin/promotions", label: "Promotions et Black Friday", icon: Megaphone, perm: "store.read" },
       { to: "/admin/lingerie", label: "NOHIVO LINGERIE · Catégories et pays", icon: Store, perm: "store.read" },
+      { to: "/admin/lingerie/articles", label: "NOHIVO LINGERIE · Articles", icon: Store, perm: "store.read" },
+      { to: "/admin/boutique/corbeilles", label: "NOHIVO LINGERIE · Corbeilles à appeler", icon: Store, perm: "store.read" },
       { to: "/admin/place", label: "NOHIVO PLACE · Établissements", icon: BedDouble, perm: "place.read" },
       { to: "/admin/place/reservations", label: "NOHIVO PLACE · Réservations", icon: CalendarCheck, perm: "place.read" },
       { to: "/admin/place/finances", label: "NOHIVO PLACE · Finances", icon: Coins, perm: "place.read" },

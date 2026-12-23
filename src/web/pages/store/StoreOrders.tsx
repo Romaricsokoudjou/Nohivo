@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from "../../lib/jobs";
 import { flag, useCountries } from "../../lib/ref";
 import { useStoreAction } from "../../lib/store";
 import { OrderAfterSales } from "./StoreAfterSales";
+import { OrderBasketDelivery } from "../lingerie/Basket";
 import { ORDER_STATUS, orderStatusLabel, type ClientOrder, type StoreOrderStatus } from "../../lib/storeOrders";
 import { readZone, zoneForOrder } from "../../lib/storeZone";
 import { PayChoice, payReady, useMomoPay, usePayState, useWalletInfo } from "../../components/PayChoice";
@@ -244,6 +245,7 @@ export function StoreOrderPage() {
         )}
         {o.status === "cancelled" && (o.refusalReason || o.cancelReason) && <Alert kind="info">{o.refusalReason || o.cancelReason}</Alert>}
       </div>
+      <OrderBasketDelivery orderId={o.id} onPaid={() => void load()} />
       {o.handoverCode && (
         <div className="card flex items-center gap-4 border-gold-300 bg-gold-50 p-5">
           <KeyRound className="h-8 w-8 shrink-0 text-gold-600" aria-hidden="true" />

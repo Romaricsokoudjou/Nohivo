@@ -31,8 +31,12 @@ Sur l'Accueil : d'abord une barre de recherche (un pro, une course, un produit, 
 - Produits vendus par NOHIVO (« Vendu par NOHIVO » : le nom du fournisseur n'est pas affiché).
 - Rayons : téléphones, tablettes, ordinateurs, accessoires, audio, montres, sacs à main (femme, homme, enfant), chaussures (femme, homme, enfant), layette, literie et peluches ; couleur et taille ou pointure au choix.
 - Zone de la Boutique : Tout, Mon pays, ou 10, 25 ou 50 km autour de soi.
-- Rayon Lingerie (Boutique › Lingerie, ou la bannière Lingerie de l'accueil) : rangé par catégories (lingerie femme, lingerie homme,
-  nuisettes, lubrifiants et huiles…) avec sa propre barre de recherche. Les catégories 18+ (jeux, sex toys, cafés et bonbons)
+- Rayon Lingerie (Boutique › Lingerie, ou la bannière Lingerie de l'accueil) : on choisit d'abord Lingerie femme ou Lingerie homme
+  (jamais d'articles femme côté homme ni l'inverse, aucun article pour enfants), puis la catégorie et le rayon (soutiens-gorge,
+  boxers, accessoires de lingerie, lubrifiants…), avec sa propre barre de recherche. Les articles se mettent dans la corbeille, puis
+  on valide et on paie toute la corbeille (Mobile Money ou portefeuille). Livraison gratuite dès 150 000 FCFA ; en dessous, NOHIVO
+  appelle le client après la commande pour convenir des frais de livraison, à payer dans la commande avant le départ. Une corbeille
+  non payée donne un rappel discret 5 minutes après. Les catégories 18+ (jeux, Jouets & accessoires +18, cafés et bonbons)
   s'ouvrent après la date de naissance (18 ans ou plus, demandée une seule fois) et seulement dans les pays où NOHIVO les vend.
   Livraison en toute discrétion : colis neutre, notifications sans nom d'article. Paramètres › Discrétion permet de masquer le rayon
   et de cacher les noms des articles dans Activité. Pas de retour une fois l'emballage ouvert, sauf article défectueux.
@@ -111,7 +115,9 @@ Sur l'Accueil : d'abord une barre de recherche (un pro, une course, un produit, 
 
 # NOHIVO LINGERIE (fournisseurs du rayon Lingerie)
 - Le fournisseur s'inscrit dans l'appli NOHIVO LINGERIE avec son compte NOHIVO et son NIF, et confirme avoir 18 ans ou plus.
-- Il publie ses articles (catégorie, prix, couleurs, tailles, photos sans nudité) et peut ajouter une catégorie : tout est visible
+- Il publie ses articles (côté femme ou homme, catégorie et rayon, qualités et prix, couleurs, tailles, photos sans nudité), change
+  ses prix et ses photos, et peut ajouter une catégorie ou un rayon ; jamais rien pour enfants. L'administration a les mêmes outils.
+  Tout est visible
   tout de suite dans la Boutique de NOHIVO ; l'administration peut retirer un article ou masquer une catégorie.
 - Cafés et bonbons : le numéro d'autorisation sanitaire est obligatoire.
 - Quand un client paie, le fournisseur est appelé et a 2 heures ; il reçoit 90 % du prix à la livraison (promotions comprises).

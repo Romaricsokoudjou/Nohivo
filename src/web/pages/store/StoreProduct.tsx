@@ -4,6 +4,7 @@ import { Heart, PackageCheck, RotateCcw, ShieldCheck, Star, Store, Truck } from 
 import { Spinner } from "../../components/ui";
 import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
 import { AgeDoor, DiscreetLine } from "../lingerie/Lingerie";
+import { AddToBasket } from "../lingerie/Basket";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { catName, useStoreMeta, variantLabel, type ProductCard, type Variant } from "../../lib/storeCatalog";
@@ -145,9 +146,9 @@ export function StoreProductPage() {
           <p className={`text-sm font-semibold ${available > 0 ? "text-emerald-700" : "text-red-700"}`}>
             {available > 0 ? (available <= 3 ? l(`Plus que ${available} en stock`, `Only ${available} left`) : l("En stock", "In stock")) : l("Rupture de stock", "Out of stock")}
           </p>
-          {v && available > 0 && (
+          {v && available > 0 && (p.category === "lingerie" ? <AddToBasket variantId={v.id} productId={p.id} /> : (
             <Link to={`/boutique/commande?variante=${v.id}`} className="btn-primary w-full justify-center py-3 text-base">{l("Commander", "Order")}</Link>
-          )}
+          ))}
           {v && available > 0 && p.category !== "lingerie" && <InstallmentOfferBox variantId={v.id} />}
           {p.category === "lingerie" && <DiscreetLine />}
           <div className="grid gap-3">

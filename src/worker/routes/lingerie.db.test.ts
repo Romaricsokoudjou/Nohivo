@@ -8,6 +8,7 @@ import { lingerieRoutes, lingerieSupplierRoutes, myLingerieRoutes, adminLingerie
 import { adminPromotionRoutes, promotionRoutes, runBlackFriday } from "./promotions";
 import { storeCatalogRoutes } from "./storeCatalog";
 import { mySupplierRoutes } from "./storeSuppliers";
+import { adminBasketRoutes, basketRoutes } from "./lingerieBasket";
 
 /**
  * NOHIVO LINGERIE and promotions against a test database only (TEST_DATABASE_URL, every migration applied).
@@ -34,6 +35,8 @@ describe.skipIf(!url)("NOHIVO LINGERIE with the database", () => {
   app.route("/admin/promotions", adminPromotionRoutes);
   app.route("/store/catalog", storeCatalogRoutes);
   app.route("/me/store/supplier", mySupplierRoutes);
+  app.route("/store/basket", basketRoutes);
+  app.route("/admin/store/baskets", adminBasketRoutes);
   app.onError((err, c) => (err instanceof ApiError ? c.json({ error: err.code }, err.status) : c.json({ error: String(err) }, 500)));
   const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} } as unknown as ExecutionContext;
   const call = async (method: string, path: string, body?: unknown) => {
@@ -44,7 +47,7 @@ describe.skipIf(!url)("NOHIVO LINGERIE with the database", () => {
   };
   const ids: Record<string, string> = {};
   const as = (who: "client" | "supplier" | "admin" | null, extra: Partial<SessionUser> = {}) => {
-    current = who ? { id: ids[who], countryCode: "CM", cityId: null, language: "fr", permissions: who === "admin" ? ["store.read", "store.products"] : [], adminZones: [], firstName: who, lastName: "T", ...extra } : null;
+    current = who ? { id: ids[who], countryCode: "CM", cityId: null, language: "fr", permissions: who === "admin" ? ["store.read", "store.products", "store.logistics"] : [], adminZones: [], firstName: who, lastName: "T", ...extra } : null;
   };
 
   beforeAll(async () => {
@@ -65,18 +68,29 @@ describe.skipIf(!url)("NOHIVO LINGERIE with the database", () => {
 
   it("asks the supplier to confirm 18+, then publishes an article on sale at once", async () => {
     as("supplier");
-    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lingerie-femme", name: "Ensemble dentelle", variants: [{ color: "Noir", size: "M", priceMinor: 15000 }] })).json.error).toBe("lingerie_adult_required");
+    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lf-ensembles-de-lingerie", audience: "femme", name: "Ensemble dentelle", variants: [{ color: "Noir", size: "M", priceMinor: 15000 }] })).json.error).toBe("lingerie_adult_required");
     expect((await call("POST", "/me/lingerie/age", { birthDate: "2010-01-01" })).json.error).toBe("lingerie_under_18");
     expect((await call("POST", "/me/lingerie/age", { birthDate: "1990-02-30" })).json.error).toBe("birth_date_invalid");
     expect((await call("POST", "/me/lingerie/age", { birthDate: "1990-05-12" })).status).toBe(200);
-    const r = await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lingerie-femme", name: "Ensemble dentelle", brand: "Rosa", variants: [{ color: "Noir", size: "M", priceMinor: 15000 }] });
+    // Lingerie femme holds women's articles only; a family with rayons below it is not a rayon; nothing for children.
+    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lf-ensembles-de-lingerie", audience: "homme", name: "Ensemble", variants: [{ priceMinor: 15000 }] })).json.error).toBe("lingerie_side_mismatch");
+    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lingerie-femme", audience: "femme", name: "Ensemble", variants: [{ priceMinor: 15000 }] })).json.error).toBe("store_category_invalid");
+    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lf-culottes", audience: "femme", name: "Culotte fillette", variants: [{ priceMinor: 3000 }] })).json.error).toBe("lingerie_no_minors");
+    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lf-culottes", audience: "femme", name: "Culotte coton", variants: [{ size: "6-8 ans", priceMinor: 3000 }] })).json.error).toBe("lingerie_no_minors");
+    expect((await call("POST", "/me/lingerie/supplier/categories", { name: "Lingerie enfant", adult: false })).json.error).toBe("lingerie_no_minors");
+    const r = await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lf-ensembles-de-lingerie", audience: "femme", name: "Ensemble dentelle", brand: "Rosa",
+      variants: [{ quality: "Standard", color: "Noir", size: "M", priceMinor: 15000 }, { quality: "Premium", color: "Noir", size: "M", priceMinor: 25000 }] });
     expect(r.status).toBe(201);
     ids.lace = r.json.id as string;
-    const toy = await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lingerie-sextoys", name: "Article 18", variants: [{ priceMinor: 20000 }] });
+    const toy = await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lj-femmes-vibromasseurs-classiques", audience: "femme", name: "Article 18", variants: [{ priceMinor: 20000 }] });
     ids.toy = toy.json.id as string;
-    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lingerie-gourmandises", name: "Café", variants: [{ priceMinor: 3000 }] })).json.error).toBe("lingerie_authorization_missing");
-    const cat = await call("POST", "/me/lingerie/supplier/categories", { name: "Bodys", adult: false });
+    expect((await call("POST", "/me/lingerie/supplier/products", { categoryCode: "lingerie-gourmandises", audience: "homme", name: "Café", variants: [{ priceMinor: 3000 }] })).json.error).toBe("lingerie_authorization_missing");
+    const cat = await call("POST", "/me/lingerie/supplier/categories", { name: "Bodys en satin", adult: false, parentCode: "lingerie-femme" });
     expect(cat.status).toBe(201);
+    // Prices: « mettre les prix ».
+    const mine0 = await call("GET", "/me/lingerie/supplier/products");
+    const lace = (mine0.json.products as { id: string; variants: { id: string; priceMinor: number }[] }[]).find((p) => p.id === ids.lace)!;
+    expect((await call("PUT", `/me/lingerie/supplier/products/${ids.lace}/prices`, { variants: [{ id: lace.variants[0].id, priceMinor: 14000 }] })).status).toBe(200);
     const mine = await call("GET", "/me/lingerie/supplier/products");
     expect((mine.json.products as unknown[]).length).toBe(2);
   });
@@ -89,10 +103,19 @@ describe.skipIf(!url)("NOHIVO LINGERIE with the database", () => {
     expect((meta.json.categories as { code: string }[]).some((c) => c.code.startsWith("lingerie"))).toBe(false);
     const home = await call("GET", "/lingerie/home");
     const cats = home.json.categories as { code: string; locked: boolean }[];
-    expect(cats.find((c) => c.code === "lingerie-sextoys")?.locked).toBe(true);
+    expect(cats.find((c) => c.code === "lingerie-jouets")?.locked).toBe(true);
     expect(cats.find((c) => c.code === "lingerie-femme")?.locked).toBe(false);
     expect((home.json.products as { id: string }[]).map((p) => p.id)).toContain(ids.lace);
     expect((home.json.products as { id: string }[]).map((p) => p.id)).not.toContain(ids.toy);
+    // The 2 entries: Lingerie femme shows women's articles only, Lingerie homme never shows them (nor its category).
+    const femme = await call("GET", "/lingerie/home?pour=femme");
+    expect((femme.json.products as { id: string }[]).map((p) => p.id)).toContain(ids.lace);
+    expect((femme.json.categories as { code: string }[]).some((c) => c.code === "lingerie-homme")).toBe(false);
+    const homme = await call("GET", "/lingerie/home?pour=homme");
+    expect((homme.json.products as { id: string }[]).map((p) => p.id)).not.toContain(ids.lace);
+    expect((homme.json.categories as { code: string }[]).some((c) => c.code === "lingerie-femme")).toBe(false);
+    const inFamily = await call("GET", "/lingerie/products?category=lingerie-femme&pour=femme");
+    expect((inFamily.json.products as { id: string }[]).map((p) => p.id)).toContain(ids.lace);
     const search = await call("GET", "/lingerie/products?q=dentelle");
     expect((search.json.products as { id: string }[]).map((p) => p.id)).toContain(ids.lace);
   });
@@ -104,7 +127,7 @@ describe.skipIf(!url)("NOHIVO LINGERIE with the database", () => {
     await call("POST", "/me/lingerie/age", { birthDate: "1995-03-03" });
     expect((await call("GET", `/store/catalog/products/${ids.toy}`)).status).toBe(200);
     expect((await call("GET", `/store/catalog/products/${ids.toy}?country=GA`)).json.error).toBe("lingerie_closed_here");
-    const list = await call("GET", "/lingerie/products?category=lingerie-sextoys");
+    const list = await call("GET", "/lingerie/products?category=lingerie-jouets");
     expect((list.json.products as { id: string }[]).map((p) => p.id)).toContain(ids.toy);
   });
 
@@ -148,5 +171,41 @@ describe.skipIf(!url)("NOHIVO LINGERIE with the database", () => {
     expect(await runBlackFriday(db, new Date("2026-12-25T09:00:00Z"))).toBe(0);
     const [p] = (await db.execute(sql`SELECT store_promo_bp(${ids.lace}::uuid) AS bp`)) as unknown as { bp: number }[];
     expect(Number(p.bp)).toBe(1500);
+  });
+
+  it("puts lingerie in the corbeille, free delivery from 150 000 FCFA, NOHIVO sets the fee below it", async () => {
+    await db.execute(sql`DELETE FROM store_promotions`);
+    await db.execute(sql`INSERT INTO wallets (user_id, currency_code, balance_minor) VALUES (${ids.client}, 'XAF', 1000000)
+      ON CONFLICT (user_id, currency_code) DO UPDATE SET balance_minor = 1000000`);
+    const vs = (await db.execute(sql`SELECT id, price_minor::float8 AS price FROM store_product_variants WHERE product_id = ${ids.lace} ORDER BY price_minor`)) as unknown as { id: string; price: number }[];
+    as("client");
+    expect((await call("POST", "/store/basket/items", { variantId: vs[0].id, quantity: 1 })).status).toBe(201);
+    const b = await call("GET", "/store/basket");
+    expect(b.json.delivery).toBe("discuss");
+    expect(b.json.freeFromMinor).toBe(150000);
+    const where = { deliveryName: "Client T", deliveryPhone: "+237690000000", deliveryCountry: "CM", deliveryCity: "Douala", deliveryAddress: "Akwa, rue 1" };
+    const out = await call("POST", "/store/basket/checkout", where);
+    expect(out.status).toBe(201);
+    expect(out.json.delivery).toBe("discuss");
+    expect((await call("GET", "/store/basket/count")).json.count).toBe(0);
+    const orderId = (out.json.orders as { id: string }[])[0].id;
+    as("admin");
+    const list = await call("GET", "/admin/store/baskets");
+    const basket = (list.json.baskets as { id: string; number: string }[]).find((x) => x.number === out.json.number)!;
+    expect(basket).toBeTruthy();
+    expect((await call("POST", `/admin/store/baskets/${basket.id}/fee`, { feeMinor: 2000 })).json.state).toBe("due");
+    as("client");
+    expect(((await call("GET", `/store/basket/of-order/${orderId}`)).json.basket as { deliveryState: string }).deliveryState).toBe("due");
+    expect((await call("POST", `/store/basket/${basket.id}/pay-delivery`)).status).toBe(200);
+    const [o] = (await db.execute(sql`SELECT total_minor::float8 AS t, delivery_minor::float8 AS d FROM store_orders WHERE id = ${orderId}`)) as unknown as { t: number; d: number }[];
+    expect(o.d).toBe(2000);
+    expect(o.t).toBe(vs[0].price + 2000);
+    // From 150 000 FCFA: free.
+    const qty = Math.ceil(150000 / vs[1].price);
+    expect((await call("POST", "/store/basket/items", { variantId: vs[1].id, quantity: Math.min(10, qty) })).status).toBe(201);
+    const big = await call("GET", "/store/basket");
+    expect(big.json.delivery).toBe(Number(big.json.itemsMinor) >= 150000 ? "free" : "discuss");
+    const out2 = await call("POST", "/store/basket/checkout", where);
+    expect(out2.json.delivery).toBe(Number(big.json.itemsMinor) >= 150000 ? "free" : "discuss");
   });
 });

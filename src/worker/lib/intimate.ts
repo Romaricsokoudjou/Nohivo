@@ -58,13 +58,15 @@ export async function intimateState(db: Executor, userId: string) {
 }
 
 export async function adultCategoryCodes(db: Executor): Promise<string[]> {
-  const rows = (await db.execute(sql`SELECT code FROM store_categories WHERE adult`)) as unknown as { code: string }[];
+  // The families the administration opens or closes per country (2nd level); their rayons follow them.
+  const rows = (await db.execute(sql`SELECT code FROM store_categories WHERE adult AND family IS NULL`)) as unknown as { code: string }[];
   return rows.map((r) => r.code);
 }
 
 /** The product's department: lingerie or not, its sub-category, adult or not, and its authorization number. */
 export async function productLingerie(db: Executor, productId: string) {
-  const [r] = (await db.execute(sql`SELECT p.category_code = ${LINGERIE_ROOT} AS lingerie, p.subcategory_code AS sub,
+  // "sub" is the family (2nd level) of the product's rayon: the one closed per country.
+  const [r] = (await db.execute(sql`SELECT p.category_code = ${LINGERIE_ROOT} AS lingerie, coalesce(c.family, c.code) AS sub,
       coalesce(c.adult, false) AS adult, p.authorization_number AS auth
     FROM store_products p LEFT JOIN store_categories c ON c.code = p.subcategory_code WHERE p.id = ${productId}`)) as unknown as
     { lingerie: boolean; sub: string | null; adult: boolean; auth: string | null }[];
@@ -85,4 +87,49 @@ export async function lingerieBlock(db: Executor, productId: string, userId: str
   if (!u?.adultAt) return "lingerie_adult_required";
   if (!adultOpen(await getIntimateRules(db), country ?? u.country, p.sub)) return "lingerie_closed_here";
   return null;
+}
+
+/** SQL: the product (alias p) is not in one of these families (or their rayons). */
+export function outsideFamilies(closed: string[]) {
+  return closed.length
+    ? sql`NOT EXISTS (SELECT 1 FROM store_categories fx WHERE fx.code = p.subcategory_code AND coalesce(fx.family, fx.code) IN (${sql.join(closed.map((x) => sql`${x}`), sql`, `)}))`
+    : sql`true`;
+}
+
+/** SQL: the product (alias p) is in this category or one of its rayons (any level below it). */
+export function inCategoryTree(code: string) {
+  return sql`p.subcategory_code IN (SELECT tx.code FROM store_categories tx WHERE tx.code = ${code} OR tx.family = ${code} OR tx.parent_code = ${code})`;
+}
+
+/**
+ * For whom a Lingerie article is: the 2 main entries, Lingerie femme and Lingerie homme, never both (Romaric, 16:23 : « En
+ * aucun cas, on va trouver pour les femmes par les hommes »).
+ */
+export const AUDIENCES = ["femme", "homme"] as const;
+export type Audience = (typeof AUDIENCES)[number];
+
+const MINOR_WORDS = [
+  "enfant", "enfants", "kid", "kids", "child", "children", "bebe", "bebes", "baby", "babies", "nourrisson", "nourrissons", "toddler",
+  "layette", "junior", "juniors", "ado", "ados", "adolescent", "adolescente", "adolescents", "adolescentes", "teen", "teens", "teenager",
+  "preteen", "tween", "mineur", "mineure", "mineurs", "mineures", "minor", "minors", "fillette", "fillettes", "garconnet", "garconnets",
+  "ecolier", "ecoliere", "ecoliers", "ecolieres", "collegien", "collegienne", "lyceen", "lyceenne", "puberte", "lolita", "loli",
+  "schoolgirl", "schoolboy", "girl", "girls", "boy", "boys",
+];
+const MINOR_RE = new RegExp(`\\b(?:${MINOR_WORDS.join("|")}|petite?s? fille|petits? garcons?|jeunes? filles?|school ?girls?|school ?boys?)\\b`);
+/** A size or name given as an age under 18 (« 4-6 ans », « 12 mois », « 10 years »); « 18 ans et plus » stays allowed. */
+const AGE_RE = /\b(\d{1,2})\s*(?:-\s*(\d{1,2})\s*)?(ans?|mois|years?|yrs?|months?|y\/o)\b/g;
+
+/**
+ * Nothing for children in NOHIVO LINGERIE, ever: a category, an article name, description, colour or size that speaks of
+ * children (or gives an age under 18 as a size) is refused. Children's underwear belongs to the ordinary Boutique, not here.
+ */
+export function speaksOfMinors(...texts: (string | null | undefined)[]): boolean {
+  const t = texts.filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’']/g, " ");
+  if (MINOR_RE.test(t)) return true;
+  for (const m of t.matchAll(AGE_RE)) {
+    const unit = m[3];
+    if (unit === "mois" || unit.startsWith("month")) return true;
+    if (Number(m[1]) < 18 || (m[2] !== undefined && Number(m[2]) < 18)) return true;
+  }
+  return false;
 }

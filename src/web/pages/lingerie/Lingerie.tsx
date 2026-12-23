@@ -7,6 +7,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import type { ProductCard } from "../../lib/storeCatalog";
 import { ProductGrid } from "../store/StoreParts";
+import { BasketLink } from "./Basket";
 
 /**
  * NOHIVO LINGERIE in the NOHIVO application (Romaric, 2026-12-23): the Lingerie department of the Boutique, by category,
@@ -14,7 +15,7 @@ import { ProductGrid } from "../store/StoreParts";
  * « Vous serez livré en toute discrétion ».
  */
 
-export interface LingerieCategory { code: string; nameFr: string; nameEn: string; adult: boolean; locked: boolean }
+export interface LingerieCategory { code: string; parent: string; family: string; nameFr: string; nameEn: string; adult: boolean; locked: boolean }
 interface LingerieHome { adultConfirmed: boolean; hidden: boolean; categories: LingerieCategory[]; banner: ProductCard[]; products: (ProductCard & { subcategory?: string })[] }
 
 /** « Vous serez livré en toute discrétion » (Romaric's words), with the neutral parcel. */
@@ -74,15 +75,20 @@ export function AgeDoor({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Search bar of the department, at the top. */
-function LingerieSearch({ initial }: { initial: string }) {
+/** Search bar of the department, at the top (it keeps the side chosen, femme or homme). */
+function LingerieSearch({ initial, pour }: { initial: string; pour: Pour | "" }) {
   const { lang } = useI18n();
   const navigate = useNavigate();
   const [q, setQ] = useState(initial);
   useEffect(() => setQ(initial), [initial]);
   return (
-    <form onSubmit={(e) => { e.preventDefault(); navigate(`/boutique/lingerie${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`); }}
-      className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+    <form onSubmit={(e) => {
+      e.preventDefault();
+      const p = new URLSearchParams();
+      if (pour) p.set("pour", pour);
+      if (q.trim()) p.set("q", q.trim());
+      navigate(`/boutique/lingerie${p.size ? `?${p}` : ""}`);
+    }} className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
       <Search className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
       <input className="min-w-0 flex-1 bg-transparent text-base outline-none" value={q} onChange={(e) => setQ(e.target.value)}
         placeholder={lang === "en" ? "Search lingerie" : "Rechercher dans la lingerie"} aria-label={lang === "en" ? "Search" : "Rechercher"} />
@@ -90,51 +96,113 @@ function LingerieSearch({ initial }: { initial: string }) {
   );
 }
 
-/** /boutique/lingerie: search, categories (no mixing), products of the chosen category. */
+type Pour = "femme" | "homme";
+const SIDES: { pour: Pour; fr: string; en: string }[] = [
+  { pour: "femme", fr: "Lingerie femme", en: "Women's lingerie" },
+  { pour: "homme", fr: "Lingerie homme", en: "Men's lingerie" },
+];
+
+/**
+ * /boutique/lingerie (Romaric, 16:17 : « Il doit avoir de base 2 catégories principales, quand le client recherche la lingerie,
+ * il dois choisir Lingerie homme, lingerie femme »): first the choice femme or homme, then its categories (no mixing) and
+ * products, with the search bar at the top. Never anything for children here.
+ */
 export function LingeriePage() {
   const { lang } = useI18n();
   const l = (fr: string, en: string) => (lang === "en" ? en : fr);
   const [params, setParams] = useSearchParams();
   const category = params.get("categorie") ?? "";
   const q = params.get("q") ?? "";
+  const raw = params.get("pour");
+  const pour: Pour | "" = raw === "femme" || raw === "homme" ? raw : "";
   const [home, setHome] = useState<LingerieHome | null>(null);
   const [list, setList] = useState<{ products: ProductCard[]; locked: boolean } | null>(null);
   const [door, setDoor] = useState(false);
-  const loadHome = () => api.get<LingerieHome>("/lingerie/home").then(setHome).catch(() => setHome({ adultConfirmed: false, hidden: false, categories: [], banner: [], products: [] }));
-  useEffect(() => { void loadHome(); }, []);
+  const loadHome = () => api.get<LingerieHome>(`/lingerie/home${pour ? `?pour=${pour}` : ""}`).then(setHome)
+    .catch(() => setHome({ adultConfirmed: false, hidden: false, categories: [], banner: [], products: [] }));
+  useEffect(() => { void loadHome(); }, [pour]);
   useEffect(() => {
     if (!category && !q) { setList(null); return; }
     setList(null);
     const p = new URLSearchParams();
     if (category) p.set("category", category);
     if (q) p.set("q", q);
+    if (pour) p.set("pour", pour);
     api.get<{ products: ProductCard[]; locked: boolean }>(`/lingerie/products?${p}`).then(setList).catch(() => setList({ products: [], locked: false }));
-  }, [category, q, home?.adultConfirmed]);
+  }, [category, q, pour, home?.adultConfirmed]);
   if (!home) return <Spinner />;
+  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ pour, ...next }).filter(([, v]) => v)));
+  const top = (
+    <div className="flex items-center gap-2">
+      <LingerieSearch initial={q} pour={pour} />
+      <BasketLink />
+    </div>
+  );
+  // The two main entries first (a search goes straight to its results).
+  if (!pour && !q && !category) {
+    return (
+      <div className="space-y-5">
+        {top}
+        <h1 className="font-display text-3xl font-bold text-ink">{l("Lingerie", "Lingerie")}</h1>
+        <div className="grid grid-cols-2 gap-3">
+          {SIDES.map((s) => (
+            <button key={s.pour} onClick={() => setParams({ pour: s.pour })}
+              className="flex aspect-[3/4] flex-col justify-end rounded-[24px] bg-brand-950 p-4 text-left text-white shadow-[0_18px_36px_-22px_rgba(6,26,20,0.7)]">
+              <span className="font-display text-2xl font-bold leading-tight">{lang === "en" ? s.en : s.fr}</span>
+              <span className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-gold-200">{l("Voir", "See")}<ArrowRight className="h-4 w-4" aria-hidden="true" /></span>
+            </button>
+          ))}
+        </div>
+        <DiscreetLine />
+      </div>
+    );
+  }
   const current = home.categories.find((c) => c.code === category);
   const pick = (c: LingerieCategory) => {
-    if (c.locked && !home.adultConfirmed) { setDoor(true); setParams({ categorie: c.code }); return; }
-    setDoor(false);
-    setParams({ categorie: c.code });
+    setDoor(c.locked && !home.adultConfirmed);
+    go({ categorie: c.code });
   };
   const showDoor = door || (current?.locked && !home.adultConfirmed);
+  // The chosen path: family, then its sub-categories and rayons (one row of chips per level).
+  const byCode = new Map(home.categories.map((c) => [c.code, c]));
+  const path: string[] = [];
+  for (let k = current; k; k = byCode.get(k.parent)) path.unshift(k.code);
+  const rows = [{ parent: "lingerie", chosen: path[0] ?? "" }, ...path.map((code, i) => ({ parent: code, chosen: path[i + 1] ?? "" }))]
+    .map((r) => ({ ...r, items: home.categories.filter((c) => c.parent === r.parent) }))
+    .filter((r) => r.items.length);
+  const chip = (active: boolean) => `inline-flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-sm font-semibold ${active ? "border-ink bg-ink text-white" : "border-slate-200 bg-white text-ink"}`;
+  // A search before choosing a side: women's and men's results apart, never mixed.
+  if (!pour && q) {
+    return (
+      <div className="space-y-5">
+        {top}
+        {SIDES.map((s) => <SideResults key={s.pour} pour={s.pour} q={q} title={lang === "en" ? s.en : s.fr} />)}
+      </div>
+    );
+  }
   return (
     <div className="space-y-5">
-      <LingerieSearch initial={q} />
-      <div>
-        <h1 className="font-display text-3xl font-bold text-ink">{l("Lingerie", "Lingerie")}</h1>
-      </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        <button onClick={() => { setDoor(false); setParams({}); }} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${!category && !q ? "border-ink bg-ink text-white" : "border-slate-200 bg-white text-ink"}`}>{l("Tout", "All")}</button>
-        {home.categories.map((c) => (
-          <button key={c.code} onClick={() => pick(c)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-sm font-semibold ${c.code === category ? "border-ink bg-ink text-white" : "border-slate-200 bg-white text-ink"}`}>
-            {c.adult && <span className="text-[0.7rem] font-extrabold text-gold-600">18+</span>}
-            {lang === "en" ? c.nameEn : c.nameFr}
-            {c.locked && home.adultConfirmed && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
+      {top}
+      <div className="flex gap-2">
+        {SIDES.map((s) => (
+          <button key={s.pour} onClick={() => { setDoor(false); setParams({ pour: s.pour }); }}
+            className={`flex-1 rounded-2xl px-3 py-3 font-display text-base font-bold ${pour === s.pour ? "bg-brand-950 text-white" : "border border-slate-200 bg-white text-ink"}`}>
+            {lang === "en" ? s.en : s.fr}
           </button>
         ))}
       </div>
+      {rows.map((r, i) => (
+        <div key={r.parent} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+          {i === 0 && <button onClick={() => { setDoor(false); go({}); }} className={chip(!category && !q)}>{l("Tout", "All")}</button>}
+          {r.items.map((c) => (
+            <button key={c.code} onClick={() => pick(c)} className={chip(c.code === r.chosen)}>
+              {c.adult && i === 0 && <span className="text-[0.7rem] font-extrabold text-gold-600">18+</span>}
+              {lang === "en" ? c.nameEn : c.nameFr}
+              {c.locked && home.adultConfirmed && i === 0 && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      ))}
       {current?.adult && <DiscreetLine />}
       {showDoor ? (
         <AgeDoor onDone={() => { setDoor(false); void loadHome(); }} />
@@ -146,6 +214,22 @@ export function LingeriePage() {
         <ProductGrid products={home.products} empty={<p className="card p-8 text-center text-slate-600">{l("Les premiers articles arrivent bientôt.", "The first articles are coming soon.")}</p>} />
       )}
     </div>
+  );
+}
+
+/** Results of a search on one side (Lingerie femme or Lingerie homme). */
+function SideResults({ pour, q, title }: { pour: Pour; q: string; title: string }) {
+  const { lang } = useI18n();
+  const [list, setList] = useState<ProductCard[] | null>(null);
+  useEffect(() => {
+    setList(null);
+    api.get<{ products: ProductCard[] }>(`/lingerie/products?pour=${pour}&q=${encodeURIComponent(q)}`).then((r) => setList(r.products)).catch(() => setList([]));
+  }, [pour, q]);
+  return (
+    <section className="space-y-3">
+      <Link to={`/boutique/lingerie?pour=${pour}&q=${encodeURIComponent(q)}`} className="font-display text-xl font-bold text-ink">{title}</Link>
+      {!list ? <Spinner /> : <ProductGrid products={list} empty={<p className="text-sm text-slate-600">{lang === "en" ? "Nothing found." : "Rien trouvé."}</p>} />}
+    </section>
   );
 }
 

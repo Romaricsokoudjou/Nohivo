@@ -412,6 +412,8 @@ async function checkProductInput(db: Database, input: z.infer<typeof productSche
   const [cat] = (await db.execute(sql`SELECT code, kind, parent_code AS "parent" FROM store_categories WHERE code = ${input.categoryCode} AND active`)) as unknown as
     { code: string; kind: ProductKind; parent: string | null }[];
   if (!cat || cat.parent) throw new ApiError(422, "store_category_invalid");
+  // The Lingerie department is filled by NOHIVO LINGERIE suppliers only.
+  if (cat.code === "lingerie") throw new ApiError(422, "store_category_invalid");
   if (input.subcategoryCode) {
     const sub = await db.execute(sql`SELECT 1 FROM store_categories WHERE code = ${input.subcategoryCode} AND parent_code = ${cat.code} AND active`);
     if (!sub.length) throw new ApiError(422, "store_category_invalid");

@@ -66,8 +66,9 @@ import { isRideApp } from "./lib/rideApp";
 import { isProApp } from "./lib/platform";
 import { isAdminApp, isLingerieApp, isLingoApp, isPlaceApp, isStoreApp, rememberSpace } from "./lib/space";
 import { LingeriePage } from "./pages/lingerie/Lingerie";
+import { BasketPage } from "./pages/lingerie/Basket";
 import { LingerieLayout, LingeriePublishPage } from "./pages/lingerie/LingerieSupplier";
-import { AdminLingeriePage, AdminPromotionsPage } from "./pages/admin/AdminLingerie";
+import { AdminBasketsPage, AdminLingerieArticlesPage, AdminLingeriePage, AdminPromotionsPage } from "./pages/admin/AdminLingerie";
 import { StoreLayout } from "./pages/store/StoreLayout";
 import { StoreHomePage } from "./pages/store/StoreHome";
 import { StoreSellerPage } from "./pages/store/StoreSeller";
@@ -240,6 +241,7 @@ export function App() {
         <Route path="boutique/recherche" element={<StoreSearchPage />} />
         {/* NOHIVO LINGERIE: the Lingerie department, by category, adult categories after the 18+ door. */}
         <Route path="boutique/lingerie" element={<LingeriePage />} />
+        <Route path="boutique/corbeille" element={<RequireAuth><BasketPage /></RequireAuth>} />
         <Route path="boutique/produit/:id" element={<StoreProductPage />} />
         {/* Romaric, 2026-12-20: shop names are not shown to clients, so no shop page. */}
         <Route path="boutique/magasin/:slug" element={<Navigate to="/boutique" replace />} />
@@ -423,6 +425,8 @@ export function App() {
         <Route path="store/promotions" element={<AdminStorePromotions />} />
         <Route path="lingerie" element={<AdminLingeriePage />} />
         <Route path="promotions" element={<AdminPromotionsPage />} />
+        <Route path="lingerie/articles" element={<AdminLingerieArticlesPage />} />
+        <Route path="boutique/corbeilles" element={<AdminBasketsPage />} />
         <Route path="store/fournisseurs" element={<AdminStoreSuppliers />} />
         <Route path="store/echelonne" element={<AdminStoreInstallments />} />
         <Route path="store/echelonne/:planId" element={<AdminStoreInstallmentDetail />} />

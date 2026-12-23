@@ -10,6 +10,7 @@ import { randomToken } from "../lib/crypto";
 import { deleteObject, putObject } from "../lib/storage";
 import { readImage } from "../lib/images";
 import { loadCore, setStatus, tell } from "./storeOrders";
+import { AUDIENCES, LINGERIE_ROOT, speaksOfMinors } from "../lib/intimate";
 
 type Ctx = Context<AppEnv>;
 
@@ -265,22 +266,36 @@ adminSupplierRoutes.get("/options", async (c) => {
 adminSupplierRoutes.post("/products", async (c) => {
   const actor = requirePermission(c, "store.products");
   const input = await parseBody(c, z.object({
+    audience: z.enum(AUDIENCES).optional(),
     categoryCode: z.string().max(40), brandCode: z.string().max(40),
     name: z.string().trim().min(2).max(160), description: z.string().trim().max(6000).optional().transform((v) => v || ""),
     warrantyMonths: z.number().int().min(0).max(120).default(12),
     variants: z.array(variantInput).min(1).max(20),
   }));
   const db = c.var.db;
-  const [cat] = (await db.execute(sql`SELECT code, parent_code AS parent FROM store_categories WHERE code = ${input.categoryCode} AND active`)) as unknown as
-    { code: string; parent: string | null }[];
+  const [cat] = (await db.execute(sql`SELECT code, parent_code AS parent, family, audience,
+      NOT EXISTS (SELECT 1 FROM store_categories k WHERE k.parent_code = store_categories.code AND k.active) AS leaf
+    FROM store_categories WHERE code = ${input.categoryCode} AND active`)) as unknown as
+    { code: string; parent: string | null; family: string | null; audience: string | null; leaf: boolean }[];
   if (!cat) throw new ApiError(422, "store_category_invalid");
   const [brand] = (await db.execute(sql`SELECT name FROM store_brands WHERE code = ${input.brandCode} AND active`)) as unknown as { name: string }[];
   if (!brand) throw new ApiError(422, "store_brand_invalid");
+  // NOHIVO LINGERIE: never anything for children; each article says for whom (femme, homme or both).
+  // A rayon at any level of the department: the product is in Lingerie, its rayon as sub-category.
+  const lingerie = cat.code === LINGERIE_ROOT || cat.parent === LINGERIE_ROOT || !!cat.family;
+  if (lingerie && (cat.code === LINGERIE_ROOT || !cat.leaf)) throw new ApiError(422, "store_category_invalid");
+  if (lingerie && speaksOfMinors(input.name, input.description)) throw new ApiError(422, "lingerie_no_minors");
+  // Women's or men's, never both (Romaric, 16:23); the rayon's side when it has one.
+  const audience = lingerie ? cat.audience ?? input.audience ?? null : null;
+  if (lingerie && !audience) throw new ApiError(422, "lingerie_side_required");
+  if (lingerie && cat.audience && input.audience && input.audience !== cat.audience) throw new ApiError(422, "lingerie_side_mismatch");
+  const topCode = lingerie ? LINGERIE_ROOT : cat.parent ?? cat.code;
+  const subCode = lingerie ? cat.code : cat.parent ? cat.code : null;
   const id = await db.transaction(async (tx) => {
     const [shop] = (await tx.execute(sql`SELECT s.id, co.currency_code AS currency FROM store_shops s LEFT JOIN countries co ON co.code = s.country_code WHERE s.is_house LIMIT 1`)) as unknown as { id: string; currency: string | null }[];
     if (!shop) throw new ApiError(409, "store_shop_not_found");
-    const top = cat.parent ?? cat.code;
-    const sub = cat.parent ? cat.code : null;
+    const top = topCode;
+    const sub = subCode;
     const warrantyTerms = input.warrantyMonths > 0
       ? `Garantie ${brand.name} de ${input.warrantyMonths} mois à compter de la livraison. Produit neuf, scellé.`
       : "Produit neuf, scellé. Vérifiez-le à la remise.";
@@ -291,6 +306,7 @@ adminSupplierRoutes.post("/products", async (c) => {
         ${input.warrantyMonths}, 'manufacturer', ${brand.name}, ${warrantyTerms}, 0,
         ${"Produit neuf livré scellé. Le client vérifie le produit à la remise ; la garantie constructeur s'applique ensuite."}, 0, 1,
         true, 'approved', now(), now(), now()) RETURNING id`)) as unknown as { id: string }[];
+    if (audience) await tx.execute(sql`UPDATE store_products SET audience = ${audience} WHERE id = ${row.id}`);
     for (const v of input.variants) {
       await tx.execute(sql`INSERT INTO store_product_variants (product_id, color, size, storage, ram, config, price_minor, stock_on_hand)
         VALUES (${row.id}, ${v.color}, ${v.size}, ${v.storage}, ${v.ram}, ${v.config}, ${v.priceMinor}, 999)`);
@@ -387,13 +403,28 @@ adminSupplierRoutes.put("/products/:id", async (c) => {
     categoryCode: z.string().max(40),
     warrantyMonths: z.number().int().min(0).max(120),
     visible: z.boolean(),
+    audience: z.enum(AUDIENCES).optional(),
   }));
   const db = c.var.db;
-  const [cat] = (await db.execute(sql`SELECT code, parent_code AS parent FROM store_categories WHERE code = ${input.categoryCode} AND active`)) as unknown as
-    { code: string; parent: string | null }[];
+  const [cat] = (await db.execute(sql`SELECT code, parent_code AS parent, family, audience,
+      NOT EXISTS (SELECT 1 FROM store_categories k WHERE k.parent_code = store_categories.code AND k.active) AS leaf
+    FROM store_categories WHERE code = ${input.categoryCode} AND active`)) as unknown as
+    { code: string; parent: string | null; family: string | null; audience: string | null; leaf: boolean }[];
   if (!cat) throw new ApiError(422, "store_category_invalid");
   const [brand] = (await db.execute(sql`SELECT name FROM store_brands WHERE code = ${input.brandCode} AND active`)) as unknown as { name: string }[];
   if (!brand) throw new ApiError(422, "store_brand_invalid");
+  // NOHIVO LINGERIE: never anything for children; each article says for whom (femme, homme or both).
+  // A rayon at any level of the department: the product is in Lingerie, its rayon as sub-category.
+  const lingerie = cat.code === LINGERIE_ROOT || cat.parent === LINGERIE_ROOT || !!cat.family;
+  if (lingerie && (cat.code === LINGERIE_ROOT || !cat.leaf)) throw new ApiError(422, "store_category_invalid");
+  if (lingerie && speaksOfMinors(input.name, input.description)) throw new ApiError(422, "lingerie_no_minors");
+  // Women's or men's, never both (Romaric, 16:23); the rayon's side when it has one.
+  const [was] = (await db.execute(sql`SELECT audience FROM store_products WHERE id = ${p.id}`)) as unknown as { audience: string | null }[];
+  const audience = lingerie ? cat.audience ?? input.audience ?? was?.audience ?? null : null;
+  if (lingerie && !audience) throw new ApiError(422, "lingerie_side_required");
+  if (lingerie && cat.audience && input.audience && input.audience !== cat.audience) throw new ApiError(422, "lingerie_side_mismatch");
+  const topCode = lingerie ? LINGERIE_ROOT : cat.parent ?? cat.code;
+  const subCode = lingerie ? cat.code : cat.parent ? cat.code : null;
   const status = input.visible ? "approved" : "hidden";
   // A warranty of less than 12 months is kept at the lowest the table allows; the terms say what NOHIVO promises.
   const months = Math.max(12, input.warrantyMonths);
@@ -401,7 +432,8 @@ adminSupplierRoutes.put("/products/:id", async (c) => {
     ? `Garantie ${brand.name} de ${input.warrantyMonths} mois à compter de la livraison. Produit neuf, scellé.`
     : "Produit neuf, scellé. Vérifiez-le à la remise.";
   await db.execute(sql`UPDATE store_products SET name = ${input.name}, model = ${input.name}, description = ${input.description || input.name},
-      brand_code = ${input.brandCode}, category_code = ${cat.parent ?? cat.code}, subcategory_code = ${cat.parent ? cat.code : null},
+      brand_code = ${input.brandCode}, category_code = ${topCode}, subcategory_code = ${subCode},
+      audience = ${audience},
       warranty_months = ${months}, warranty_provider = ${brand.name}, warranty_terms = ${terms},
       status = ${status}, published_at = CASE WHEN ${status} = 'approved' THEN coalesce(published_at, now()) ELSE published_at END, updated_at = now()
     WHERE id = ${p.id}`);

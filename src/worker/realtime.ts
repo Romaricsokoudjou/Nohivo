@@ -1,5 +1,7 @@
 import type { Env } from "./env";
 import { RateGuard } from "./rateGuard";
+import { createDbFromEnv } from "./db/client";
+import { sendBasketReminder } from "./routes/lingerieBasket";
 
 /**
  * One SignalHub per user. Every open tab or app of that user keeps a WebSocket
@@ -35,6 +37,26 @@ export class SignalHub extends RateGuard {
       }
     }
     return delivered;
+  }
+
+  /** NOHIVO LINGERIE: wakes up once, 5 minutes after the last touch of the corbeille, to remind an unpaid one. */
+  async scheduleBasketReminder(userId: string, at: number) {
+    await this.ctx.storage.put("basketReminder", { userId, at });
+    await this.ctx.storage.setAlarm(at);
+  }
+
+  async alarm() {
+    const job = await this.ctx.storage.get<{ userId: string; at: number }>("basketReminder");
+    if (!job) return;
+    await this.ctx.storage.delete("basketReminder");
+    const { db, client } = createDbFromEnv(this.env);
+    try {
+      await sendBasketReminder(this.env, db, job.userId);
+    } catch (e) {
+      console.error("basket reminder failed", (e as Error).message);
+    } finally {
+      await client.end();
+    }
   }
 
   async webSocketMessage() {

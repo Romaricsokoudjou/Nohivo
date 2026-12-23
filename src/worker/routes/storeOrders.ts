@@ -842,6 +842,10 @@ adminStoreOrderRoutes.post("/orders/:id/ship", async (c) => {
   const o = await db.transaction(async (tx) => {
     const o = await loadCore(tx, c.req.param("id"), true);
     if (o.isHouse && !o.supplierId) throw new ApiError(409, "store_supplier_missing");
+    // NOHIVO LINGERIE corbeille below the free delivery amount: nothing leaves before the fee agreed with the client is settled.
+    const [pending] = (await tx.execute(sql`SELECT 1 FROM store_orders x JOIN store_baskets b ON b.id = x.basket_id
+      WHERE x.id = ${o.id} AND b.delivery_state IN ('discuss', 'due')`)) as unknown[];
+    if (pending) throw new ApiError(409, "basket_delivery_fee_pending");
     const ok = await setStatus(tx, o, o.isHouse ? ["confirmed", "prepared", "invoiced"] : ["invoiced"], "shipping", actor.id, input.carrierName, sql`, shipped_at = now(), carrier_kind = ${input.carrierKind},
       carrier_name = ${input.carrierName}, carrier_phone = ${input.carrierPhone}, tracking_ref = ${input.trackingRef}${o.isHouse
         ? sql`, invoiced_at = coalesce(invoiced_at, now()), invoice_number = coalesce(invoice_number, ${`NS-${new Date().getUTCFullYear()}-`} || lpad(nextval('store_invoice_number_seq')::text, 6, '0'))`
