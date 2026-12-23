@@ -28,6 +28,7 @@ export function MobileMenu({
   store = false,
   place = false,
   lingo = false,
+  lingerie = false,
   always = false,
   settingsPath = "/parametres",
   accountPath = "/compte",
@@ -49,6 +50,8 @@ export function MobileMenu({
   place?: boolean;
   /** NOHIVO LINGO: LINGO logo and home. */
   lingo?: boolean;
+  /** NOHIVO LINGERIE (suppliers only): LINGERIE logo and home. */
+  lingerie?: boolean;
   /** Shown on every screen size, not only on phones. */
   always?: boolean;
   /** Where "Paramètres" leads (NOHIVO STORE keeps it inside its own frame). */
@@ -96,7 +99,7 @@ export function MobileMenu({
         style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-          <Link to={lingo ? "/lingo" : place ? "/place" : store ? "/store" : ride ? "/ride" : pro ? "/pro" : "/"} replace aria-label={lingo ? "NOHIVO LINGO" : place ? "NOHIVO PLACE" : store ? "NOHIVO STORE" : ride ? "NOHIVO RIDE" : pro ? "NOHIVO WORKERS" : "NOHIVO"} onClick={onLeave}><Logo pro={pro && !ride && !store && !place && !lingo} ride={ride} store={store} place={place} lingo={lingo} /></Link>
+          <Link to={lingerie ? "/lingerie" : lingo ? "/lingo" : place ? "/place" : store ? "/store" : ride ? "/ride" : pro ? "/pro" : "/"} replace aria-label={lingerie ? "NOHIVO LINGERIE" : lingo ? "NOHIVO LINGO" : place ? "NOHIVO PLACE" : store ? "NOHIVO STORE" : ride ? "NOHIVO RIDE" : pro ? "NOHIVO WORKERS" : "NOHIVO"} onClick={onLeave}><Logo pro={pro && !ride && !store && !place && !lingo && !lingerie} ride={ride} store={store && !lingerie} place={place} lingo={lingo} lingerie={lingerie} /></Link>
           <button type="button" onClick={onClose} aria-label={l("Fermer le menu", "Close menu")} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
             <X className="h-5 w-5" />
           </button>
@@ -131,8 +134,8 @@ export function MobileMenu({
               </>
             ) : (
               showRegister && (
-                <Link to={lingo ? "/inscription?next=/lingo" : ride ? "/inscription?type=driver&next=/ride" : store ? "/inscription?next=/store" : pro ? PRO_SIGNUP_PATH : "/inscription"} replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>
-                  {lingo ? l("Devenir professeur", "Become a teacher") : ride ? l("Devenir chauffeur", "Become a driver") : store ? l("Devenir fournisseur", "Become a supplier") : pro ? l("Créer mon compte pro", "Create my pro account") : t("nav.register")}
+                <Link to={lingerie ? "/inscription?next=/lingerie" : lingo ? "/inscription?next=/lingo" : ride ? "/inscription?type=driver&next=/ride" : store ? "/inscription?next=/store" : pro ? PRO_SIGNUP_PATH : "/inscription"} replace className="btn-primary mx-1 w-[calc(100%-0.5rem)]" onClick={onLeave}>
+                  {lingerie ? l("Devenir fournisseur", "Become a supplier") : lingo ? l("Devenir professeur", "Become a teacher") : ride ? l("Devenir chauffeur", "Become a driver") : store ? l("Devenir fournisseur", "Become a supplier") : pro ? l("Créer mon compte pro", "Create my pro account") : t("nav.register")}
                 </Link>
               )
             )}

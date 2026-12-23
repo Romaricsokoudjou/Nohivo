@@ -235,6 +235,12 @@ export const users = pgTable(
     /** Gold crown of merit, granted or removed by the administration (Romaric, 2026-12-21). */
     meritCrownAt: timestamp("merit_crown_at", { withTimezone: true }),
     meritCrownBy: uuid("merit_crown_by"),
+    /** NOHIVO LINGERIE: when the client confirmed being 18 or older at the door of the Intime space (migration 0088). */
+    intimateAdultAt: timestamp("intimate_adult_at", { withTimezone: true }),
+    /** The client hid the Intime space (Paramètres › Confidentialité). */
+    intimateHidden: boolean("intimate_hidden").notNull().default(false),
+    /** Names of Intime articles hidden in Activité and in notifications. */
+    intimateHideNames: boolean("intimate_hide_names").notNull().default(true),
     /** Account deleted by the administration: personal data wiped, history kept without a name. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedBy: uuid("deleted_by"),

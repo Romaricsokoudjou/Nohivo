@@ -232,7 +232,7 @@ async function sectorsFor(db: Database, userId: string) {
   const minor = await knownMinor(db, userId);
   // Restaurant comes last: it is the one category that is not a kind of product.
   return (await db.execute(sql`SELECT code, name_fr AS "nameFr", name_en AS "nameEn", adult, restaurant, needs_brands AS "needsBrands"
-    FROM store_sectors WHERE active ${minor ? sql`AND NOT adult` : sql``} ORDER BY restaurant, sort_order, name_fr`)) as unknown as SectorRow[];
+    FROM store_sectors WHERE active AND app = 'store' ${minor ? sql`AND NOT adult` : sql``} ORDER BY restaurant, sort_order, name_fr`)) as unknown as SectorRow[];
 }
 
 /** The categories a supplier can choose (one or more). */

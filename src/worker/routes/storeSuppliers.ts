@@ -32,14 +32,20 @@ async function supplierOf(db: AppEnv["Variables"]["db"], userId: string) {
   return row ?? null;
 }
 
+/** Which application asks: NOHIVO STORE (everything but lingerie) or NOHIVO LINGERIE (the Lingerie department only). */
+type SupplierApp = "store" | "lingerie";
+const appOf = (c: Ctx): SupplierApp => (c.req.query("app") === "lingerie" ? "lingerie" : "store");
+const inApp = (app: SupplierApp, col = sql`p.category_code`) => (app === "lingerie" ? sql`${col} = 'lingerie'` : sql`${col} <> 'lingerie'`);
+
 /** NOHIVO's products, grouped on screen by category, with the ones this supplier ticked. */
-const houseProducts = (supplierId: string | null) => sql`SELECT p.id, p.name, p.category_code AS "categoryCode", p.subcategory_code AS "subcategoryCode",
+const houseProducts = (supplierId: string | null, app: SupplierApp = "store") => sql`SELECT p.id, p.name, p.category_code AS "categoryCode", p.subcategory_code AS "subcategoryCode",
     b.name AS brand, c.name_fr AS "categoryFr", c.name_en AS "categoryEn", c.sort_order AS "categorySort",
     (SELECT min(v.price_minor) FROM store_product_variants v WHERE v.product_id = p.id AND v.active)::float8 AS "priceMinor", p.currency_code AS currency,
     (SELECT ph.object_key FROM store_product_photos ph WHERE ph.product_id = p.id ORDER BY ph.sort_order, ph.created_at LIMIT 1) AS "photoKey",
     ${supplierId ? sql`EXISTS (SELECT 1 FROM store_supplier_offers so WHERE so.product_id = p.id AND so.supplier_id = ${supplierId})` : sql`false`} AS offered
-  FROM store_products p JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code JOIN store_categories c ON c.code = p.category_code
-  WHERE s.is_house AND p.status = 'approved'
+  FROM store_products p JOIN store_shops s ON s.id = p.shop_id JOIN store_brands b ON b.code = p.brand_code
+  JOIN store_categories c ON c.code = ${app === "lingerie" ? sql`coalesce(p.subcategory_code, p.category_code)` : sql`p.category_code`}
+  WHERE s.is_house AND p.status = 'approved' AND ${inApp(app)}
   ORDER BY c.sort_order, b.name, p.name`;
 
 /** Supplier space: status, NOHIVO's products with the ticked ones, requests waiting and orders taken. */
@@ -47,14 +53,16 @@ mySupplierRoutes.get("/", async (c) => {
   const user = requireUser(c);
   const db = c.var.db;
   const supplier = await supplierOf(db, user.id);
-  const products = await db.execute(houseProducts(supplier?.userId ?? null));
+  const app = appOf(c);
+  const products = await db.execute(houseProducts(supplier?.userId ?? null, app));
   if (!supplier) return c.json({ supplier: null, products, requests: [], orders: [] });
+  const ofApp = sql`EXISTS (SELECT 1 FROM store_products p WHERE p.id = o.product_id AND ${inApp(app)})`;
   const [requests, orders] = await Promise.all([
     db.execute(sql`SELECT o.id, o.number, o.product_name AS "productName", o.variant_label AS "variantLabel", o.quantity,
         o.seller_minor::float8 AS "supplierMinor", o.currency_code AS currency, o.delivery_city AS "deliveryCity", o.created_at AS "createdAt",
         o.supplier_deadline_at AS "deadlineAt"
       FROM store_orders o JOIN store_shops s ON s.id = o.shop_id
-      WHERE s.is_house AND o.status = 'paid' AND o.supplier_id IS NULL AND o.client_id <> ${user.id}
+      WHERE s.is_house AND o.status = 'paid' AND o.supplier_id IS NULL AND o.client_id <> ${user.id} AND ${ofApp}
         AND EXISTS (SELECT 1 FROM store_supplier_offers so WHERE so.product_id = o.product_id AND so.supplier_id = ${user.id})
         -- Only the suppliers called for the client's zone (orders from before the zones: every supplier of the product).
         AND (EXISTS (SELECT 1 FROM store_order_calls oc WHERE oc.order_id = o.id AND oc.supplier_id = ${user.id})
@@ -62,7 +70,7 @@ mySupplierRoutes.get("/", async (c) => {
       ORDER BY o.created_at`),
     db.execute(sql`SELECT o.id, o.number, o.status, o.product_name AS "productName", o.variant_label AS "variantLabel", o.quantity,
         o.seller_minor::float8 AS "supplierMinor", o.currency_code AS currency, o.supplier_accepted_at AS "acceptedAt", o.closed_at AS "paidAt"
-      FROM store_orders o WHERE o.supplier_id = ${user.id} ORDER BY o.created_at DESC LIMIT 200`),
+      FROM store_orders o WHERE o.supplier_id = ${user.id} AND ${ofApp} ORDER BY o.created_at DESC LIMIT 200`),
   ]);
   return c.json({ supplier, products, requests, orders });
 });
@@ -99,12 +107,15 @@ mySupplierRoutes.put("/offers", async (c) => {
   const db = c.var.db;
   const supplier = await supplierOf(db, user.id);
   if (!supplier) throw new ApiError(404, "store_supplier_not_found");
+  // Each application replaces only its own products: saving in NOHIVO LINGERIE keeps the STORE ticks, and the other way round.
+  const app = appOf(c);
   await db.transaction(async (tx) => {
-    await tx.execute(sql`DELETE FROM store_supplier_offers WHERE supplier_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM store_supplier_offers so USING store_products p
+      WHERE so.supplier_id = ${user.id} AND p.id = so.product_id AND ${inApp(app)}`);
     if (productIds.length) {
       await tx.execute(sql`INSERT INTO store_supplier_offers (supplier_id, product_id)
         SELECT ${user.id}, p.id FROM store_products p JOIN store_shops s ON s.id = p.shop_id
-        WHERE s.is_house AND p.id IN (${sql.join(productIds.map((id) => sql`${id}::uuid`), sql`, `)})
+        WHERE s.is_house AND ${inApp(app)} AND p.id IN (${sql.join(productIds.map((id) => sql`${id}::uuid`), sql`, `)})
         ON CONFLICT DO NOTHING`);
     }
   });

@@ -1,0 +1,22 @@
+{
+  "id": "/lingerie",
+  "name": "NOHIVO LINGERIE - Espace fournisseurs",
+  "short_name": "NOHIVO LINGERIE",
+  "description": "L'application des fournisseurs du rayon Lingerie de NOHIVO : publiez vos articles et leurs photos, recevez les commandes, payé à la livraison.",
+  "lang": "fr",
+  "start_url": "/lingerie?source=lingerie-app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a281f",
+  "theme_color": "#0a281f",
+  "categories": ["business", "shopping"],
+  "icons": [
+    { "src": "/icons/lingerie-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/lingerie-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/lingerie-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Mes articles", "short_name": "Mes articles", "url": "/lingerie/publier?source=lingerie-app" }
+  ]
+}

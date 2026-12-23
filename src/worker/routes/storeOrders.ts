@@ -15,6 +15,7 @@ import { move, platformWalletId, walletId, type Executor } from "../lib/wallet";
 import { sponsorOf } from "../lib/settlement";
 import { sendPushToUser } from "../lib/webpush";
 import { fromCountrySql, supplierInZone } from "./storeCatalog";
+import { lingerieBlock } from "../lib/intimate";
 
 /**
  * NOHIVO STORE, lot 3: orders.
@@ -83,13 +84,16 @@ export interface OrderCore {
   productName: string; returnDays: number; warrantyMonths: number; handoverCode: string | null; serialIds: string[]; shopEmail: string | null;
   /** NOHIVO's own catalogue: a supplier who ticked the product takes the order and is paid at reception. */
   isHouse: boolean; supplierId: string | null;
+  /** NOHIVO LINGERIE article: notifications stay discreet (no article name), suppliers use the NOHIVO LINGERIE app. */
+  isLingerie: boolean;
 }
 
 const coreSelect = sql`o.id, o.number, o.status, o.client_id AS "clientId", o.shop_id AS "shopId", s.owner_id AS "ownerId", o.variant_id AS "variantId",
   o.quantity, o.total_minor::float8 AS "totalMinor", o.items_minor::float8 AS "itemsMinor", o.delivery_minor::float8 AS "deliveryMinor",
   o.commission_minor::float8 AS "commissionMinor", o.seller_minor::float8 AS "sellerMinor", o.currency_code AS currency, o.product_name AS "productName",
   o.return_days AS "returnDays", o.warranty_months AS "warrantyMonths", o.handover_code AS "handoverCode", o.serial_ids AS "serialIds", s.email AS "shopEmail",
-  s.is_house AS "isHouse", o.supplier_id AS "supplierId"`;
+  s.is_house AS "isHouse", o.supplier_id AS "supplierId",
+  coalesce((SELECT p.category_code = 'lingerie' FROM store_products p WHERE p.id = o.product_id), false) AS "isLingerie"`;
 
 export async function loadCore(db: Executor, id: string, lock = false) {
   if (!z.string().uuid().safeParse(id).success) throw new ApiError(404, "order_not_found");
@@ -110,6 +114,7 @@ export async function setStatus(db: Executor, o: OrderCore, from: OrderStatus[],
 
 /** Tells the client and the seller (in-app, and by e-mail for the client). */
 export async function tell(env: Env, db: Database, o: OrderCore, to: OrderStatus, opts: { client?: boolean; seller?: boolean; note?: string | null; ctx?: { waitUntil(p: Promise<unknown>): void } } = {}) {
+  if (o.isLingerie) return tellDiscreet(env, db, o, to, opts);
   const t = STATUS_TEXT[to];
   const body = { fr: `${o.number} · ${o.productName}${opts.note ? ` · ${opts.note}` : ""}`, en: `${o.number} · ${o.productName}${opts.note ? ` · ${opts.note}` : ""}` };
   if (opts.client !== false) {
@@ -201,6 +206,33 @@ async function variantForSale(db: Executor, variantId: string) {
   return (rows[0] as unknown as VariantForSale | undefined) ?? null;
 }
 
+/**
+ * NOHIVO LINGERIE orders: the client is told « NOHIVO : ta commande … » with the order number only, never the article
+ * (lock screen, e-mail subject and text), as the plan said: « Ta commande est en route », sans nom d'article.
+ */
+const DISCREET_TEXT: Partial<Record<OrderStatus, { fr: string; en: string }>> = {
+  paid: { fr: "Ta commande est enregistrée", en: "Your order is registered" },
+  confirmed: { fr: "Ta commande est en préparation", en: "Your order is being prepared" },
+  shipping: { fr: "Ta commande est en route", en: "Your order is on its way" },
+  delivered: { fr: "Ta commande est livrée", en: "Your order is delivered" },
+  cancelled: { fr: "Ta commande est annulée et remboursée", en: "Your order is cancelled and refunded" },
+  returned: { fr: "Ton retour est remboursé", en: "Your return is refunded" },
+};
+
+async function tellDiscreet(env: Env, db: Database, o: OrderCore, to: OrderStatus, opts: { client?: boolean; note?: string | null; ctx?: { waitUntil(p: Promise<unknown>): void } }) {
+  const t = DISCREET_TEXT[to];
+  if (!t || opts.client === false) return;
+  await notify(db, o.clientId, `store.order.${to}`, { fr: `NOHIVO : ${t.fr}`, en: `NOHIVO: ${t.en}` }, { fr: o.number, en: o.number }, `/boutique/commandes/${o.id}`);
+  const [u] = (await db.execute(sql`SELECT email, language, first_name AS "firstName" FROM users WHERE id = ${o.clientId}`)) as unknown as { email: string | null; language: string; firstName: string }[];
+  if (u?.email) {
+    const en = u.language === "en";
+    const text = [en ? `Hello ${u.firstName},` : `Bonjour ${u.firstName},`, "", `${en ? t.en : t.fr} (${o.number}).`, "",
+      `https://nohivo.space/boutique/commandes/${o.id}`, "", "NOHIVO"].join("\n");
+    const p = sendMail(env, { to: u.email, subject: `NOHIVO · ${o.number}`, text }).catch(() => false);
+    if (opts.ctx) opts.ctx.waitUntil(p); else await p;
+  }
+}
+
 const variantText = (v: { storage: string | null; ram: string | null; color: string | null; size: string | null; config: string | null }) =>
   [v.storage?.replace("GB", " Go").replace("TB", " To"), v.ram && `${v.ram.replace("GB", " Go")} RAM`, v.color, v.size, v.config].filter(Boolean).join(" · ") || "Standard";
 
@@ -211,6 +243,8 @@ storeOrderRoutes.get("/quote", async (c) => {
   const db = c.var.db;
   const v = await variantForSale(db, q.variantId);
   if (!v) throw new ApiError(404, "product_not_found");
+  const blocked = await lingerieBlock(db, v.productId, user.id, q.country.toUpperCase());
+  if (blocked) throw new ApiError(403, blocked);
   const fee = 0;
   const [w] = (await db.execute(sql`SELECT (balance_minor + bonus_minor + commission_minor + place_minor)::float8 AS balance FROM wallets WHERE user_id = ${user.id} AND currency_code = ${v.currency}`)) as unknown as { balance: number }[];
   const items = v.priceMinor * q.quantity;
@@ -240,6 +274,9 @@ export async function createStoreOrderTx(tx: Executor, userId: string, input: St
     const v = await variantForSale(tx, input.variantId);
     if (!v) throw new ApiError(404, "product_not_found");
     if (v.ownerId === userId) throw new ApiError(422, "store_own_product");
+    // NOHIVO LINGERIE: adult articles only for a client confirmed 18+, delivered in a country where they are open.
+    const blocked = await lingerieBlock(tx, v.productId, userId, input.deliveryCountry.toUpperCase());
+    if (blocked) throw new ApiError(403, blocked);
     if (installment) v.priceMinor = installment.unitPriceMinor;
     // Free delivery for the client: NOHIVO pays it. Its cost, when NOHIVO set one for this city, is recorded below.
     // From another country, the price the administration set after looking at the order (store_delivery_quotes).
@@ -400,9 +437,16 @@ storeOrderRoutes.post("/delivery-quotes/:id/cancel", async (c) => {
 
 storeOrderRoutes.get("/", async (c) => {
   const user = requireUser(c);
-  const rows = await c.var.db.execute(sql`SELECT ${clientOrderSelect} FROM store_orders o JOIN store_shops s ON s.id = o.shop_id
-    WHERE o.client_id = ${user.id} ORDER BY o.created_at DESC LIMIT 200`);
-  return c.json({ orders: rows });
+  const rows = (await c.var.db.execute(sql`SELECT ${clientOrderSelect},
+      coalesce((SELECT p.category_code = 'lingerie' FROM store_products p WHERE p.id = o.product_id), false) AS "lingerie",
+      (SELECT intimate_hide_names FROM users WHERE id = ${user.id}) AS "hideNames"
+    FROM store_orders o JOIN store_shops s ON s.id = o.shop_id
+    WHERE o.client_id = ${user.id} ORDER BY o.created_at DESC LIMIT 200`)) as unknown as Record<string, unknown>[];
+  // NOHIVO LINGERIE: in lists (Activité, Mes commandes), the article's name and photo stay hidden when the client asked so.
+  const orders = rows.map(({ lingerie, hideNames, ...o }) => (lingerie && hideNames !== false
+    ? { ...o, productName: user.language === "en" ? "NOHIVO order" : "Commande NOHIVO", brand: "", model: "", variantLabel: "", photoKey: null }
+    : o));
+  return c.json({ orders });
 });
 
 storeOrderRoutes.get("/warranties", async (c) => {
@@ -1018,16 +1062,17 @@ export async function askSuppliers(db: Database, o: OrderCore, env?: Env) {
     WHERE ord.id = ${o.id} AND sp.status = 'active' AND so.supplier_id <> ${o.clientId} AND ${inZone}`) as unknown as Promise<{ id: string }[]>;
   let rows = await eligible(supplierInZone(z));
   if (!rows.length && z.zone !== "all") rows = await eligible(sql`true`);
-  const title = { fr: "NOHIVO STORE : nouvelle demande", en: "NOHIVO STORE: new request" };
+  const app = o.isLingerie ? { name: "NOHIVO LINGERIE", url: "/lingerie" } : { name: "NOHIVO STORE", url: "/store" };
+  const title = { fr: `${app.name} : nouvelle demande`, en: `${app.name}: new request` };
   const body = { fr: `${o.productName} · à mettre à disposition sous 2 heures`, en: `${o.productName} · make it available within 2 hours` };
   if (rows.length) {
     await db.execute(sql`INSERT INTO store_order_calls (order_id, supplier_id)
       SELECT ${o.id}, x FROM unnest(${`{${rows.map((r) => r.id).join(",")}}`}::uuid[]) AS x ON CONFLICT DO NOTHING`);
   }
   for (const r of rows) {
-    await notify(db, r.id, "store.supplier.request", title, body, "/store");
+    await notify(db, r.id, "store.supplier.request", title, body, app.url);
     if (env) {
-      await sendPushToUser(env, db, r.id, { kind: "store", title: title.fr, body: body.fr, tag: `store-request-${o.id}`, url: "/store" },
+      await sendPushToUser(env, db, r.id, { kind: "store", title: title.fr, body: body.fr, tag: `store-request-${o.id}`, url: app.url },
         { ttl: 600, urgency: "high" }).catch(() => 0);
     }
   }

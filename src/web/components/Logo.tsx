@@ -24,7 +24,7 @@ export function LogoMark({ className = "h-10 w-10" }: { className?: string }) {
   );
 }
 
-export function Logo({ light = false, pro = false, ride = false, admin = false, store = false, place = false, lingo = false }: { light?: boolean; pro?: boolean; ride?: boolean; admin?: boolean; store?: boolean; place?: boolean; lingo?: boolean }) {
+export function Logo({ light = false, pro = false, ride = false, admin = false, store = false, place = false, lingo = false, lingerie = false }: { light?: boolean; pro?: boolean; ride?: boolean; admin?: boolean; store?: boolean; place?: boolean; lingo?: boolean; lingerie?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <LogoMark className="h-9 w-9" />
@@ -59,6 +59,12 @@ export function Logo({ light = false, pro = false, ride = false, admin = false, 
       {lingo && (
         <span className="rounded-md bg-gradient-to-b from-gold-300 to-gold-500 px-1.5 py-0.5 font-display text-[0.72rem] font-extrabold leading-none tracking-[0.14em] text-[#070a09]">
           LINGO
+        </span>
+      )}
+      {/* NOHIVO LINGERIE, the suppliers' application of the Lingerie department. */}
+      {lingerie && (
+        <span className="rounded-md bg-gradient-to-b from-gold-300 to-gold-500 px-1.5 py-0.5 font-display text-[0.72rem] font-extrabold leading-none tracking-[0.14em] text-[#070a09]">
+          LINGERIE
         </span>
       )}
       {/* NOHIVO ADMIN, the administrators' application. */}

@@ -22,7 +22,7 @@ export function useProChrome(): boolean {
   return lastSpace() === "pro";
 }
 
-export type AppKind = "nohivo" | "pro" | "ride" | "admin" | "store" | "place" | "lingo";
+export type AppKind = "nohivo" | "pro" | "ride" | "admin" | "store" | "place" | "lingo" | "lingerie";
 
 const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; title: string }> = {
   nohivo: { manifest: "/manifest.webmanifest", icon: "/icons/apple-touch-icon.png", name: "NOHIVO", title: "NOHIVO - Le bon professionnel, partout dans le monde" },
@@ -32,6 +32,7 @@ const APP_META: Record<AppKind, { manifest: string; icon: string; name: string; 
   store: { manifest: "/store.webmanifest", icon: "/icons/store-apple-touch-icon.png", name: "NOHIVO STORE", title: "NOHIVO STORE - Espace vendeurs" },
   place: { manifest: "/place.webmanifest", icon: "/icons/place-apple-touch-icon.png", name: "NOHIVO PLACE", title: "NOHIVO PLACE - Espace propriétaires" },
   lingo: { manifest: "/lingo.webmanifest", icon: "/icons/lingo-apple-touch-icon.png", name: "NOHIVO LINGO", title: "NOHIVO LINGO - Les langues nous rapprochent." },
+  lingerie: { manifest: "/lingerie.webmanifest", icon: "/icons/lingerie-apple-touch-icon.png", name: "NOHIVO LINGERIE", title: "NOHIVO LINGERIE - Espace fournisseurs" },
 };
 
 /** The manifest the server put in the page when it was loaded (before any change made here). */

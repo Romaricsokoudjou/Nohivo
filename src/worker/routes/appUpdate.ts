@@ -44,11 +44,12 @@ const APP_NAMES = {
   store: "NOHIVO STORE",
   place: "NOHIVO PLACE",
   lingo: "NOHIVO LINGO",
+  lingerie: "NOHIVO LINGERIE",
   admin: "NOHIVO ADMIN",
 } as const;
 
 const updateSchema = z.object({
-  app: z.enum(["nohivo", "pro", "ride", "store", "place", "admin", "lingo"]),
+  app: z.enum(["nohivo", "pro", "ride", "store", "place", "admin", "lingo", "lingerie"]),
   installed: z.number().int().min(1).max(100000),
 });
 

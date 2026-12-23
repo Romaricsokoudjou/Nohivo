@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import {
-  ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, FileText, Globe, ImagePlus, KeyRound, LogOut, Mail,
+  ArrowLeft, BadgeCheck, Bell, Camera, Check, ChevronRight, EyeOff, FileText, Globe, ImagePlus, KeyRound, LogOut, Mail,
   MapPin, MessageCircle, Music, RotateCcw, ShieldCheck, Monitor, Moon, Sun, Trash2, UserRound, UserX,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -23,10 +23,11 @@ import { useTheme, type ThemeChoice } from "../lib/theme";
 import { useCities, useCountries, flag } from "../lib/ref";
 import type { User } from "../lib/types";
 import { appBase } from "../lib/appBase";
+import { DiscretionSettings } from "./lingerie/Lingerie";
 
 type Msg = { kind: "error" | "success"; text: string } | null;
-type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "filleuls" | "supprimer";
-const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "double-verification", "langue", "apparence", "notifications", "sonnerie", "filleuls", "supprimer"];
+type ScreenId = "profil" | "email" | "whatsapp" | "pays" | "mot-de-passe" | "double-verification" | "langue" | "apparence" | "notifications" | "sonnerie" | "discretion" | "filleuls" | "supprimer";
+const SCREENS: ScreenId[] = ["profil", "email", "whatsapp", "pays", "mot-de-passe", "double-verification", "langue", "apparence", "notifications", "sonnerie", "discretion", "filleuls", "supprimer"];
 
 function useSave() {
   const { errorText } = useI18n();
@@ -527,6 +528,7 @@ export function SettingsPage() {
     apparence: l("Apparence", "Appearance"),
     notifications: "Notifications",
     sonnerie: l("Sonnerie", "Ringtone"),
+    discretion: l("Discrétion", "Discretion"),
     filleuls: l("Mes filleuls", "My referees"),
     supprimer: l("Supprimer le compte", "Delete the account"),
   };
@@ -553,6 +555,7 @@ export function SettingsPage() {
           {screen === "apparence" && <AppearanceSettings />}
           {screen === "notifications" && <CallRingingCard />}
           {screen === "sonnerie" && <SoundSettings />}
+          {screen === "discretion" && <DiscretionSettings />}
           {screen === "supprimer" && base !== "/admin" && <DeleteSettings user={u} />}
         </div>
       </div>
@@ -577,6 +580,8 @@ export function SettingsPage() {
         <Row to="#apparence" icon={Sun} label={titles.apparence} value={themeLabels(l)[choice]} />
         <Row to="#notifications" icon={Bell} label="Notifications" />
         <Row to="#sonnerie" icon={Music} label={titles.sonnerie} />
+        {/* NOHIVO LINGERIE: only in the clients' NOHIVO frame. */}
+        {base === "" && !inLingo && <Row to="#discretion" icon={EyeOff} label={titles.discretion} />}
         <Row onClick={() => setDoc("confidentialite")} icon={ShieldCheck} label={l("Confidentialité", "Privacy")} />
         <Row onClick={() => setDoc("remboursement")} icon={RotateCcw} label={l("Remboursement et annulation", "Refunds and cancellation")} />
         <Row onClick={() => setDoc("conditions")} icon={FileText} label={l("Conditions générales", "Terms and conditions")} />

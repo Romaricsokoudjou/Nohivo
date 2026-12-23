@@ -12,6 +12,7 @@ Il y a une application pour les clients et des applications séparées pour chaq
 - NOHIVO WORKERS : les professionnels (artisans, réparateurs, coiffeurs, infirmières, etc.).
 - NOHIVO RIDE : les chauffeurs et les livreurs.
 - NOHIVO STORE : les fournisseurs de la Boutique.
+- NOHIVO LINGERIE : les fournisseurs du rayon Lingerie de la Boutique.
 - NOHIVO PLACE : les propriétaires d'hébergements.
 - NOHIVO LINGO : l'application des formateurs de langues seulement. Les élèves cherchent un formateur et réservent leurs cours dans NOHIVO (Cours de langue, /langues).
 Une application professionnelle ne contient aucun bouton vers une autre application : pour acheter ou commander,
@@ -30,6 +31,13 @@ Sur l'Accueil : d'abord une barre de recherche (un pro, une course, un produit, 
 - Produits vendus par NOHIVO (« Vendu par NOHIVO » : le nom du fournisseur n'est pas affiché).
 - Rayons : téléphones, tablettes, ordinateurs, accessoires, audio, montres, sacs à main (femme, homme, enfant), chaussures (femme, homme, enfant), layette, literie et peluches ; couleur et taille ou pointure au choix.
 - Zone de la Boutique : Tout, Mon pays, ou 10, 25 ou 50 km autour de soi.
+- Rayon Lingerie (Boutique › Lingerie, ou la bannière Lingerie de l'accueil) : rangé par catégories (lingerie femme, lingerie homme,
+  nuisettes, lubrifiants et huiles…) avec sa propre barre de recherche. Les catégories 18+ (jeux, sex toys, cafés et bonbons)
+  s'ouvrent après la date de naissance (18 ans ou plus, demandée une seule fois) et seulement dans les pays où NOHIVO les vend.
+  Livraison en toute discrétion : colis neutre, notifications sans nom d'article. Paramètres › Discrétion permet de masquer le rayon
+  et de cacher les noms des articles dans Activité. Pas de retour une fois l'emballage ouvert, sauf article défectueux.
+- Bannière Promotions de l'accueil : les produits en promotion dans sa zone. Chaque vendredi, Black Friday : remise sur les articles
+  peu vendus de la semaine, jusqu'à minuit (heure de Douala).
 - Après le paiement, les fournisseurs de la zone sont appelés ; le premier qui accepte livre en 2 heures environ.
 - Livraison gratuite (marquée « gratuite ») quand le fournisseur est dans le même pays que le client.
 - Produit venant d'un autre pays : on demande le prix de livraison ; l'administration le fixe après analyse ; ce prix reste valable 48 h.
@@ -100,6 +108,13 @@ Sur l'Accueil : d'abord une barre de recherche (un pro, une course, un produit, 
 - Quand un client paie, les fournisseurs de sa zone qui ont validé le prix sont appelés ; le premier qui accepte livre en 2 heures.
 - Le fournisseur est payé automatiquement à la confirmation de la livraison. NOHIVO retient sa commission sur la vente.
 - SAV, avis, promotions et commandes sont dans l'application STORE.
+
+# NOHIVO LINGERIE (fournisseurs du rayon Lingerie)
+- Le fournisseur s'inscrit dans l'appli NOHIVO LINGERIE avec son compte NOHIVO et son NIF, et confirme avoir 18 ans ou plus.
+- Il publie ses articles (catégorie, prix, couleurs, tailles, photos sans nudité) et peut ajouter une catégorie : tout est visible
+  tout de suite dans la Boutique de NOHIVO ; l'administration peut retirer un article ou masquer une catégorie.
+- Cafés et bonbons : le numéro d'autorisation sanitaire est obligatoire.
+- Quand un client paie, le fournisseur est appelé et a 2 heures ; il reçoit 90 % du prix à la livraison (promotions comprises).
 
 # NOHIVO PLACE (propriétaires d'hébergements)
 - Le directeur ou le propriétaire crée son compte dans l'appli NOHIVO PLACE (« Créer mon compte »), choisit son hôtel dans la liste des grands hôtels connus (ou l'ajoute s'il n'y est pas), dit s'il est directeur ou propriétaire, accepte les conditions et donne la raison sociale, le n° RCCM, le n° fiscal (NIU, NIF, NCC…) et le téléphone de la réception. L'administrateur valide ; il ajoute ensuite ses chambres et ses prix.

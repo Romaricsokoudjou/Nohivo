@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Heart, PackageCheck, RotateCcw, ShieldCheck, Star, Store, Truck } from "lucide-react";
 import { Spinner } from "../../components/ui";
-import { api, fileUrl, formatMoney } from "../../lib/api";
+import { api, ApiRequestError, fileUrl, formatMoney } from "../../lib/api";
+import { AgeDoor, DiscreetLine } from "../lingerie/Lingerie";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { catName, useStoreMeta, variantLabel, type ProductCard, type Variant } from "../../lib/storeCatalog";
@@ -47,7 +48,8 @@ export function StoreProductPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const meta = useStoreMeta();
-  const [p, setP] = useState<PublicProduct | null | false>(null);
+  const [p, setP] = useState<PublicProduct | null | false | "door" | "closed">(null);
+  const [reload, setReload] = useState(0);
   const [wish, setWish] = useState(false);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [variantId, setVariantId] = useState<string | null>(null);
@@ -63,9 +65,15 @@ export function StoreProductPage() {
         const first = r.product.variants.find((v) => (v.available ?? 0) > 0) ?? r.product.variants[0];
         setVariantId(first?.id ?? null);
       })
-      .catch(() => setP(false));
-  }, [id]);
+      .catch((e) => {
+        // NOHIVO LINGERIE: an adult article opens after the 18+ door, and only where it is sold.
+        const code = e instanceof ApiRequestError ? e.code : "";
+        setP(code === "lingerie_adult_required" ? "door" : code === "lingerie_closed_here" ? "closed" : false);
+      });
+  }, [id, reload]);
   if (p === null) return <Spinner />;
+  if (p === "door") return <AgeDoor onDone={() => setReload((x) => x + 1)} />;
+  if (p === "closed") return <p className="card p-8 text-center text-slate-600">{l("Cet article n'est pas disponible dans votre pays.", "This article is not available in your country.")}</p>;
   if (p === false) return <p className="card p-8 text-center text-slate-600">{l("Ce produit n'est pas disponible.", "This product is not available.")}</p>;
   const v = p.variants.find((x) => x.id === variantId) ?? p.variants[0];
   const cat = meta?.categories.find((c) => c.code === p.category);
@@ -84,8 +92,10 @@ export function StoreProductPage() {
     <div className="space-y-6">
       <nav className="flex flex-wrap gap-1 text-xs text-slate-500">
         <Link to="/boutique" className="hover:text-brand-700">STORE</Link>
-        {cat && <><span>/</span><Link to={`/boutique/recherche?category=${cat.code}`} className="hover:text-brand-700">{catName(cat, lang)}</Link></>}
-        {sub && <><span>/</span><Link to={`/boutique/recherche?category=${sub.code}`} className="hover:text-brand-700">{catName(sub, lang)}</Link></>}
+        {p.category === "lingerie" && <><span>/</span><Link to="/boutique/lingerie" className="hover:text-brand-700">Lingerie</Link></>}
+        {p.category === "lingerie" && sub && <><span>/</span><Link to={`/boutique/lingerie?categorie=${sub.code}`} className="hover:text-brand-700">{catName(sub, lang)}</Link></>}
+        {cat && p.category !== "lingerie" && <><span>/</span><Link to={`/boutique/recherche?category=${cat.code}`} className="hover:text-brand-700">{catName(cat, lang)}</Link></>}
+        {sub && p.category !== "lingerie" && <><span>/</span><Link to={`/boutique/recherche?category=${sub.code}`} className="hover:text-brand-700">{catName(sub, lang)}</Link></>}
       </nav>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
@@ -138,13 +148,14 @@ export function StoreProductPage() {
           {v && available > 0 && (
             <Link to={`/boutique/commande?variante=${v.id}`} className="btn-primary w-full justify-center py-3 text-base">{l("Commander", "Order")}</Link>
           )}
-          {v && available > 0 && <InstallmentOfferBox variantId={v.id} />}
+          {v && available > 0 && p.category !== "lingerie" && <InstallmentOfferBox variantId={v.id} />}
+          {p.category === "lingerie" && <DiscreetLine />}
           <div className="grid gap-3">
-            <Block icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />} title={l(`Garantie ${p.warrantyMonths} mois`, `${p.warrantyMonths}-month warranty`)}>
+            {p.category !== "lingerie" && <Block icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />} title={l(`Garantie ${p.warrantyMonths} mois`, `${p.warrantyMonths}-month warranty`)}>
               <p>{p.warrantyType === "manufacturer" ? l("Garantie constructeur", "Manufacturer warranty") : l("Garantie commerciale", "Commercial warranty")} · {p.warrantyProvider}</p>
               <p className="whitespace-pre-wrap">{p.warrantyTerms}</p>
               {p.warrantyExclusions && <p className="whitespace-pre-wrap text-xs">{l("Exclusions", "Exclusions")} : {p.warrantyExclusions}</p>}
-            </Block>
+            </Block>}
             <Block icon={<Truck className="h-5 w-5" aria-hidden="true" />} title={p.freeDelivery ? l("Livraison gratuite", "Free delivery") : l("Livraison offerte par NOHIVO", "Free delivery, paid by NOHIVO")}>
               <p>{p.deliveryDaysMin === p.deliveryDaysMax ? l(`${p.deliveryDaysMax} jour(s)`, `${p.deliveryDaysMax} day(s)`) : l(`${p.deliveryDaysMin} à ${p.deliveryDaysMax} jours`, `${p.deliveryDaysMin} to ${p.deliveryDaysMax} days`)}</p>
             </Block>
